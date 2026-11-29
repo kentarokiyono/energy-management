@@ -142,10 +142,10 @@ trackMinSpeed(s,dKm,dtS,lim){
  s.competing=false; s.nlcReason=`開けた道で時速 60 km を保てない (平均 ${avg.toFixed(0)} km/h)`;
  Radio.push(`競技外 (no longer competing): ${s.nlcReason}。走行は続けられますが、記録は参考扱いです。`,"Event Official"); toast("⚠ 競技外: 最低速度 60 km/h","#f59e0b");
 },
-/* 路面による転がり抵抗の倍率: 町のなめらかなアスファルト 0.92・郊外の粗いチップシール (小石を散らした舗装) 1.08・
+/* 路面による転がり抵抗の倍率: 郊外の粗いチップシール (小石を散らした舗装) = 1 (車の転がり抵抗はこの道の走行で合わせてある)・町のなめらかなアスファルト 0.93・
  OSM の路面の種類 (tools/fetch_osm_attrs.py で取ったデータがあるとき) を優先。濡れていると水を押しのける分 最大 +15 % */
 surfCrrK(s){ let k=1; const a=typeof OsmAttrs!=="undefined"&&OsmAttrs.surface? OsmAttrs.surface(s.km) : null;
- if(a) k=a; else if(typeof biomeAt==="function") k=biomeAt(s.km).urban? 0.92 : 1.08;
+ if(a) k=a; else if(typeof biomeAt==="function") k=biomeAt(s.km).urban? 0.93 : 1;
  return k*(1+0.15*(s.roadWet||0)); },
 /* 突風の強さの倍率: 地形 (開けた所は強く、木の多い所・町は弱く) と時刻 (昼の対流: 9〜17 時で強まり 13 時ころ最大) */
 gustK(s,prof){ let t=1; if(typeof biomeAt==="function"){ const b=biomeAt(s.km); t= b.urban? 0.7 : clamp(1.15-0.5*(b.cov||0),0.7,1.15); }
