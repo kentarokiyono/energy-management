@@ -142,6 +142,9 @@ trackMinSpeed(s,dKm,dtS,lim){
  s.competing=false; s.nlcReason=`開けた道で時速 60 km を保てない (平均 ${avg.toFixed(0)} km/h)`;
  Radio.push(`競技外 (no longer competing): ${s.nlcReason}。走行は続けられますが、記録は参考扱いです。`,"Event Official"); toast("⚠ 競技外: 最低速度 60 km/h","#f59e0b");
 },
+/* 突風の強さの倍率: 地形 (開けた所は強く、木の多い所・町は弱く) と時刻 (昼の対流: 9〜17 時で強まり 13 時ころ最大) */
+gustK(s,prof){ let t=1; if(typeof biomeAt==="function"){ const b=biomeAt(s.km); t= b.urban? 0.7 : clamp(1.15-0.5*(b.cov||0),0.7,1.15); }
+ const c=clamp(Math.sin(Math.PI*(s.hour-8)/10),0,1); return t*(0.75+0.45*c); },
 FLAT_BEFORE_START:5/60,   // [h] Day2 以降、朝の発進の何時間前からパネルを寝かせるか
 /* 発進前はパネルを寝かせる: Day1 はグリッドの発進の 10 分前、Day2 以降は朝の発進 (遅延ペナルティ込み) の 5 分前から */
 tiltEndHour(){ const s=this.st; return s.day===1&&s.gridStartH>8? s.gridStartH-10/60 : this.raceStartHour()-this.FLAT_BEFORE_START; },
@@ -278,7 +281,7 @@ while(gu.acc>=GD){ gu.acc-=GD; gu.g0=gu.g1; gu.d0=gu.d1;
  gu.g1=clamp(gu.g1*eS+Model.GUST_SD*Math.sqrt(1-eS*eS)*Rng.gauss("gust"),-0.8,1.5); gu.d1=clamp(gu.d1*eD+Model.DIR_SD*Math.sqrt(1-eD*eD)*Rng.gauss("gust"),-1.2,1.2); }
 s.wGust=lerp(gu.g0,gu.g1,gu.acc/GD); s.wDirDev=lerp(gu.d0,gu.d1,gu.acc/GD);
 const w=Model.wind(prof.lat,prof.lon,s.dayOfYear,s.hour);   // 平均の風 (気候値か 2025 年の天気) + 突風・風向の揺らぎ
-s.windSpeed=Math.max(0,w.ms*(1+w.gK*s.wGust)); s.windDirWorld=w.toward+w.dK*s.wDirDev;
+s.windSpeed=Math.max(0,w.ms*(1+w.gK*this.gustK(s,prof)*s.wGust)); s.windDirWorld=w.toward+w.dK*s.wDirDev;
 const sw=typeof Scenario!=="undefined"&&Scenario.wind(s,prof); if(sw){ s.windSpeed=sw.ms; s.windDirWorld=sw.to; }   // 練習シナリオの横風
 if(s.dirWind){ const dw=s.dirWind, a=(s.day-1)*24+s.hour; if(a>=dw.until) s.dirWind=null; else { const k=dw.gust? Math.sin(Math.PI*clamp((a-dw.t0)/(dw.until-dw.t0),0,1)) : 1; s.windSpeed=Math.max(s.windSpeed*(dw.gust?1:0),dw.ms*k+(dw.gust?s.windSpeed:0)); s.windDirWorld=prof.bearing-dw.rel*Math.PI/2; } }   // 監督の突風・横風 (rel=1: 右から左へ)
 const stw=typeof Storm!=="undefined"&&Storm.wind(s); if(stw){ s.windSpeed=stw.ms; s.windDirWorld=stw.to; }   // レース中の暴風雨
@@ -378,7 +381,7 @@ const m=massTotal(), mEff=m+PRO.mRot;
 // 勾配は実際の標高 (ルートの標高データ) だけで計算する。見た目の道路の起伏は使わない
 const slope=(P.event&&typeof EventGame!=="undefined"&&EventGame.hilly&&View.road)? Math.atan(View.roadPoint(View.s).g||0) : prof.slope; s.physSlope=slope;   // イベントの Port Augusta 区間は見た目の坂がそのまま効く
 const rw=Model.relWind({ms:s.windSpeed,toward:s.windDirWorld},prof.bearing); s.lastHead=rw.head; s.lastCross=rw.cross;
-const rs=Model.resist(s.v,{m,Tamb,Ttyre:s.Ttyre,grade:Math.tan(slope)*(s.gear==="R"?-1:1),head:rw.head,cross:rw.cross,rho,gLat:s.gLat,crrK:s.burst? this.burstCrrK(s) : 1,aeroK:1+((s.damage&&s.damage.aero)||0)});   // 後退では坂の向きが逆。接触による破損で空気抵抗が増える
+const rs=Model.resist(s.v,{m,Tamb,Ttyre:s.Ttyre,grade:Math.tan(slope)*(s.gear==="R"?-1:1),head:rw.head,cross:rw.cross,rho,gLat:s.gLat,crrK:s.burst? this.burstCrrK(s) : 1,aeroK:(1+((s.damage&&s.damage.aero)||0))*(1-(s.draftK||0))});   // 後退では坂の向きが逆。接触による破損で空気抵抗が増える
 const Froll=rs.roll, Fdrag=rs.drag, Fcorner=rs.corner, Fslope=rs.slope;
 s.lastYawDeg=rs.yaw*180/Math.PI;
 let thr=s.throttleSet;

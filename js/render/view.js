@@ -486,6 +486,16 @@ g.add(sm); this.smokes.push(sm);
 g.visible=false;
 this.fireGroup=g; this.scene.add(g);
 },
+/* 後流: 同じ向きに走る前の車 (前方誘導車・一般車・ロードトレイン) のすぐ後ろでは空気抵抗が減る。
+ 減る割合 = 車の大きさの最大 (乗用車 22 %・4WD 28 %・バン 32 %・ロードトレイン 45 %) × 距離で減る (乗用車 8 m・大型 22 m で 1/e) × 横のずれで減る (1.6 m で 1/e) */
+draft(){
+ const [cL]=typeof carDims==="function"? carDims() : [4.6], me=this.s+cL/2, cand=[];
+ if(this.escortLead&&this.escortLead.visible&&this.leadS!=null) cand.push([this.leadS-2.4-me,-2.4,"van"]);
+ if(typeof Traffic!=="undefined") for(const c of Traffic.cars) if(c.mesh&&c.mode!=="pass") cand.push([c.s-c.L-me,c.lat,c.kind]);
+ let best=0; for(const [d,lat,k] of cand){ if(d<0.5||d>90) continue;
+  const P= k==="rt"? [0.45,22] : k==="van"||k==="caravan"? [0.32,12] : k==="suv"||k==="ute"? [0.28,10] : [0.22,8], dy=this.lateral-lat;
+  best=Math.max(best,P[0]*Math.exp(-d/P[1])*Math.exp(-(dy/1.6)*(dy/1.6))); }
+ return best; },
 startFire(){ this.fireOn=true; this.fireGroup.visible=true; },
 updateDash(es){
 if(!this.dashCanvas||!this.dashTex) return;
@@ -1024,6 +1034,7 @@ if(P.mode==="race"&&!P.event&&!es.crashed&&!es.camp){
  this.stillT= vv<0.5&&!(es.gear==="R")? (this.stillT||0)+dtR : 0;   // 停車して約 8 秒: 誘導車・追走車が風上で風よけ、クルーが車体を押さえる
  const shield=this.stillT>8; if(shield&&!this._shieldMsg&&Math.abs(es.lastCross||0)>10){ this._shieldMsg=true; Radio.push("停車確認。誘導車と追走車を風上側に寄せて風よけにします。クルーは降りて車体を押さえて。","後方追走車",{speak:true}); }
  if(!shield) this._shieldMsg=false; es.shielded=shield;
+ es.draftK=this.draft();
  const R=this.tipRisk(es,vv,shield,dtR); es.tipRatio=R.risk; es.tipDir=R.dir; es.tipWind=R.wind; es.tipTurn=R.turn;
  es.tipMax=Math.max(es.tipMax||0,R.risk);
  if(this.tipWarnT>0) this.tipWarnT-=dtR;
