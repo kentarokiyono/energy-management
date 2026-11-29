@@ -145,6 +145,19 @@ for(let i=0,j=0;i<P.length;i+=3,j+=2){
 }
 }
 get empty(){ return this.p.length===0; }
+/* 大きな塊 (三角形 8000 個以上) を T m 角のタイルに分けた複数のメッシュにする (三角形の中心で振り分け)。
+ 画面の外・影の範囲の外のタイルは描かない (見た目は同じで、描く量が減る) */
+meshes(mat,opt,T=200){
+ const nT=this.p.length/9; if(nT<8000) return [this.mesh(mat,opt)];
+ const tiles=new Map(), P=this.p;
+ for(let t=0;t<nT;t++){ const o=t*9, cx=(P[o]+P[o+3]+P[o+6])/3, cz=(P[o+2]+P[o+5]+P[o+8])/3, k=Math.floor(cx/T)+","+Math.floor(cz/T);
+  let a=tiles.get(k); if(!a){ a=[]; tiles.set(k,a); } a.push(t); }
+ if(tiles.size<2) return [this.mesh(mat,opt)];
+ const out=[];
+ for(const list of tiles.values()){ const g=new GeoBatch(); g.p=new Array(list.length*9); g.n=new Array(list.length*9); g.c=new Array(list.length*9); g.uv=new Array(list.length*6);
+  let i=0; for(const t of list){ for(let k=0;k<9;k++){ g.p[i*9+k]=P[t*9+k]; g.n[i*9+k]=this.n[t*9+k]; g.c[i*9+k]=this.c[t*9+k]; } for(let k=0;k<6;k++) g.uv[i*6+k]=this.uv[t*6+k]; i++; }
+  out.push(g.mesh(mat,opt)); }
+ return out; }
 mesh(mat,{cast=false,receive=true}={}){
 const g=new THREE.BufferGeometry();
 g.setAttribute("position",new THREE.Float32BufferAttribute(this.p,3));
@@ -163,7 +176,7 @@ get(name){ if(!this.b[name]){ const g=new GeoBatch(BatchSet.AO[name]||0); g.dust
 toGroup(grp){
 for(const k in this.b){ const bt=this.b[k]; if(bt.empty) continue;
  const def=SceneMats.get(k);
- grp.add(bt.mesh(def.mat,{cast:def.cast,receive:true})); }
+ for(const m of bt.meshes(def.mat,{cast:def.cast,receive:true})) grp.add(m); }
 return grp;
 }
 }

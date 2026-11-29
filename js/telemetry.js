@@ -49,7 +49,7 @@ const Tele={
     if(m&&m.t==="ping") return;
     if(m&&m.t==="bye"){ c.open=false; this.lconns.delete(d.from); this.conns=this.conns.filter(x=>x!==c); this.status(this.conns.length?`監視 ${this.conns.length} 台とつながっています`:"監視を待っています"); return; }
     if(!c.ok){ if(m&&m.t==="hello"&&m.k===this.lkey){ c.ok=true; this.conns.push(c); this.send(c,this.init()); this.t30=-1e9; this.status(`監視 ${this.conns.length} 台とつながっています`); Radio.push("テレメトリの監視画面 (この PC) がつながりました","チーフ"); } return; }
-    this.recv(m); };
+    this._from=c; this.recv(m); this._from=null; };
    this.on=true; this.status("監視画面を開いています");
   }
   const role=this.role||"base", u=`${location.origin}${location.pathname}?tm=${this.lid}&role=${role}#k=${this.lkey}`;
@@ -63,7 +63,7 @@ const Tele={
   c.ok=false;
   c.on("data",(d)=>{ if(!d||typeof d!=="object") return;
    if(!c.ok){ if(d.t==="hello"&&d.k===this.key){ c.ok=true; this.conns.push(c); this.send(c,this.init()); this.t30=-1e9; this.status(`監視 ${this.conns.length} 台とつながっています`); Radio.push("テレメトリの監視端末がつながりました","チーフ"); } else c.close(); return; }
-   this.recv(d); });
+   this._from=c; this.recv(d); this._from=null; });
   c.on("close",()=>{ this.conns=this.conns.filter(x=>x!==c); this.status(this.conns.length?`監視 ${this.conns.length} 台とつながっています`:"監視端末を待っています"); });
  },
  send(c,m){ try{ if(c.open) c.send(m); }catch(e){} },
@@ -73,6 +73,8 @@ const Tele={
  recv0(d){
   if(d.t==="mode"&&["auto","manual","voice"].includes(d.mode)){ if(XT()&&d.mode==="auto") d.mode="voice"; Orders.setMode(d.mode); this.all({t:"mode",mode:Orders.mode}); }
   else if(d.t==="order"&&Number.isFinite(+d.v)&&Number.isFinite(+d.I)) Orders.manual(clamp(Math.round(+d.v),10,160),clamp(+d.I,0,200));
+  else if(d.t==="vox"){ if(typeof Voice!=="undefined") Voice.play(d); for(const c of this.conns) if(c!==this._from) this.send(c,d); }   // 声の無線: ドライバーが聞き、ほかの監視端末へ回す
+  else if(d.t==="ev"&&typeof d.k==="string"&&typeof Director!=="undefined") Director.fire(d.k,d.o&&typeof d.o==="object"?d.o:{});   // 監督が状況を起こす
   else if(d.t==="warn"&&typeof d.msg==="string"&&d.msg.trim()){   // 監視側 (前方誘導車・後方追走車・戦略班) からの警告 → 無線で読み上げ
    const who=Tele.WHO[d.role]||"戦略班", msg=d.msg.replace(/[<>]/g,"").trim().slice(0,120);
    Radio.push(msg,who,{speak:true}); if(d.u){ Snd.alarm(); if(!XT()) toast(`⚠ ${who}: ${escHtml(msg)}`,"#f59e0b"); } else if(Snd.radioBeep) Snd.radioBeep(); }
@@ -121,6 +123,11 @@ const Tele={
   const nx=RP_CS.find(c=>!es.passedCP.has(c.km)&&c.km>es.km-0.2);
   return {t:"fc",hours:out,sunrise:ss.sunrise,sunset:ss.sunset,plan:p?{v:p.v,ok:p.ok,fin:p.r&&p.r.finishAbs,minSoc:p.r&&p.r.minSoc,minKm:p.r&&p.r.minKm,socCS:p.r&&p.r.socNextCS,cs:nx?{n:nx.n,name:nx.name,km:nx.km}:null}:null,
    trace:tr? tr.filter((x,i)=>i%5===0).map(x=>[+x[0].toFixed(1),+(x[2]*100).toFixed(1),+(x[3]||0).toFixed(0)]) : null}; },
+ /* 車載カメラ: 画面を 320×180 の JPEG に縮めて約 4 回/秒 (描いた直後に呼ぶ。WebGL の画面は描いた直後でないと読めない) */
+ cam(src){ const now=performance.now(); if(now-(this._camT||0)<250) return; this._camT=now;
+  try{ const c=this._camC||(this._camC=Object.assign(document.createElement("canvas"),{width:320,height:180})), g=c.getContext("2d");
+   const sw=src.width, sh=src.height, r=320/180, w=Math.min(sw,sh*r), h=w/r; g.drawImage(src,(sw-w)/2,(sh-h)/2,w,h,0,0,320,180);
+   this.all({t:"cam",img:c.toDataURL("image/jpeg",0.5)}); }catch(e){} },
  radio(msg,who){ if(this.conns.length) this.all({t:"radio",who,msg:String(msg).replace(/<[^>]*>/g,"").slice(0,200),hour:Engine.st?Engine.st.hour:0}); },
  /* 画面 (メニュー / 一時停止 / 走行中の小さな表示) */
  status(m){ this.msg=m; const el=document.getElementById("tm-status"); if(el) el.textContent=m; const hb=document.getElementById("hud-tm"); if(hb){ hb.style.display=this.on?"":"none"; hb.classList.toggle("live",this.conns.length>0); hb.title=m; } },

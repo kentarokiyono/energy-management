@@ -486,6 +486,16 @@ g.add(sm); this.smokes.push(sm);
 g.visible=false;
 this.fireGroup=g; this.scene.add(g);
 },
+/* 後流: 同じ向きに走る前の車 (前方誘導車・一般車・ロードトレイン) のすぐ後ろでは空気抵抗が減る。
+ 減る割合 = 車の大きさの最大 (乗用車 22 %・4WD 28 %・バン 32 %・ロードトレイン 45 %) × 距離で減る (乗用車 8 m・大型 22 m で 1/e) × 横のずれで減る (1.6 m で 1/e) */
+draft(){
+ const [cL]=typeof carDims==="function"? carDims() : [4.6], me=this.s+cL/2, cand=[];
+ if(this.escortLead&&this.escortLead.visible&&this.leadS!=null) cand.push([this.leadS-2.4-me,-2.4,"van"]);
+ if(typeof Traffic!=="undefined") for(const c of Traffic.cars) if(c.mesh&&c.mode!=="pass") cand.push([c.s-c.L-me,c.lat,c.kind]);
+ let best=0; for(const [d,lat,k] of cand){ if(d<0.5||d>90) continue;
+  const P= k==="rt"? [0.45,22] : k==="van"||k==="caravan"? [0.32,12] : k==="suv"||k==="ute"? [0.28,10] : [0.22,8], dy=this.lateral-lat;
+  best=Math.max(best,P[0]*Math.exp(-d/P[1])*Math.exp(-(dy/1.6)*(dy/1.6))); }
+ return best; },
 startFire(){ this.fireOn=true; this.fireGroup.visible=true; },
 updateDash(es){
 if(!this.dashCanvas||!this.dashTex) return;
@@ -780,10 +790,11 @@ if(osmCurv!==null){ g.curv=0; g.targetCurv=0; g.curvRemain=60; this.geoOff=null;
 // 圧縮区間 (画面 1 m = 実際の数十 m) では実際の曲がりをそのまま描くと急になりすぎるので、曲がりの強さに上限を付ける
 if(typeof Geo!=="undefined"&&Geo.ok&&P.mode==="race"&&!(P.event&&typeof EventGame!=="undefined"&&EventGame.hilly)){
  if(this.geoHold!=null&&km<this.geoHold){ g.curv=0; return {grade:g.grade,curv:0}; }
- const w=zone?0.3:1.5, a=Math.max(0,km-w), b=Math.min(TOTAL_KM,km+w), la=Geo.lat(a), lb=Geo.lat(b), B=Math.atan2((Geo.lon(b)-Geo.lon(a))*Math.cos(la*Math.PI/180),lb-la);
+ // 時間 ×1 (実寸) で道路の細かい形があれば、OSM の線のカーブをほぼそのまま (前後 100 m の方位・半径 120 m まで)
+ const fine=Route.base<=1&&Geo.shape, w=fine?0.1:zone?0.3:1.5, B=fine? Geo.sBearing(km,w) : (()=>{ const a=Math.max(0,km-w), b=Math.min(TOTAL_KM,km+w), la=Geo.lat(a), lb=Geo.lat(b); return Math.atan2((Geo.lon(b)-Geo.lon(a))*Math.cos(la*Math.PI/180),lb-la); })();
  if(this.geoOff==null||this.geoHold!=null){ this.geoOff=lastH-B; this.geoHold=null; }
- const err=Math.atan2(Math.sin(this.geoOff+B-lastH),Math.cos(this.geoOff+B-lastH)), kmax=zone?1/150:1/450;
- const curv=clamp(err/(zone?40:120),-kmax,kmax); g.curv=curv; return {grade:g.grade,curv};
+ const err=Math.atan2(Math.sin(this.geoOff+B-lastH),Math.cos(this.geoOff+B-lastH)), kmax=fine?1/120:zone?1/150:1/450;
+ const curv=clamp(err/(fine?25:zone?40:120),-kmax,kmax); g.curv=curv; return {grade:g.grade,curv};
 }
 // 等倍ゾーン(町中)は直線、それ以外は緩いカーブを自動生成
 g.curvRemain-=this.SEG;
@@ -1024,6 +1035,7 @@ if(P.mode==="race"&&!P.event&&!es.crashed&&!es.camp){
  this.stillT= vv<0.5&&!(es.gear==="R")? (this.stillT||0)+dtR : 0;   // 停車して約 8 秒: 誘導車・追走車が風上で風よけ、クルーが車体を押さえる
  const shield=this.stillT>8; if(shield&&!this._shieldMsg&&Math.abs(es.lastCross||0)>10){ this._shieldMsg=true; Radio.push("停車確認。誘導車と追走車を風上側に寄せて風よけにします。クルーは降りて車体を押さえて。","後方追走車",{speak:true}); }
  if(!shield) this._shieldMsg=false; es.shielded=shield;
+ es.draftK=this.draft();
  const R=this.tipRisk(es,vv,shield,dtR); es.tipRatio=R.risk; es.tipDir=R.dir; es.tipWind=R.wind; es.tipTurn=R.turn;
  es.tipMax=Math.max(es.tipMax||0,R.risk);
  if(this.tipWarnT>0) this.tipWarnT-=dtR;
@@ -1202,7 +1214,7 @@ this.sunLight.intensity=clamp(1.25*dayK,0.02,1.2)*(1-0.65*WX);
 { const warm=clamp(alt/0.3,0,1); this.sunLight.color.setRGB(1.0,0.62+0.33*warm,0.38+0.5*warm); }
 this.sunLight.target.position.copy(this.car.position);
 this.sunLight.position.sub(this.car.position).normalize().multiplyScalar(1400).add(this.car.position);
-if(this.farSun&&++this._fsN>=12){ this._fsN=0; const f=this.farSun, c=this.car.position.clone().add(new THREE.Vector3(Math.sin(this.ch),0,-Math.cos(this.ch)).multiplyScalar(f.shadow.camera.right*0.45));
+if(this.farSun&&(++this._fsN>=120||!this._fsP||this.car.position.distanceToSquared(this._fsP)>225)){ this._fsN=0; this._fsP=this.car.position.clone(); /* 遠くの影: 15 m 進んだら (止まっていても 120 コマごとに太陽の動きを入れる) */ const f=this.farSun, c=this.car.position.clone().add(new THREE.Vector3(Math.sin(this.ch),0,-Math.cos(this.ch)).multiplyScalar(f.shadow.camera.right*0.45));
  f.target.position.copy(c); f.position.copy(this.sunLight.position).sub(this.car.position).add(c); f.target.updateMatrixWorld(); f.updateMatrixWorld(); f.shadow.needsUpdate=true; }
 const dayTop=new THREE.Color(0x2f7fc4),dayHor=new THREE.Color(0xbdd7ea);
 const setTop=new THREE.Color(0x27356b),setHor=new THREE.Color(0xe8814f);
@@ -1292,7 +1304,9 @@ Cockpit.renderRear(this);
 if(this._camCls!==this.cam){ this._camCls=this.cam; document.body.classList.toggle("cam-drv",this.cam===2); }   // 運転席視点: ハンドルの液晶を隠さないよう、指示の欄を上へ
 Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/36,0,1);
 Post.dof= this.cam===4&&this.rp&&this.rp.kind!=="wheel"? {focus:this.camera.position.distanceTo(this.car.position),k:this.rp.kind==="side"||this.rp.kind==="low"||this.rp.kind==="crane"? 0.4 : 1} : null;   /* 道ばたの望遠カメラは弱めに */   // リプレイ: 車にピント (車載カメラは掛けない)   // 速度のぶれ (最高画質。リプレイの固定カメラ・後ろ向きでは掛けない)
-Post.render(this.renderer,this.scene,this.camera);   // 画質「高」はブルーム・周辺減光つき
+if(typeof VR!=="undefined"&&VR.on()){ VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera); }   // VR: ヘッドセットに描く (ポストプロセスなし)
+else Post.render(this.renderer,this.scene,this.camera);   // 画質「高」はブルーム・周辺減光つき
+if(typeof Tele!=="undefined"&&Tele.conns.length) Tele.cam(this.renderer.domElement);   // 監視画面の「車載カメラ」(描いた直後に縮めて送る)
 Cockpit.rearHud(this);
 },
 updateEnvironment(es,pHere,alt,hor){

@@ -135,10 +135,21 @@ trackMinSpeed(s,dKm,dtS,lim){
  w.km+=dKm; w.t+=dtS; if(w.km<this.MIN_WIN) return;
  const avg=w.km/(w.t/3600); w.km=0; w.t=0;
  if(avg>=this.MIN_KMH){ w.warn=0; return; }
+ if(!P.nlcStrict){   // 設定で「警告だけ」(既定): 競技外にはせず、毎回知らせて記録だけ (結果画面に低速の区間として出す)
+  s.slowWins=(s.slowWins||0)+1; s.slowMin=Math.min(s.slowMin??1e9,avg);
+  Radio.push(`開けた道の平均が時速 ${avg.toFixed(0)} km です (60 km/h 未満・規則 3.29.1)。`,"Event Official"); return; }
  if(++w.warn===1){ Radio.push(`開けた道の平均が時速 ${avg.toFixed(0)} km です。時速 60 km を保てないと競技外になります (規則 3.29.1)。`,"Event Official"); return; }
  s.competing=false; s.nlcReason=`開けた道で時速 60 km を保てない (平均 ${avg.toFixed(0)} km/h)`;
  Radio.push(`競技外 (no longer competing): ${s.nlcReason}。走行は続けられますが、記録は参考扱いです。`,"Event Official"); toast("⚠ 競技外: 最低速度 60 km/h","#f59e0b");
 },
+/* 路面による転がり抵抗の倍率: 郊外の粗いチップシール (小石を散らした舗装) = 1 (車の転がり抵抗はこの道の走行で合わせてある)・町のなめらかなアスファルト 0.93・
+ OSM の路面の種類 (tools/fetch_osm_attrs.py で取ったデータがあるとき) を優先。濡れていると水を押しのける分 最大 +15 % */
+surfCrrK(s){ let k=1; const a=typeof OsmAttrs!=="undefined"&&OsmAttrs.surface? OsmAttrs.surface(s.km) : null;
+ if(a) k=a; else if(typeof biomeAt==="function") k=biomeAt(s.km).urban? 0.93 : 1;
+ return k*(1+0.15*(s.roadWet||0)); },
+/* 突風の強さの倍率: 地形 (開けた所は強く、木の多い所・町は弱く) と時刻 (昼の対流: 9〜17 時で強まり 13 時ころ最大) */
+gustK(s,prof){ let t=1; if(typeof biomeAt==="function"){ const b=biomeAt(s.km); t= b.urban? 0.7 : clamp(1.15-0.5*(b.cov||0),0.7,1.15); }
+ const c=clamp(Math.sin(Math.PI*(s.hour-8)/10),0,1); return t*(0.75+0.45*c); },
 FLAT_BEFORE_START:5/60,   // [h] Day2 以降、朝の発進の何時間前からパネルを寝かせるか
 /* 発進前はパネルを寝かせる: Day1 はグリッドの発進の 10 分前、Day2 以降は朝の発進 (遅延ペナルティ込み) の 5 分前から */
 tiltEndHour(){ const s=this.st; return s.day===1&&s.gridStartH>8? s.gridStartH-10/60 : this.raceStartHour()-this.FLAT_BEFORE_START; },
@@ -275,8 +286,9 @@ while(gu.acc>=GD){ gu.acc-=GD; gu.g0=gu.g1; gu.d0=gu.d1;
  gu.g1=clamp(gu.g1*eS+Model.GUST_SD*Math.sqrt(1-eS*eS)*Rng.gauss("gust"),-0.8,1.5); gu.d1=clamp(gu.d1*eD+Model.DIR_SD*Math.sqrt(1-eD*eD)*Rng.gauss("gust"),-1.2,1.2); }
 s.wGust=lerp(gu.g0,gu.g1,gu.acc/GD); s.wDirDev=lerp(gu.d0,gu.d1,gu.acc/GD);
 const w=Model.wind(prof.lat,prof.lon,s.dayOfYear,s.hour);   // 平均の風 (気候値か 2025 年の天気) + 突風・風向の揺らぎ
-s.windSpeed=Math.max(0,w.ms*(1+w.gK*s.wGust)); s.windDirWorld=w.toward+w.dK*s.wDirDev;
+s.windSpeed=Math.max(0,w.ms*(1+w.gK*this.gustK(s,prof)*s.wGust)); s.windDirWorld=w.toward+w.dK*s.wDirDev;
 const sw=typeof Scenario!=="undefined"&&Scenario.wind(s,prof); if(sw){ s.windSpeed=sw.ms; s.windDirWorld=sw.to; }   // 練習シナリオの横風
+if(s.dirWind){ const dw=s.dirWind, a=(s.day-1)*24+s.hour; if(a>=dw.until) s.dirWind=null; else { const k=dw.gust? Math.sin(Math.PI*clamp((a-dw.t0)/(dw.until-dw.t0),0,1)) : 1; s.windSpeed=Math.max(s.windSpeed*(dw.gust?1:0),dw.ms*k+(dw.gust?s.windSpeed:0)); s.windDirWorld=prof.bearing-dw.rel*Math.PI/2; } }   // 監督の突風・横風 (rel=1: 右から左へ)
 const stw=typeof Storm!=="undefined"&&Storm.wind(s); if(stw){ s.windSpeed=stw.ms; s.windDirWorld=stw.to; }   // レース中の暴風雨
 }
 s.hour+=dtS/3600;
@@ -288,7 +300,10 @@ s.v=Math.max(0,s.v-4*dtR);
 if(s.fireSec>6){ showResult(); }
 return;
 }
-if(s.weather&&s.weather.storm){}   // 暴風雨の間は Storm が天気を決める
+const dWx=s.dirWx&&s.dirWx.find(w=>{ const a=(s.day-1)*24+s.hour; return a>=w.start&&a<w.start+w.dur; });   // 監督が起こした天気 (無線では知らせない)
+if(dWx){ if(!s.weather||!s.weather.dir) s.weather={type:dWx.type,factor:dWx.factor,dir:true}; }
+else if(s.weather&&s.weather.dir) s.weather=null;
+else if(s.weather&&s.weather.storm){}   // 暴風雨の間は Storm が天気を決める
 else if(RealWx.on()){
  const pr=profileAt(s.km), cc=RealWx.at("cc",pr.lat,pr.lon,s.dayOfYear,s.hour)||0, typ= cc>=85?"cloud":null;
  if(typ&&!s.weather){ s.weather={type:"cloud",factor:1,real:true}; Radio.push(`雲が厚くなってきました (雲量 ${cc.toFixed(0)} %)。発電量低下に注意`,"偵察車"); }
@@ -352,7 +367,11 @@ if(s.Tbat==null) s.Tbat=Tamb;
 /* タイヤとモーターの温度 (ゲーム内時間で)。タイヤ: 走ると温まり 5 分ほどで落ち着く (冷えていると転がり抵抗が大きい)。
  モーター: 銅損・鉄損で温まり走行風で冷える (熱いと巻線の抵抗が増えて損失が増え、140 °C を超えると電流を絞る) */
 if(!Number.isFinite(s.Ttyre)) s.Ttyre=Tamb; if(!Number.isFinite(s.Tmot)) s.Tmot=Tamb;
-s.Ttyre+=(Model.tyreTempSS(Tamb,s.v)-s.Ttyre)*(1-Math.exp(-dtS/300));
+// 路面の温度: 日射で気温より上がる (晴れの昼で +20 °C ほど)、濡れていると上がらない。タイヤは気温と路面の間の温度に向かう
+s.Troad=Tamb+clamp((sol.G||0)/1000,0,1.1)*20*(1-0.8*(s.roadWet||0));
+s.Ttyre+=(Model.tyreTempSS(0.6*Tamb+0.4*s.Troad,s.v)-s.Ttyre)*(1-Math.exp(-dtS/300));
+// 路面の濡れ: スコールの中で濡れ (約 10 分で全部)、やんだら乾く (晴れで約 30 分)
+{ const rain=s.weather&&s.weather.type==="squall"; s.roadWet=clamp((s.roadWet||0)+(rain? dtS/600 : -dtS/1800*(0.4+0.6*clamp((sol.G||0)/800,0,1))),0,1); }
 /* タイヤの摩耗 [0〜1] (表示だけ。毎晩・タイヤ交換で新品): 走った距離 (寿命 1500 km の目安、道の外の土は 3 倍) とロック (1 秒で 1 %)・横すべり (1 秒で 0.3 %) */
 if(!Number.isFinite(s.tyreWear)) s.tyreWear=0;
 { const dk=Number.isFinite(s._wearKm)? Math.max(0,s.km-s._wearKm) : 0; s._wearKm=s.km;
@@ -361,6 +380,7 @@ Phys.motorRk=Model.motorRk(s.Tmot);
 const rho=Phys.airDensity(prof.elev,Tamb); s.lastRho=rho;
 let Psolar=Model.pv(sol.G,sol.alt,tilted,Tcell);
 if(s.fault&&s.fault.type==="solar") Psolar*=0.3;
+if(s.vFault&&s.vFault.dv>0&&s.soc+s.vFault.dv/(PRO.vFull-PRO.vEmpty)>=0.97) Psolar*=0.25;   // 電圧の上振れ: 満充電と見なして発電を絞る
 if(s.disconnected) Psolar=0;
 s.lastGeff=sol.G; s.lastTcell=Tcell; s.lastSolar=Psolar; s.sunAlt=sol.alt; s.sunAz=sol.az; s.Tamb=Tamb;
 if(typeof Cabin!=="undefined") Cabin.step(s,dtS);   // 車内温度・ドライバーの疲れ (js/cabin.js)
@@ -370,7 +390,7 @@ const m=massTotal(), mEff=m+PRO.mRot;
 // 勾配は実際の標高 (ルートの標高データ) だけで計算する。見た目の道路の起伏は使わない
 const slope=(P.event&&typeof EventGame!=="undefined"&&EventGame.hilly&&View.road)? Math.atan(View.roadPoint(View.s).g||0) : prof.slope; s.physSlope=slope;   // イベントの Port Augusta 区間は見た目の坂がそのまま効く
 const rw=Model.relWind({ms:s.windSpeed,toward:s.windDirWorld},prof.bearing); s.lastHead=rw.head; s.lastCross=rw.cross;
-const rs=Model.resist(s.v,{m,Tamb,Ttyre:s.Ttyre,grade:Math.tan(slope)*(s.gear==="R"?-1:1),head:rw.head,cross:rw.cross,rho,gLat:s.gLat,crrK:s.burst? this.burstCrrK(s) : 1,aeroK:1+((s.damage&&s.damage.aero)||0)});   // 後退では坂の向きが逆。接触による破損で空気抵抗が増える
+const rs=Model.resist(s.v,{m,Tamb,Ttyre:s.Ttyre,grade:Math.tan(slope)*(s.gear==="R"?-1:1),head:rw.head,cross:rw.cross,rho,gLat:s.gLat,crrK:(s.burst? this.burstCrrK(s) : 1)*this.surfCrrK(s),aeroK:(1+((s.damage&&s.damage.aero)||0))*(1-(s.draftK||0))});   // 後退では坂の向きが逆。接触による破損で空気抵抗が増える
 const Froll=rs.roll, Fdrag=rs.drag, Fcorner=rs.corner, Fslope=rs.slope;
 s.lastYawDeg=rs.yaw*180/Math.PI;
 let thr=s.throttleSet;
@@ -378,9 +398,9 @@ if(s.brakePhys>0.05||s.brakeRegen>0.05){ thr=0; s.throttleSet=0; }
 let ampLimit=motorMaxA(s.powerMode);
 if(s.boostT>0)ampLimit*=1.25; // 🚀BOOST
 if(s.fault&&s.fault.type==="accel") ampLimit*=0.3;
-if(s.bmsOn){
-if(s.soc<=0.05) ampLimit=Math.min(ampLimit,6);
-if(s.soc<=0.003) ampLimit=0;
+if(s.bmsOn){ const socB=s.soc+(s.vFault?s.vFault.dv/(PRO.vFull-PRO.vEmpty):0);   // 電圧の下振れ: BMS が早く電池切れと見なす
+if(socB<=0.05) ampLimit=Math.min(ampLimit,6);
+if(socB<=0.003) ampLimit=0;
 if(s.Tbat>55) ampLimit*=clamp(1-(s.Tbat-55)/10,0,1); // 高温ディレーティング
 if(s.Tmot>140) ampLimit*=clamp(1-(s.Tmot-140)/20,0,1); // モーターの高温
 }
@@ -440,7 +460,7 @@ if(s.fault&&s.fault.type==="aux") Paux+=150;
 const Pnet = s.disconnected ? 0 : (Pmotor+Paux-Psolar);
 const bs=Model.battStep(s.soc,s.Tbat,Pnet,dtS), Voc=bs.Voc, R=bs.R, Ibat=bs.I;
 const Vterm=Math.max(0,Voc-Ibat*R);
-s.lastVterm=Vterm;
+s.lastVterm=Vterm+(s.vFault?s.vFault.dv:0);   // 監督の「電圧異常」: 計測の電圧がずれる (表示・テレメトリ・電流の計算)
 { // 電池温度: ジュール熱 - 放熱(走行風で強制換気)
 const UA=PRO.battUA*(1+0.04*s.v);
 s.Tbat+=(Ibat*Ibat*R-UA*(s.Tbat-Tamb))/Math.max(1000,PRO.battCth)*dtS;

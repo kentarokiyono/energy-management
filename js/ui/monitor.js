@@ -12,10 +12,11 @@
   どの役割も、警告 (ボタン・自由入力) をドライバーの無線へ送れる (読み上げ。急ぎの警告は警報音) */
 const Monitor={
  peer:null, conn:null, pts:[], snap:null, fc:null, radio:[], drivers:[], view:"all", retry:0, role:"base",
- ROLES:{base:"戦略",lead:"前方誘導車",chase:"後方追走車"},
+ ROLES:{base:"戦略",lead:"前方誘導車",chase:"後方追走車",dir:"監督"},
  /* 役割ごとの警告 [文, 急ぎ] */
  WARN:{lead:[["突風来ます!減速して",1],["前方で停車が必要。減速して",1],["ロードトレイン接近。左に寄って減速",1],["前方に動物・障害物。注意",1],["この先 制限速度が下がります",0],["路肩に寄せて停車して",1]],
   chase:[["減速して",1],["車体が風で流されています。ハンドルはゆっくり",1],["制限速度を超えています",0],["後ろから追い越し車両",0],["路肩に寄せて停車して",1],["異音あり。安全な所で停車して",1]],
+  dir:[],
   base:[["少し速度を上げて",0],["少し速度を落として",0],["天候が悪化します。早めに減速",0],["次の CS で充電時間を長めに取ります",0]]},
  wanted(){ return new URLSearchParams(location.search).has("tm"); },
  async boot(){
@@ -57,6 +58,9 @@ const Monitor={
   else if(d.t==="fc"){ this.fc=d; this.forecast(); this.drawChart(); }
   else if(d.t==="radio"){ const L=this.rec[this.rec.length-1]; if(L) L.memo=(L.memo?L.memo+" / ":"")+`${d.who||""}: ${d.msg}`; this.radio.unshift(d); this.radio.length=Math.min(this.radio.length,40); this.radioUI(); }
   else if(d.t==="mode") this.modeUI(d.mode);
+  else if(d.t==="vox"){ if(typeof Voice!=="undefined") Voice.play(d); }   // 声の無線
+  else if(d.t==="cam"&&typeof d.img==="string"&&d.img.startsWith("data:image/jpeg")){ const im=document.getElementById("mon-cam-img"), st=document.getElementById("mon-cam-st"); if(im){ im.src=d.img; st.style.display="none"; }
+   clearTimeout(this._camTo); this._camTo=setTimeout(()=>{ if(st) st.style.display=""; },4000); }   // 車載カメラ (4 秒届かなければ「映像なし」)
  },
  /* ---------- 記録 (CSV で保存 → 分析画面でそのまま読める列名) ----------
   受けた値を、50 m 進むか 10 秒たつか状態が変わるごとに 1 行。無線の文はメモの列に */
@@ -79,6 +83,16 @@ const Monitor={
   const el=document.createElement("div"); el.id="mon"; el.innerHTML=`
   <header><img src="assets/img/logo.svg" class="logo" width="46" alt=""><div><div class="ttl">REALTIME RUN ANALYSIS</div><div class="sub" id="mon-state">準備中</div></div><div class="seg" id="mon-role">${Object.entries(this.ROLES).map(([k,v])=>`<button data-r="${k}">${v}</button>`).join("")}</div><div class="seg" id="mon-page"><button data-p="std">標準</button><button data-p="meter">計測</button></div><div class="clk" id="mon-clk">―</div></header>
   ${typeof MonMeter!=="undefined"? MonMeter.html() : ""}
+  <section class="card" id="mon-dir"><div class="ch">${ic("flag")}出来事を起こす (監督だけ。エネマネ班には知らせない)</div>
+   <div class="dg"><b>故障</b><button class="btn" data-k="solar">発電の低下</button><button class="btn" data-k="accel">モーターの出力低下</button><button class="btn" data-k="aux">補機の消費増</button><button class="btn" data-k="telemetry">テレメトリの故障</button>
+    <span class="dl">電圧異常 <input id="dir-dv" type="number" value="8" step="1" style="width:56px"> V</span><button class="btn" data-k="volt" data-s="1">上振れ</button><button class="btn" data-k="volt" data-s="-1">下振れ</button><button class="btn" data-k="fix">直す</button></div>
+   <div class="dg"><b>タイヤ</b><button class="btn" data-k="leak">パンク (30〜120 秒後)</button><button class="btn u" data-k="burst">バースト (すぐ)</button></div>
+   <div class="dg"><b>天気</b><span class="dl"><input id="dir-in" type="number" value="5" min="0" style="width:52px"> 分後から <input id="dir-dur" type="number" value="20" min="1" style="width:52px"> 分間</span><button class="btn" data-k="squall">スコール</button><button class="btn" data-k="cloud">曇り</button>
+    <button class="btn" data-k="gust">突風</button><span class="dl">横風 <input id="dir-ms" type="number" value="12" min="1" max="30" style="width:52px"> m/s・<input id="dir-min" type="number" value="10" min="1" style="width:52px"> 分</span><button class="btn" data-k="cross" data-s="1">右から</button><button class="btn" data-k="cross" data-s="-1">左から</button></div>
+   <div class="dg"><b>道路</b><button class="btn" data-k="animal">動物の飛び出し</button><button class="btn" data-k="rtFront">対向のロードトレイン</button><button class="btn" data-k="rtBack">後ろからロードトレイン</button><button class="btn" data-k="slowCar">前に遅い車</button></div>
+   <div class="dim" id="dir-log" style="margin-top:6px;font-size:12px"></div></section>
+  <div id="mon-pttw"><span id="mon-vox" style="visibility:hidden"></span><button class="btn" id="mon-ptt">🎙 押して話す</button></div>
+  <div id="mon-cam" class="small"><img id="mon-cam-img" alt=""><span id="mon-cam-st">映像なし</span><button class="btn" id="mon-cam-x" title="隠す">×</button></div>
   <section class="kpis" id="mon-kpi"></section>
   <section class="card" id="mon-ahead"><div class="ch">${ic("flag")}この先</div><div id="mon-aheadb" class="ahead"><div class="dim">待っています…</div></div></section>
   <section class="card" id="mon-warn"><div class="ch">${ic("radio")}ドライバーへ警告 <span class="dim" id="mon-warnas"></span></div><div class="wb" id="mon-wb"></div><div class="wt"><input id="mon-wt" maxlength="120" placeholder="自由に入力 (読み上げます)"><label class="chk" title="警報音を鳴らす"><input type="checkbox" id="mon-wu"><i></i>急ぎ</label><button class="btn pri" onclick="Monitor.warnText()">送る</button></div></section>
@@ -93,6 +107,12 @@ const Monitor={
   document.getElementById("mon-mv").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; this.view=b.dataset.v; this.dirty=true; document.querySelectorAll("#mon-mv button").forEach(x=>x.classList.toggle("on",x===b)); this.aim(); this.drawMap(); });
   document.getElementById("mon-met").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; document.querySelectorAll("#mon-met button").forEach(x=>x.classList.toggle("on",x===b)); if(this.ctx){ this.ctx.metric=b.dataset.v; this.dirty=true; } this.drawMap(); });
   document.getElementById("mon-role").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) this.setRole(b.dataset.r); });
+  document.getElementById("mon-dir").addEventListener("click",e=>{ const b=e.target.closest("button[data-k]"); if(b) this.dirFire(b.dataset.k,+(b.dataset.s||0)); });
+  { const cam=document.getElementById("mon-cam"); cam.addEventListener("click",e=>{ if(e.target.id==="mon-cam-x"){ cam.classList.add("off"); return; } cam.classList.remove("off"); cam.classList.toggle("small"); }); }
+  { const b=document.getElementById("mon-ptt"), dn=(e)=>{ e.preventDefault(); if(this.role==="dir") return; Voice.role=this.role; Voice.send=(m)=>this.send(m); Voice.press(); }, up=()=>Voice.release();
+   b.addEventListener("pointerdown",dn); b.addEventListener("pointerup",up); b.addEventListener("pointerleave",up); b.addEventListener("pointercancel",up);
+   addEventListener("keydown",e=>{ if(e.code!=="Space"||e.repeat||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"")) return; dn(e); });
+   addEventListener("keyup",e=>{ if(e.code==="Space") up(); }); }   // 声の無線: 押している間だけ (監督は聞くだけ)
   document.getElementById("mon-page").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) this.setPage(b.dataset.p); });
   if(typeof MonMeter!=="undefined") MonMeter.bind();
   this.setPage(new URLSearchParams(location.search).get("page")==="meter"? "meter" : "std",true);
@@ -113,6 +133,13 @@ const Monitor={
   if(!first){ this.view= r==="base"? "all" : "near"; this._near=undefined; try{ history.replaceState(null,"",location.pathname+location.search.replace(/([?&])role=[a-z]+/,"$1role="+r).replace(/^(?!.*role=)(.*)$/,"$1&role="+r)+location.hash); }catch(e){} }
   document.querySelectorAll("#mon-mv button").forEach(x=>x.classList.toggle("on",x.dataset.v===this.view));
   this.top(); this.order(); this.aheadUI(); setTimeout(()=>this.drawAll(),0); },
+ /* 監督: 出来事を送る (ドライバー側の Director.fire) */
+ dirFire(k,sg){ const v=(id)=>+(document.getElementById(id)||{}).value, o={};
+  if(k==="volt") o.dv=Math.abs(v("dir-dv")||8)*(sg<0?-1:1);
+  if(k==="squall"||k==="cloud"){ o.in=v("dir-in"); o.dur=v("dir-dur"); }
+  if(k==="cross"){ o.ms=v("dir-ms"); o.min=v("dir-min"); o.side=sg<0?-1:1; } if(k==="gust") o.ms=Math.max(10,v("dir-ms")+6);
+  this.send({t:"ev",k,o}); const b=document.querySelector(`#mon-dir button[data-k="${k}"]${sg?`[data-s="${sg}"]`:""}`), s=this.snap;
+  const L=document.getElementById("dir-log"); if(L){ const t=s? `Day${s.day} ${String(Math.floor(s.hour)).padStart(2,"0")}:${String(Math.floor(s.hour%1*60)).padStart(2,"0")} ${s.km.toFixed(1)} km` : ""; L.innerHTML=`<div>${t} ・ ${escHtml(b?b.textContent:k)}${o.dv?` ${o.dv>0?"+":""}${o.dv} V`:""}</div>`+L.innerHTML; } },
  warn(msg,u){ if(!msg) return; this.send({t:"warn",role:this.role,msg,u:u?1:0}); toast(`送りました: ${escHtml(msg)}`,"#34d399"); },
  warnText(){ const i=document.getElementById("mon-wt"), m=(i.value||"").trim(); if(!m) return; this.warn(m,document.getElementById("mon-wu").checked); i.value=""; },
  /* この先 (前方誘導車) */
