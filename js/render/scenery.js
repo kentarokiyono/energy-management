@@ -397,11 +397,12 @@ rural(ctx){
    for(let i=0;i<n0;i++){
     const s=rndr(s0,s1), km=this.kmOfS(view,s);
     const w=this.floraWeights(km)[sp]||0;
-    if(rnd()>w) continue;
+    const u=rnd(); if(u>w*3) continue;   // (衛星の土地の種類で最大 3 倍まで増える分を見込んで、先に粗く間引く)
     const small=(sp==="spinifex"||sp==="grass"||sp==="saltbush"||sp==="rock");
     const minOff= small? 2.5 : 9;
     const maxOff= sp==="grass"? 90 : small? 170 : 560;
     const off=sd*(SH+minOff+Math.pow(rnd(),small?1.7:1.3)*(maxOff-minOff));
+    if(u>w*(typeof LandCover!=="undefined"&&LandCover.OF[sp]? LandCover.k(km,sd,off,LandCover.OF[sp]) : 1)) continue;   // 衛星画像の土地の種類 (この側・この距離で多いか少ないか)
     if((sp==="spinifex"||sp==="grass")&&Math.abs(off)<SH+Grass.OFF1&&typeof Grass!=="undefined") continue;   // 近くの草は js/render/grass.js が細かく置く
     const q=this.at(view,s,off);
     if(q.blocked||this.salt(km,off)) continue;

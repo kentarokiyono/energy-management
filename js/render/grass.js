@@ -46,11 +46,12 @@ const Grass={
   if(tot<0.05) return out;
   const k=typeof GFX!=="undefined"? GFX.cur().density : 1, SH=view.SHOULDER;
   let seed=(i*2654435761)>>>0; const rnd=()=>{ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; };
-  const n=Math.round(Math.min(1.4,tot)*(0.45+0.6*bio.cov)*200*k);
+  const n=Math.round(Math.min(1.4,tot)*(0.45+0.6*bio.cov)*200*k*1.6);   // (衛星の草地の多さで間引く分を見込む)
   const c=new THREE.Color();
   for(let j=0;j<n;j++){
    const sd=rnd()<0.5?-1:1, off=sd*(SH+this.OFF0+Math.pow(rnd(),1.45)*(this.OFF1-this.OFF0)), s=s0+rnd()*this.CELL;
    if(Scenery.salt(km,off)) continue;
+   if(typeof LandCover!=="undefined"&&LandCover.ok()&&rnd()*1.6>LandCover.k(km,sd,off,"grass")) continue;   // 衛星画像の草地の多さ (この側)
    const q=Scenery.at(view,s,off); if(!Number.isFinite(q.y)) continue;
    // まばらにまとまる (広い濃淡)
    if(vnoise(q.x*0.045+1.3,q.z*0.045-2.1)<0.18+0.3*(1-bio.cov)) continue;
