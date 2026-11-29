@@ -790,10 +790,11 @@ if(osmCurv!==null){ g.curv=0; g.targetCurv=0; g.curvRemain=60; this.geoOff=null;
 // 圧縮区間 (画面 1 m = 実際の数十 m) では実際の曲がりをそのまま描くと急になりすぎるので、曲がりの強さに上限を付ける
 if(typeof Geo!=="undefined"&&Geo.ok&&P.mode==="race"&&!(P.event&&typeof EventGame!=="undefined"&&EventGame.hilly)){
  if(this.geoHold!=null&&km<this.geoHold){ g.curv=0; return {grade:g.grade,curv:0}; }
- const w=zone?0.3:1.5, a=Math.max(0,km-w), b=Math.min(TOTAL_KM,km+w), la=Geo.lat(a), lb=Geo.lat(b), B=Math.atan2((Geo.lon(b)-Geo.lon(a))*Math.cos(la*Math.PI/180),lb-la);
+ // 時間 ×1 (実寸) で道路の細かい形があれば、OSM の線のカーブをほぼそのまま (前後 100 m の方位・半径 120 m まで)
+ const fine=Route.base<=1&&Geo.shape, w=fine?0.1:zone?0.3:1.5, B=fine? Geo.sBearing(km,w) : (()=>{ const a=Math.max(0,km-w), b=Math.min(TOTAL_KM,km+w), la=Geo.lat(a), lb=Geo.lat(b); return Math.atan2((Geo.lon(b)-Geo.lon(a))*Math.cos(la*Math.PI/180),lb-la); })();
  if(this.geoOff==null||this.geoHold!=null){ this.geoOff=lastH-B; this.geoHold=null; }
- const err=Math.atan2(Math.sin(this.geoOff+B-lastH),Math.cos(this.geoOff+B-lastH)), kmax=zone?1/150:1/450;
- const curv=clamp(err/(zone?40:120),-kmax,kmax); g.curv=curv; return {grade:g.grade,curv};
+ const err=Math.atan2(Math.sin(this.geoOff+B-lastH),Math.cos(this.geoOff+B-lastH)), kmax=fine?1/120:zone?1/150:1/450;
+ const curv=clamp(err/(fine?25:zone?40:120),-kmax,kmax); g.curv=curv; return {grade:g.grade,curv};
 }
 // 等倍ゾーン(町中)は直線、それ以外は緩いカーブを自動生成
 g.curvRemain-=this.SEG;

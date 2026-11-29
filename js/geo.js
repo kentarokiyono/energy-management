@@ -10,7 +10,11 @@ const Geo={
   const n=this.el.length; this.gr=new Float32Array(n);
   for(let i=0;i<n;i++){ const a=Math.max(0,i-1), b=Math.min(n-1,i+1); this.gr[i]=(this.el[b]-this.el[a])/((b-a)*this.se*1000); }
   this.ok=true;
+  if(typeof ROUTE_SHAPE!=="undefined"){ this.SLA=und(ROUTE_SHAPE.lat,1e5); this.SLO=und(ROUTE_SHAPE.lon,1e5); this.ss=ROUTE_SHAPE.step; this.shape=true; }   // 道路の細かい形 (100 m ごと。画面のカーブ用)
  },
+ /* 細かい形の方位 (km の前後 w km)。無ければ 500 m ごとの位置で */
+ sBearing(km,w){ const a=Math.max(0,km-w), b=Math.min(TOTAL_KM,km+w), L=this.shape? (k)=>this.f(this.SLA,this.ss,k) : (k)=>this.lat(k), O=this.shape? (k)=>this.f(this.SLO,this.ss,k) : (k)=>this.lon(k);
+  const la=L(a), lb=L(b); return Math.atan2((O(b)-O(a))*Math.cos(la*Math.PI/180),lb-la); },
  f(arr,step,km){ const x=clamp(km,0,(arr.length-1)*step)/step, i=Math.min(arr.length-2,Math.floor(x)), t=x-i; return arr[i]+(arr[i+1]-arr[i])*t; },
  elev(km){ return this.f(this.el,this.se,km); },
  grade(km){ return this.f(this.gr,this.se,km); },
