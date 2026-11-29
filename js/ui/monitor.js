@@ -58,6 +58,7 @@ const Monitor={
   else if(d.t==="fc"){ this.fc=d; this.forecast(); this.drawChart(); }
   else if(d.t==="radio"){ const L=this.rec[this.rec.length-1]; if(L) L.memo=(L.memo?L.memo+" / ":"")+`${d.who||""}: ${d.msg}`; this.radio.unshift(d); this.radio.length=Math.min(this.radio.length,40); this.radioUI(); }
   else if(d.t==="mode") this.modeUI(d.mode);
+  else if(d.t==="vox"){ if(typeof Voice!=="undefined") Voice.play(d); }   // 声の無線
   else if(d.t==="cam"&&typeof d.img==="string"&&d.img.startsWith("data:image/jpeg")){ const im=document.getElementById("mon-cam-img"), st=document.getElementById("mon-cam-st"); if(im){ im.src=d.img; st.style.display="none"; }
    clearTimeout(this._camTo); this._camTo=setTimeout(()=>{ if(st) st.style.display=""; },4000); }   // 車載カメラ (4 秒届かなければ「映像なし」)
  },
@@ -90,6 +91,7 @@ const Monitor={
     <button class="btn" data-k="gust">突風</button><span class="dl">横風 <input id="dir-ms" type="number" value="12" min="1" max="30" style="width:52px"> m/s・<input id="dir-min" type="number" value="10" min="1" style="width:52px"> 分</span><button class="btn" data-k="cross" data-s="1">右から</button><button class="btn" data-k="cross" data-s="-1">左から</button></div>
    <div class="dg"><b>道路</b><button class="btn" data-k="animal">動物の飛び出し</button><button class="btn" data-k="rtFront">対向のロードトレイン</button><button class="btn" data-k="rtBack">後ろからロードトレイン</button><button class="btn" data-k="slowCar">前に遅い車</button></div>
    <div class="dim" id="dir-log" style="margin-top:6px;font-size:12px"></div></section>
+  <div id="mon-pttw"><span id="mon-vox" style="visibility:hidden"></span><button class="btn" id="mon-ptt">🎙 押して話す</button></div>
   <div id="mon-cam" class="small"><img id="mon-cam-img" alt=""><span id="mon-cam-st">映像なし</span><button class="btn" id="mon-cam-x" title="隠す">×</button></div>
   <section class="kpis" id="mon-kpi"></section>
   <section class="card" id="mon-ahead"><div class="ch">${ic("flag")}この先</div><div id="mon-aheadb" class="ahead"><div class="dim">待っています…</div></div></section>
@@ -107,6 +109,10 @@ const Monitor={
   document.getElementById("mon-role").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) this.setRole(b.dataset.r); });
   document.getElementById("mon-dir").addEventListener("click",e=>{ const b=e.target.closest("button[data-k]"); if(b) this.dirFire(b.dataset.k,+(b.dataset.s||0)); });
   { const cam=document.getElementById("mon-cam"); cam.addEventListener("click",e=>{ if(e.target.id==="mon-cam-x"){ cam.classList.add("off"); return; } cam.classList.remove("off"); cam.classList.toggle("small"); }); }
+  { const b=document.getElementById("mon-ptt"), dn=(e)=>{ e.preventDefault(); if(this.role==="dir") return; Voice.role=this.role; Voice.send=(m)=>this.send(m); Voice.press(); }, up=()=>Voice.release();
+   b.addEventListener("pointerdown",dn); b.addEventListener("pointerup",up); b.addEventListener("pointerleave",up); b.addEventListener("pointercancel",up);
+   addEventListener("keydown",e=>{ if(e.code!=="Space"||e.repeat||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"")) return; dn(e); });
+   addEventListener("keyup",e=>{ if(e.code==="Space") up(); }); }   // 声の無線: 押している間だけ (監督は聞くだけ)
   document.getElementById("mon-page").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) this.setPage(b.dataset.p); });
   if(typeof MonMeter!=="undefined") MonMeter.bind();
   this.setPage(new URLSearchParams(location.search).get("page")==="meter"? "meter" : "std",true);

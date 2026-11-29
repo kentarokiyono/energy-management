@@ -49,7 +49,7 @@ const Tele={
     if(m&&m.t==="ping") return;
     if(m&&m.t==="bye"){ c.open=false; this.lconns.delete(d.from); this.conns=this.conns.filter(x=>x!==c); this.status(this.conns.length?`監視 ${this.conns.length} 台とつながっています`:"監視を待っています"); return; }
     if(!c.ok){ if(m&&m.t==="hello"&&m.k===this.lkey){ c.ok=true; this.conns.push(c); this.send(c,this.init()); this.t30=-1e9; this.status(`監視 ${this.conns.length} 台とつながっています`); Radio.push("テレメトリの監視画面 (この PC) がつながりました","チーフ"); } return; }
-    this.recv(m); };
+    this._from=c; this.recv(m); this._from=null; };
    this.on=true; this.status("監視画面を開いています");
   }
   const role=this.role||"base", u=`${location.origin}${location.pathname}?tm=${this.lid}&role=${role}#k=${this.lkey}`;
@@ -63,7 +63,7 @@ const Tele={
   c.ok=false;
   c.on("data",(d)=>{ if(!d||typeof d!=="object") return;
    if(!c.ok){ if(d.t==="hello"&&d.k===this.key){ c.ok=true; this.conns.push(c); this.send(c,this.init()); this.t30=-1e9; this.status(`監視 ${this.conns.length} 台とつながっています`); Radio.push("テレメトリの監視端末がつながりました","チーフ"); } else c.close(); return; }
-   this.recv(d); });
+   this._from=c; this.recv(d); this._from=null; });
   c.on("close",()=>{ this.conns=this.conns.filter(x=>x!==c); this.status(this.conns.length?`監視 ${this.conns.length} 台とつながっています`:"監視端末を待っています"); });
  },
  send(c,m){ try{ if(c.open) c.send(m); }catch(e){} },
@@ -73,6 +73,7 @@ const Tele={
  recv0(d){
   if(d.t==="mode"&&["auto","manual","voice"].includes(d.mode)){ if(XT()&&d.mode==="auto") d.mode="voice"; Orders.setMode(d.mode); this.all({t:"mode",mode:Orders.mode}); }
   else if(d.t==="order"&&Number.isFinite(+d.v)&&Number.isFinite(+d.I)) Orders.manual(clamp(Math.round(+d.v),10,160),clamp(+d.I,0,200));
+  else if(d.t==="vox"){ if(typeof Voice!=="undefined") Voice.play(d); for(const c of this.conns) if(c!==this._from) this.send(c,d); }   // 声の無線: ドライバーが聞き、ほかの監視端末へ回す
   else if(d.t==="ev"&&typeof d.k==="string"&&typeof Director!=="undefined") Director.fire(d.k,d.o&&typeof d.o==="object"?d.o:{});   // 監督が状況を起こす
   else if(d.t==="warn"&&typeof d.msg==="string"&&d.msg.trim()){   // 監視側 (前方誘導車・後方追走車・戦略班) からの警告 → 無線で読み上げ
    const who=Tele.WHO[d.role]||"戦略班", msg=d.msg.replace(/[<>]/g,"").trim().slice(0,120);
