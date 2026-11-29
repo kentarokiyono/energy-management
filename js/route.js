@@ -201,7 +201,39 @@ apply(){
   // ノートに無い OSM の信号も置く (等倍ゾーンの交差点)
   for(const k of t.sig||[]){ if(!RN_EVENTS.some(e=>(e.k==="signal"||e.k==="pedlight")&&Math.abs(e.km-k)<0.06)) RN_EVENTS.push({km:k,k:"signal",t:"(OSM) Traffic lights",osm:true}); }
  }
+ this.mergeAttrs();
  RP_MANEUVERS.sort((a,b)=>a.km-b.km); RN_EVENTS.sort((a,b)=>a.km-b.km);
+},
+/* 町の外: OSM の道路の属性 (js/data/route-osm-attrs.js。km はノートに合わせ済み) をノートの出来事に混ぜる。方針 (tools/osm_conflicts.py):
+ 信号・キャトルグリッド・踏切・橋は、ノートの物から 1 km 以内の同じ種類の OSM の物があればその位置へ。片方だけの物は両方残す。
+ 脇道は、ノートに無い大きい道 (trunk/primary/secondary/tertiary) を足す。速度はノートの値のまま (OSM の変わり目は足さない) */
+mergeAttrs(){
+ if(typeof OSM_ATTRS==="undefined"||!OSM_ATTRS.pts) return;
+ const out=(k)=>!this.townAt(k), A=OSM_ATTRS;
+ const osm={signal:[],grid:[],rail:[],bridge:[]};
+ for(const [k,t] of A.pts) if(out(k)&&osm[t]) osm[t].push({km:k,t:""});
+ let pb=false; for(const [a,,t] of A.seg){ const b=t.bridge==="yes"||t.bridge==="viaduct"; if(b&&!pb&&out(a)) osm.bridge.push({km:a,t:t.name||""}); pb=b; }
+ const kindOf=(e)=>{   // ノートの出来事 → 比べる種類 (踏切ではない鉄道の橋・立体交差、上を道が通る橋は比べない)
+  if(e.k==="signal"||e.k==="grid") return e.k;
+  if(e.k==="rail") return /level crossing|rail(way)? crossing(?!.*overpass)/i.test(e.t||"")? "rail" : null;
+  if(e.k==="bridge"||e.k==="river") return /overhead|overpass|over road|over train/i.test(e.t||"")? null : "bridge";
+  return null; };
+ const NAME={signal:"Traffic lights",grid:"Cattle grid",rail:"Railway level crossing",bridge:"Bridge"};
+ for(const kind in osm){
+  const O=osm[kind], used=new Set();
+  const N=RN_EVENTS.filter(e=>!e.osm&&out(e.km)&&kindOf(e)===kind).sort((a,b)=>a.km-b.km);
+  for(const e of N){ let bi=-1, bd=1.0;
+   for(let i=0;i<O.length;i++){ if(used.has(i)) continue; const d=Math.abs(O[i].km-e.km); if(d<=bd){ bd=d; bi=i; } }
+   if(bi>=0){ used.add(bi); e.noteKm=e.km; e.km=O[bi].km; e.osmAttr=true; } }
+  O.forEach((o,i)=>{ if(!used.has(i)) RN_EVENTS.push({km:o.km,k:kind,t:`(OSM) ${NAME[kind]}${o.t?" "+o.t:""}`,osm:true,osmAttr:true}); });
+ }
+ const MAJOR=/^(trunk|primary|secondary|tertiary)$/, seen=new Set();
+ const nside=RN_EVENTS.filter(e=>e.k==="sideroad").map(e=>e.km), sig=RN_EVENTS.filter(e=>e.k==="signal").map(e=>e.km);   // 信号の交差点は景色が交差道路を作る
+ for(const [k,sd,name,hw] of A.side||[]){
+  if(!MAJOR.test(hw)||!out(k)||nside.some(x=>Math.abs(x-k)<=0.3)||sig.some(x=>Math.abs(x-k)<=0.15)) continue;
+  const key=sd+"|"+name+"|"+Math.round(k*10); if(seen.has(key)) continue; seen.add(key);
+  RN_EVENTS.push({km:k,k:"sideroad",t:`(OSM) ${name}`,v:sd==="R"?"R":"L",osm:true,osmAttr:true});
+ }
 },
 };
 OsmRoute.init();
