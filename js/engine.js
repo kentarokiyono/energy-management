@@ -280,6 +280,7 @@ s.wGust=lerp(gu.g0,gu.g1,gu.acc/GD); s.wDirDev=lerp(gu.d0,gu.d1,gu.acc/GD);
 const w=Model.wind(prof.lat,prof.lon,s.dayOfYear,s.hour);   // 平均の風 (気候値か 2025 年の天気) + 突風・風向の揺らぎ
 s.windSpeed=Math.max(0,w.ms*(1+w.gK*s.wGust)); s.windDirWorld=w.toward+w.dK*s.wDirDev;
 const sw=typeof Scenario!=="undefined"&&Scenario.wind(s,prof); if(sw){ s.windSpeed=sw.ms; s.windDirWorld=sw.to; }   // 練習シナリオの横風
+if(s.dirWind){ const dw=s.dirWind, a=(s.day-1)*24+s.hour; if(a>=dw.until) s.dirWind=null; else { const k=dw.gust? Math.sin(Math.PI*clamp((a-dw.t0)/(dw.until-dw.t0),0,1)) : 1; s.windSpeed=Math.max(s.windSpeed*(dw.gust?1:0),dw.ms*k+(dw.gust?s.windSpeed:0)); s.windDirWorld=prof.bearing-dw.rel*Math.PI/2; } }   // 監督の突風・横風 (rel=1: 右から左へ)
 const stw=typeof Storm!=="undefined"&&Storm.wind(s); if(stw){ s.windSpeed=stw.ms; s.windDirWorld=stw.to; }   // レース中の暴風雨
 }
 s.hour+=dtS/3600;
@@ -291,7 +292,10 @@ s.v=Math.max(0,s.v-4*dtR);
 if(s.fireSec>6){ showResult(); }
 return;
 }
-if(s.weather&&s.weather.storm){}   // 暴風雨の間は Storm が天気を決める
+const dWx=s.dirWx&&s.dirWx.find(w=>{ const a=(s.day-1)*24+s.hour; return a>=w.start&&a<w.start+w.dur; });   // 監督が起こした天気 (無線では知らせない)
+if(dWx){ if(!s.weather||!s.weather.dir) s.weather={type:dWx.type,factor:dWx.factor,dir:true}; }
+else if(s.weather&&s.weather.dir) s.weather=null;
+else if(s.weather&&s.weather.storm){}   // 暴風雨の間は Storm が天気を決める
 else if(RealWx.on()){
  const pr=profileAt(s.km), cc=RealWx.at("cc",pr.lat,pr.lon,s.dayOfYear,s.hour)||0, typ= cc>=85?"cloud":null;
  if(typ&&!s.weather){ s.weather={type:"cloud",factor:1,real:true}; Radio.push(`雲が厚くなってきました (雲量 ${cc.toFixed(0)} %)。発電量低下に注意`,"偵察車"); }
@@ -364,6 +368,7 @@ Phys.motorRk=Model.motorRk(s.Tmot);
 const rho=Phys.airDensity(prof.elev,Tamb); s.lastRho=rho;
 let Psolar=Model.pv(sol.G,sol.alt,tilted,Tcell);
 if(s.fault&&s.fault.type==="solar") Psolar*=0.3;
+if(s.vFault&&s.vFault.dv>0&&s.soc+s.vFault.dv/(PRO.vFull-PRO.vEmpty)>=0.97) Psolar*=0.25;   // 電圧の上振れ: 満充電と見なして発電を絞る
 if(s.disconnected) Psolar=0;
 s.lastGeff=sol.G; s.lastTcell=Tcell; s.lastSolar=Psolar; s.sunAlt=sol.alt; s.sunAz=sol.az; s.Tamb=Tamb;
 if(typeof Cabin!=="undefined") Cabin.step(s,dtS);   // 車内温度・ドライバーの疲れ (js/cabin.js)
@@ -381,9 +386,9 @@ if(s.brakePhys>0.05||s.brakeRegen>0.05){ thr=0; s.throttleSet=0; }
 let ampLimit=motorMaxA(s.powerMode);
 if(s.boostT>0)ampLimit*=1.25; // 🚀BOOST
 if(s.fault&&s.fault.type==="accel") ampLimit*=0.3;
-if(s.bmsOn){
-if(s.soc<=0.05) ampLimit=Math.min(ampLimit,6);
-if(s.soc<=0.003) ampLimit=0;
+if(s.bmsOn){ const socB=s.soc+(s.vFault?s.vFault.dv/(PRO.vFull-PRO.vEmpty):0);   // 電圧の下振れ: BMS が早く電池切れと見なす
+if(socB<=0.05) ampLimit=Math.min(ampLimit,6);
+if(socB<=0.003) ampLimit=0;
 if(s.Tbat>55) ampLimit*=clamp(1-(s.Tbat-55)/10,0,1); // 高温ディレーティング
 if(s.Tmot>140) ampLimit*=clamp(1-(s.Tmot-140)/20,0,1); // モーターの高温
 }
@@ -443,7 +448,7 @@ if(s.fault&&s.fault.type==="aux") Paux+=150;
 const Pnet = s.disconnected ? 0 : (Pmotor+Paux-Psolar);
 const bs=Model.battStep(s.soc,s.Tbat,Pnet,dtS), Voc=bs.Voc, R=bs.R, Ibat=bs.I;
 const Vterm=Math.max(0,Voc-Ibat*R);
-s.lastVterm=Vterm;
+s.lastVterm=Vterm+(s.vFault?s.vFault.dv:0);   // 監督の「電圧異常」: 計測の電圧がずれる (表示・テレメトリ・電流の計算)
 { // 電池温度: ジュール熱 - 放熱(走行風で強制換気)
 const UA=PRO.battUA*(1+0.04*s.v);
 s.Tbat+=(Ibat*Ibat*R-UA*(s.Tbat-Tamb))/Math.max(1000,PRO.battCth)*dtS;

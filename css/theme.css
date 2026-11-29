@@ -467,7 +467,7 @@ body.mon-on #setup-screen, body.mon-on #game-container, body.mon-on #fade{ displ
 #mon .card{ background:var(--pn); border:1px solid var(--ln); padding:10px 12px; min-width:0; }
 /* 計測ページ (明るい背景・濃い文字。日なたの車内で読める) */
 body:not(.mon-meter) #mon-meter{ display:none; }
-body.mon-meter #mon > section:not(#mon-meter){ display:none; }
+body.mon-meter #mon > section:not(#mon-meter):not(#mon-dir){ display:none; }
 body.mon-meter #mon{ max-width:none; }
 #mon #mon-meter{ grid-column:1/-1; background:#e9e9e9; color:#111; border-color:#bbb; }
 #mon #mon-meter label{ color:#222; }
@@ -873,3 +873,12 @@ body.xt-on #m-bar, body.xt-on #bottom-hud, body.xt-on #chart-panel, body.xt-on #
 body.xt-on #ot-pop, body.xt-on #map-ov, body.xt-on #t-spd, body.xt-on #em-panel, body.xt-on #hud-tm, body.xt-on #fps-meter,
 body.xt-on #hud-netp, body.xt-on #detail-tog, body.xt-on #hud-detail, body.xt-on #event-hud, body.xt-on #ask-panel, body.xt-on #test-hud{ display:none!important; }
 body.mon-x #mon-mode button[data-m="auto"], body.mon-x #mon-plan{ display:none!important; }   /* エクストリームの監視画面: 自動の指示・戦略のまとめは出さない */
+/* 監督の欄 (出来事を起こす) と 車載カメラ */
+#mon:not(.r-dir) #mon-dir{ display:none; } #mon.r-dir #mon-warn{ display:none; } #mon #mon-dir{ grid-column:1/-1; }
+#mon-dir .dg{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:6px 0; } #mon-dir .dg b{ min-width:48px; font-size:13px; } #mon-dir .dl{ font-size:12px; color:var(--tx2); }
+#mon-dir input{ background:var(--bg); color:var(--tx); border:1px solid var(--ln); padding:2px 4px; } #mon-dir .btn{ padding:4px 9px; font-size:12px; } #mon-dir .btn.u{ border-color:#ef4444; }
+#mon-cam{ position:fixed; right:12px; bottom:12px; z-index:60; width:480px; aspect-ratio:16/9; background:#000; border:2px solid #444; cursor:pointer; box-shadow:0 4px 16px rgba(0,0,0,.5); }
+#mon-cam.small{ width:240px; } #mon-cam.off{ width:auto; aspect-ratio:auto; } #mon-cam.off img, #mon-cam.off #mon-cam-st, #mon-cam.off #mon-cam-x{ display:none; } #mon-cam.off::after{ content:"カメラ"; color:#ddd; font-size:12px; padding:4px 8px; display:block; }
+#mon-cam img{ width:100%; height:100%; object-fit:cover; display:block; } #mon-cam-st{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#888; font-size:12px; }
+#mon-cam-x{ position:absolute; right:2px; top:2px; padding:0 6px!important; font-size:12px; line-height:18px; }
+@media (max-width:760px){ #mon-cam{ position:sticky; top:0; right:auto; width:100%; } #mon-cam.small{ width:50%; } }
