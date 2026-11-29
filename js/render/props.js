@@ -274,6 +274,48 @@ midrise(bs,x,y,z,ry){ // ダーウィン中心部に多い 3〜8 階の建物 (�
  const [vx,vz]=L(0,-d/2-1.7); bs.get("corr").add(tpl("box"),M4(vx,y+3.5,vz,w,0.12,3.4,ry,0.04,0),linCol(rndPick([0xd9d6c8,0x8d3b2a,0x2f5d50,0x39424a]),0.04));
  for(let k=0;k<=4;k++){ const [px,pz]=L(-w/2+k*w/4,-d/2-3.2); bs.get("solid").add(tpl("box"),M4(px,y,pz,0.14,3.45,0.14,ry),linCol(0x2e3a35)); }
 },
+/* 衛星画像の建物の形 (js/data/route-buildings.js) に合わせた建物。長さ L (ローカル x)・幅 W (ローカル z)、ローカル -z が道の側。
+ H: 壁の高さ。o: {kind:'house'|'small'|'big'|'tall', reg:'adl'|'dwn'|'out', det: 細部, shop: 店の前面}。乱数は位置から (rnd() は使わない) */
+footprint(bs,x,y,z,ry,L,W,H,o){
+ let sd=(Math.abs(Math.floor(x*7.3+z*13.1))%9973)+1; const r=()=>((sd=(sd*16807)%2147483647)/2147483647), pick=a=>a[Math.floor(r()*a.length)];
+ const cos=Math.cos(ry), sin=Math.sin(ry), Lf=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos], k=o.kind, y0=y-0.6;
+ if(k==="small"){   // 物置・車庫
+  bs.get("corr").add(boxMetric(L,H+0.6,W,1,1),M4(x,y0,z,1,1,1,ry),linCol(pick([0xc4c7c6,0x9aa39b,0xd9d6c8,0x6f7d6e,0xb7a589])));
+  bs.get("corr").add(tpl("gable"),M4(x,y+H,z,W+0.3,Math.min(0.6,W*0.12),L+0.3,ry+Math.PI/2),linCol(0xb7b9b4,0.04),2); return; }
+ if(k==="tall"){   // 高い建物 (事務所・集合住宅)
+  const resi=r()<0.5;
+  bs.get(resi?"resi":"office").add(boxMetric(L,H+0.6,W,6,resi?6.4:7),M4(x,y0,z,1,1,1,ry),linCol(pick([0xf3ead7,0xe8d9bd,0xf2f0ea,0xe0ecf2,0xd9e2e4,0xcfe0ea])));
+  bs.get("solid").add(tpl("box"),M4(x,y+H,z,L*0.5,1.6,W*0.5,ry),linCol(0xbfc3c5));
+  if(o.det){ const [fx,fz]=Lf(0,-W/2-0.05); bs.get("shop").add(boxMetric(L-0.6,3.6,0.06,8,4),M4(fx,y,fz,1,1,1,ry),linCol(0xffffff)); }
+  return; }
+ if(k==="big"){   // 倉庫・店・学校など (低い大きな建物)
+  bs.get("corr").add(boxMetric(L,H+0.6,W,1,1),M4(x,y0,z,1,1,1,ry),linCol(pick([0xd9d6c8,0x9aa39b,0xb7b9b4,0xe4e2d5,0xc9c4b6,0xd6c7a8]),0.04));
+  bs.get("corr").add(tpl("gable"),M4(x,y+H,z,W+0.4,Math.min(1.8,W*0.07),L+0.4,ry+Math.PI/2),linCol(pick([0xc4c7c6,0xb7b9b4,0xd9d6c8,0x8d3b2a]),0.04),6);
+  if(!o.det) return;
+  if(o.shop){   // 通り沿いの店: ガラスの前面・看板・歩道の上のひさし
+   const n=Math.max(1,Math.round(L/9)), bw=L/n;
+   for(let i=0;i<n;i++){ const lx=-L/2+bw*(i+0.5), [fx,fz]=Lf(lx,-W/2-0.04);
+    bs.get("shop").add(boxMetric(bw-0.3,Math.min(4,H),0.06,8,4),M4(fx,y,fz,1,1,1,ry),linCol(0xffffff));
+    bs.get("solid").add(tpl("box"),M4(fx-sin*0.02,y+H-0.9,fz-cos*0.02,bw,0.9,0.25,ry),linCol(pick([0xc0392b,0x1f5f9b,0xe5b324,0x2e7d4f,0xf0f0f0,0x333333]))); }
+   const [vx,vz]=Lf(0,-W/2-1.5); bs.get("corr").add(tpl("box"),M4(vx,y+3.1,vz,L,0.1,3,ry,0.05,0),linCol(pick([0xd9d6c8,0x9aa39b,0x8d3b2a]),0.04));
+   for(let i=0;i<=n*2;i++){ const [px,pz]=Lf(-L/2+i*L/(n*2),-W/2-2.8); bs.get("solid").add(tpl("box"),M4(px,y,pz,0.12,3.05,0.12,ry),linCol(0x2e3a35)); }
+  } else {   // 巻き上げの戸
+   const [dx,dz]=Lf(r()*L*0.4-L*0.2,-W/2-0.05); bs.get("solid").add(tpl("box"),M4(dx,y,dz,Math.min(5,L*0.3),Math.min(4.4,H-0.5),0.1,ry),linCol(0x55595c)); }
+  return; }
+ // 家
+ const adl=o.reg==="adl", wc= adl? pick([0xb6644a,0xc98a62,0xd8c3a0,0x9a5640,0xc4b59a]) : pick([0xe6dccb,0xd8cbb2,0xc9d2c8,0xe2d4bd,0xf1eee4,0xdfe8e2]);
+ bs.get(adl?"brick":"solid").add(adl?boxMetric(L,H+0.6,W,2,2):tpl("box"),adl?M4(x,y0,z,1,1,1,ry):M4(x,y0,z,L,H+0.6,W,ry),linCol(wc,0.04));
+ const tile=adl&&r()<0.5, ov=o.reg==="out"?1.6:0.6;
+ bs.get(tile?"tile":"corr").add(tpl("hiproof"),M4(x,y+H,z,W+ov,Math.min(2.4,W*(o.reg==="dwn"?0.12:0.22)),L+ov,ry+Math.PI/2),
+  linCol(tile? pick([0xa64b2c,0x8f3e24,0xb35a34]) : pick([0xb7b9b4,0xa9aba6,0x8d3b2a,0x55635a,0x4d4f48,0xd9d6c8,0x6c7a83]),0.05),4);
+ if(!o.det) return;
+ const nw=Math.max(1,Math.min(4,Math.floor(L/4.5)));
+ for(let i=0;i<nw;i++){ const lx=-L/2+L*(i+0.5)/nw; if(nw>1&&Math.abs(lx)<0.9) continue; const [wx,wz]=Lf(lx,-W/2-0.05);
+  PR._frame(bs,wx+sin*0.03,y+0.9,wz+cos*0.03,ry,1.5,1.2);
+  bs.get("glass").add(tpl("box"),M4(wx,y+0.9,wz,1.5,1.2,0.08,ry),linCol(0x2c363a)); }
+ PR._detail(bs,Lf,ry,x,y,z,L,W,H,L+ov,W+ov,{doorX:nw>1?0:L*0.3});
+ if(o.reg==="out"&&r()<0.4){ const [tx,tz]=Lf(L/2+1.8,W/2-1.2); PR.tank(bs,tx,y,tz,0.9); }
+},
 shed(bs,x,y,z,ry){ // 工業団地の倉庫
  const w=rndr(18,34), d=rndr(20,40), h=rndr(5.5,8);
  const wc=rndPick([0xd9d6c8,0x9aa39b,0xb7b9b4,0x6f7d6e,0xe4e2d5]);
