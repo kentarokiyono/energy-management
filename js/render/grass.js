@@ -8,8 +8,8 @@
 const Grass={
  CELL:6, BACK:40, AHEAD:220, OFF0:1.2, OFF1:75, MAX:14000,
  mesh:null, cells:new Map(), dirty:false, mat:null, t:0,
- geo(){   // 株の形: 11 枚の細い葉を放射状に、外へ反らせる。aT = 根元 0 〜 先 1
-  const pos=[], tt=[], col=[], idx=[]; const N=34;   // 株の内側は立ち、外側ほど寝る (丸く密な株)
+ geo(N=34){   // 株の形: N 枚の細い葉を放射状に、外へ反らせる。aT = 根元 0 〜 先 1 (遠くの株は 12 枚: 数画素なので見た目は同じ)
+  const pos=[], tt=[], col=[], idx=[];   // 株の内側は立ち、外側ほど寝る (丸く密な株)
   for(let i=0;i<N;i++){ const f=((i*0.618)%1), a=i*2.399+Math.sin(i*7.3)*0.3, lean=0.1+0.85*f, h=(0.55+0.45*((i*0.37)%1))*(1.05-0.45*f), w=0.045;
    const ca=Math.cos(a), sa=Math.sin(a), px=-sa, pz=ca, b=pos.length/3;
    for(let k=0;k<=3;k++){ const t=k/3, r=lean*t*t*0.9+0.05, y=h*(t-0.12*t*t), ww=w*(1-t*0.85);
@@ -30,10 +30,12 @@ const Grass={
      transformed.xz+=uWind*s*0.10*aT*aT; }
    #endif`).replace("#include <lights_lambert_vertex>","#include <lights_lambert_vertex>\n#ifdef DOUBLE_SIDED\nvLightBack=vLightFront;\n#ifndef PHYSICALLY_CORRECT_LIGHTS\n#endif\nvIndirectBack=vIndirectFront;\n#endif"); };   // 葉の裏も表と同じ明るさ (裏側が黒く見えない)
   this.mat=mat;
-  const m=new THREE.InstancedMesh(this.geo(),mat,this.MAX); m.count=0; m.frustumCulled=false; m.receiveShadow=true; m.castShadow=false;
-  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(this.MAX*3),3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  view.scene.add(m); this.mesh=m; this.scene=view.scene; this.reset(); },   // 走り直し (新しい場面) では区画を作り直す
+  const mk=(g)=>{ const m=new THREE.InstancedMesh(g,mat,this.MAX); m.count=0; m.frustumCulled=false; m.receiveShadow=true; m.castShadow=false;
+   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+   m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(this.MAX*3),3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+   view.scene.add(m); return m; };
+  if(this.meshFar&&this.meshFar.parent) this.meshFar.parent.remove(this.meshFar);
+  this.mesh=mk(this.geo(34)); this.meshFar=mk(this.geo(12)); this.scene=view.scene; this.reset(); },   // 近く (70 m まで) と遠くで葉の枚数を変える   // 走り直し (新しい場面) では区画を作り直す
  reset(){ this.cells.clear(); this.dirty=true; },
  /* 区画 i (s = i·CELL) の株: [x,y,z, 回転, 横の大きさ, 縦の大きさ, r,g,b] の並び */
  cell(view,i){
@@ -64,20 +66,22 @@ const Grass={
  _m:new THREE.Matrix4(), _q:new THREE.Quaternion(), _e:new THREE.Euler(), _p:new THREE.Vector3(), _s:new THREE.Vector3(),
  update(view,es,dtR){
   const on=P.mode==="race"&&view.road&&view.scene&&!P.event;
-  if(!on){ if(this.mesh) this.mesh.visible=false; return; }
+  if(!on){ if(this.mesh) this.mesh.visible=false; if(this.meshFar) this.meshFar.visible=false; return; }
   if(!this.mesh||this.scene!==view.scene) this.build(view);
   if(this._road!==view.road){ this._road=view.road; this.reset(); }   // 道を作り直した (別の場所から走る)
-  this.mesh.visible=true;
+  this.mesh.visible=true; this.meshFar.visible=true;
+  { const c=view.camera.position; if(!this._lodP||Math.hypot(c.x-this._lodP.x,c.z-this._lodP.z)>10){ this._lodP={x:c.x,z:c.z}; this.dirty=true; } }   // 近く / 遠くの振り分けを 10 m ごとに
   if(this._gfx!==GFX.key()){ this._gfx=GFX.key(); this.reset(); }
   if(this._lastS!=null&&Math.abs(view.s-this._lastS)>400) this.reset(); this._lastS=view.s;   // 場所が飛んだ
   const a=Math.floor((view.s-this.BACK)/this.CELL), b=Math.floor((view.s+this.AHEAD)/this.CELL);
   for(const key of [...this.cells.keys()]) if(key<a||key>b){ this.cells.delete(key); this.dirty=true; }
   let made=0; for(let i=a;i<=b&&made<8;i++) if(!this.cells.has(i)){ this.cells.set(i,this.cell(view,i)); made++; this.dirty=true; }   // 1 フレームに 8 区画まで (重くならない)
-  if(this.dirty){ this.dirty=false; const M=this.mesh, cl=M.instanceColor.array; let n=0;
-   for(const arr of this.cells.values()) for(let j=0;j<arr.length&&n<this.MAX;j+=9,n++){
+  if(this.dirty){ this.dirty=false; const Ms=[this.mesh,this.meshFar], cnt=[0,0], cx=view.camera.position.x, cz=view.camera.position.z, R2=70*70;
+   for(const arr of this.cells.values()) for(let j=0;j<arr.length;j+=9){
+    const dx=arr[j]-cx, dz=arr[j+2]-cz, w=dx*dx+dz*dz<R2? 0 : 1, M=Ms[w], n=cnt[w]; if(n>=this.MAX) continue; const cl=M.instanceColor.array;
     this._e.set(0,arr[j+3],0); this._q.setFromEuler(this._e); this._p.set(arr[j],arr[j+1],arr[j+2]); this._s.set(arr[j+4],arr[j+5],arr[j+4]);
-    this._m.compose(this._p,this._q,this._s); M.setMatrixAt(n,this._m); cl[n*3]=arr[j+6]; cl[n*3+1]=arr[j+7]; cl[n*3+2]=arr[j+8]; }
-   M.count=n; M.instanceMatrix.needsUpdate=true; M.instanceColor.needsUpdate=true; }
+    this._m.compose(this._p,this._q,this._s); M.setMatrixAt(n,this._m); cl[n*3]=arr[j+6]; cl[n*3+1]=arr[j+7]; cl[n*3+2]=arr[j+8]; cnt[w]++; }
+   for(let w=0;w<2;w++){ const M=Ms[w]; M.count=cnt[w]; M.instanceMatrix.needsUpdate=true; M.instanceColor.needsUpdate=true; } }
   // 風: 横風の向きと強さでそよぐ
   this.t+=dtR; const u=this.mat.userData.u; u.uTime.value=this.t;
   const w=Math.min(1.6,0.4+Math.abs(es.lastCross||0)/8); u.uWind.value.set(Math.cos(view.ch)*w,Math.sin(view.ch)*w);
