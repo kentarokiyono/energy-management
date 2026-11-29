@@ -142,6 +142,11 @@ trackMinSpeed(s,dKm,dtS,lim){
  s.competing=false; s.nlcReason=`開けた道で時速 60 km を保てない (平均 ${avg.toFixed(0)} km/h)`;
  Radio.push(`競技外 (no longer competing): ${s.nlcReason}。走行は続けられますが、記録は参考扱いです。`,"Event Official"); toast("⚠ 競技外: 最低速度 60 km/h","#f59e0b");
 },
+/* 路面による転がり抵抗の倍率: 町のなめらかなアスファルト 0.92・郊外の粗いチップシール (小石を散らした舗装) 1.08・
+ OSM の路面の種類 (tools/fetch_osm_attrs.py で取ったデータがあるとき) を優先。濡れていると水を押しのける分 最大 +15 % */
+surfCrrK(s){ let k=1; const a=typeof OsmAttrs!=="undefined"&&OsmAttrs.surface? OsmAttrs.surface(s.km) : null;
+ if(a) k=a; else if(typeof biomeAt==="function") k=biomeAt(s.km).urban? 0.92 : 1.08;
+ return k*(1+0.15*(s.roadWet||0)); },
 /* 突風の強さの倍率: 地形 (開けた所は強く、木の多い所・町は弱く) と時刻 (昼の対流: 9〜17 時で強まり 13 時ころ最大) */
 gustK(s,prof){ let t=1; if(typeof biomeAt==="function"){ const b=biomeAt(s.km); t= b.urban? 0.7 : clamp(1.15-0.5*(b.cov||0),0.7,1.15); }
  const c=clamp(Math.sin(Math.PI*(s.hour-8)/10),0,1); return t*(0.75+0.45*c); },
@@ -362,7 +367,11 @@ if(s.Tbat==null) s.Tbat=Tamb;
 /* タイヤとモーターの温度 (ゲーム内時間で)。タイヤ: 走ると温まり 5 分ほどで落ち着く (冷えていると転がり抵抗が大きい)。
  モーター: 銅損・鉄損で温まり走行風で冷える (熱いと巻線の抵抗が増えて損失が増え、140 °C を超えると電流を絞る) */
 if(!Number.isFinite(s.Ttyre)) s.Ttyre=Tamb; if(!Number.isFinite(s.Tmot)) s.Tmot=Tamb;
-s.Ttyre+=(Model.tyreTempSS(Tamb,s.v)-s.Ttyre)*(1-Math.exp(-dtS/300));
+// 路面の温度: 日射で気温より上がる (晴れの昼で +20 °C ほど)、濡れていると上がらない。タイヤは気温と路面の間の温度に向かう
+s.Troad=Tamb+clamp((sol.G||0)/1000,0,1.1)*20*(1-0.8*(s.roadWet||0));
+s.Ttyre+=(Model.tyreTempSS(0.6*Tamb+0.4*s.Troad,s.v)-s.Ttyre)*(1-Math.exp(-dtS/300));
+// 路面の濡れ: スコールの中で濡れ (約 10 分で全部)、やんだら乾く (晴れで約 30 分)
+{ const rain=s.weather&&s.weather.type==="squall"; s.roadWet=clamp((s.roadWet||0)+(rain? dtS/600 : -dtS/1800*(0.4+0.6*clamp((sol.G||0)/800,0,1))),0,1); }
 /* タイヤの摩耗 [0〜1] (表示だけ。毎晩・タイヤ交換で新品): 走った距離 (寿命 1500 km の目安、道の外の土は 3 倍) とロック (1 秒で 1 %)・横すべり (1 秒で 0.3 %) */
 if(!Number.isFinite(s.tyreWear)) s.tyreWear=0;
 { const dk=Number.isFinite(s._wearKm)? Math.max(0,s.km-s._wearKm) : 0; s._wearKm=s.km;
@@ -381,7 +390,7 @@ const m=massTotal(), mEff=m+PRO.mRot;
 // 勾配は実際の標高 (ルートの標高データ) だけで計算する。見た目の道路の起伏は使わない
 const slope=(P.event&&typeof EventGame!=="undefined"&&EventGame.hilly&&View.road)? Math.atan(View.roadPoint(View.s).g||0) : prof.slope; s.physSlope=slope;   // イベントの Port Augusta 区間は見た目の坂がそのまま効く
 const rw=Model.relWind({ms:s.windSpeed,toward:s.windDirWorld},prof.bearing); s.lastHead=rw.head; s.lastCross=rw.cross;
-const rs=Model.resist(s.v,{m,Tamb,Ttyre:s.Ttyre,grade:Math.tan(slope)*(s.gear==="R"?-1:1),head:rw.head,cross:rw.cross,rho,gLat:s.gLat,crrK:s.burst? this.burstCrrK(s) : 1,aeroK:(1+((s.damage&&s.damage.aero)||0))*(1-(s.draftK||0))});   // 後退では坂の向きが逆。接触による破損で空気抵抗が増える
+const rs=Model.resist(s.v,{m,Tamb,Ttyre:s.Ttyre,grade:Math.tan(slope)*(s.gear==="R"?-1:1),head:rw.head,cross:rw.cross,rho,gLat:s.gLat,crrK:(s.burst? this.burstCrrK(s) : 1)*this.surfCrrK(s),aeroK:(1+((s.damage&&s.damage.aero)||0))*(1-(s.draftK||0))});   // 後退では坂の向きが逆。接触による破損で空気抵抗が増える
 const Froll=rs.roll, Fdrag=rs.drag, Fcorner=rs.corner, Fslope=rs.slope;
 s.lastYawDeg=rs.yaw*180/Math.PI;
 let thr=s.throttleSet;
