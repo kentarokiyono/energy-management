@@ -6,17 +6,19 @@
    2005〜2014 年: ERA5 (25 km) をルート上の位置で補間し、衛星と重なる 2015〜2025 年で求めた倍率 (地点 × 時刻 (時) ごと、直達・散乱別) で補正
                   (再解析の系統的な差を衛星にそろえる。日ごとの変動は ERA5 のまま)
    衛星の欠け (夜明け・夕方の一部など) も同じ補正した ERA5 で埋める
- 気温 t・風速 ws・風向 wd・最大瞬間風速 wg・雲量 cc: ERA5 (Open-Meteo, models=era5)、ルート上 25 km ごと (ERA5 の格子 0.25° とほぼ同じ)。全年同じモデル
+ 気温 t・風速 ws・風向 wd・最大瞬間風速 wg・雲量 cc: BARRA-C2 (気象局の領域再解析、約 4.4 km。tools/fetch_barra2.py で先に取る) を 10 km ごと。
+   BARRA-C2 が無ければ ERA5 (Open-Meteo, 25 km)。--wx barra2 / era5 で選べる。BARRA-C2 のときは 2014 年以前の日射の土台も BARRA-C2 (衛星で補正)
+   突風は BARRA-C2 が強めに出るので、横転の判定用に ERA5 との比 gustCal をヘッダーに持つ (js/trend-worker.js が掛ける)
  期間: 各年 8/22 0 時から 264 時間 (ACST, 毎正時。値はその前の 1 時間の平均 = Open-Meteo の約束)。weather-hist.js と同じ
  位置: js/data/route-geo.js (公式 km)
  あわせて js/data/weather-2025.js (ゲームの本戦の天気) も同じ細かさで書き直す (日射 5 km・衛星、気温・風 25 km)
  出典: Open-Meteo (CC BY 4.0) — ERA5 (Copernicus Climate Change Service)、衛星日射 (JMA Himawari, JAXA P-Tree)
- 使い方: python3 tools/fetch_hist_weather_fine.py [--rad-km 5] [--wx-km 25]   (取得は tools/real-cache/wx-fine/ に保存。途中で止めても続きから)
+ 使い方: python3 tools/fetch_barra2.py && python3 tools/fetch_hist_weather_fine.py [--rad-km 5] [--wx barra2|era5]   (取得は tools/real-cache/wx-fine/ に保存。途中で止めても続きから)
   Open-Meteo の無料の上限 (1 日 1 万回相当) に当たると、待ってから続ける
 
  形式 (little endian): "WXF1" + uint32 ヘッダー長 + ヘッダー (JSON: hours, years, locR, locW, vars{名前: {grid, type, scale}}) + 年ごと・項目ごとに [地点][時間] の値
 """
-import json, os, sys, time, struct, subprocess, urllib.request, urllib.parse
+import hashlib, json, os, sys, time, struct, subprocess, urllib.request, urllib.parse
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,8 +27,12 @@ UA = {"User-Agent": "solar-data-tool/1.0"}
 A = {"rad-km": 5.0, "wx-km": 25.0}; it = iter(sys.argv[1:])
 for x in it:
     if x in ("-h", "--help"): print(__doc__); sys.exit(0)
-    if x.startswith("--"): A[x[2:]] = float(next(it))
+    if x == "--wx": A["wx"] = next(it)
+    elif x.startswith("--"): A[x[2:]] = float(next(it))
 YEARS = list(range(2005, 2026)); SAT0 = 2015; H = 264
+BAR = os.path.join(ROOT, "tools", "real-cache", "barra2")
+if "wx" not in A: A["wx"] = "barra2" if all(os.path.exists(os.path.join(BAR, f"{v}_{y}.npz")) for y in YEARS for v in ("tas", "uas", "vas", "wsgsmax", "clt", "rsdsdir", "rsdsdif")) else "era5"
+USE_B = A["wx"] == "barra2"
 
 geo = json.loads(subprocess.run(["node", "-e", 'const fs=require("fs"),vm=require("vm"),b={};vm.runInNewContext(fs.readFileSync("js/data/route-geo.js","utf8").replace("const ROUTE_GEO","this.ROUTE_GEO"),b);'
                                  'const G=b.ROUTE_GEO,u=(d)=>{let v=0;return d.map(x=>(v+=x)/1e5);};process.stdout.write(JSON.stringify({step:G.stepPos,lat:u(G.lat),lon:u(G.lon)}))'],
@@ -36,8 +42,12 @@ TOTAL = 3026.9
 def grid(step):
     k = list(np.arange(0, TOTAL, step)) + [TOTAL]
     return [[round(float(x), 2), round(float(np.interp(x, gkm, gla)), 4), round(float(np.interp(x, gkm, glo)), 4)] for x in k]
-locR, locW = grid(A["rad-km"]), grid(A["wx-km"])
-print(f"日射 {len(locR)} 地点 ({A['rad-km']:g} km ごと)・気象 {len(locW)} 地点 ({A['wx-km']:g} km ごと)", file=sys.stderr)
+if USE_B:   # BARRA-C2 (tools/fetch_barra2.py) と同じ地点
+    G = json.load(open(os.path.join(BAR, "grids.json"))); locR, locW = G["R"], G["W"]
+    if locR != grid(A["rad-km"]): raise SystemExit("BARRA-C2 の地点が今のルートと合いません: tools/fetch_barra2.py を回し直してください (km を作り直した後など)")
+else: locR, locW = grid(A["rad-km"]), grid(A["wx-km"])
+TAG = lambda locs: hashlib.sha1(json.dumps(locs).encode()).hexdigest()[:8]   # 地点の位置の印 (km を作り直したら別の取得に)
+print(f"日射 {len(locR)} 地点・気象 {len(locW)} 地点 ({'BARRA-C2' if USE_B else 'ERA5'})", file=sys.stderr)
 
 
 def get(url, path):
@@ -57,14 +67,14 @@ def get(url, path):
 
 
 def fetch(base, locs, y, hourly, tag, extra=None, chunk=50):
-    """locs を chunk 地点ずつ。戻り値: {項目: ndarray [地点, 264]}"""
-    out = {v: np.full((len(locs), H), np.nan) for v in hourly}
+    """locs を chunk 地点ずつ。戻り値: {項目: ndarray [地点, 264]}。保存の名前に地点の位置の印"""
+    out = {v: np.full((len(locs), H), np.nan) for v in hourly}; tg = TAG(locs)
     for c0 in range(0, len(locs), chunk):
         L = locs[c0:c0 + chunk]
         prm = {"latitude": ",".join(f"{l[1]:.4f}" for l in L), "longitude": ",".join(f"{l[2]:.4f}" for l in L), "start_date": f"{y}-08-22", "end_date": f"{y}-09-01",
                "hourly": ",".join(hourly), "timezone": "Australia/Darwin", "wind_speed_unit": "ms"}
         if extra: prm.update(extra)
-        D = get(base + "?" + urllib.parse.urlencode(prm), os.path.join(CACHE, f"{tag}_{y}_{A['rad-km'] if tag.startswith('hima') else A['wx-km']:g}_{c0:04d}.json"))
+        D = get(base + "?" + urllib.parse.urlencode(prm), os.path.join(CACHE, f"{tag}_{y}_{tg}_{c0:04d}.json"))
         D = D if isinstance(D, list) else [D]
         for j, d in enumerate(D):
             for v in hourly:
@@ -72,50 +82,93 @@ def fetch(base, locs, y, hourly, tag, extra=None, chunk=50):
     return out
 
 
+D2R = np.pi / 180
+def sin_alt(locs, y):
+    """各地点・各時の区間の中央 (h − 0.5, ACST) の太陽高度の sin"""
+    from datetime import datetime, timedelta
+    la = np.array([l[1] for l in locs])[:, None]; lo = np.array([l[2] for l in locs])[:, None]; out = np.zeros((len(locs), H))
+    for k in range(H):
+        t = datetime(y, 8, 22) + timedelta(hours=k - 0.5); doy = t.timetuple().tm_yday; h = t.hour + t.minute / 60
+        B = 2 * np.pi * (doy - 81) / 364; eot = 9.87 * np.sin(2 * B) - 7.53 * np.cos(B) - 1.5 * np.sin(B); g = 2 * np.pi / 365 * (doy - 1)
+        dl = 0.006918 - 0.399912 * np.cos(g) + 0.070257 * np.sin(g) - 0.006758 * np.cos(2 * g) + 0.000907 * np.sin(2 * g) - 0.002697 * np.cos(3 * g) + 0.00148 * np.sin(3 * g)
+        out[:, k:k + 1] = np.sin(la * D2R) * np.sin(dl) + np.cos(la * D2R) * np.cos(dl) * np.cos(((h + (4 * (lo - 142.5) + eot) / 60) - 12) * 15 * D2R)
+    return out
+
+
+bar = lambda v, y: np.load(os.path.join(BAR, f"{v}_{y}.npz"))["v"].astype(np.float64)
 WXV = ["direct_normal_irradiance", "diffuse_radiation", "temperature_2m", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m", "cloud_cover"]
-era, sat = {}, {}
+era, sat, base = {}, {}, {}
 for y in YEARS:
-    era[y] = fetch("https://archive-api.open-meteo.com/v1/archive", locW, y, WXV, "era5", {"models": "era5"}, chunk=40)
-    print(f"ERA5 {y} ok", file=sys.stderr)
+    if USE_B:   # 日射の土台: BARRA-C2 (水平面の直達 → 法線面、散乱)。気象: BARRA-C2
+        sa = sin_alt(locR, y); dr, df = bar("rsdsdir", y), bar("rsdsdif", y)
+        base[y] = {"direct_normal_irradiance": np.where(sa > 0.02, np.minimum(dr / np.maximum(sa, 0.05), 1200), 0.0), "diffuse_radiation": df}
+        u, v = bar("uas", y), bar("vas", y)
+        era[y] = {"temperature_2m": bar("tas", y) - 273.15, "wind_speed_10m": np.hypot(u, v), "wind_direction_10m": (np.degrees(np.arctan2(-u, -v)) + 360) % 360,
+                  "wind_gusts_10m": bar("wsgsmax", y), "cloud_cover": bar("clt", y)}
+    else:
+        era[y] = fetch("https://archive-api.open-meteo.com/v1/archive", locW, y, WXV, "era5", {"models": "era5"}, chunk=40)
+        base[y] = None
+    print(f"{'BARRA-C2' if USE_B else 'ERA5'} {y} ok", file=sys.stderr)
 for y in range(SAT0, YEARS[-1] + 1):
     sat[y] = fetch("https://satellite-api.open-meteo.com/v1/archive", locR, y, ["direct_normal_irradiance", "diffuse_radiation"], "hima", {"models": "jma_jaxa_himawari"})   # 必ず衛星を指定 (指定しないと数値モデルの値が返る)
     print(f"衛星 {y} ok (欠け {np.isnan(sat[y]['direct_normal_irradiance']).mean() * 100:.1f} %)", file=sys.stderr)
 
 kmR = np.array([l[0] for l in locR]); kmW = np.array([l[0] for l in locW])
-def to_r(a):   # ERA5 (25 km) → 日射の地点 (km で直線補間)
+def to_r(a):   # 気象の地点 → 日射の地点 (km で直線補間)
     return np.stack([np.interp(kmR, kmW, a[:, t]) for t in range(H)], 1)
-# 補正の倍率: 地点 × 時刻 (時) ごと、2015〜2025 年の衛星の平均 ÷ ERA5 の平均 (両方そろっている時間だけ)
+def rad_base(y, v): return base[y][v] if USE_B else to_r(era[y][v])
+# 補正の倍率: 地点 × 時刻 (時) ごと、2015〜2025 年の衛星の平均 ÷ 土台 (BARRA-C2 / ERA5) の平均 (両方そろっている時間だけ)
 hod = np.arange(H) % 24; K = {}
 for v in ["direct_normal_irradiance", "diffuse_radiation"]:
-    num = np.zeros((len(locR), 24)); den = np.zeros((len(locR), 24))
+    num = np.zeros((len(locR), 24)); den = np.zeros((len(locR), 24)); cs = []
     for y in sat:
-        e = to_r(era[y][v]); s = sat[y][v]; m = np.isfinite(e) & np.isfinite(s)
+        e = rad_base(y, v); s = sat[y][v]; m = np.isfinite(e) & np.isfinite(s)
         for h in range(24):
             mm = m[:, hod == h]; num[:, h] += np.where(mm, s[:, hod == h], 0).sum(1); den[:, h] += np.where(mm, e[:, hod == h], 0).sum(1)
+        cs.append(np.corrcoef(e[m & (s > 20)], s[m & (s > 20)])[0, 1])
     k = np.where(den > 50 * len(sat), num / np.maximum(den, 1e-9), 1.0)
     # 地点の間で少しならす (1 地点の雲の偏りに引っ張られないように、±15 km)
     w = max(1, int(round(15 / A["rad-km"]))); kp = np.pad(k, ((w, w), (0, 0)), mode="edge"); k = np.mean([kp[i:i + len(locR)] for i in range(2 * w + 1)], 0)
     K[v] = np.clip(k, 0.5, 2.0)
-    day = (hod >= 8) & (hod < 17); print(f"補正の倍率 {v}: 日中の平均 {K[v][:, 8:17].mean():.3f} (地点の範囲 {K[v][:, 8:17].mean(1).min():.3f}〜{K[v][:, 8:17].mean(1).max():.3f})", file=sys.stderr)
+    print(f"補正の倍率 {v}: 日中の平均 {K[v][:, 8:17].mean():.3f} (地点の範囲 {K[v][:, 8:17].mean(1).min():.3f}〜{K[v][:, 8:17].mean(1).max():.3f})・衛星との 1 時間値の相関 {np.mean(cs):.3f}", file=sys.stderr)
+
+# 突風の物差し: 横転の判定 (js/trend-worker.js の ROLL_HIST) は ERA5 の突風で決めた (2025 年 Day3 の実車は危険度 1.36 で横転していない)。
+# BARRA-C2 の突風は強めに出るので、2025 年 Day3 (8/26 8〜17 時・km 988〜1496) の ERA5 との比を gustCal として持ち、計算では突風 × gustCal にする
+gustCal = 1.0
+if USE_B:
+    try:
+        old = open(os.path.join(ROOT, "js", "data", "weather-hist-fine.bin"), "rb").read(); hl = struct.unpack("<I", old[4:8])[0]; oh = json.loads(old[8:8 + hl])
+        if oh.get("src", {}).get("wx") == "ERA5":
+            off = 8 + hl; Ho = oh["hours"]; nRo, nWo = len(oh["locR"]), len(oh["locW"])
+            for yy in oh["years"]:
+                for kk, dd in oh["vars"].items():
+                    n = (nRo if dd["grid"] == "R" else nWo) * Ho
+                    if yy == 2025 and kk == "wg": ew = np.frombuffer(old, dtype="<u2", count=n, offset=off).astype(float).reshape(nWo, Ho) / dd["scale"]
+                    off += n * 2
+            hs = slice(4 * 24 + 8, 4 * 24 + 17); ko = np.array([l[0] for l in oh["locW"]])
+            e = ew[(ko >= 988) & (ko <= 1496), hs]; bwg = era[2025]["wind_gusts_10m"][(kmW >= 988) & (kmW <= 1496), hs]
+            gustCal = float(np.percentile(e, 90) / np.percentile(bwg, 90)); print(f"突風の物差し (ERA5 / BARRA-C2、2025 年 Day3 の 90 % 点): {gustCal:.3f}", file=sys.stderr)
+        else: print("  注意: 元の ERA5 の突風が無いので gustCal は前の値を使う", file=sys.stderr); gustCal = float(oh.get("gustCal", 1.0))
+    except FileNotFoundError: pass
 
 VARS = {"dni": ("R", "u16", 1), "dhi": ("R", "u16", 1), "t": ("W", "i16", 10), "ws": ("W", "u16", 10), "wd": ("W", "u16", 1), "wg": ("W", "u16", 10), "cc": ("W", "u16", 1)}
 SRC = {"t": "temperature_2m", "ws": "wind_speed_10m", "wd": "wind_direction_10m", "wg": "wind_gusts_10m", "cc": "cloud_cover"}
-blobs = []; stat = {}
+blobs = []
 for y in YEARS:
     for k, (g, ty, sc) in VARS.items():
         if g == "R":
             v = "direct_normal_irradiance" if k == "dni" else "diffuse_radiation"
-            e = to_r(era[y][v]) * K[v][:, hod]
+            e = rad_base(y, v) * K[v][:, hod]
             a = e if y not in sat else np.where(np.isfinite(sat[y][v]), sat[y][v], e)
-            stat.setdefault(k, []).append(np.isfinite(sat[y][v]).mean() if y in sat else 0)
         else: a = era[y][SRC[k]]
         a = np.nan_to_num(a, nan=0.0) * sc
         if ty == "u16": a = np.clip(np.rint(a), 0, 65535).astype("<u2")
         else: a = np.clip(np.rint(a), -32768, 32767).astype("<i2")
         blobs.append(a.tobytes())
-head = {"hours": H, "start": "08-22T00:00", "years": YEARS, "locR": locR, "locW": locW, "vars": {k: {"grid": g, "type": t, "scale": s} for k, (g, t, s) in VARS.items()},
-        "src": {"rad": f"衛星 Himawari {SAT0}〜{YEARS[-1]}、ERA5 (衛星で補正) {YEARS[0]}〜{SAT0 - 1}", "wx": "ERA5"},
-        "license": "Open-Meteo (CC BY 4.0): ERA5 (Copernicus C3S), satellite radiation (JMA Himawari / JAXA)"}
+WX = "BARRA-C2 (BoM, 約 4.4 km)" if USE_B else "ERA5"
+head = {"hours": H, "start": "08-22T00:00", "years": YEARS, "locR": locR, "locW": locW, "vars": {k: {"grid": g, "type": t, "scale": s} for k, (g, t, s) in VARS.items()}, "gustCal": round(gustCal, 4),
+        "src": {"rad": f"衛星 Himawari {SAT0}〜{YEARS[-1]}、{WX} (衛星で補正) {YEARS[0]}〜{SAT0 - 1}", "wx": "BARRA-C2" if USE_B else "ERA5"},
+        "license": ("BARRA2 (Bureau of Meteorology, CC BY 4.0)、" if USE_B else "") + "Open-Meteo (CC BY 4.0): " + ("" if USE_B else "ERA5 (Copernicus C3S), ") + "satellite radiation (JMA Himawari / JAXA)"}
 hb = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode()
 hb += b" " * ((-len(hb)) % 4)
 out = os.path.join(ROOT, "js", "data", "weather-hist-fine.bin")
@@ -125,19 +178,18 @@ with open(out, "wb") as f:
 print(f"書き出し: {os.path.relpath(out, ROOT)} {os.path.getsize(out) / 1048576:.1f} MB")
 
 # ---- 2025 年大会 (ゲームの本戦の実際の天気): js/data/weather-2025.js を同じ細かさで ----
-# 日射 (全天 ghi・直達 dni・散乱 dhi) は衛星 5 km ごと、気温・風・雲量は ERA5 25 km ごと
 g25 = fetch("https://satellite-api.open-meteo.com/v1/archive", locR, 2025, ["shortwave_radiation"], "himag", {"models": "jma_jaxa_himawari"})["shortwave_radiation"]
 def rows(a, nd=0): return "[" + ",".join("[" + ",".join("null" if not np.isfinite(x) else (str(int(round(x))) if nd == 0 else f"{x:.{nd}f}".rstrip("0").rstrip(".")) for x in r) + "]" for r in a) + "]"
 e25 = era[2025]; fill = lambda s, e: np.where(np.isfinite(s), s, e)
-dni25 = fill(sat[2025]["direct_normal_irradiance"], to_r(e25["direct_normal_irradiance"]) * K["direct_normal_irradiance"][:, hod])
-dhi25 = fill(sat[2025]["diffuse_radiation"], to_r(e25["diffuse_radiation"]) * K["diffuse_radiation"][:, hod])
+dni25 = fill(sat[2025]["direct_normal_irradiance"], rad_base(2025, "direct_normal_irradiance") * K["direct_normal_irradiance"][:, hod])
+dhi25 = fill(sat[2025]["diffuse_radiation"], rad_base(2025, "diffuse_radiation") * K["diffuse_radiation"][:, hod])
 ghi25 = np.where(np.isfinite(g25), g25, np.nan)
 out25 = os.path.join(ROOT, "js", "data", "weather-2025.js")
 with open(out25, "w", encoding="utf-8") as f:
     f.write('"use strict";\n/* 2025 年大会期間の実際の天気 (tools/fetch_hist_weather_fine.py が作成)\n'
-            ' 日射 (ghi=全天, dni=直達 (法線面), dhi=散乱 [W/m²]): 衛星 Himawari (JMA/JAXA, Open-Meteo Satellite Radiation API)、ルート上 5 km ごと (loc)\n'
-            ' t=気温 [°C], ws=風速 10 m [m/s], wd=風向 [°, 吹いてくる方位], cc=雲量 [%]: ERA5 (Copernicus C3S, Open-Meteo)、ルート上 25 km ごと (locW)\n'
-            ' 時刻はオーストラリア中部標準時 (ACST, UTC+9:30) の毎正時 (その前の 1 時間の平均)。Open-Meteo CC BY 4.0 */\n')
+            f' 日射 (ghi=全天, dni=直達 (法線面), dhi=散乱 [W/m²]): 衛星 Himawari (JMA/JAXA, Open-Meteo Satellite Radiation API)、ルート上 {A["rad-km"]:g} km ごと (loc)\n'
+            f' t=気温 [°C], ws=風速 10 m [m/s], wd=風向 [°, 吹いてくる方位], cc=雲量 [%]: {WX}、ルート上 {locW[1][0] - locW[0][0]:g} km ごと (locW)\n'
+            ' 時刻はオーストラリア中部標準時 (ACST, UTC+9:30) の毎正時 (その前の 1 時間の平均)。' + ("BARRA2 CC BY 4.0、" if USE_B else "") + 'Open-Meteo CC BY 4.0 */\n')
     f.write(f'const WEATHER_2025={{start:"2025-08-22T00:00",hours:{H},loc:{json.dumps(locR)},locW:{json.dumps(locW)},\n')
     f.write(f' ghi:{rows(ghi25)},\n dni:{rows(dni25)},\n dhi:{rows(dhi25)},\n')
     f.write(f' t:{rows(e25["temperature_2m"], 1)},\n ws:{rows(e25["wind_speed_10m"], 1)},\n wd:{rows(e25["wind_direction_10m"])},\n cc:{rows(e25["cloud_cover"])}}};\n')

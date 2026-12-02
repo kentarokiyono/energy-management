@@ -15,6 +15,6 @@ const WxFine={
     for(let i=0;i<n;i++) f[i]=src[i]/s; off+=n*2;
     const rows=[]; for(let i=0;i<n/H;i++) rows.push(f.subarray(i*H,(i+1)*H)); Y[k]=rows; }
    years[y]=Y; }
-  return {hours:H,loc:head.locR,locW:head.locW,years,fine:true,src:head.src,license:head.license}; },
+  return {hours:H,loc:head.locR,locW:head.locW,years,fine:true,src:head.src,license:head.license,gustCal:head.gustCal||1}; },   /* gustCal: 突風を ERA5 の物差しにそろえる倍率 (横転の判定用) */
 };
 if(typeof module!=="undefined") module.exports=WxFine;

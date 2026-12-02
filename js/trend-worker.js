@@ -110,7 +110,7 @@ function run(cd,pl,trace){
   // 暴風雨の中を走っている: 横転の判定 (いちばん強い突風)
   if(sm&&abs+dt>sm.start&&abs<sm.start+sm.dur){ const gust= abs<sm.start+0.05? sm.max : sm.max*0.8; if(rollRisk(gust,v/3.6)>=1){ why="暴風雨で横転"; km+=0; break; } }
   // その年の実際の突風 (再解析の最大瞬間風速 × 倍率) の、道に直角な成分: 方針が警告で止まるなら止まって待つ、走り続けて危険度が 1 を超えたら横転
-  if(W.wg&&!NR&&!pl.noGust){ const th=abs+C.dayOff*24, gc=wx(W,"wg",km,th)*cd.gustK*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)), rk=rollRisk(gc,v/3.6);
+  if(W.wg&&!NR&&!pl.noGust){ const th=abs+C.dayOff*24, gc=wx(W,"wg",km,th)*cd.gustK*(C.gustCal||1)*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)), rk=rollRisk(gc,v/3.6);
    if(pl.stormLead>0&&rk>=ROLL_HIST*0.8&&!FX){ const t1=Math.floor(abs)+1; charge(abs,t1,false); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
    if(rk>=ROLL_HIST){ why="暴風雨で横転"; break; } }
   const dtT=dt*KT();   /* 加減速・減速の手前などで実際にかかる時間 (エンジンとの合わせ込み)。その間も発電する */
@@ -163,7 +163,7 @@ self.onmessage=(e)=>{ const m=e.data;
  if(m.t==="probe"){   // 合わせ込み用: ゲームのエンジンが走った点 [km, 経過時間, 速度 km/h, 傾け (1/0)] で、速い計算の発電・消費 [W] を求める
   const P=m.pts, n=P.length/4, out=new Float32Array(n*3), cd=m.cond, W=C.years[cd.year], cal0=C.cal; if(!m.useCal) C.cal=null; cd._c=new Map(); cd._a=new Map();   /* エンジンとの合わせ込みは補正なしの値で、実車との比較は補正入りで */
   for(let j=0;j<n;j++){ const km=P[j*4], abs=P[j*4+1], v=P[j*4+2], tl=P[j*4+3]>0.5, s=C.segAt(km);
-   out[j*3]=solar(cd,W,km,abs,tl,false); { const th=abs+C.dayOff*24; out[j*3+2]= W.wg? rollRisk(wx(W,"wg",km,th)*(cd.gustK||1)*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)),v/3.6) : 0; }   /* その年の突風での横転の危険度 */
+   out[j*3]=solar(cd,W,km,abs,tl,false); { const th=abs+C.dayOff*24; out[j*3+2]= W.wg? rollRisk(wx(W,"wg",km,th)*(cd.gustK||1)*(C.gustCal||1)*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)),v/3.6) : 0; }   /* その年の突風での横転の危険度 */
    if(v>1){ out[j*3+1]=(pDrive(v,s.g)*cd.lossK+airExtra(cd,W,km,abs,s,v)+cd.auxD)*KL(km); } else out[j*3+1]=NaN; }
   C.cal=cal0; self.postMessage({t:"probe",id:m.id,buf:out},[out.buffer]); return; }
  if(m.t==="trace"){ const cr=rnd(m.condSeed), cd=m.cond||sampleCond(cr,m.R,m.years); const res=run(cd,m.pol,true); delete cd._c; delete cd._a; self.postMessage({t:"trace",id:m.id,res,cond:cd}); return; }

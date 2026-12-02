@@ -84,7 +84,7 @@ Object.assign(Trend,{
  /* 過去 21 年の天気から: 後半 (Day4〜6) の日射の落ち方・突風の強い日 (変える要素の範囲の根拠) */
  histStats(){ if(typeof WEATHER_HIST==="undefined") return null; if(this._hs) return this._hs; const H=WEATHER_HIST, L=H.loc.map(l=>l[0]), LW=(H.locW||H.loc).map(l=>l[0]), out=[];
   for(const [y,W] of Object.entries(H.years)){ const dd=[], gm=[]; for(let d=1;d<=6;d++){ let s=0,c=0,m=0; L.forEach((k,i)=>{ if(k<(d-1)*500-50||k>d*500+100) return; for(let h=8;h<17;h++){ const t=(d-1)*24+h+48; s+=W.dni[i][t]||0; c++; } });
-    if(W.wg) LW.forEach((k,i)=>{ if(k<(d-1)*500-50||k>d*500+100) return; for(let h=8;h<17;h++){ const t=(d-1)*24+h+48; if(W.wg[i][t]>m) m=W.wg[i][t]; } }); dd.push(s/c); gm.push(m); }
+    if(W.wg) LW.forEach((k,i)=>{ if(k<(d-1)*500-50||k>d*500+100) return; for(let h=8;h<17;h++){ const t=(d-1)*24+h+48, g=W.wg[i][t]*(H.gustCal||1); if(g>m) m=g; } });   /* 突風は ERA5 の物差し (gustCal) で */ dd.push(s/c); gm.push(m); }
    out.push({y:+y,late:(dd[3]+dd[4]+dd[5])/(dd[0]+dd[1]+dd[2]),gust:Math.max(...gm)}); }
   const ls=out.map(o=>o.late).sort((a,b)=>a-b), q=(f)=>ls[Math.min(ls.length-1,Math.floor(f*ls.length))];
   return this._hs={rows:out,lateMin:ls[0],lateMed:q(0.5),lateMax:ls[ls.length-1],g20:out.filter(o=>o.gust>=20).map(o=>o.y),hasG:out.some(o=>o.gust>0)}; },

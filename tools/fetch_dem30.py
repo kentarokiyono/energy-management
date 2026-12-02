@@ -5,7 +5,8 @@
  位置: 道の形は js/data/route-shape.js (100 m ごと)、公式 km との対応は js/data/route-geo.js (町・CS で合わせ込み済み) を正とする
  処理: 各点で DEM を双一次補間 → ノートの橋・跨線橋の前後 ±0.5 km をまっすぐに → 橋・切り通しの補正 (幅 --fix m 未満の凹凸を closing / opening で除く。既定 800 m = 今までと同じ)
        → ならし (三角窓、半幅 --smooth m。既定 100 m: DEM の誤差 (1〜2 m) が勾配に出にくい最小の幅。今までは 500 m)
- 使い方: pip install tifffile imagecodecs && python3 tools/fetch_dem30.py [--step 25] [--smooth 200] [--fix 800] [--dry]
+ 使い方: pip install tifffile imagecodecs pyproj && python3 tools/fetch_dem30.py [--step 25] [--smooth 100] [--fix 800] [--extra フォルダ] [--dry]
+  --extra: もっと細かい標高の GeoTIFF (ELVIS の LiDAR 1〜5 m、FABDEM など) を入れたフォルダ。覆っている所はそちらを使う
  タイル (1°×1°, 1 枚 20〜40 MB) は tools/real-cache/dem30/ に保存 (git 管理外)
 """
 import os, re, sys, json, subprocess, urllib.request, time, math
@@ -17,6 +18,7 @@ A = {"step": 25.0, "smooth": 100.0, "fix": 800.0}; it = iter(sys.argv[1:])
 for x in it:
     if x in ("-h", "--help"): print(__doc__); sys.exit(0)
     if x == "--dry": A["dry"] = True
+    elif x == "--extra": A["extra"] = next(it)
     elif x.startswith("--"): A[x[2:]] = float(next(it))
 
 shape = json.loads(subprocess.run(["node", "-e", 'const fs=require("fs"),vm=require("vm"),b={};vm.runInNewContext(fs.readFileSync("js/data/route-shape.js","utf8").replace("const ROUTE_SHAPE","this.ROUTE_SHAPE"),b);'
@@ -77,6 +79,49 @@ for k, nm in enumerate(names):
     elev[m] = (a[r0, c0] * (1 - u) * (1 - v) + a[r0, c0 + 1] * u * (1 - v) + a[r0 + 1, c0] * (1 - u) * v + a[r0 + 1, c0 + 1] * u * v)
     print(f"  {k + 1}/{len(names)} {nm}: {m.sum():,} 点", file=sys.stderr)
 if np.isnan(elev).any(): raise SystemExit(f"標高の無い点 {np.isnan(elev).sum()}")
+
+
+def geotiff_sample(path, lat, lon):
+    """GeoTIFF (緯度経度でも平面直角座標 (MGA など) でも) を点で双一次補間。範囲外・欠けは NaN"""
+    import tifffile
+    from pyproj import Transformer
+    with tifffile.TiffFile(path) as t:
+        pg = t.pages[0]; tags = pg.tags; a = pg.asarray().astype(np.float64)
+        sc = tags["ModelPixelScaleTag"].value; tp = tags["ModelTiepointTag"].value
+        gk = tags["GeoKeyDirectoryTag"].value if "GeoKeyDirectoryTag" in tags else []
+        nod = tags["GDAL_NODATA"].value if "GDAL_NODATA" in tags else None
+    keys = {gk[i]: gk[i + 3] for i in range(4, len(gk), 4)}
+    epsg = keys.get(3072) or keys.get(2048) or 4326   # 投影 → 地理座標
+    if a.ndim == 3: a = a[..., 0]
+    if nod is not None:
+        try: a[a == float(str(nod).strip().strip(chr(0)))] = np.nan
+        except ValueError: pass
+    a[a < -1000] = np.nan
+    x, y = (lon, lat) if epsg == 4326 else Transformer.from_crs(4326, epsg, always_xy=True).transform(lon, lat)
+    c = (np.asarray(x) - tp[3]) / sc[0] - 0.5; r = (tp[4] - np.asarray(y)) / sc[1] - 0.5
+    ok = (c >= 0) & (r >= 0) & (c < a.shape[1] - 1) & (r < a.shape[0] - 1); out = np.full(len(lat), np.nan)
+    c0 = np.floor(c[ok]).astype(int); r0 = np.floor(r[ok]).astype(int); u = c[ok] - c0; v = r[ok] - r0
+    out[ok] = a[r0, c0] * (1 - u) * (1 - v) + a[r0, c0 + 1] * u * (1 - v) + a[r0 + 1, c0] * (1 - u) * v + a[r0 + 1, c0 + 1] * u * v
+    return out, epsg
+
+
+# もっと細かい標高 (ELVIS の LiDAR 1〜5 m・FABDEM など、--extra フォルダの GeoTIFF): ある所はそちらを使う。
+# 高さの基準 (AHD と EGM2008) の差で段差ができないよう、範囲の端 500 m で GLO-30 となめらかにつなぐ
+if A.get("extra"):
+    ex = np.full(N, np.nan); files = sorted(f for f in os.listdir(A["extra"]) if f.lower().endswith((".tif", ".tiff")))
+    for f in files:
+        v, epsg = geotiff_sample(os.path.join(A["extra"], f), lat, lon); m = np.isfinite(v) & np.isnan(ex); ex[m] = v[m]
+        print(f"  細かい標高 {f} (EPSG {epsg}): {m.sum():,} 点", file=sys.stderr)
+    cov = np.isfinite(ex)
+    if cov.any():
+        Wb = max(1, int(round(500 / A["step"]))); w = np.zeros(N); i = 0
+        while i < N:
+            if not cov[i]: i += 1; continue
+            j = i
+            while j < N and cov[j]: j += 1
+            k = np.arange(i, j); w[i:j] = np.clip(np.minimum(k - i + 1, j - k) / Wb, 0, 1); i = j
+        d = np.where(cov, ex - elev, 0.0); elev = elev + w * d
+        print(f"細かい標高を使った点: {cov.sum():,} / {N:,} ({cov.mean() * 100:.1f} %)、GLO-30 との差 平均 {np.nanmean(ex - (elev - w * d)):+.2f} m", file=sys.stderr)
 
 
 def run_max(a, h):

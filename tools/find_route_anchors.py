@@ -2,7 +2,8 @@
 """公式 km (Route Notes) の基準点を道の線の上に探す → tools/route-km-anchors.json (tools/remap_route_km.py が使う)
 
  A. 交差点・国道の分岐: ノートの km と道路名 → OSRM の nearest (道の線の点の近くの道路名) で、その道路が線に接する場所
- B. 橋 (川・クリーク) と鉄道: OpenStreetMap の川・鉄道の線 (Overpass) が道の線と交わる点 → 名前の合うノートの行 (「… Creek Bridge」など)
+ B. 橋 (川・クリーク) と鉄道: OpenStreetMap の川・鉄道の線が道の線と交わる点。tools/extract_osm_route.py で OSM の全データから切り出した
+    tools/real-cache/route-anchors/osm_route_corridor.json があればそれ (全区間)、無ければ Overpass (途中で切れやすい) → 名前の合うノートの行 (「… Creek Bridge」など)
  C. 正確な点: CS1 計量所の入口 (fetch_osm_towns.py の設定)・Tennant Creek の Kathleen Street (町の経路で使う交差点)
  ノートの km は多くが整数 (±0.5 km) なので、A・B は「誤差のある点」(exact: false)、C は必ず通す点 (exact: true)。
  remap_route_km.py は誤差のある点を最小二乗でならし、必ず通す点は通す
@@ -62,7 +63,8 @@ for nk, rx in FEAT:
     else: print(f"  交差点 {nk:8.2f} {rx}: 見つからない")
 
 # ---- B. 橋・鉄道 (Overpass の川・鉄道の線との交点) ----
-if not NO_OSM:
+PBF_JSON = os.path.join(CACHE, "osm_route_corridor.json")   # tools/extract_osm_route.py (OSM の全データから切り出し) があれば Overpass は使わない
+if not NO_OSM and not os.path.exists(PBF_JSON):
     pts = list(range(0, len(la), 5)); got = 0; tot = 0
     cov = {int(f[4:9]) for f in os.listdir(CACHE) if re.fullmatch(r"osm_\d{5}\.json", f)}   # 前に取った 150 点ずつの区画
     for c0 in range(0, len(pts), 60):
@@ -72,6 +74,7 @@ if not NO_OSM:
         q = f'[out:json][timeout:90];(way["waterway"]["name"](around:500,{line});way["railway"="rail"](around:300,{line}););out geom;'
         if get_json("https://overpass-api.de/api/interpreter", os.path.join(CACHE, f"osm60_{c0:05d}.json"), urllib.parse.urlencode({"data": q}).encode()) is not None: got += 1
     print(f"  Overpass: {got} / {tot} 区画")
+if not NO_OSM:
     def xy(a, b): return np.stack([np.asarray(b) * 111320 * np.cos(np.radians(-23.0)), np.asarray(a) * 110574], -1)
     P = xy(la, lo); els = {}
     for f in os.listdir(CACHE):

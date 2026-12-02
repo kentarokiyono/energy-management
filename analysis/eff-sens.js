@@ -61,7 +61,7 @@ async function getCtx(){
 
 (async()=>{
  const t0=Date.now(), H=loadHist(), S=await getCtx(), ctx=S.ctx;
- if(A["dump-ctx"]){ fs.writeFileSync(A["dump-ctx"],JSON.stringify({kind:"trend-ctx",ctx:{...ctx,loc:null,years:{}},R:S.R,POL:S.POL})); console.log("書き出し: "+A["dump-ctx"]); return; } ctx.loc=H.loc; ctx.locW=H.locW||null; ctx.hours=H.hours; ctx.years={};
+ if(A["dump-ctx"]){ fs.writeFileSync(A["dump-ctx"],JSON.stringify({kind:"trend-ctx",ctx:{...ctx,loc:null,years:{}},R:S.R,POL:S.POL})); console.log("書き出し: "+A["dump-ctx"]); return; } ctx.loc=H.loc; ctx.locW=H.locW||null; ctx.gustCal=H.gustCal||1; ctx.hours=H.hours; ctx.years={};
  const all=Object.keys(H.years).map(Number); let years=all;
  if(A.years){ const y=String(A.years); years= /^\d{4}-\d{4}$/.test(y)? all.filter(x=>x>=+y.slice(0,4)&&x<=+y.slice(5)) : y.split(",").map(Number).filter(x=>all.includes(x)); }
  if(!years.length) throw new Error("--years に当てはまる年がありません");

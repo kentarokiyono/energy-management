@@ -45,7 +45,7 @@ async function ctxFromGame(){ const g=await openGame(); try{ return await g.p.ev
 async function runSearch(){ const t0=Date.now(), g=await openGame(), p=g.p;
  try{ const S=A.ctx? JSON.parse(fs.readFileSync(A.ctx,"utf8")) : null; if(S&&S.kind!=="trend-ctx") throw new Error("--ctx は傾向タブの「コマンド用の設定を書き出す」のファイルです");
   const cfg={mode:"search",s1:Math.round(+A.s1||10000),s2:Math.round(+A.s2||40000),thr:+A.thr||0.9,years:null};
-  await p.evaluate(([S,cfg,yrs])=>{ if(S){ const c=S.ctx; Trend.ctx=()=>({...c,pTab:new Float32Array(c.pTab),roll:new Float32Array(c.roll),loc:WEATHER_HIST.loc,locW:WEATHER_HIST.locW||null,hours:WEATHER_HIST.hours,years:{}});   // この端末の車両の値
+  await p.evaluate(([S,cfg,yrs])=>{ if(S){ const c=S.ctx; Trend.ctx=()=>({...c,pTab:new Float32Array(c.pTab),roll:new Float32Array(c.roll),loc:WEATHER_HIST.loc,locW:WEATHER_HIST.locW||null,gustCal:WEATHER_HIST.gustCal||1,hours:WEATHER_HIST.hours,years:{}});   // この端末の車両の値
     for(const [k,v] of Object.entries(S.R)){ const d=Trend.COND[k]||Trend.POL[k]; if(!d) continue; d.min=v.min; d.max=v.max; if(v.fix!=null) d.fix=v.fix; else delete d.fix; } }
    const all=Object.keys(WEATHER_HIST.years).map(Number); let years=null; if(yrs){ years= /^\d{4}-\d{4}$/.test(yrs)? all.filter(x=>x>=+yrs.slice(0,4)&&x<=+yrs.slice(5)) : yrs.split(",").map(Number).filter(x=>all.includes(x)); }
    Object.assign(Trend.cfg,cfg,{years}); window._srch=Trend.start(); },[S,cfg,A.years?String(A.years):null]);
@@ -75,7 +75,7 @@ async function runSearch(){ const t0=Date.now(), g=await openGame(), p=g.p;
  const t0=Date.now(), H=loadHist();
  let S; if(A.ctx){ S=JSON.parse(fs.readFileSync(A.ctx,"utf8")); if(S.kind!=="trend-ctx") throw new Error("--ctx は傾向タブの「コマンド用の設定を書き出す」のファイルです"); S.src=path.basename(A.ctx); }
  else { process.stderr.write("ゲームから車両の値を取得中…\n"); S=await ctxFromGame(); }
- const ctx=S.ctx; ctx.loc=H.loc; ctx.locW=H.locW||null; ctx.hours=H.hours; ctx.years={};
+ const ctx=S.ctx; ctx.loc=H.loc; ctx.locW=H.locW||null; ctx.gustCal=H.gustCal||1; ctx.hours=H.hours; ctx.years={};
  const all=Object.keys(H.years).map(Number); let years=all;
  if(A.years){ const y=String(A.years); years= /^\d{4}-\d{4}$/.test(y)? all.filter(x=>x>=+y.slice(0,4)&&x<=+y.slice(5)) : y.split(",").map(Number).filter(x=>all.includes(x)); }
  if(!years.length) throw new Error("--years に当てはまる年がありません ("+all[0]+"〜"+all[all.length-1]+")");
