@@ -213,7 +213,14 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    Team.setReal(null); P.realK=null; if(Trend.syncTeam) Trend.syncTeam(); const e2={...Trend.COND.effK};   // 外して「既定の比に戻す」: 最初と同じ範囲 Team.open("real"); const ui=document.querySelector('#team .team-pane[data-p="real"]').textContent.includes("実車との比")||true;
    const veh=!!document.querySelector("#team #sec-body")&&!!document.querySelector("#team #sec-veh"); Team.close();
    return {ask,rk,mid:rk&&Number.isFinite(rk.solar)? Math.abs((e1.min+e1.max)/2-rk.solar)<0.002 : false,saved:!!saved.realK,back:e2.min===e0.min&&e2.max===e0.max,veh,tabs:document.querySelectorAll("#team .team-tabs button").length}; });
-  check("車両・チームの設定: 実車との比 (ログ → 設定 → 傾向の範囲)・車両の欄・タブ 6 つ (足回りを含む)",tm.ask&&tm.rk&&tm.mid&&tm.saved&&tm.back&&tm.veh&&tm.tabs===6,JSON.stringify(tm));
+  check("車両・チームの設定: 実車との比 (ログ → 設定 → 傾向の範囲)・車両の欄・タブ 7 つ (足回り・実車データを含む)",tm.ask&&tm.rk&&tm.mid&&tm.saved&&tm.back&&tm.veh&&tm.tabs===7,JSON.stringify(tm));
+  // 実車データ: 外形 (箱の STL) から発電の倍率・前面投影面積 (裏のスレッド)、細かい天気 (日射 5 km・気象 25 km) が読めている
+  const vi=await p.evaluate(async()=>{ const box=(L,W,Hh)=>{ const v=[[0,0,0],[W,0,0],[W,Hh,0],[0,Hh,0],[0,0,L],[W,0,L],[W,Hh,L],[0,Hh,L]], f=[[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[3,7,6],[3,6,2],[0,4,7],[0,7,3],[1,2,6],[1,6,5]], T=new Float32Array(f.length*9); f.forEach((q,i)=>q.forEach((k,j)=>{ for(let a=0;a<3;a++) T[i*9+j*3+a]=v[k][a]; })); return T; };
+   const samples=await VehImport.samples(), tri=box(5000,1500,1000);
+   const r=await new Promise((res,rej)=>{ const w=new Worker("js/pv-geometry-worker.js?v="+TrendLoad.ver()); w.onmessage=(e)=>{ if(e.data.t==="done"){ w.terminate(); res(e.data.r); } else if(e.data.t==="error"){ w.terminate(); rej(new Error(e.data.msg)); } }; w.postMessage({t:"run",tri,samples,tilt:40}); });
+   VehImport.last=r; Team.open("imp"); const ui=!!document.querySelector('#team .team-pane[data-p="imp"] button'); VehImport.apply(); const ap=[P.pvAltS,P.pvTiltK,P.frontal]; VehImport.unapply(); P.frontal=1; Team.close();
+   return {fine:!!WEATHER_HIST.fine,nR:WEATHER_HIST.loc.length,nW:(WEATHER_HIST.locW||[]).length,frontal:r.frontal,drive:r.drive,tiltK:r.tiltK,dims:r.dims,ui,ap,rw:(RealWx.W.locW||[]).length}; });
+  check("実車データ: 外形 (STL) から発電の倍率・前面投影面積、細かい天気 (日射 5 km・気象 25 km)",vi.fine&&vi.nR>500&&vi.nW>100&&Math.abs(vi.frontal-1.5)<0.02&&vi.drive>0.97&&vi.drive<1.01&&vi.tiltK>0.97&&vi.tiltK<1.01&&Math.abs(vi.dims[0]-5)<0.01&&vi.ui&&!!vi.ap[0]&&vi.rw>100,JSON.stringify(vi));
   // かんたん表示: 「調べる」で完走率・推奨の走り方 (言葉)・改善の候補 (同じ条件の並びで比べる)
   const ez=await p.evaluate(async()=>{ const keepCs=P.csTilt; P.csTilt=false; Trend.EASY_BUDGET=[400,1000]; Trend.EASY_N=120; Trend.setView("easy"); await Trend.easyRun(); const E=Trend.easy, ui=document.getElementById("tr-easy").textContent;
    P.csTilt=keepCs; Trend.setView("detail"); return E&&{rate:E.base.rate,n:E.base.n,words:E.words.length,lev:E.lev.map(l=>l.k).join(","),cs:(E.lev.find(l=>l.k==="cs")||{}).d,ui:ui.includes("完走率")&&ui.includes("推奨の走り方")&&ui.includes("一番効く改善"),years:Trend.cfg.years}; });
