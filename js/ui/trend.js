@@ -8,7 +8,7 @@
  ・レポート (HTML・印刷)・CSV、ドライバーの目標 (区間ごとの目標速度・電流) を作って速度指示に使える
  天気: 2005〜2025 年の大会時期の実際の天気 (js/data/weather-hist.js、使うときだけ読み込む) */
 const Trend={
- W:26, CK:["year","solarK","daySd","late","fcLv","storm","stormMax","windK","tOff","effK","lossK","cdaK","batK","auxD","grid","csWait","gustK"],
+ W:26, segKm:0.25 /* 区間の長さ [km]: 勾配 (標高は 25 m ごと)・制限速度・天気を見る細かさ。2 km → 0.5 km で走行時間 −20 分、0.5 → 0.25 km で −6 分 (計算は 2 km の約 2 倍の時間) */, CK:["year","solarK","daySd","late","fcLv","storm","stormMax","windK","tOff","effK","lossK","cdaK","batK","auxD","grid","csWait","gustK"],
  WHY:["","電池切れ","Day6 17 時までにゴールできない","暴風雨で横転","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"],
  /* 変える要素 (条件): 既定の範囲。fix を入れると固定 */
  COND:{
@@ -46,9 +46,9 @@ const Trend={
   return this._lp=new Promise((res,rej)=>{ const s=document.createElement("script"); s.src="js/data/weather-hist.js?v="+TrendLoad.ver(); s.onload=()=>res(); s.onerror=()=>rej(new Error("天気のデータを読み込めません")); document.head.appendChild(s); }); },
  /* ---------- 事前計算 (裏のスレッドへ 1 回だけ渡す) ---------- */
  ctx(){
-  const seg=[], step=2; for(let k=0;k<TOTAL_KM-1e-6;k+=step){ const len=Math.min(step,TOTAL_KM-k), p0=profileAt(k), p1=profileAt(k+len), pm=profileAt(k+len/2); let vl=200; for(let x=k;x<=k+len;x+=0.25) vl=Math.min(vl,speedLimitAt(Math.min(TOTAL_KM,x)));
+  const seg=[], step=this.segKm||2; for(let k=0;k<TOTAL_KM-1e-6;k+=step){ const len=Math.min(step,TOTAL_KM-k), p0=profileAt(k), p1=profileAt(k+len), pm=profileAt(k+len/2); let vl=200; for(let x=k;x<=k+len;x+=0.25) vl=Math.min(vl,speedLimitAt(Math.min(TOTAL_KM,x)));
    seg.push({k0:k,len,g:(p1.elev-p0.elev)/(len*1000),lat:pm.lat,lon:pm.lon,b:pm.bearing,vlim:vl,elev:pm.elev}); }
-  for(let i=0;i<seg.length;i++){ let a=0,n=0; for(let j=Math.max(0,i-12);j<=Math.min(seg.length-1,i+12);j++){ a+=1/seg[j].vlim; n++; } seg[i].vlimAvg=n/a; }
+  const vw=Math.max(1,Math.round(24/step)); for(let i=0;i<seg.length;i++){ let a=0,n=0; for(let j=Math.max(0,i-vw);j<=Math.min(seg.length-1,i+vw);j++){ a+=1/seg[j].vlim; n++; } seg[i].vlimAvg=n/a; }
   const vN=141, g0=-0.08, gStep=0.002, gN=81, pTab=new Float32Array(vN*gN); for(let gi=0;gi<gN;gi++) for(let v=0;v<vN;v++) pTab[gi*vN+v]=Strategy.drivePower(Math.max(0.3,v)/3.6,g0+gi*gStep);
   const rollC=46, rollV=41, roll=new Float32Array(rollC*rollV), es={lastRho:1.17,gLat:0,gLong:0}; for(let c=0;c<rollC;c++) for(let v=0;v<rollV;v++) roll[c*rollV+v]=VehDyn.roll(es,c,v,false).risk;
   const curve=[...Array(9)].map((_,i)=>PVLoss.k(i*10*Math.PI/180,false));

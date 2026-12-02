@@ -13,3 +13,5 @@ assets/img/official-logo.png
 js/data/vehicle-mesh-private.*
 # 見た目チェックの基準画像 (この端末だけ)
 tests/visual-base/
+# 実車のデータ (tools/import_private.py の置き場所。非公開・コミットしない)
+private/

@@ -178,7 +178,7 @@ def main():
     if not np.isfinite(curve[0]) or not (m & (alt / D2R <= 5)).any(): curve[0] = curve[1]
 
     # ---- 傾けて充電: 上のシェル (y > 0.15 m の面。キャノピー込み) を長辺の軸で傾ける
-    c3 = v.mean(1); up = c3[:, 1] > min(0.15, deckTop - 0.2); vu, fu = v[up], fn[up]; cu = c3[up]
+    c3 = v.mean(1); up = c3[:, 1] > deckTop - 0.22; vu, fu = v[up], fn[up]; cu = c3[up]
     cellT = (cu[:, 1] <= deckTop + 0.004) & (np.abs(fu[:, 1]) > 0.6)
     if mode != "all": print("  傾けて充電は、上面の全部をセルとして計算します", file=sys.stderr)
     tr = np.radians(float(a["tilt"])); R = np.array([[np.cos(tr), np.sin(tr), 0], [-np.sin(tr), np.cos(tr), 0], [0, 0, 1]]).T   # 上向きの面 → +x 側へ傾く

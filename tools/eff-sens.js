@@ -17,6 +17,7 @@
   --set '{"frontal":0.78,"pvAltS":"[...]","_gamma":0.0029}' または --set @file.json  ゲームの設定 (P、_gamma = パネルの温度係数) を変えてから車両の値を取る (--ctx が無いとき)
               tools/pv_geometry.py (車体の STL から発電の倍率・面積) が書き出す set ファイルをそのまま渡せる
  出力: 完走率、基準との差、完走した本のゴール時刻の中央値と走行時間 (8〜17 時だけ数える。夜をまたぐ時刻の平均は比べられないため)
+  --seg 0.1  区間の長さ [km] (既定 0.1。ゲームの傾向タブは 0.25。2 → 0.5 km で走行時間 −20 分、0.5 → 0.25 km で −6 分)
   --dump-ctx FILE  車両の値とルートの区間だけ書き出して終わる (tools/pv_geometry.py が使う)
   --years 2010-2025 / 2015,2020,2025   --threads T   --seed S   --out FILE (既定 tools/trend-out/eff-sens-日時.json) */
 const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm"), { Worker }=require("worker_threads");
@@ -46,8 +47,8 @@ async function getCtx(){
  vm.runInNewContext(src.slice(src.indexOf("\n")+1,src.lastIndexOf("(async()=>{"))+";this.ctxFromGame=ctxFromGame;this.openGame=openGame;",box);
  process.stderr.write("ゲームから車両の値を取得中…\n"); let set=A.set? JSON.parse(String(A.set).startsWith("@")? fs.readFileSync(String(A.set).slice(1),"utf8") : A.set) : null;
  if(set&&set.kind==="pv-geometry") set=set.set;   /* pv_geometry.py の出力: その中の set だけ使う */
- if(!set){ const S=await box.ctxFromGame(); S.src="game"; return S; }
- const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,...ps}=set; Object.assign(P,ps); if(_gamma!=null) PANEL_TYPES[P.panel].gamma=_gamma; const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; return {ctx:c,R:Trend.ranges(),POL:Trend.POL}; },set); S.src="game+"+JSON.stringify(set); return S; } finally{ await g.close(); } }
+ set={...(set||{})}; if(set._seg==null) set._seg=+A.seg||0.1;   /* 区間の長さ [km] (勾配・制限速度・天気を見る細かさ) */
+ const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,_seg,...ps}=set; Object.assign(P,ps); if(_gamma!=null) PANEL_TYPES[P.panel].gamma=_gamma; if(_seg) Trend.segKm=_seg; const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; return {ctx:c,R:Trend.ranges(),POL:Trend.POL}; },set); S.src="game+"+JSON.stringify(set); return S; } finally{ await g.close(); } }
 
 (async()=>{
  const t0=Date.now(), H=loadHist(), S=await getCtx(), ctx=S.ctx;
