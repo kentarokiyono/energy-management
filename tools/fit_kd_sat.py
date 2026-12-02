@@ -30,6 +30,14 @@ def get(url, path):
     raise SystemExit("取得できません: " + url)
 
 
+def to_prev_hour(S):
+    """衛星の値は「その時刻あたり」の値 (晴れた日の山の中心が実測の 1 時間の中心と −0.1 h で合う)。前の 1 時間の平均にそろえる: 前後 2 つの平均"""
+    o = dict(S)
+    for v in ("direct_normal_irradiance", "diffuse_radiation"):
+        a = S[v]; o[v] = [None if (k == 0 or a[k] is None or a[k - 1] is None) else (a[k] + a[k - 1]) / 2 for k in range(len(a))]
+    return o
+
+
 def sun(la, lo, t):   # t: 区間の中央 (ACST)
     doy = t.timetuple().tm_yday; h = t.hour + t.minute / 60
     B = 2 * math.pi * (doy - 81) / 364; eot = 9.87 * math.sin(2 * B) - 7.53 * math.cos(B) - 1.5 * math.sin(B); g = 2 * math.pi / 365 * (doy - 1)
@@ -53,7 +61,7 @@ def load(stn):
         S = get("https://satellite-api.open-meteo.com/v1/archive?" + urllib.parse.urlencode(q), os.path.join(C, f"sat_{stn}_{y}.json"))["hourly"]
         P = get(f"https://power.larc.nasa.gov/api/temporal/hourly/point?parameters=ALLSKY_SFC_SW_DWN&community=RE&longitude={lo}&latitude={la}&start={y}0801&end={y}0930&format=JSON&time-standard=UTC",
                 os.path.join(C, f"power_{stn}_{y}.json"))["properties"]["parameter"]["ALLSKY_SFC_SW_DWN"]
-        T = [dt.datetime.fromisoformat(t) for t in S["time"]]; n = len(T)
+        T = [dt.datetime.fromisoformat(t) for t in S["time"]]; n = len(T); S = to_prev_hour(S)
         sa = np.zeros(n); ex = np.zeros(n); g = np.full(n, np.nan); pw = np.full(n, np.nan)
         for k, t in enumerate(T):
             sa[k], ex[k] = sun(la, lo, t - dt.timedelta(minutes=30)); dn, df = S["direct_normal_irradiance"][k], S["diffuse_radiation"][k]

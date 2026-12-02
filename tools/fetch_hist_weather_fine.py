@@ -120,6 +120,9 @@ for y in YEARS:
     print(f"{'BARRA-C2' if USE_B else 'ERA5'} {y} ok", file=sys.stderr)
 for y in range(SAT0, YEARS[-1] + 1):
     sat[y] = fetch("https://satellite-api.open-meteo.com/v1/archive", locR, y, ["direct_normal_irradiance", "diffuse_radiation"], "hima", {"models": "jma_jaxa_himawari"})   # 必ず衛星を指定 (指定しないと数値モデルの値が返る)
+    # 衛星の値は「その時刻あたり」の値 (気象局の 3 観測所の 1 時間値と比べ、晴れた日の山の中心が実測の 1 時間の中心と −0.06〜−0.16 h で合う)。
+    # このファイルの約束 (前の 1 時間の平均) にそろえる: 前後 2 つの平均 (最初の時は 1 つ目のまま)
+    for v in sat[y]: a = sat[y][v]; sat[y][v] = np.concatenate([a[:, :1], (a[:, 1:] + a[:, :-1]) / 2], 1)
     print(f"衛星 {y} ok (欠け {np.isnan(sat[y]['direct_normal_irradiance']).mean() * 100:.1f} %)", file=sys.stderr)
 
 # 衛星の直達・散乱の分け方を直す: 衛星の全天日射 (= 直達 × sin 高度 + 散乱) はよく合うが、分け方がずれている
@@ -132,6 +135,7 @@ for y in range(SAT0, YEARS[-1] + 1):
 #  kt = その時の晴れ具合 (全天 ÷ 大気の外の水平面の日射)、Kt日 = その日の晴れ具合、ψ = 前後の時の晴れ具合の平均 (雲が切れているか、ずっと曇りか)
 # 1 つの式では気候の違い (乾季の Darwin の煙など) を表せないので、気象局の観測所ごとに学ばせ、ルートの km で間をつなぐ。
 # 観測所ごとに前半の年で学ばせて後半の年で確かめると: Darwin 散乱 +2 %・直達 +1 %、Alice 散乱 −10 %・直達 +4 %、Adelaide 散乱 +3 %・直達 +0 %
+# 衛星の全天を入力にしても (tools/fit_kd_sat.py、2018〜2020 年 8〜9 月): Darwin 直達 +0.3 %、Alice +2.2 %、Adelaide +3.6 %。衛星の値で学ばせ直した式は平均がずれるので使わない
 KD_ST = [(0.0, "Darwin 空港 014015", (-4.8835, 5.9493, -0.2866, 2.4663, 0.8707)),
          (1503.0, "Alice Springs 空港 015590", (-5.5296, 7.9803, -0.9205, 0.6726, 1.8613)),
          (3025.0, "Adelaide 空港 023034", (-5.6183, 8.0989, -1.2188, 1.4059, 1.0498))]
