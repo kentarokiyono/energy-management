@@ -233,10 +233,10 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("傾向: 二段階の探索 (広域で範囲を絞る → TPE・10 通りから打ち切り判定 → 上位 3 つを別の条件 300 通りで確かめ直して推奨)",sr.s1===400&&sr.done>1400&&sr.done<4000&&sr.fin===3&&sr.pick&&sr.hn===300&&sr.heldUi&&sr.look10&&sr.narrowed&&sr.stage2&&sr.conv&&sr.bnd>=8,JSON.stringify(sr));
   // コマンド (ブラウザを開かずに回す): 結果のファイルを傾向タブで開ける
   const outF=path.join(__dirname,"out","trend-cli.json"); let cli="";
-  try{ cli=require("child_process").execFileSync(process.execPath,[path.join(__dirname,"..","tools","trend-cli.js"),"--runs","400","--pols","8","--years","2025","--threads","2","--out",outF],{encoding:"utf8",timeout:180000,stdio:["ignore","pipe","pipe"]}); }catch(e){ cli="ERR "+e.message; }
+  try{ cli=require("child_process").execFileSync(process.execPath,[path.join(__dirname,"..","analysis","trend-cli.js"),"--runs","400","--pols","8","--years","2025","--threads","2","--out",outF],{encoding:"utf8",timeout:180000,stdio:["ignore","pipe","pipe"]}); }catch(e){ cli="ERR "+e.message; }
   const fileOk=fs.existsSync(outF)&&(()=>{ const o=JSON.parse(fs.readFileSync(outF,"utf8")); return o.kind==="trend"&&o.N===400&&Buffer.from(o.buf,"base64").length===400*26*4; })();
   let cli2=""; const outS=path.join(__dirname,"out","trend-cli-search.json");
-  try{ cli2=require("child_process").execFileSync(process.execPath,[path.join(__dirname,"..","tools","trend-cli.js"),"--search","--s1","400","--s2","1000","--years","2025","--out",outS],{encoding:"utf8",timeout:240000,stdio:["ignore","pipe","pipe"]}); }catch(e){ cli2="ERR "+e.message; }
+  try{ cli2=require("child_process").execFileSync(process.execPath,[path.join(__dirname,"..","analysis","trend-cli.js"),"--search","--s1","400","--s2","1000","--years","2025","--out",outS],{encoding:"utf8",timeout:240000,stdio:["ignore","pipe","pipe"]}); }catch(e){ cli2="ERR "+e.message; }
   const fileS=fs.existsSync(outS)&&(()=>{ const o=JSON.parse(fs.readFileSync(outS,"utf8")); return o.kind==="trend"&&o.mode==="search"&&Buffer.from(o.buf,"base64").length===o.N*26*4&&Buffer.from(o.ci,"base64").length===o.N*4; })();
   check("傾向: コマンドで二段階の探索",/推奨: 方針/.test(cli2)&&fileS,cli2.split("\n").filter(x=>/→|完了/.test(x)).join(" / "));
   check("傾向: コマンドで回して結果のファイルを書く",/推奨の方針/.test(cli)&&fileOk,cli.split("\n").slice(0,3).join(" / "));
