@@ -1,65 +1,258 @@
 [
  {
+  "km": 86.0,
+  "lat": -13.013828,
+  "lon": 131.122585,
+  "name": "Coomalie Creek | Coomalie Creek Bridge – Road works",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 129.0,
+  "lat": -13.33984,
+  "lon": 131.212094,
+  "name": "鉄道 | Bridge over train tracks",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
   "km": 223.0,
   "lat": -13.81421,
   "lon": 131.83158,
   "name": "Kakadu Highway",
-  "src": "OSRM nearest (道路名)"
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 252.0,
+  "lat": -14.032747,
+  "lon": 131.944332,
+  "name": "Cullen River | Cullen River bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 258.0,
+  "lat": -14.07093,
+  "lon": 131.977122,
+  "name": "Fergusson River | Fergusson River",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 305.0,
+  "lat": -14.408309,
+  "lon": 132.199716,
+  "name": "鉄道 | Railway bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 314.0,
+  "lat": -14.461571,
+  "lon": 132.258436,
+  "name": "Katherine River | Katherine River Bridge",
+  "src": "OSM crossing",
+  "exact": false
  },
  {
   "km": 321.8,
   "lat": -14.4817259,
   "lon": 132.3236386,
   "name": "Katherine CS1 計量所の入口",
-  "src": "tools/fetch_osm_towns.py の設定"
+  "src": "fetch_osm_towns.py",
+  "exact": true
  },
  {
   "km": 587.0,
   "lat": -16.30688,
   "lon": 133.38494,
   "name": "Carpentaria Highway",
-  "src": "OSRM nearest (道路名)"
+  "src": "OSRM nearest",
+  "exact": false
  },
  {
   "km": 623.0,
   "lat": -16.62164,
   "lon": 133.36745,
   "name": "Buchanan Highway",
-  "src": "OSRM nearest (道路名)"
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 895.0,
+  "lat": -18.888156,
+  "lon": 134.083649,
+  "name": "Morphett Creek | Morphett Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 913.0,
+  "lat": -19.022581,
+  "lon": 134.140637,
+  "name": "Attack Creek | Attack Creek Rest Area bridge Good Camp",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 926.0,
+  "lat": -19.13589,
+  "lon": 134.167646,
+  "name": "Hayward Creek | Hayward Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 933.0,
+  "lat": -19.200801,
+  "lon": 134.168613,
+  "name": "Gibson Creek | Gibson Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 942.0,
+  "lat": -19.274863,
+  "lon": 134.183762,
+  "name": "Phillip Creek | Phillip Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 961.0,
+  "lat": -19.44068,
+  "lon": 134.20817,
+  "name": "Barkly Highway",
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 974.0,
+  "lat": -19.562847,
+  "lon": 134.220478,
+  "name": "Tennant Creek | Tennant Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
  },
  {
   "km": 987.62,
-  "lat": -19.65698,
-  "lon": 134.18751,
+  "lat": -19.65681,
+  "lon": 134.18757,
   "name": "Kathleen Street",
-  "src": "OSRM nearest (道路名)"
+  "src": "OSRM nearest",
+  "exact": true
+ },
+ {
+  "km": 1172.0,
+  "lat": -21.243462,
+  "lon": 134.118868,
+  "name": "Taylor Creek | Taylor Creek Rest Area Satellite + Toile",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1213.0,
+  "lat": -21.533989,
+  "lon": 133.884743,
+  "name": "Barrow Creek | Barrow Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
  },
  {
   "km": 1427.0,
   "lat": -23.13216,
   "lon": 133.69964,
   "name": "Plenty Highway",
-  "src": "OSRM nearest (道路名)"
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 1441.0,
+  "lat": -23.259845,
+  "lon": 133.774199,
+  "name": "Harry Creek | Harry Creek",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1448.0,
+  "lat": -23.305726,
+  "lon": 133.788677,
+  "name": "McGrath Creek | McGrath Creek",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1488.0,
+  "lat": -23.646876,
+  "lon": 133.862206,
+  "name": "Charles River | Charles River Geoff Mott Bridge",
+  "src": "OSM crossing",
+  "exact": false
  },
  {
   "km": 1499.0,
   "lat": -23.73838,
   "lon": 133.86619,
   "name": "Ross Highway",
-  "src": "OSRM nearest (道路名)"
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 1620.0,
+  "lat": -24.552908,
+  "lon": 133.238747,
+  "name": "Finke River | Finke River Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1644.0,
+  "lat": -24.751358,
+  "lon": 133.186803,
+  "name": "Palmer River | Palmer River Bridge",
+  "src": "OSM crossing",
+  "exact": false
  },
  {
   "km": 1694.0,
   "lat": -25.19895,
   "lon": 133.20195,
   "name": "Lasseter Highway",
-  "src": "OSRM nearest (道路名)"
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 1755.0,
+  "lat": -25.72283,
+  "lon": 133.267953,
+  "name": "Kalamurta Creek | Kalamurta Creek On left good campsite",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2092.0,
+  "lat": -28.451766,
+  "lon": 134.200139,
+  "name": "Pootnoura Creek Channel 3 | Pootnoura Channel No 3 bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2097.0,
+  "lat": -28.504558,
+  "lon": 134.218707,
+  "name": "Pootnoura Creek Channel 1 | Pootnoura Channel No: bridge",
+  "src": "OSM crossing",
+  "exact": false
  },
  {
   "km": 2180.0,
-  "lat": -29.02229,
-  "lon": 134.75671,
+  "lat": -29.01699,
+  "lon": 134.75587,
   "name": "Hutchison Street",
-  "src": "OSRM nearest (道路名)"
+  "src": "OSRM nearest",
+  "exact": false
  }
 ]
