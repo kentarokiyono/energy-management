@@ -124,8 +124,10 @@ for y in range(SAT0, YEARS[-1] + 1):
 # 衛星の直達・散乱の分け方を直す: 衛星の全天日射 (= 直達 × sin 高度 + 散乱) はよく合うが、分け方がずれている
 # (Alice Springs 空港の気象局の実測 2015〜2020 年 8〜9 月と比べて、直達 −11 %・散乱 +74 %)。
 # 実測で学ばせた散乱の割合の式 kd = 1 / (1 + exp(a + b·kt + c·cosZ)) (kt = 全天 ÷ 大気の外の水平面の日射) で分け直す。
-# 2015〜2017 年で学ばせて 2018〜2020 年で確かめると: 直達 +1.6 %・散乱 +6.8 % (今までは −13.9 %・+136 %)。下の係数は全部の年で学ばせたもの
-KD = (-4.9797, 10.08, -1.3008)
+# 全天の水準は NASA POWER (CERES 衛星) に合わせる: 衛星 (Himawari) は晴れ・曇りの出方はよく合うが、水準が場所でずれる
+# (実測との差: Alice Springs +2 %、Darwin +8 %)。POWER は両方で ±1 % 以内 (どちらの実測にも合わせ込んでいない独立のデータ)。
+# POWER の 100 km ごとの地点で「POWER ÷ 衛星」(2015〜2025 年の大会期間 8〜17 時) を出し、km で補間 (±50 km でならす) して衛星に掛ける
+KD = (-3.892, 8.1925, -0.732)   # Alice Springs 空港 (015590) と Darwin 空港 (014015) の両方で学ばせた式 (片方で学ばせてもう片方で確かめると散乱 ±3 %・直達 ±2 % 程度)
 def resplit(dni, dhi, locs, y):
     sa = sin_alt(locs, y); g = dni * np.clip(sa, 0, None) + dhi
     doy = np.array([(datetime(y, 8, 22) + timedelta(hours=k - 0.5)).timetuple().tm_yday for k in range(H)])[None, :]
@@ -133,6 +135,33 @@ def resplit(dni, dhi, locs, y):
     kd = 1 / (1 + np.exp(KD[0] + KD[1] * kt + KD[2] * sa)); ok = (sa > 0.1) & (g > 20)
     return np.where(ok, np.minimum((g - kd * g) / np.maximum(sa, 0.1), 1200), dni), np.where(ok, kd * g, dhi)
 from datetime import datetime, timedelta
+# ---- 全天の水準: NASA POWER ÷ 衛星 ----
+PW = os.path.join(ROOT, "tools", "real-cache", "wx-check")   # analysis/check_weather.py が取った POWER (100 km ごと、UTC の 1 時間)
+WHL = json.loads(subprocess.run(["node", "-e", 'const fs=require("fs"),vm=require("vm"),b={};vm.runInNewContext(fs.readFileSync("js/data/weather-hist.js","utf8").replace("var WEATHER_HIST","this.W"),b);process.stdout.write(JSON.stringify(b.W.loc))'], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+def power_hourly(i, y):
+    p = os.path.join(PW, f"power_{i:02d}_{y}.json")
+    if not os.path.exists(p): return None
+    P = json.load(open(p))["properties"]["parameter"]["ALLSKY_SFC_SW_DWN"]; out = np.full(H, np.nan)
+    for k in range(H):   # 区間 (k−1, k] (ACST) = UTC の (k−10.5, k−9.5] → UTC の正時の区間 2 つの半分ずつ
+        e = datetime(y, 8, 22) + timedelta(hours=k - 9.5); a = P.get((e - timedelta(hours=1.5)).strftime("%Y%m%d%H"), -999); b = P.get((e - timedelta(hours=0.5)).strftime("%Y%m%d%H"), -999)
+        if a > -900 and b > -900: out[k] = (a + b) / 2
+    return out
+LR = np.array([[l[1], l[2]] for l in locR]); rk, rv = [], []
+for i, (pkm, pla, plo) in enumerate(WHL):
+    j = int(np.argmin((LR[:, 0] - pla) ** 2 + ((LR[:, 1] - plo) * np.cos(np.radians(pla))) ** 2)); num = den = 0.0
+    for y in sat:
+        pw = power_hourly(i, y)
+        if pw is None: continue
+        sa = sin_alt([locR[j]], y)[0]; g = sat[y]["direct_normal_irradiance"][j] * np.clip(sa, 0, None) + sat[y]["diffuse_radiation"][j]; m = np.isfinite(pw) & np.isfinite(g) & ((np.arange(H) % 24 >= 9) & (np.arange(H) % 24 <= 17))
+        num += pw[m].sum(); den += g[m].sum()
+    if den > 0: rk.append(locR[j][0]); rv.append(num / den)
+if rk:
+    o = np.argsort(rk); rk, rv = np.array(rk)[o], np.array(rv)[o]; RLEV = np.interp(kmR0 := np.array([l[0] for l in locR]), rk, rv)
+    w = max(1, int(round(50 / A["rad-km"]))); pad = np.pad(RLEV, w, mode="edge"); RLEV = np.convolve(pad, np.ones(2 * w + 1) / (2 * w + 1), mode="valid")
+    print(f"全天の水準 (POWER ÷ 衛星): {RLEV.min():.3f}〜{RLEV.max():.3f} (平均 {RLEV.mean():.3f})", file=sys.stderr)
+else: RLEV = np.ones(len(locR)); print("  注意: POWER が無いので水準は直さない (python3 analysis/check_weather.py で取れる)", file=sys.stderr)
+for y in sat:
+    sat[y]["direct_normal_irradiance"] = sat[y]["direct_normal_irradiance"] * RLEV[:, None]; sat[y]["diffuse_radiation"] = sat[y]["diffuse_radiation"] * RLEV[:, None]
 for y in sat:
     d0, f0 = sat[y]["direct_normal_irradiance"], sat[y]["diffuse_radiation"]; m = np.isfinite(d0) & np.isfinite(f0)
     d1, f1 = resplit(np.nan_to_num(d0), np.nan_to_num(f0), locR, y)
@@ -193,7 +222,7 @@ for y in YEARS:
         blobs.append(a.tobytes())
 WX = "BARRA-C2 (BoM, 約 4.4 km)" if USE_B else "ERA5"
 head = {"hours": H, "start": "08-22T00:00", "years": YEARS, "locR": locR, "locW": locW, "vars": {k: {"grid": g, "type": t, "scale": s} for k, (g, t, s) in VARS.items()}, "gustCal": round(gustCal, 4),
-        "src": {"rad": f"衛星 Himawari {SAT0}〜{YEARS[-1]} (直達・散乱の分け方は気象局 Alice Springs の実測で学ばせた式)、{WX} (衛星で補正) {YEARS[0]}〜{SAT0 - 1}", "wx": "BARRA-C2" if USE_B else "ERA5"},
+        "src": {"rad": f"衛星 Himawari {SAT0}〜{YEARS[-1]} (水準は NASA POWER に合わせ、直達・散乱の分け方は気象局 Alice Springs・Darwin の実測で学ばせた式)、{WX} (衛星で補正) {YEARS[0]}〜{SAT0 - 1}", "wx": "BARRA-C2" if USE_B else "ERA5"},
         "license": ("BARRA2 (Bureau of Meteorology, CC BY 4.0)、" if USE_B else "") + "Open-Meteo (CC BY 4.0): " + ("" if USE_B else "ERA5 (Copernicus C3S), ") + "satellite radiation (JMA Himawari / JAXA)"}
 hb = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode()
 hb += b" " * ((-len(hb)) % 4)
@@ -209,7 +238,7 @@ def rows(a, nd=0): return "[" + ",".join("[" + ",".join("null" if not np.isfinit
 e25 = era[2025]; fill = lambda s, e: np.where(np.isfinite(s), s, e)
 dni25 = fill(sat[2025]["direct_normal_irradiance"], rad_base(2025, "direct_normal_irradiance") * K["direct_normal_irradiance"][:, hod])
 dhi25 = fill(sat[2025]["diffuse_radiation"], rad_base(2025, "diffuse_radiation") * K["diffuse_radiation"][:, hod])
-ghi25 = np.where(np.isfinite(g25), g25, np.nan)
+ghi25 = np.where(np.isfinite(g25), g25 * RLEV[:, None], np.nan)   # 全天も POWER の水準に
 out25 = os.path.join(ROOT, "js", "data", "weather-2025.js")
 with open(out25, "w", encoding="utf-8") as f:
     f.write('"use strict";\n/* 2025 年大会期間の実際の天気 (tools/fetch_hist_weather_fine.py が作成)\n'
