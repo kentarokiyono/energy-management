@@ -14,7 +14,10 @@
  オプション:
   --levels 0.80:1.20:0.02  効率の倍率の段階 (始め:終わり:刻み)   --pols 120  広域の方針の数
   --m1 400  広域の条件の数   --top 8  選び直す方針の数   --m1b 1500  選び直しの条件の数   --m2 4000  評価の条件の数
-  --set '{"frontal":0.78,"pvAltS":"[...]","_gamma":0.0029}'  ゲームの設定 (P、_gamma = パネルの温度係数) を変えてから車両の値を取る (--ctx が無いとき)
+  --set '{"frontal":0.78,"pvAltS":"[...]","_gamma":0.0029}' または --set @file.json  ゲームの設定 (P、_gamma = パネルの温度係数) を変えてから車両の値を取る (--ctx が無いとき)
+              tools/pv_geometry.py (車体の STL から発電の倍率・面積) が書き出す set ファイルをそのまま渡せる
+ 出力: 完走率、基準との差、完走した本のゴール時刻の中央値と走行時間 (8〜17 時だけ数える。夜をまたぐ時刻の平均は比べられないため)
+  --dump-ctx FILE  車両の値とルートの区間だけ書き出して終わる (tools/pv_geometry.py が使う)
   --years 2010-2025 / 2015,2020,2025   --threads T   --seed S   --out FILE (既定 tools/trend-out/eff-sens-日時.json) */
 const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm"), { Worker }=require("worker_threads");
 const ROOT=path.dirname(__dirname);
@@ -25,9 +28,12 @@ const I=(k,d)=>Math.max(1,Math.round(+A[k]||d));
 const K=I("pols",120), M1=I("m1",400), TOP=I("top",8), M1B=I("m1b",1500), M2=I("m2",4000), nT=I("threads",Math.max(1,os.cpus().length));
 const [lv0,lv1,lvS]=String(A.levels||"0.80:1.20:0.02").split(":").map(Number);
 const LEVELS=[]; for(let x=lv0;x<=lv1+1e-9;x+=lvS) LEVELS.push(+x.toFixed(4)); if(!LEVELS.some(x=>Math.abs(x-1)<1e-9)) LEVELS.push(1); LEVELS.sort((a,b)=>a-b);
+/* 走行時間 [h]: 経過時刻 (Day1 0 時 = 0) から、各日 8〜17 時の分だけ数える */
+const raceH=(a)=>{ const d=Math.floor(a/24), h=a-d*24; return d*9+Math.min(9,Math.max(0,h-8)); };
+const med=(a)=>{ if(!a.length) return NaN; const s=a.slice().sort((x,y)=>x-y), m=s.length>>1; return s.length%2? s[m] : (s[m-1]+s[m])/2; };
 const fmtH=(a)=>{ if(!Number.isFinite(a)) return "―"; const d=Math.floor(a/24)+1, h=a-(d-1)*24; return `D${d} ${Math.floor(h)}:${String(Math.floor(h%1*60)).padStart(2,"0")}`; };
 /* 95 % 区間 (Wilson) */
-const wilson=(k,n)=>{ if(!n) return [NaN,NaN]; const z=1.96, p=k/n, d=1+z*z/n, c=(p+z*z/(2*n))/d, h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d; return [c-h,c+h]; };
+const wilson=(k,n)=>{ if(!n) return [NaN,NaN]; const z=1.96, p=k/n, d=1+z*z/n, c=(p+z*z/(2*n))/d, h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d; return [Math.max(0,c-h),Math.min(1,c+h)]; };
 
 function loadHist(){ const box={}; vm.runInNewContext(fs.readFileSync(path.join(ROOT,"js/data/weather-hist.js"),"utf8").replace("var WEATHER_HIST","this.WEATHER_HIST"),box); return box.WEATHER_HIST; }
 function policies(POL,K,seed){ const keys=Object.keys(POL), perm={}; let x=seed||12345; const r=()=>((x=(x*16807)%2147483647)/2147483647);
@@ -38,12 +44,14 @@ async function getCtx(){
  if(A.ctx){ const S=JSON.parse(fs.readFileSync(A.ctx,"utf8")); if(S.kind!=="trend-ctx") throw new Error("--ctx は傾向タブの「コマンド用の設定を書き出す」のファイルです"); S.src=path.basename(A.ctx); return S; }
  const src=fs.readFileSync(path.join(ROOT,"tools/trend-cli.js"),"utf8"), box={require,process,console,Buffer,setTimeout,__filename:path.join(ROOT,"tools/trend-cli.js"),__dirname:path.join(ROOT,"tools")};
  vm.runInNewContext(src.slice(src.indexOf("\n")+1,src.lastIndexOf("(async()=>{"))+";this.ctxFromGame=ctxFromGame;this.openGame=openGame;",box);
- process.stderr.write("ゲームから車両の値を取得中…\n"); const set=A.set? JSON.parse(A.set) : null;
+ process.stderr.write("ゲームから車両の値を取得中…\n"); let set=A.set? JSON.parse(String(A.set).startsWith("@")? fs.readFileSync(String(A.set).slice(1),"utf8") : A.set) : null;
+ if(set&&set.kind==="pv-geometry") set=set.set;   /* pv_geometry.py の出力: その中の set だけ使う */
  if(!set){ const S=await box.ctxFromGame(); S.src="game"; return S; }
  const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,...ps}=set; Object.assign(P,ps); if(_gamma!=null) PANEL_TYPES[P.panel].gamma=_gamma; const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; return {ctx:c,R:Trend.ranges(),POL:Trend.POL}; },set); S.src="game+"+JSON.stringify(set); return S; } finally{ await g.close(); } }
 
 (async()=>{
- const t0=Date.now(), H=loadHist(), S=await getCtx(), ctx=S.ctx; ctx.loc=H.loc; ctx.hours=H.hours; ctx.years={};
+ const t0=Date.now(), H=loadHist(), S=await getCtx(), ctx=S.ctx;
+ if(A["dump-ctx"]){ fs.writeFileSync(A["dump-ctx"],JSON.stringify({kind:"trend-ctx",ctx:{...ctx,loc:null,years:{}},R:S.R,POL:S.POL})); console.log("書き出し: "+A["dump-ctx"]); return; } ctx.loc=H.loc; ctx.hours=H.hours; ctx.years={};
  const all=Object.keys(H.years).map(Number); let years=all;
  if(A.years){ const y=String(A.years); years= /^\d{4}-\d{4}$/.test(y)? all.filter(x=>x>=+y.slice(0,4)&&x<=+y.slice(5)) : y.split(",").map(Number).filter(x=>all.includes(x)); }
  if(!years.length) throw new Error("--years に当てはまる年がありません");
@@ -66,8 +74,9 @@ async function getCtx(){
    w.once("message",(m)=>{ out.set(m.buf,m.i0*W); doneRuns+=m.n; outN--; const now=Date.now(); if(now-lastLog>3000){ lastLog=now; process.stderr.write(`\r  ${doneRuns.toLocaleString()} 本  ${(doneRuns/((now-t1)/1000)).toFixed(0)} 本/秒   `); } give(w); });
    w.postMessage({t:"job",i0,n,pols:ps,R,years,condSeed,width:W}); };
   return new Promise((res)=>{ fin=res; pool.forEach(give); }); }
- const stat=(buf,np,M,pi)=>{ let ok=0, f=0; const why={}; for(let c=0;c<M;c++){ const o=(c*np+pi)*W; if(buf[o+1]){ ok++; f+=buf[o+2]; } else { const w=WHY[buf[o+8]]||"?"; why[w]=(why[w]||0)+1; } } return {n:M,ok,rate:ok/M,fin:ok?f/ok:NaN,why}; };
- const better=(a,b)=> a.rate!==b.rate? a.rate>b.rate : (a.fin||1e9)<(b.fin||1e9);
+ const stat=(buf,np,M,pi)=>{ let ok=0; const why={}, fins=[], rh=[]; for(let c=0;c<M;c++){ const o=(c*np+pi)*W; if(buf[o+1]){ ok++; fins.push(buf[o+2]); rh.push(raceH(buf[o+2])); } else { const w=WHY[buf[o+8]]||"?"; why[w]=(why[w]||0)+1; } }
+  return {n:M,ok,rate:ok/M,finMed:med(fins),race:rh.length? rh.reduce((a,x)=>a+x,0)/rh.length : NaN,raceMed:med(rh),why}; };
+ const better=(a,b)=> a.rate!==b.rate? a.rate>b.rate : (Number.isFinite(a.race)?a.race:1e9)<(Number.isFinite(b.race)?b.race:1e9);
  /* 段階ごとに方針を選ぶ */
  async function choose(lv){ const R=Rlv(lv), b1=await batch(pols,R,SEED_A,M1);
   const s1=pols.map((_,i)=>({i,...stat(b1,K,M1,i)})).sort((a,b)=>better(a,b)?-1:1), cand=s1.slice(0,TOP).map(x=>x.i);
@@ -78,20 +87,24 @@ async function getCtx(){
  for(const lv of LEVELS){ const ch= lv===1? base : await choose(lv), R=Rlv(lv);
   const b=await batch([pols[ch.pi],basePol],R,SEED_C,M2), sa=stat(b,2,M2,0), sb=stat(b,2,M2,1);
   /* 条件ごとの結果 (基準との対の差・年ごと・発電量) */
-  const okA=new Uint8Array(M2), okB=new Uint8Array(M2), yr={}, eSun=[]; for(let c=0;c<M2;c++){ const o=c*2*W, o2=(c*2+1)*W; okA[c]=b[o+1]; okB[c]=b[o2+1]; const y=Math.round(b[o+9]); (yr[y]||(yr[y]={n:0,ok:0})).n++; yr[y].ok+=b[o+1]; if(b[o+1]) eSun.push(b[o+7]); }
-  levels.push({lv,pi:ch.pi,pol:pols[ch.pi],sel:ch.sel,opt:{...sa,ci:wilson(sa.ok,M2)},fixed:{...sb,ci:wilson(sb.ok,M2)},okA,okB,yr,eSun:eSun.length?eSun.reduce((a,x)=>a+x,0)/eSun.length:NaN});
+  const okA=new Uint8Array(M2), okB=new Uint8Array(M2), rA=new Float32Array(M2), yr={}, eSun=[]; for(let c=0;c<M2;c++){ const o=c*2*W, o2=(c*2+1)*W; okA[c]=b[o+1]; okB[c]=b[o2+1]; rA[c]=b[o+1]? raceH(b[o+2]) : NaN; const y=Math.round(b[o+9]); (yr[y]||(yr[y]={n:0,ok:0})).n++; yr[y].ok+=b[o+1]; if(b[o+1]) eSun.push(b[o+7]); }
+  levels.push({lv,pi:ch.pi,pol:pols[ch.pi],sel:ch.sel,opt:{...sa,ci:wilson(sa.ok,M2)},fixed:{...sb,ci:wilson(sb.ok,M2)},okA,okB,rA,yr,eSun:eSun.length?eSun.reduce((a,x)=>a+x,0)/eSun.length:NaN});
   process.stderr.write(`\r  効率 ×${lv.toFixed(2)}: 完走率 ${(sa.rate*100).toFixed(1)} % (方針を変えない: ${(sb.rate*100).toFixed(1)} %)                    \n`); }
  pool.forEach(w=>w.terminate());
  /* 基準 (×1.00) との対の差: 同じ条件どうし */
  const L1=levels.find(x=>x.lv===1);
- for(const L of levels){ for(const [k,ok0] of [["opt",L1.okA],["fixed",L1.okB]]){ const ok=k==="opt"?L.okA:L.okB; let s=0,s2=0; for(let c=0;c<M2;c++){ const d=ok[c]-ok0[c]; s+=d; s2+=d*d; } const m=s/M2, sd=Math.sqrt(Math.max(0,s2/M2-m*m)/(M2-1)); L[k].d=m; L[k].dci=[m-1.96*sd,m+1.96*sd]; } }
+ for(const L of levels){ for(const [k,ok0] of [["opt",L1.okA],["fixed",L1.okB]]){ const ok=k==="opt"?L.okA:L.okB; let s=0,s2=0; for(let c=0;c<M2;c++){ const d=ok[c]-ok0[c]; s+=d; s2+=d*d; } const m=s/M2, sd=Math.sqrt(Math.max(0,s2/M2-m*m)/(M2-1)); L[k].d=m; L[k].dci=[m-1.96*sd,m+1.96*sd]; }
+  /* 走行時間の差: 基準と両方で完走した条件どうし */
+  let s=0,s2=0,n=0; for(let c=0;c<M2;c++){ if(!(L.rA[c]>=0&&L1.rA[c]>=0)) continue; const d=L.rA[c]-L1.rA[c]; s+=d; s2+=d*d; n++; }
+  const m=n? s/n : NaN, sd=n>1? Math.sqrt(Math.max(0,s2/n-m*m)/(n-1)) : NaN; L.opt.dRace=m; L.opt.dRaceCi=[m-1.96*sd,m+1.96*sd]; L.opt.nPair=n; }
  const ce=ctx.cellEff||0.24, time=(Date.now()-t0)/1000;
  console.log(`\n発電効率の感度 (${doneRuns.toLocaleString()} 本・${(time/60).toFixed(1)} 分・車両: ${S.src}・セル効率 ${(ce*100).toFixed(1)} %・評価の条件 ${M2} 通り)`);
- console.log("効率    セル換算  完走率 [95%区間]           基準との差 [95%区間]      方針を変えない場合   ゴール平均  主な失敗");
+ console.log("効率      セル換算  完走率 [95%区間]          基準との差 [95%区間]     方針を変えない  ゴール中央値  走行時間 (基準との差 [95%区間])  主な失敗");
  for(const L of levels){ const o=L.opt, f=L.fixed, top=Object.entries(o.why).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([w,c])=>`${w} ${(c/M2*100).toFixed(0)}%`).join("・");
-  console.log(`×${L.lv.toFixed(2)}  ${((L.lv-1)*ce*100>=0?"+":"")+((L.lv-1)*ce*100).toFixed(2)} pt  ${(o.rate*100).toFixed(1).padStart(5)} % [${(o.ci[0]*100).toFixed(1)}, ${(o.ci[1]*100).toFixed(1)}]   ${(o.d*100>=0?"+":"")+(o.d*100).toFixed(1).padStart(5)} pt [${(o.dci[0]*100).toFixed(1)}, ${(o.dci[1]*100).toFixed(1)}]   ${(f.rate*100).toFixed(1).padStart(5)} %          ${fmtH(o.fin).padEnd(10)}  ${top}`); }
+  const sg=(x,d=1)=>(x>=0?"+":"")+x.toFixed(d);
+  console.log(`×${L.lv.toFixed(3)}  ${sg((L.lv-1)*ce*100,2)} pt  ${(o.rate*100).toFixed(1).padStart(5)} % [${(o.ci[0]*100).toFixed(1)}, ${(o.ci[1]*100).toFixed(1)}]  ${sg(o.d*100).padStart(6)} pt [${(o.dci[0]*100).toFixed(1)}, ${(o.dci[1]*100).toFixed(1)}]  ${(f.rate*100).toFixed(1).padStart(5)} %        ${fmtH(o.finMed).padEnd(11)}   ${o.race.toFixed(2)} h (${Number.isFinite(o.dRace)?`${sg(o.dRace*60,0)} 分 [${sg(o.dRaceCi[0]*60,0)}, ${sg(o.dRaceCi[1]*60,0)}]`:"―"})  ${top}`); }
  const out=A.out||path.join(ROOT,"tools","trend-out",`eff-sens-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
  fs.writeFileSync(out,JSON.stringify({kind:"eff-sens",ts:Date.now(),src:S.src,cellEff:ce,pvA:ctx.pvA,Wh:ctx.Wh,years,cfg:{K,M1,TOP,M1B,M2,seed,levels:LEVELS},R:R0,POL,basePol,time,runs:doneRuns,
-  levels:levels.map(({okA,okB,...L})=>L)},null,1));
+  levels:levels.map(({okA,okB,rA,...L})=>L)},null,1));
  console.log(`\n結果のファイル: ${out}`);
 })().catch(e=>{ console.error("\nエラー: "+(e.stack||e.message)); process.exit(1); });
