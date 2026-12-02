@@ -14,7 +14,7 @@
  オプション:
   --levels 0.80:1.20:0.02  効率の倍率の段階 (始め:終わり:刻み)   --pols 120  広域の方針の数
   --m1 400  広域の条件の数   --top 8  選び直す方針の数   --m1b 1500  選び直しの条件の数   --m2 4000  評価の条件の数
-  --set '{"frontal":0.78,"pvAltS":"[...]"}'  ゲームの設定 (P) を変えてから車両の値を取る (--ctx が無いとき)
+  --set '{"frontal":0.78,"pvAltS":"[...]","_gamma":0.0029}'  ゲームの設定 (P、_gamma = パネルの温度係数) を変えてから車両の値を取る (--ctx が無いとき)
   --years 2010-2025 / 2015,2020,2025   --threads T   --seed S   --out FILE (既定 tools/trend-out/eff-sens-日時.json) */
 const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm"), { Worker }=require("worker_threads");
 const ROOT=path.dirname(__dirname);
@@ -40,7 +40,7 @@ async function getCtx(){
  vm.runInNewContext(src.slice(src.indexOf("\n")+1,src.lastIndexOf("(async()=>{"))+";this.ctxFromGame=ctxFromGame;this.openGame=openGame;",box);
  process.stderr.write("ゲームから車両の値を取得中…\n"); const set=A.set? JSON.parse(A.set) : null;
  if(!set){ const S=await box.ctxFromGame(); S.src="game"; return S; }
- const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ Object.assign(P,set); const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; return {ctx:c,R:Trend.ranges(),POL:Trend.POL}; },set); S.src="game+"+JSON.stringify(set); return S; } finally{ await g.close(); } }
+ const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,...ps}=set; Object.assign(P,ps); if(_gamma!=null) PANEL_TYPES[P.panel].gamma=_gamma; const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; return {ctx:c,R:Trend.ranges(),POL:Trend.POL}; },set); S.src="game+"+JSON.stringify(set); return S; } finally{ await g.close(); } }
 
 (async()=>{
  const t0=Date.now(), H=loadHist(), S=await getCtx(), ctx=S.ctx; ctx.loc=H.loc; ctx.hours=H.hours; ctx.years={};
