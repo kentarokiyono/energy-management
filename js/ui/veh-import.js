@@ -2,9 +2,9 @@
 /* ============ 実車データの取り込み (車両・チームの設定 →「実車データ」) ============
  ・諸元 (vehicle-private.js): この端末に保存し、次に開いたときから使う (サーバーに置いたファイルがあればそちらが先)
  ・車体の外形 (STL): 裏のスレッド (js/pv-geometry-worker.js) で、走行中・傾けて充電の発電の倍率と前面投影面積を出す → 「使う」で設定へ
-   STEP はコマンドで STL に直す: python3 tools/import_private.py 車体.step (private/models/body.stl ができる)
+   STEP はコマンドで STL に直す: python3 analysis/import_private.py 車体.step (private/models/body.stl ができる)
  ・パネル: セルの枚数 × 1 枚の面積 → 発電の面積、セルの効率
- コマンドの解析 (tools/eff-sens.js) へは、傾向タブの「コマンド用の設定を書き出す」で渡せる (ここで入れた値を含む) */
+ コマンドの解析 (analysis/eff-sens.js) へは、傾向タブの「コマンド用の設定を書き出す」で渡せる (ここで入れた値を含む) */
 const VehImport={
  KEY:"bwsc_vehicle_private", GEO:"bwsc_vehgeo", busy:false, last:null, prog:"",
  stored(){ try{ return localStorage.getItem(this.KEY)||""; }catch(e){ return ""; } },
@@ -28,7 +28,7 @@ const VehImport={
    S.lat.push(p.lat); S.lon.push(p.lon); S.b.push(p.bearing); S.doy.push(PRO.dayOfYear+d); S.h.push(h); S.dni.push(k?a/k:0); S.dhi.push(k?c/k:0); });
   return S; },
  loadModel(){ this.pick(".stl,model/stl,application/sla,application/vnd.ms-pki.stl,.step,.stp",async(file)=>{
-  if(/\.(step|stp)$/i.test(file.name)){ toast("STEP はコマンドで STL に直してください: python3 tools/import_private.py 車体.step","#f59e0b"); return; }
+  if(/\.(step|stp)$/i.test(file.name)){ toast("STEP はコマンドで STL に直してください: python3 analysis/import_private.py 車体.step","#f59e0b"); return; }
   if(this.busy) return; this.busy=true; this.prog="読み込み中…"; Team.render("imp");
   try{ const tri=this.parseSTL(await file.arrayBuffer()); if(!tri.length) throw new Error("三角形がありません");
    this.prog="天気・ルートを準備中…"; Team.render("imp"); const samples=await this.samples();
@@ -68,7 +68,7 @@ const VehImport={
     ${Team.row("太陽の高さ別 (0〜80°)",r.curve.map(x=>f(x,3)).join(" "),"")}
     ${Team.row("傾けて充電",f(r.tiltK,4)+" 倍",`${r.tilt}°・高度 5〜25°`)}
     <div class="team-act"><button class="btn ana-sm" onclick="VehImport.apply()">${ic("check")}${use?"使っています (入れ直す)":"使う"}</button>${P.pvAltS?`<button class="btn ana-sm" onclick="VehImport.unapply()">${ic("x")}発電の倍率を外す</button>`:""}</div>` : ""}
-   <div class="dim team-note">STEP はコマンドで: <code>python3 tools/import_private.py 車体.step</code> (STL に直して同じ計算をします)。外形はこの端末から出しません。</div>
+   <div class="dim team-note">STEP はコマンドで: <code>python3 analysis/import_private.py 車体.step</code> (STL に直して同じ計算をします)。外形はこの端末から出しません。</div>
    <div class="team-sec">パネル</div>
    <div class="team-row"><span class="lb">セルの枚数 × 1 枚の面積</span><span class="num"><input type="number" class="team-num" id="vi-ncell" min="1" step="1" value="${Math.round(P.arrayArea/0.01533)}"> 枚 × <input type="number" class="team-num" id="vi-acell" min="1" step="0.1" value="153.3"> cm²</span><span class="dim">いま ${f(P.arrayArea,3)} m²</span></div>
    <div class="team-row"><span class="lb">セルの効率</span><span class="num"><input type="number" class="team-num" id="vi-eff" min="0.1" max="0.5" step="0.001" value="${P.cellEff}"></span><span class="dim">例: Maxeon Gen III 0.231〜0.243</span></div>

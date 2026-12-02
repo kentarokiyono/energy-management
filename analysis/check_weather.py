@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """日射データ (js/data/weather-hist.js) の妥当性: 独立の推定値・別のモデルと突き合わせる
 
-使い方: python3 tools/check_weather.py [--years 2005-2025] [--meas 日射計.csv] [--out FILE]
+使い方: python3 analysis/check_weather.py [--years 2005-2025] [--meas 日射計.csv] [--out FILE]
  比べる相手 (取得したものは tools/real-cache/ に保存。2 回目からは通信しない)
   ・NASA POWER (CERES SYN1deg 衛星 + MERRA-2): ERA5 と独立の推定。全天・直達・散乱・晴天時の全天
   ・Open-Meteo の ERA5 (models=era5) と ECMWF IFS (models=ecmwf_ifs, 2017 年から): weather-hist.js がどのモデルの値かを確かめる
@@ -20,7 +20,7 @@ UA = {"User-Agent": "solar-data-check/1.0"}
 
 
 def args():
-    a = {"years": "2005-2025", "out": os.path.join(ROOT, "tools", "trend-out", "check-weather.json")}; it = iter(sys.argv[1:])
+    a = {"years": "2005-2025", "out": os.path.join(ROOT, "analysis", "out", "check-weather.json")}; it = iter(sys.argv[1:])
     for x in it:
         if x in ("-h", "--help"): print(__doc__); sys.exit(0)
         if x.startswith("--"): a[x[2:]] = next(it)

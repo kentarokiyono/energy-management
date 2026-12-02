@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
 """実車のデータを取り込む: 渡したファイルを種類で見分けて、git 管理外の置き場所へ入れ、解析ツールが自動で使えるようにする
 
-使い方: python3 tools/import_private.py <ファイル…> [--panel '{"nCells":386,"cellCm2":153.3,"cellEff":0.24,"gamma":0.0029}'] [--flip-up] [--flip-nose]
-        python3 tools/import_private.py --status          (今あるデータの一覧)
+使い方: python3 analysis/import_private.py <ファイル…> [--panel '{"nCells":386,"cellCm2":153.3,"cellEff":0.24,"gamma":0.0029}'] [--flip-up] [--flip-nose]
+        python3 analysis/import_private.py --status          (今あるデータの一覧)
  見分け方と置き場所 (private/ と js/data/vehicle-private.js は .gitignore 済み。コミットされない)
   ・車体の外形 STL / STEP (.stl .step .stp) → private/models/body.stl (STEP は gmsh で三角形に直す。mm、上 +y、鼻先 +z にそろえる)
-       → そのあと tools/pv_geometry.py を自動で実行 → private/vehicle/pv-geometry.json (発電の倍率・前面投影面積など)
+       → そのあと analysis/pv_geometry.py を自動で実行 → private/vehicle/pv-geometry.json (発電の倍率・前面投影面積など)
   ・諸元 vehicle-private.js (VEHICLE_PRIVATE を含む .js)   → js/data/vehicle-private.js (ゲームがそのまま読む)
   ・傾向タブの「コマンド用の設定を書き出す」(trend-ctx.json) → private/vehicle/trend-ctx.json
   ・日射計の記録 (.csv、列に ghi か 日射 を含む)          → private/irradiance/
   ・走行ログ (そのほかの .csv / .xlsx / .txt)               → private/logs/
   ・パネルの値 (--panel、または panel.json)                 → private/vehicle/panel.json (セルの枚数・1 枚の面積・効率・温度係数)
- 解析ツールの既定: tools/eff-sens.js は private/vehicle/pv-geometry.json と panel.json を (諸元に同じ値が無いものだけ) 使う。
-                  tools/check_weather.py は private/irradiance/ の CSV を使う
+ 解析ツールの既定: analysis/eff-sens.js は private/vehicle/pv-geometry.json と panel.json を (諸元に同じ値が無いものだけ) 使う。
+                  analysis/check_weather.py は private/irradiance/ の CSV を使う
  STEP の読み込みには gmsh が要る: pip install gmsh (Linux では libglu1-mesa も)
 """
 import os, sys, json, shutil, struct, subprocess, re
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PRIV = os.path.join(ROOT, "private")
+PRIV = os.environ.get("PRIVATE_DIR") or os.path.join(ROOT, "private")   # テストでは別の場所に
 D = {k: os.path.join(PRIV, k) for k in ["models", "vehicle", "irradiance", "logs"]}
 
 
@@ -87,7 +87,7 @@ def preview(stl, png):
 def run_geometry():
     stl = os.path.join(D["models"], "body.stl")
     if not os.path.exists(stl): return
-    cmd = [sys.executable, os.path.join(ROOT, "tools", "pv_geometry.py"), stl, "--out", os.path.join(D["vehicle"], "pv-geometry.json")]
+    cmd = [sys.executable, os.path.join(ROOT, "analysis", "pv_geometry.py"), stl, "--out", os.path.join(D["vehicle"], "pv-geometry.json")]
     pn = os.path.join(D["vehicle"], "panel.json")
     if os.path.exists(pn):
         p = json.load(open(pn))

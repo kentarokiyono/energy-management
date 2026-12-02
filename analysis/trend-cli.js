@@ -2,15 +2,15 @@
 "use strict";
 /* 傾向: ブラウザを開かずに、速い計算 (js/trend-worker.js) を CPU のコア数ぶん並列に回す
  使い方:
-  node tools/trend-cli.js --runs 200000 --pols 400                     (総当たり)
-  node tools/trend-cli.js --search --s1 50000 --s2 500000               (二段階の探索: 広域 → 完走率の制約付き TPE → 別の条件で確かめ直す)
-  node tools/trend-cli.js --ctx trend-ctx.json --runs 500000          (傾向タブの「コマンド用の設定を書き出す」で作ったファイル: この端末の車両の値・変える要素の範囲)
+  node analysis/trend-cli.js --runs 200000 --pols 400                     (総当たり)
+  node analysis/trend-cli.js --search --s1 50000 --s2 500000               (二段階の探索: 広域 → 完走率の制約付き TPE → 別の条件で確かめ直す)
+  node analysis/trend-cli.js --ctx trend-ctx.json --runs 500000          (傾向タブの「コマンド用の設定を書き出す」で作ったファイル: この端末の車両の値・変える要素の範囲)
  主なオプション:
   --runs N      本数 (上限なし。既定 100000)        --pols K   方針の数 (既定 200)   [総当たり]
   --search      二段階の探索。--s1 広域の本数 (既定 10000)、--s2 最適化の本数 (既定 40000)
   --years 2010-2025 / 2015,2020,2025 (既定: 全部)  --thr 0.9  完走率の下限
   --threads T   並列の数 (既定: コア数 − 1)          --seed S   方針の乱数の種
-  --out FILE    結果のファイル (既定: tools/trend-out/trend-日時.json)。傾向タブの「結果ファイルを読み込む」で開ける
+  --out FILE    結果のファイル (既定: analysis/out/trend-日時.json)。傾向タブの「結果ファイルを読み込む」で開ける
  --ctx が無いときは、ゲームの既定の車両の値 (と、あれば js/data/vehicle-private.js) を、裏で開いたブラウザ (Playwright) から取る */
 const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm"), http=require("http"), { Worker }=require("worker_threads");
 const ROOT=path.dirname(__dirname);
@@ -69,7 +69,7 @@ async function runSearch(){ const t0=Date.now(), g=await openGame(), p=g.p;
   console.log("  方針   別の条件: 完走率  ゴール平均   (探索中: 完走率  ゴール平均  本数)   "+POLd.join(" "));
   for(const l of m.lines) console.log(`${l.i===m.pk?"→":" "} #${String(l.i+1).padEnd(4)} ${(l.held[0]*100).toFixed(1).padStart(5)} %  ${fmtH(l.held[1]).padEnd(10)} (${(l.inS[0]*100).toFixed(1).padStart(5)} %  ${fmtH(l.inS[1]).padEnd(10)} ${l.inS[2]})   ${POLd.map(k=>+(+l.pol[k]).toFixed(2)).join(" ")}`);
   console.log(`推奨: 方針 #${m.pk+1} (→)`);
-  const out=A.out||path.join(ROOT,"tools","trend-out",`trend-search-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
+  const out=A.out||path.join(ROOT,"analysis","out",`trend-search-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
   const {pk,lines,...rest}=m; fs.writeFileSync(out,JSON.stringify({W:26,kind:"trend",name:`傾向 二段階 (コマンド) ${new Date().toLocaleString("ja-JP")}`,ts:Date.now(),...rest,buf:R.buf.toString("base64"),ci:R.ciB}));
   console.log(`\n結果のファイル: ${out} (${(fs.statSync(out).size/1048576).toFixed(1)} MB)。傾向タブの「結果ファイルを読み込む」で図・レポートにできます`); return; }
  const t0=Date.now(), H=loadHist();
@@ -106,7 +106,7 @@ async function runSearch(){ const t0=Date.now(), g=await openGame(), p=g.p;
  const why={}; for(const p of P) for(const [w,c] of Object.entries(p.why)) why[w]=(why[w]||0)+c;
  console.log("完走できなかった理由: "+(Object.entries(why).sort((a,b)=>b[1]-a[1]).map(([w,c])=>`${w} ${c.toLocaleString()}`).join("・")||"なし"));
  // 結果のファイル (傾向タブで開ける)
- const out=A.out||path.join(ROOT,"tools","trend-out",`trend-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
+ const out=A.out||path.join(ROOT,"analysis","out",`trend-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
  const o={W,kind:"trend",name:`傾向 (コマンド) ${new Date().toLocaleString("ja-JP")}`,ts:Date.now(),N,K,pols,R,years,condSeed,cfg:{runs:N,pols:K,thr,years},time,ctxInfo:{Wh:ctx.Wh,vTop:ctx.vTop,src:S.src==="game"?"game":"ctx"},buf:Buffer.from(buf.buffer).toString("base64")};
  fs.writeFileSync(out,JSON.stringify(o)); console.log(`\n結果のファイル: ${out} (${(fs.statSync(out).size/1048576).toFixed(1)} MB)。傾向タブの「結果ファイルを読み込む」で図・レポートにできます`);
 })().catch(e=>{ console.error("\nエラー: "+e.message); process.exit(1); });

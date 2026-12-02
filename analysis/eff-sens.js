@@ -9,19 +9,19 @@
   ・比較用に「基準 (effK=1) で選んだ方針のまま」走った完走率も出す (走り方を変えない場合)
   ・完走率の 95 % 区間 (Wilson)、基準との差の 95 % 区間 (同じ条件どうしの対の差)
  使い方:
-  node tools/eff-sens.js --ctx trend-ctx.json            (傾向タブの「コマンド用の設定を書き出す」: この端末の車両の値)
-  node tools/eff-sens.js                                  (ゲームの既定の車両の値 + あれば js/data/vehicle-private.js)
+  node analysis/eff-sens.js --ctx trend-ctx.json            (傾向タブの「コマンド用の設定を書き出す」: この端末の車両の値)
+  node analysis/eff-sens.js                                  (ゲームの既定の車両の値 + あれば js/data/vehicle-private.js)
  オプション:
   --levels 0.80:1.20:0.02  効率の倍率の段階 (始め:終わり:刻み)   --pols 120  広域の方針の数
   --m1 400  広域の条件の数   --top 8  選び直す方針の数   --m1b 1500  選び直しの条件の数   --m2 4000  評価の条件の数
   --set '{"frontal":0.78,"pvAltS":"[...]","_gamma":0.0029}' または --set @file.json  ゲームの設定 (P、_gamma = パネルの温度係数) を変えてから車両の値を取る (--ctx が無いとき)
-              tools/pv_geometry.py (車体の STL から発電の倍率・面積) が書き出す set ファイルをそのまま渡せる
+              analysis/pv_geometry.py (車体の STL から発電の倍率・面積) が書き出す set ファイルをそのまま渡せる
  出力: 完走率、基準との差、完走した本のゴール時刻の中央値と走行時間 (8〜17 時だけ数える。夜をまたぐ時刻の平均は比べられないため)
   --seg 0.1  区間の長さ [km] (既定 0.1。ゲームの傾向タブは 0.25。2 → 0.5 km で走行時間 −20 分、0.5 → 0.25 km で −6 分)
   --coarse-weather  細かい天気 (weather-hist-fine.bin) があっても 100 km ごとの天気を使う (比べる用)
   --no-private  取り込んだ実車のデータ (private/vehicle/pv-geometry.json) を使わない
-  --dump-ctx FILE  車両の値とルートの区間だけ書き出して終わる (tools/pv_geometry.py が使う)
-  --years 2010-2025 / 2015,2020,2025   --threads T   --seed S   --out FILE (既定 tools/trend-out/eff-sens-日時.json) */
+  --dump-ctx FILE  車両の値とルートの区間だけ書き出して終わる (analysis/pv_geometry.py が使う)
+  --years 2010-2025 / 2015,2020,2025   --threads T   --seed S   --out FILE (既定 analysis/out/eff-sens-日時.json) */
 const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm"), { Worker }=require("worker_threads");
 const ROOT=path.dirname(__dirname);
 const A={}; for(let i=2;i<process.argv.length;i++){ const a=process.argv[i]; if(a.startsWith("--")){ const k=a.slice(2), v=process.argv[i+1]; if(v==null||v.startsWith("--")) A[k]=true; else { A[k]=v; i++; } } }
@@ -48,11 +48,11 @@ function policies(POL,K,seed){ const keys=Object.keys(POL), perm={}; let x=seed|
 /* 車両の値: --ctx か、ゲーム (trend-cli.js と同じ取り方) */
 async function getCtx(){
  if(A.ctx){ const S=JSON.parse(fs.readFileSync(A.ctx,"utf8")); if(S.kind!=="trend-ctx") throw new Error("--ctx は傾向タブの「コマンド用の設定を書き出す」のファイルです"); S.src=path.basename(A.ctx); return S; }
- const src=fs.readFileSync(path.join(ROOT,"tools/trend-cli.js"),"utf8"), box={require,process,console,Buffer,setTimeout,__filename:path.join(ROOT,"tools/trend-cli.js"),__dirname:path.join(ROOT,"tools")};
+ const src=fs.readFileSync(path.join(ROOT,"analysis/trend-cli.js"),"utf8"), box={require,process,console,Buffer,setTimeout,__filename:path.join(ROOT,"analysis/trend-cli.js"),__dirname:path.join(ROOT,"analysis")};
  vm.runInNewContext(src.slice(src.indexOf("\n")+1,src.lastIndexOf("(async()=>{"))+";this.ctxFromGame=ctxFromGame;this.openGame=openGame;",box);
  process.stderr.write("ゲームから車両の値を取得中…\n"); let set=A.set? JSON.parse(String(A.set).startsWith("@")? fs.readFileSync(String(A.set).slice(1),"utf8") : A.set) : null;
  if(set&&set.kind==="pv-geometry") set=set.set;   /* pv_geometry.py の出力: その中の set だけ使う */
- const PG=path.join(ROOT,"private","vehicle","pv-geometry.json");   /* 取り込んだ実車のデータ (tools/import_private.py): --set が無ければ使う。諸元 (vehicle-private.js) に同じ値があればそちらが先 */
+ const PG=path.join(ROOT,"private","vehicle","pv-geometry.json");   /* 取り込んだ実車のデータ (analysis/import_private.py): --set が無ければ使う。諸元 (vehicle-private.js) に同じ値があればそちらが先 */
  if(!set&&!A["no-private"]&&fs.existsSync(PG)){ set={...JSON.parse(fs.readFileSync(PG,"utf8")).set,_soft:1}; process.stderr.write("実車のデータ: private/vehicle/pv-geometry.json\n"); }
  set={...(set||{})}; if(set._seg==null) set._seg=+A.seg||0.1;   /* 区間の長さ [km] (勾配・制限速度・天気を見る細かさ) */
  const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,_seg,_soft,...ps}=set;
@@ -114,7 +114,7 @@ async function getCtx(){
  for(const L of levels){ const o=L.opt, f=L.fixed, top=Object.entries(o.why).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([w,c])=>`${w} ${(c/M2*100).toFixed(0)}%`).join("・");
   const sg=(x,d=1)=>(x>=0?"+":"")+x.toFixed(d);
   console.log(`×${L.lv.toFixed(3)}  ${sg((L.lv-1)*ce*100,2)} pt  ${(o.rate*100).toFixed(1).padStart(5)} % [${(o.ci[0]*100).toFixed(1)}, ${(o.ci[1]*100).toFixed(1)}]  ${sg(o.d*100).padStart(6)} pt [${(o.dci[0]*100).toFixed(1)}, ${(o.dci[1]*100).toFixed(1)}]  ${(f.rate*100).toFixed(1).padStart(5)} %        ${fmtH(o.finMed).padEnd(11)}   ${o.race.toFixed(2)} h (${Number.isFinite(o.dRace)?`${sg(o.dRace*60,0)} 分 [${sg(o.dRaceCi[0]*60,0)}, ${sg(o.dRaceCi[1]*60,0)}]`:"―"})  ${top}`); }
- const out=A.out||path.join(ROOT,"tools","trend-out",`eff-sens-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
+ const out=A.out||path.join(ROOT,"analysis","out",`eff-sens-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
  fs.writeFileSync(out,JSON.stringify({kind:"eff-sens",ts:Date.now(),src:S.src,cellEff:ce,pvA:ctx.pvA,Wh:ctx.Wh,years,cfg:{K,M1,TOP,M1B,M2,seed,levels:LEVELS},R:R0,POL,basePol,time,runs:doneRuns,
   levels:levels.map(({okA,okB,rA,...L})=>L)},null,1));
  console.log(`\n結果のファイル: ${out}`);

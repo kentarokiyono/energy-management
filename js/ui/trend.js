@@ -168,8 +168,8 @@ Object.assign(Trend,{
    <div class="tr-run">${run? `<button class="btn" onclick="Trend.stop()">${ic("x")}止める</button>` : `<button class="btn pri" onclick="Trend.start()">${ic("play")}実行</button>`}<select id="tr-saved" onchange="Trend.loadSaved(this.value)"><option value="">保存した結果…</option></select></div>
    <div class="tr-f tr-pre">車両のばらつき${[["std","両方向 (劣化 + モデルの誤差)"],["race","実戦用 (劣化側だけ)"]].map(([k,l])=>`<button class="${(c.vehRange||"std")===k?"on":""}" onclick="Trend.setVehRange('${k}')">${l}</button>`).join("")}</div>
    ${(()=>{ const w=this.warns(); return w.length? `<div class="tr-warn">${w.map(x=>`<div>${ic("alert")}${escHtml(x)}</div>`).join("")}</div>` : ""; })()}
-   <div class="tr-io"><button class="btn ana-sm" onclick="Trend.importFile()" title="コマンド (tools/trend-cli.js) で回した結果を開く">${ic("download")}結果ファイルを読み込む</button><button class="btn ana-sm" onclick="Trend.exportCtx()" title="この端末の車両の値と、変える要素の範囲を、コマンド用に書き出す">${ic("download")}コマンド用の設定を書き出す</button></div>
-   <div class="dim tr-note">100,000 本より多く回すときは、コマンド: <code>node tools/trend-cli.js --ctx trend-ctx.json --runs 500000</code></div>
+   <div class="tr-io"><button class="btn ana-sm" onclick="Trend.importFile()" title="コマンド (analysis/trend-cli.js) で回した結果を開く">${ic("download")}結果ファイルを読み込む</button><button class="btn ana-sm" onclick="Trend.exportCtx()" title="この端末の車両の値と、変える要素の範囲を、コマンド用に書き出す">${ic("download")}コマンド用の設定を書き出す</button></div>
+   <div class="dim tr-note">100,000 本より多く回すときは、コマンド: <code>node analysis/trend-cli.js --ctx trend-ctx.json --runs 500000</code></div>
    ${run? `<div class="tr-prog"><i style="width:${(n/N*100).toFixed(1)}%"></i></div><div class="dim tr-note">${n.toLocaleString()} / ${N.toLocaleString()} 本${info&&info.phase?`・${info.phase}`:""} ${info&&info.rate? `・${info.rate.toFixed(0)} 本/秒・残り約 ${Math.max(0,(N-n)/info.rate/60).toFixed(1)} 分` : "・準備中 (天気のデータを読み込み)"}</div>` : ""}</div>
    ${this.calCard?this.calCard():""}
    ${this.histCard?this.histCard():""}
@@ -273,7 +273,7 @@ Object.assign(Trend,{
   for(let k=0;k<=3000;k+=500) c.fillText(k+" km",X(k)-12,H-4);
   for(const [key,col] of [["game","#e6e6e3"],["fast","#f5b51c"]]){ c.strokeStyle=col; c.lineWidth=1.3; c.beginPath(); v.curve[key].forEach((t,k)=>{ k?c.lineTo(X(t[0]),Y(t[1])):c.moveTo(X(t[0]),Y(t[1])); }); c.stroke(); }
   c.fillStyle="#8b9097"; c.fillText(`方針 #${pi+1}`,L+4,14); },
- /* コマンド (tools/trend-cli.js) との受け渡し */
+ /* コマンド (analysis/trend-cli.js) との受け渡し */
  async exportCtx(){ try{ await this.loadHist(); }catch(e){ toast(e.message,"#ef4444"); return; } const c=this.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; c.years={};
   const o={kind:"trend-ctx",ts:Date.now(),ctx:c,R:this.ranges(),POL:this.POL,cfg:this.cfg}, a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"})); a.download="trend-ctx.json"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
   toast("コマンド用の設定を書き出しました (この端末の車両の値を含みます。共有しないでください)","#34d399"); },

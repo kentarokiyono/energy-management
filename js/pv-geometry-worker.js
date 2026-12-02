@@ -1,6 +1,6 @@
 "use strict";
 /* ============ 車体の外形 (STL) から発電の倍率と面積を出す (裏のスレッド) ============
- tools/pv_geometry.py と同じ計算。車両・チームの設定「実車データ」から使う
+ analysis/pv_geometry.py と同じ計算。車両・チームの設定「実車データ」から使う
  入力 {t:"run", tri: Float32Array (三角形 × 9、STL の座標), flipUp, flipNose, tilt [°], samples: {lat,lon,b,doy,h,dni,dhi} (ルート上の走行の時刻・天気)}
  出力 {t:"done", r:{dims, frontal, side, top, cellArea, deckArea, canopyArea, drive, driveBeam, diffuse, curve[9], tiltK, tiltRows}} / {t:"error", msg} / {t:"prog", p, msg}
  ・平置き: 面の向き・入射角の反射 (IAM, ゲームと同じ式)・キャノピーなどの影・空の見える割合。上面のうちキャノピー以外の上向きの面 (傾き 53° まで) をセルとする

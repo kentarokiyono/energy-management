@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""車体の外形 (STL) から、発電の倍率と面積を出す → tools/eff-sens.js の --set にそのまま渡せる
+"""車体の外形 (STL) から、発電の倍率と面積を出す → analysis/eff-sens.js の --set にそのまま渡せる
 
 使い方:
-  python3 tools/pv_geometry.py <車体の STL> [--cells all | flat:4.0 | box:0:0.38] [--tilt 40] [--n-cells 386 --cell-cm2 153.3] [--gamma 0.0029] [--out FILE]
-  node tools/eff-sens.js --set @tools/trend-out/pv-geometry.json --levels 0.85:1.15:0.025
+  python3 analysis/pv_geometry.py <車体の STL> [--cells all | flat:4.0 | box:0:0.38] [--tilt 40] [--n-cells 386 --cell-cm2 153.3] [--gamma 0.0029] [--out FILE]
+  node analysis/eff-sens.js --set @analysis/out/pv-geometry.json --levels 0.85:1.15:0.025
 
- STL: mm、上が +y、鼻先が +z (tools/make_vehicle_mesh.py と同じ向き)。車体の STL・出力は実車の値なので、コミットしない (出力の既定は tools/trend-out/ = git 管理外)
+ STL: mm、上が +y、鼻先が +z (tools/make_vehicle_mesh.py と同じ向き)。車体の STL・出力は実車の値なので、コミットしない (出力の既定は analysis/out/ = git 管理外)
  出すもの
   ・走行中 (平置き) の発電の倍率: 平らな水平の板 (同じセル面積) との比。面の向き・入射角の反射 (IAM, ゲームと同じ式)・キャノピーや車体の影・空の見える割合 (散乱)
     ルート上の実際の太陽の向き (車の進む向きに対する方位・高度、Day1 8 時〜Day5 16 時を一定の割合で進むと仮定) と、過去 21 年の天気の直達/散乱の割合で重み付け
@@ -28,7 +28,7 @@ iam = lambda c: np.where(c <= 0, 0.0, (1 - np.exp(-np.maximum(c, 0) / 0.16)) / (
 
 
 def args():
-    a = {"cells": "all", "tilt": 40.0, "out": os.path.join(ROOT, "tools", "trend-out", "pv-geometry.json")}
+    a = {"cells": "all", "tilt": 40.0, "out": os.path.join(ROOT, "analysis", "out", "pv-geometry.json")}
     pos = []; it = iter(sys.argv[1:])
     for x in it:
         if x.startswith("--"): a[x[2:]] = next(it)
@@ -155,8 +155,8 @@ def main():
     # ---- ルートの太陽の向きと過去の天気で重み付け
     ctxf = a.get("ctx")
     if not ctxf:
-        ctxf = os.path.join(ROOT, "tools", "trend-out", "route-ctx.json"); os.makedirs(os.path.dirname(ctxf), exist_ok=True)
-        if not os.path.exists(ctxf): subprocess.run(["node", "tools/eff-sens.js", "--dump-ctx", ctxf], cwd=ROOT, check=True)
+        ctxf = os.path.join(ROOT, "analysis", "out", "route-ctx.json"); os.makedirs(os.path.dirname(ctxf), exist_ok=True)
+        if not os.path.exists(ctxf): subprocess.run(["node", "analysis/eff-sens.js", "--dump-ctx", ctxf], cwd=ROOT, check=True)
     ctx = json.load(open(ctxf))["ctx"]; seg = ctx["seg"]; segk = np.array([s_["k0"] for s_ in seg]); TOT = ctx["total"]; doy0 = ctx["doy0"]
     WH = node_json('const fs=require("fs"),vm=require("vm"),b={};let W;if(fs.existsSync("js/data/weather-hist-fine.bin")){const f=fs.readFileSync("js/data/weather-hist-fine.bin");W=require("./js/wx-fine.js").decode(f.buffer.slice(f.byteOffset,f.byteOffset+f.length));}'
                    'else{vm.runInNewContext(fs.readFileSync("js/data/weather-hist.js","utf8").replace("var WEATHER_HIST","this.WEATHER_HIST"),b);W=b.WEATHER_HIST;}'
@@ -210,7 +210,7 @@ def main():
     print(f"走行中 (平置き) の発電の倍率 {drive:.4f} (直達 {out['driveBeam']:.4f}・散乱 {Dk:.4f})")
     print("  太陽高度 0〜80° (10° ごと): " + ", ".join(f"{x:.3f}" for x in curve))
     print(f"傾けて充電 ({a['tilt']}°) の倍率 {tiltK:.4f} (高度 5〜25° の平均)  " + "  ".join(f"{al}°: {x:.3f}" for al, x in tiltRows))
-    print(f"書き出し: {a['out']}  ({time.time() - t0:.0f} 秒)  → node tools/eff-sens.js --set @{a['out']}")
+    print(f"書き出し: {a['out']}  ({time.time() - t0:.0f} 秒)  → node analysis/eff-sens.js --set @{a['out']}")
 
 
 if __name__ == "__main__":
