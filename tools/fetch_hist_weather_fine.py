@@ -127,12 +127,29 @@ for y in range(SAT0, YEARS[-1] + 1):
 # 全天の水準は NASA POWER (CERES 衛星) に合わせる: 衛星 (Himawari) は晴れ・曇りの出方はよく合うが、水準が場所でずれる
 # (実測との差: Alice Springs +2 %、Darwin +8 %)。POWER は両方で ±1 % 以内 (どちらの実測にも合わせ込んでいない独立のデータ)。
 # POWER の 100 km ごとの地点で「POWER ÷ 衛星」(2015〜2025 年の大会期間 8〜17 時) を出し、km で補間 (±50 km でならす) して衛星に掛ける
-KD = (-3.892, 8.1925, -0.732)   # Alice Springs 空港 (015590) と Darwin 空港 (014015) の両方で学ばせた式 (片方で学ばせてもう片方で確かめると散乱 ±3 %・直達 ±2 % 程度)
+# 散乱の割合の式 (BRL の形): kd = 1 / (1 + exp(c0 + c1·kt + c2·cosZ + c3·Kt日 + c4·ψ))
+#  kt = その時の晴れ具合 (全天 ÷ 大気の外の水平面の日射)、Kt日 = その日の晴れ具合、ψ = 前後の時の晴れ具合の平均 (雲が切れているか、ずっと曇りか)
+# 1 つの式では気候の違い (乾季の Darwin の煙など) を表せないので、気象局の観測所ごとに学ばせ、ルートの km で間をつなぐ。
+# 観測所ごとに前半の年で学ばせて後半の年で確かめると: Darwin 散乱 +2 %・直達 +1 %、Alice 散乱 −10 %・直達 +4 %、Adelaide 散乱 +3 %・直達 +0 %
+KD_ST = [(0.0, "Darwin 空港 014015", (-4.8835, 5.9493, -0.2866, 2.4663, 0.8707)),
+         (1503.0, "Alice Springs 空港 015590", (-5.5296, 7.9803, -0.9205, 0.6726, 1.8613)),
+         (3025.0, "Adelaide 空港 023034", (-5.6183, 8.0989, -1.2188, 1.4059, 1.0498))]
 def resplit(dni, dhi, locs, y):
     sa = sin_alt(locs, y); g = dni * np.clip(sa, 0, None) + dhi
     doy = np.array([(datetime(y, 8, 22) + timedelta(hours=k - 0.5)).timetuple().tm_yday for k in range(H)])[None, :]
-    i0 = 1361 * (1 + 0.033 * np.cos(2 * np.pi * doy / 365)); kt = np.where(sa > 0.1, g / np.maximum(i0 * sa, 1e-6), 0)
-    kd = 1 / (1 + np.exp(KD[0] + KD[1] * kt + KD[2] * sa)); ok = (sa > 0.1) & (g > 20)
+    ex = 1361 * (1 + 0.033 * np.cos(2 * np.pi * doy / 365)) * np.clip(sa, 0, None); kt = np.where(ex > 30, g / np.maximum(ex, 1e-6), 0)
+    day = np.arange(H) // 24; Kd = np.zeros_like(g)
+    for dd in range(H // 24):
+        m = day == dd; Kd[:, m] = (g[:, m].sum(1) / np.maximum(ex[:, m].sum(1), 1e-6))[:, None]
+    kp = np.pad(kt, ((0, 0), (1, 1)), mode="edge"); ep = np.pad(ex, ((0, 0), (1, 1)), mode="edge") > 30
+    psi = np.where(ep[:, :-2] & ep[:, 2:], (kp[:, :-2] + kp[:, 2:]) / 2, np.where(ep[:, :-2], kp[:, :-2], np.where(ep[:, 2:], kp[:, 2:], kt)))
+    km = np.array([l[0] for l in locs]); K0 = np.array([s_[0] for s_ in KD_ST])
+    kds = [1 / (1 + np.exp(c[0] + c[1] * kt + c[2] * sa + c[3] * Kd + c[4] * psi)) for _, _, c in KD_ST]
+    kd = np.zeros_like(g)
+    for i in range(len(km)):   # 観測所の間は km で直線につなぐ
+        j = int(np.clip(np.searchsorted(K0, km[i]) - 1, 0, len(K0) - 2)); t = float(np.clip((km[i] - K0[j]) / (K0[j + 1] - K0[j]), 0, 1))
+        kd[i] = kds[j][i] * (1 - t) + kds[j + 1][i] * t
+    ok = (sa > 0.1) & (g > 20)
     return np.where(ok, np.minimum((g - kd * g) / np.maximum(sa, 0.1), 1200), dni), np.where(ok, kd * g, dhi)
 from datetime import datetime, timedelta
 # ---- 全天の水準: NASA POWER ÷ 衛星 ----
@@ -222,7 +239,7 @@ for y in YEARS:
         blobs.append(a.tobytes())
 WX = "BARRA-C2 (BoM, 約 4.4 km)" if USE_B else "ERA5"
 head = {"hours": H, "start": "08-22T00:00", "years": YEARS, "locR": locR, "locW": locW, "vars": {k: {"grid": g, "type": t, "scale": s} for k, (g, t, s) in VARS.items()}, "gustCal": round(gustCal, 4),
-        "src": {"rad": f"衛星 Himawari {SAT0}〜{YEARS[-1]} (水準は NASA POWER に合わせ、直達・散乱の分け方は気象局 Alice Springs・Darwin の実測で学ばせた式)、{WX} (衛星で補正) {YEARS[0]}〜{SAT0 - 1}", "wx": "BARRA-C2" if USE_B else "ERA5"},
+        "src": {"rad": f"衛星 Himawari {SAT0}〜{YEARS[-1]} (水準は NASA POWER に合わせ、直達・散乱の分け方は気象局 Darwin・Alice Springs・Adelaide の実測で観測所ごとに学ばせた式を km でつないだもの)、{WX} (衛星で補正) {YEARS[0]}〜{SAT0 - 1}", "wx": "BARRA-C2" if USE_B else "ERA5"},
         "license": ("BARRA2 (Bureau of Meteorology, CC BY 4.0)、" if USE_B else "") + "Open-Meteo (CC BY 4.0): " + ("" if USE_B else "ERA5 (Copernicus C3S), ") + "satellite radiation (JMA Himawari / JAXA)"}
 hb = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode()
 hb += b" " * ((-len(hb)) % 4)

@@ -12,7 +12,7 @@ import csv, glob, json, math, os, struct, sys, datetime as dt
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATIONS = {"015590": (-23.7951, 133.8890, "Alice Springs 空港"), "014015": (-12.4239, 130.8925, "Darwin 空港")}
+STATIONS = {"015590": (-23.7951, 133.8890, "Alice Springs 空港"), "014015": (-12.4239, 130.8925, "Darwin 空港"), "023034": (-34.9524, 138.5196, "Adelaide 空港")}
 D2R = math.pi / 180
 
 
