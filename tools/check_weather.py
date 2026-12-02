@@ -8,6 +8,7 @@
   ・--meas: チームの日射計の記録 (CSV: 時刻 (ACST, ISO 形式), km (ルート上の位置), ghi [W/m², 水平]) があれば、それとも比べる
  比べる量: 大会期間 (8/24〜8/30) の 8〜17 時 (ACST) の日ごとの日射量 [kWh/m²]。地点はルート上 100 km ごと (weather-hist.js と同じ)
  出すもの: 平均の差 (%)・日ごとの RMSE・相関、曇りの日の判定の一致、年ごと・地点ごとの差、weather-hist.js の各年がどのモデルか
+          細かい天気 (js/data/weather-hist-fine.bin) があれば、それも POWER と比べる (衛星の年・補正した ERA5 の年に分けて)
  注意: NASA POWER も推定値 (地上の実測ではない)。地上の実測 (BoM の 1 分値、BSRN Alice Springs) は別に入手が要る
 """
 import json, os, re, sys, time, subprocess, datetime as dt, urllib.request, urllib.parse, concurrent.futures as cf
@@ -56,6 +57,22 @@ def fetch(locs, years):
     if todo: print(f"取得: {len(todo)} 件 (保存先 {os.path.relpath(CACHE, ROOT)})", file=sys.stderr)
     with cf.ThreadPoolExecutor(4) as ex:
         for f in cf.as_completed([ex.submit(get, u, p) for u, p in todo]): f.result()
+
+
+def read_fine(path):
+    """js/data/weather-hist-fine.bin (tools/fetch_hist_weather_fine.py) → {hours, locR, locW, years:{年:{項目: [地点][時間]}}}"""
+    import struct
+    b = open(path, "rb").read()
+    if b[:4] != b"WXF1": raise SystemExit("細かい天気のファイルではありません: " + path)
+    hl = struct.unpack("<I", b[4:8])[0]; head = json.loads(b[8:8 + hl]); H = head["hours"]; off = 8 + hl; years = {}
+    for y in head["years"]:
+        Y = {}
+        for k, d in head["vars"].items():
+            n = (len(head["locR"]) if d["grid"] == "R" else len(head["locW"])) * H
+            a = np.frombuffer(b, dtype="<i2" if d["type"] == "i16" else "<u2", count=n, offset=off).astype(np.float32) / d.get("scale", 1); off += n * 2
+            Y[k] = a.reshape(-1, H)
+        years[y] = Y
+    return {"hours": H, "locR": head["locR"], "locW": head["locW"], "years": years}
 
 
 def main():
@@ -170,7 +187,10 @@ def main():
         if len(m) > 3: b = (X[m, 0].mean() / Y[m, 0].mean() - 1) * 100; r = np.corrcoef(X[m, 0], Y[m, 0])[0, 1]; R["byKm"][locs[li][0]] = [float(b), float(r)]
         if len(m) > 3 and li % 3 == 0: print(f"   {locs[li][0]:6.0f} km: {b:+5.1f} %  r={r:.2f}")
 
-    # 6. チームの日射計
+    # 6. チームの日射計 (--meas、無ければ取り込んだ記録 private/irradiance/*.csv)
+    if not a.get("meas"):
+        pd = os.path.join(ROOT, "private", "irradiance"); fs_ = sorted(f for f in os.listdir(pd) if f.lower().endswith(".csv")) if os.path.isdir(pd) else []
+        if fs_: a["meas"] = os.path.join(pd, fs_[0]); print(f"日射計の記録: {os.path.relpath(a['meas'], ROOT)}" + (f" (ほか {len(fs_) - 1} 件は --meas で)" if len(fs_) > 1 else ""))
     if a.get("meas"):
         import csv
         rows = list(csv.DictReader(open(a["meas"], encoding="utf-8-sig"))); mx, my = [], []
@@ -184,6 +204,28 @@ def main():
             mx, my = np.array(mx), np.array(my); R["vsMeas"] = st(mx, my)
             print(f"6) ゲームの値 / 日射計 (1 時間の区間に合わせた瞬時値の比較): 差 {R['vsMeas']['bias%']:+.1f} %・RMSE {R['vsMeas']['rmse%']:.1f} %・相関 {R['vsMeas']['r']:.3f} (n={R['vsMeas']['n']})")
             print("   注意: 日射計は 1 点・瞬時値、データは 100 km・1 時間の平均。雲の多い日は差が大きく出る。1 時間に平均してから比べるのが望ましい")
+    # 7. 細かい天気 (js/data/weather-hist-fine.bin: 2015 年から衛星、それより前は衛星で補正した ERA5) と NASA POWER
+    fb = os.path.join(ROOT, "js", "data", "weather-hist-fine.bin")
+    if os.path.exists(fb):
+        F = read_fine(fb); kR = np.array([l[0] for l in F["locR"]]); D2R = np.pi / 180
+        for li in range(NL):
+            ri = int(np.argmin(abs(kR - locs[li][0]))); la, lo = F["locR"][ri][1], F["locR"][ri][2]
+            for y in years:
+                if y not in F["years"]: continue
+                dni, dhi = F["years"][y]["dni"][ri], F["years"][y]["dhi"][ri]; t0 = dt.datetime(y, 8, 22); o = {}
+                for k in range(F["hours"]):
+                    T = t0 + dt.timedelta(hours=k - 1); m = T + dt.timedelta(minutes=30); doy = m.timetuple().tm_yday; h = m.hour + m.minute / 60
+                    B = 2 * np.pi * (doy - 81) / 364; eot = 9.87 * np.sin(2 * B) - 7.53 * np.cos(B) - 1.5 * np.sin(B); g = 2 * np.pi / 365 * (doy - 1)
+                    dl = 0.006918 - 0.399912 * np.cos(g) + 0.070257 * np.sin(g) - 0.006758 * np.cos(2 * g) + 0.000907 * np.sin(2 * g) - 0.002697 * np.cos(3 * g) + 0.00148 * np.sin(3 * g)
+                    sa = max(0.0, np.sin(la * D2R) * np.sin(dl) + np.cos(la * D2R) * np.cos(dl) * np.cos(((h + (4 * (lo - 142.5) + eot) / 60) - 12) * 15 * D2R))
+                    o[T] = (float(dni[k]) * sa + float(dhi[k]), float(dni[k]), float(dhi[k]))
+                S[("fine", li, y)] = o
+        for name, yy in [("衛星 (2015〜)", [y for y in years if y >= 2015]), ("補正した ERA5 (〜2014)", [y for y in years if y < 2015])]:
+            if not yy: continue
+            Xf, Yf, _ = pairs("fine", "power", yy); Xg, Yg, _ = pairs("default", "power", yy)
+            if not len(Xf): continue
+            sf, sg = st(Xf[:, 0], Yf[:, 0]), st(Xg[:, 0], Yg[:, 0]); R.setdefault("fineVsPower", {})[name] = {"fine": sf, "game": sg, "dniFine": st(Xf[:, 1], Yf[:, 1]), "dniGame": st(Xg[:, 1], Yg[:, 1])}
+            print(f"7) 細かい天気 / POWER, {name}:\n   全天 {fmt(sf)}\n   (今の 100 km の天気: {fmt(sg)})\n   直達 {fmt(R['fineVsPower'][name]['dniFine'])}\n   (今の 100 km の天気: {fmt(R['fineVsPower'][name]['dniGame'])})")
     os.makedirs(os.path.dirname(os.path.abspath(a["out"])), exist_ok=True); json.dump(R, open(a["out"], "w"), ensure_ascii=False, indent=1, default=str)
     print(f"書き出し: {a['out']}")
 

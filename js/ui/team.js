@@ -5,12 +5,12 @@
  ・P.csTilt: CS (30 分の停車) で傾けて充電できるか。ゲーム本戦・戦略・傾向が共通で使う
  ・P.drivers: ドライバーの名前 (1 人目・2 人目) */
 const Team={
- tab:"veh", TABS:[["veh","車両","car"],["sus","足回り","sliders"],["real","実車との比","activity"],["cal","合わせ込み","sliders"],["ops","運用","sun"],["drv","ドライバー","users"]],
+ tab:"veh", TABS:[["veh","車両","car"],["sus","足回り","sliders"],["real","実車との比","activity"],["cal","合わせ込み","sliders"],["ops","運用","sun"],["drv","ドライバー","users"],["imp","実車データ","upload"]],
  el(){ let e=document.getElementById("team");
   if(!e){ e=document.createElement("div"); e.id="team"; e.className="fixed inset-0 z-50 hidden items-center justify-center";
    e.innerHTML=`<div class="card2 team-card"><div class="hd"><span class="lb">Vehicle &amp; Team</span><button class="btn ana-sm" onclick="Team.close()">${this.ic("x")}閉じる</button></div>
     <h2>車両・チームの設定</h2><div class="seg team-tabs">${this.TABS.map(([k,l,i])=>`<button type="button" data-t="${k}">${this.ic(i)}${l}</button>`).join("")}</div>
-    <div class="team-body"><div class="team-pane" data-p="veh"><div class="team-src" id="team-veh-src"></div><div id="team-veh"></div></div><div class="team-pane" data-p="sus"></div><div class="team-pane" data-p="real"></div><div class="team-pane" data-p="cal"></div><div class="team-pane" data-p="ops"></div><div class="team-pane" data-p="drv"></div></div></div>`;
+    <div class="team-body"><div class="team-pane" data-p="veh"><div class="team-src" id="team-veh-src"></div><div id="team-veh"></div></div><div class="team-pane" data-p="sus"></div><div class="team-pane" data-p="real"></div><div class="team-pane" data-p="imp"></div><div class="team-pane" data-p="cal"></div><div class="team-pane" data-p="ops"></div><div class="team-pane" data-p="drv"></div></div></div>`;
    document.body.appendChild(e);
    e.querySelector(".team-tabs").addEventListener("click",ev=>{ const b=ev.target.closest("button"); if(b) this.show(b.dataset.t); });
    e.addEventListener("click",ev=>{ if(ev.target===e) this.close(); });
@@ -25,6 +25,7 @@ const Team={
   p.innerHTML=this[t]? this[t]() : ""; },
  when(ts){ if(!ts) return "―"; const d=new Date(ts); return `${d.getMonth()+1}/${d.getDate()}`; },
  row(l,v,src,act){ return `<div class="team-row"><span class="lb">${l}</span><span class="num">${v}</span><span class="dim">${src||""}</span>${act||""}</div>`; },
+ imp(){ return typeof VehImport!=="undefined"? VehImport.pane() : ""; },
  /* ---- 実車との比 ---- */
  real(){ const r=this.realK(), x=(k)=>k!=null&&Number.isFinite(k)? "×"+k.toFixed(3) : "なし";
   const src=r? `${escHtml(r.src||"走行ログ")}${r.date?` (${escHtml(r.date)})`:""} から${r.builtin?" (非公開ファイルの既定)":"、"+this.when(r.ts)}` : "";

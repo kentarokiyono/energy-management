@@ -9,6 +9,7 @@
  出すもの
   ・走行中 (平置き) の発電の倍率: 平らな水平の板 (同じセル面積) との比。面の向き・入射角の反射 (IAM, ゲームと同じ式)・キャノピーや車体の影・空の見える割合 (散乱)
     ルート上の実際の太陽の向き (車の進む向きに対する方位・高度、Day1 8 時〜Day5 16 時を一定の割合で進むと仮定) と、過去 21 年の天気の直達/散乱の割合で重み付け
+    (天気は js/data/weather-hist-fine.bin があればそれ、無ければ weather-hist.js)
     → 太陽高度 0〜80° (10° ごと) の倍率 = ゲームの pvAltS
   ・傾けて充電の倍率: 上のシェル (キャノピー込み) を長辺の軸で --tilt° 傾けて太陽に向けたとき、平らな板 (同じ傾き) との比。朝夕 (高度 5〜25°) で重み付け → pvTiltK
   ・前面投影面積 (frontal)、横の投影面積、上から見た面積
@@ -157,8 +158,9 @@ def main():
         ctxf = os.path.join(ROOT, "tools", "trend-out", "route-ctx.json"); os.makedirs(os.path.dirname(ctxf), exist_ok=True)
         if not os.path.exists(ctxf): subprocess.run(["node", "tools/eff-sens.js", "--dump-ctx", ctxf], cwd=ROOT, check=True)
     ctx = json.load(open(ctxf))["ctx"]; seg = ctx["seg"]; segk = np.array([s_["k0"] for s_ in seg]); TOT = ctx["total"]; doy0 = ctx["doy0"]
-    WH = node_json('const fs=require("fs"),vm=require("vm"),b={};vm.runInNewContext(fs.readFileSync("js/data/weather-hist.js","utf8").replace("var WEATHER_HIST","this.WEATHER_HIST"),b);'
-                   'const W=b.WEATHER_HIST,o={loc:W.loc,dni:[],dhi:[]};for(let l=0;l<W.loc.length;l++){const a=[],c=[];for(let h=0;h<W.hours;h++){let s=0,t=0,n=0;for(const y in W.years){const d=W.years[y].dni[l][h],f=W.years[y].dhi[l][h];if(d!=null&&f!=null){s+=d;t+=f;n++;}}a.push(n?s/n:0);c.push(n?t/n:0);}o.dni.push(a);o.dhi.push(c);}process.stdout.write(JSON.stringify(o));')
+    WH = node_json('const fs=require("fs"),vm=require("vm"),b={};let W;if(fs.existsSync("js/data/weather-hist-fine.bin")){const f=fs.readFileSync("js/data/weather-hist-fine.bin");W=require("./js/wx-fine.js").decode(f.buffer.slice(f.byteOffset,f.byteOffset+f.length));}'
+                   'else{vm.runInNewContext(fs.readFileSync("js/data/weather-hist.js","utf8").replace("var WEATHER_HIST","this.WEATHER_HIST"),b);W=b.WEATHER_HIST;}'
+                   'const o={loc:W.loc,dni:[],dhi:[]};for(let l=0;l<W.loc.length;l++){const a=[],c=[];for(let h=0;h<W.hours;h++){let s=0,t=0,n=0;for(const y in W.years){const d=W.years[y].dni[l][h],f=W.years[y].dhi[l][h];if(d!=null&&f!=null){s+=d;t+=f;n++;}}a.push(n?s/n:0);c.push(n?t/n:0);}o.dni.push(a);o.dhi.push(c);}process.stdout.write(JSON.stringify(o));')
     loc = np.array(WH["loc"]); T = [(d, h) for d in range(5) for h in np.arange(8.05, 17, 0.1)]; S = []
     for n, (d, h) in enumerate(T):
         km = TOT * n / len(T); s_ = seg[int(np.clip(np.searchsorted(segk, km) - 1, 0, len(seg) - 1))]
@@ -190,7 +192,8 @@ def main():
         r = []
         for dev in [-20, 0, 20]:
             s, ok = visible(Ht, cT, hT, G, np.radians(altd), np.radians(90 + dev)); q = np.maximum(nT @ s, 0); qf = max(0.0, np.sin(tr) * s[0] + np.cos(tr) * s[1])
-            r.append((q * iam(q) * ok).mean() / (qf * iam(qf)))
+            A = 1 / np.maximum(nT[:, 1], 0.3)   # 面の実際の面積で重み付け (投影の画素 ÷ 傾き)
+            r.append((A * q * iam(q) * ok).sum() / A.sum() / (qf * iam(qf)))
         tiltRows.append((altd, float(np.mean(r))))
         if altd <= 25: tw += np.mean(r); tn += 1
     tiltK = float(tw / tn)

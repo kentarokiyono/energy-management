@@ -79,8 +79,9 @@ Object.assign(Trend,{
   c.font="500 9px 'Chakra Petch',sans-serif"; c.fillStyle="#8b9097"; for(const s of [0,0.5,1]){ c.strokeStyle="#1a1d21"; c.beginPath(); c.moveTo(L,Y(s)); c.lineTo(W-6,Y(s)); c.stroke(); c.fillText((s*100)+"%",0,Y(s)+3); } for(let k=0;k<=3000;k+=1000) c.fillText(k+"km",X(k)-10,H-3);
   for(const [key,col] of [["f0","rgba(139,144,151,.7)"],["eng","#e6e6e3"],["f1","#f5b51c"]]){ const A=o.cmp.curve[key]; c.strokeStyle=col; c.lineWidth=1.3; c.beginPath(); let k=0; A.forEach((s,j)=>{ if(!Number.isFinite(s)) return; k++? c.lineTo(X(j*20),Y(s)) : c.moveTo(X(j*20),Y(s)); }); c.stroke(); } },
  /* 過去 21 年の天気から: 後半 (Day4〜6) の日射の落ち方・突風の強い日 (変える要素の範囲の根拠) */
- histStats(){ if(typeof WEATHER_HIST==="undefined") return null; if(this._hs) return this._hs; const H=WEATHER_HIST, L=H.loc.map(l=>l[0]), out=[];
-  for(const [y,W] of Object.entries(H.years)){ const dd=[], gm=[]; for(let d=1;d<=6;d++){ let s=0,c=0,m=0; L.forEach((k,i)=>{ if(k<(d-1)*500-50||k>d*500+100) return; for(let h=8;h<17;h++){ const t=(d-1)*24+h+48; s+=W.dni[i][t]||0; c++; if(W.wg&&W.wg[i][t]>m) m=W.wg[i][t]; } }); dd.push(s/c); gm.push(m); }
+ histStats(){ if(typeof WEATHER_HIST==="undefined") return null; if(this._hs) return this._hs; const H=WEATHER_HIST, L=H.loc.map(l=>l[0]), LW=(H.locW||H.loc).map(l=>l[0]), out=[];
+  for(const [y,W] of Object.entries(H.years)){ const dd=[], gm=[]; for(let d=1;d<=6;d++){ let s=0,c=0,m=0; L.forEach((k,i)=>{ if(k<(d-1)*500-50||k>d*500+100) return; for(let h=8;h<17;h++){ const t=(d-1)*24+h+48; s+=W.dni[i][t]||0; c++; } });
+    if(W.wg) LW.forEach((k,i)=>{ if(k<(d-1)*500-50||k>d*500+100) return; for(let h=8;h<17;h++){ const t=(d-1)*24+h+48; if(W.wg[i][t]>m) m=W.wg[i][t]; } }); dd.push(s/c); gm.push(m); }
    out.push({y:+y,late:(dd[3]+dd[4]+dd[5])/(dd[0]+dd[1]+dd[2]),gust:Math.max(...gm)}); }
   const ls=out.map(o=>o.late).sort((a,b)=>a-b), q=(f)=>ls[Math.min(ls.length-1,Math.floor(f*ls.length))];
   return this._hs={rows:out,lateMin:ls[0],lateMed:q(0.5),lateMax:ls[ls.length-1],g20:out.filter(o=>o.gust>=20).map(o=>o.y),hasG:out.some(o=>o.gust>0)}; },

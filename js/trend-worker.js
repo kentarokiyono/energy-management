@@ -21,7 +21,8 @@ const iam=(c)=>c<=0?0:(1-Math.exp(-c/0.16))/(1-Math.exp(-1/0.16));
 function rnd(seed){ let x=(seed>>>0)||1; return ()=>((x=Math.imul(x^(x>>>15),2246822507)^Math.imul(x^(x>>>13),3266489909),(x^=x>>>16)>>>0)/4294967296); }
 function gauss(r){ let u=0; while(u===0) u=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r()); }
 /* 天気の値: 年 y・項目 k・km・天気の時刻 (データの 0 時からの時間) → 地点と時刻で直線補間 */
-function wx(W,k,km,th){ const A=W[k], L=C.locKm, n=L.length; let i=0; while(i<n-2&&L[i+1]<=km) i++; const u=Math.max(0,Math.min(1,(km-L[i])/((L[i+1]-L[i])||1)));
+/* 項目で地点が違う (細かい天気: 日射は 5 km ごと、気温・風は 25 km ごと)。地点は二分探索 */
+function wx(W,k,km,th){ const A=W[k], L=(C.locKmW&&k!=="dni"&&k!=="dhi")? C.locKmW : C.locKm, n=L.length; let lo=0,hi=n-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(L[m]<=km) lo=m; else hi=m; } const i=Math.min(lo,n-2), u=Math.max(0,Math.min(1,(km-L[i])/((L[i+1]-L[i])||1)));
  const H=C.hours, t0=Math.max(0,Math.min(H-1,Math.floor(th))), t1=Math.min(H-1,t0+1), v=th-t0;
  const a=(A[i][t0]??0)*(1-v)+(A[i][t1]??0)*v, b=(A[i+1][t0]??0)*(1-v)+(A[i+1][t1]??0)*v; return a*(1-u)+b*u; }
 /* 走行電力 [W] (表: 速度 1 km/h ごと × 勾配 0.2 % ごと) */
@@ -141,7 +142,7 @@ function row(out,o,pi,res,cd){ out[o]=pi; out[o+1]=res.ok?1:0; out[o+2]=res.ok?r
  let q=9; for(const k of CKEYS) out[o+(q++)]= k==="year"? cd.year : k==="storm"? (cd.storm?1:0) : cd[k]; }
 self.onmessage=(e)=>{ const m=e.data;
  if(m.t==="ctx"){ C=m.ctx; const S=C.seg; C.segAt=(km)=>{ let lo=0,hi=S.length-1; while(hi-lo>1){ const md=(lo+hi)>>1; if(S[md].k0<=km) lo=md; else hi=md; } return S[lo]; }; C.segN=S.length;
-  C.locKm=C.loc.map(l=>l[0]); self.postMessage({t:"ready"}); return; }
+  C.locKm=C.loc.map(l=>l[0]); C.locKmW=C.locW? C.locW.map(l=>l[0]) : null; self.postMessage({t:"ready"}); return; }
  if(m.t==="years"){ for(const y in m.years) C.years[y]=m.years[y]; self.postMessage({t:"yearsOk"}); return; }
  if(m.t==="job"){   // 一括: 方針 m.pols[i] × 条件 (種 m.seed から)
   const out=new Float32Array(m.n*m.width); const r=rnd(m.seed);

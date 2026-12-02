@@ -42,8 +42,11 @@ const Trend={
   csExtra:{label:"CS での追加の充電",min:0,max:15,unit:"分"}},
  cfg:{mode:"search",s1:2000,s2:5000,runs:20000,pols:200,thr:0.9,years:null}, res:null, busy:false, workers:[], filt:{years:null,storm:"all",late:[0,1],fc:[0,1]}, selPol:null,
  /* ---------- 天気のデータ (使うときだけ読み込む) ---------- */
- loadHist(){ if(typeof WEATHER_HIST!=="undefined") return Promise.resolve(); if(this._lp) return this._lp;
-  return this._lp=new Promise((res,rej)=>{ const s=document.createElement("script"); s.src="js/data/weather-hist.js?v="+TrendLoad.ver(); s.onload=()=>res(); s.onerror=()=>rej(new Error("天気のデータを読み込めません")); document.head.appendChild(s); }); },
+ /* 細かい天気 (js/data/weather-hist-fine.bin: 日射 5 km・衛星、気温・風 25 km) を先に。読めなければ (ファイルが無い・file:// で開いた) 今までの 100 km の天気 */
+ loadHist(){ if(typeof WEATHER_HIST!=="undefined") return Promise.resolve(); if(this._lp) return this._lp; const v=TrendLoad.ver();
+  const script=(f)=>new Promise((res,rej)=>{ const s=document.createElement("script"); s.src=f+"?v="+v; s.onload=()=>res(); s.onerror=()=>rej(new Error("天気のデータを読み込めません")); document.head.appendChild(s); });
+  const fine=async()=>{ const r=await fetch("js/data/weather-hist-fine.bin?v="+v); if(!r.ok) throw new Error("no fine"); const buf=await r.arrayBuffer(); if(typeof WxFine==="undefined") await script("js/wx-fine.js"); window.WEATHER_HIST=WxFine.decode(buf); };
+  return this._lp=fine().catch(()=>script("js/data/weather-hist.js")).catch(e=>{ this._lp=null; throw e; }); },
  /* ---------- 事前計算 (裏のスレッドへ 1 回だけ渡す) ---------- */
  ctx(){
   const seg=[], step=this.segKm||2; for(let k=0;k<TOTAL_KM-1e-6;k+=step){ const len=Math.min(step,TOTAL_KM-k), p0=profileAt(k), p1=profileAt(k+len), pm=profileAt(k+len/2); let vl=200; for(let x=k;x<=k+len;x+=0.25) vl=Math.min(vl,speedLimitAt(Math.min(TOTAL_KM,x)));
@@ -54,7 +57,7 @@ const Trend={
   const curve=[...Array(9)].map((_,i)=>PVLoss.k(i*10*Math.PI/180,false));
   return {seg,pTab,vN,g0,gStep,gN,roll,rollC,rollV,pvCurve:curve,tiltK:PVLoss.k(0.5,true),pvA:P.arrayArea*P.cellEff*P.mpptEff*PRO.solarScale,cellEff:P.cellEff,gamma:PANEL_TYPES[P.panel].gamma,tilt:40,albedo:PRO.albedo,
    yawTab:[...Array(46)].map((_,i)=>cdYawFactor(i*2*Math.PI/180)),rhoFix:PRO.airRho||0,Wh:P.batteryWh,auxW:P.auxW,vTop:Strategy.topSpeed(true),CdA:P.Cd*P.frontal,total:TOTAL_KM,dc:RP_RULES.driverChange.km,dcMin:RP_RULES.driverChange.minutes||5,cs:RP_CS.map(c=>({km:c.km,close:Route.absHour(c.close)})),
-   doy0:PRO.dayOfYear,dayOff:2,hours:WEATHER_HIST.hours,loc:WEATHER_HIST.loc,years:{},cal:this.calActive?this.calActive():null,csFlat:P.csTilt===false}; },   /* csFlat: CS で傾けて充電しない (できない) */   /* cal: エンジンとの合わせ込みの倍率 (js/ui/trend-cal.js) */
+   doy0:PRO.dayOfYear,dayOff:2,hours:WEATHER_HIST.hours,loc:WEATHER_HIST.loc,locW:WEATHER_HIST.locW||null,years:{},cal:this.calActive?this.calActive():null,csFlat:P.csTilt===false}; },   /* csFlat: CS で傾けて充電しない (できない) */   /* cal: エンジンとの合わせ込みの倍率 (js/ui/trend-cal.js) */
  /* 車両・チームの設定の「実車との比」(P.realK) を、発電の効率・走行の消費の範囲の中心に (± 3 %)。比が無ければ既定の範囲 */
  syncTeam(){ const r=(typeof Team!=="undefined"&&Team.realK())||null; this._cond0=this._cond0||{effK:{...this.COND.effK},lossK:{...this.COND.lossK}};
   for(const [k,x] of [["effK",r&&r.solar],["lossK",r&&r.load]]){ const d=this.COND[k]; if(Number.isFinite(x)){ delete d.fix; d.min=+(x*0.97).toFixed(3); d.max=+(x*1.03).toFixed(3); } else { d.min=this._cond0[k].min; d.max=this._cond0[k].max; if("fix" in this._cond0[k]) d.fix=this._cond0[k].fix; else delete d.fix; } } },

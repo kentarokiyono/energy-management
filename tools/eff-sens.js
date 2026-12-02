@@ -18,6 +18,8 @@
               tools/pv_geometry.py (車体の STL から発電の倍率・面積) が書き出す set ファイルをそのまま渡せる
  出力: 完走率、基準との差、完走した本のゴール時刻の中央値と走行時間 (8〜17 時だけ数える。夜をまたぐ時刻の平均は比べられないため)
   --seg 0.1  区間の長さ [km] (既定 0.1。ゲームの傾向タブは 0.25。2 → 0.5 km で走行時間 −20 分、0.5 → 0.25 km で −6 分)
+  --coarse-weather  細かい天気 (weather-hist-fine.bin) があっても 100 km ごとの天気を使う (比べる用)
+  --no-private  取り込んだ実車のデータ (private/vehicle/pv-geometry.json) を使わない
   --dump-ctx FILE  車両の値とルートの区間だけ書き出して終わる (tools/pv_geometry.py が使う)
   --years 2010-2025 / 2015,2020,2025   --threads T   --seed S   --out FILE (既定 tools/trend-out/eff-sens-日時.json) */
 const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm"), { Worker }=require("worker_threads");
@@ -36,7 +38,10 @@ const fmtH=(a)=>{ if(!Number.isFinite(a)) return "―"; const d=Math.floor(a/24)
 /* 95 % 区間 (Wilson) */
 const wilson=(k,n)=>{ if(!n) return [NaN,NaN]; const z=1.96, p=k/n, d=1+z*z/n, c=(p+z*z/(2*n))/d, h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d; return [Math.max(0,c-h),Math.min(1,c+h)]; };
 
-function loadHist(){ const box={}; vm.runInNewContext(fs.readFileSync(path.join(ROOT,"js/data/weather-hist.js"),"utf8").replace("var WEATHER_HIST","this.WEATHER_HIST"),box); return box.WEATHER_HIST; }
+/* 過去の天気: 細かいもの (js/data/weather-hist-fine.bin) があればそれ、無ければ (または --coarse-weather) 100 km ごとの weather-hist.js */
+function loadHist(){ const fb=path.join(ROOT,"js/data/weather-hist-fine.bin");
+ if(!A["coarse-weather"]&&fs.existsSync(fb)){ const WxFine=require(path.join(ROOT,"js/wx-fine.js")), b=fs.readFileSync(fb); const H=WxFine.decode(b.buffer.slice(b.byteOffset,b.byteOffset+b.length)); process.stderr.write(`天気: 細かいデータ (日射 ${H.loc.length} 地点・気象 ${H.locW.length} 地点)\n`); return H; }
+ const box={}; vm.runInNewContext(fs.readFileSync(path.join(ROOT,"js/data/weather-hist.js"),"utf8").replace("var WEATHER_HIST","this.WEATHER_HIST"),box); return box.WEATHER_HIST; }
 function policies(POL,K,seed){ const keys=Object.keys(POL), perm={}; let x=seed||12345; const r=()=>((x=(x*16807)%2147483647)/2147483647);
  for(const k of keys){ const a=[...Array(K).keys()]; for(let i=K-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } perm[k]=a; }
  return [...Array(K)].map((_,i)=>{ const o={}; for(const k of keys){ const d=POL[k], u=(perm[k][i]+r())/K; let v=d.fix!=null? d.fix : d.min+(d.max-d.min)*u; if(k==="replanH"||k==="stormLead"||k==="csExtra") v=Math.round(v); o[k]=v; } return o; }); }
@@ -47,12 +52,16 @@ async function getCtx(){
  vm.runInNewContext(src.slice(src.indexOf("\n")+1,src.lastIndexOf("(async()=>{"))+";this.ctxFromGame=ctxFromGame;this.openGame=openGame;",box);
  process.stderr.write("ゲームから車両の値を取得中…\n"); let set=A.set? JSON.parse(String(A.set).startsWith("@")? fs.readFileSync(String(A.set).slice(1),"utf8") : A.set) : null;
  if(set&&set.kind==="pv-geometry") set=set.set;   /* pv_geometry.py の出力: その中の set だけ使う */
+ const PG=path.join(ROOT,"private","vehicle","pv-geometry.json");   /* 取り込んだ実車のデータ (tools/import_private.py): --set が無ければ使う。諸元 (vehicle-private.js) に同じ値があればそちらが先 */
+ if(!set&&!A["no-private"]&&fs.existsSync(PG)){ set={...JSON.parse(fs.readFileSync(PG,"utf8")).set,_soft:1}; process.stderr.write("実車のデータ: private/vehicle/pv-geometry.json\n"); }
  set={...(set||{})}; if(set._seg==null) set._seg=+A.seg||0.1;   /* 区間の長さ [km] (勾配・制限速度・天気を見る細かさ) */
- const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,_seg,...ps}=set; Object.assign(P,ps); if(_gamma!=null) PANEL_TYPES[P.panel].gamma=_gamma; if(_seg) Trend.segKm=_seg; const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; return {ctx:c,R:Trend.ranges(),POL:Trend.POL}; },set); S.src="game+"+JSON.stringify(set); return S; } finally{ await g.close(); } }
+ const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,_seg,_soft,...ps}=set;
+   if(_soft&&VEH.active){ const S=VEH.spec, so=S.solar||{}, ae=S.aero||{}; const has={pvAltS:so.altLoss,pvTiltK:so.tiltK,frontal:ae.frontal,arrayArea:so.area,cellEff:so.cellEff}; for(const k in has) if(has[k]!=null) delete ps[k]; }
+   Object.assign(P,ps); if(_gamma!=null) PANEL_TYPES[P.panel].gamma=_gamma; if(_seg) Trend.segKm=_seg; const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; return {ctx:c,R:Trend.ranges(),POL:Trend.POL}; },set); S.src="game+"+JSON.stringify(set); return S; } finally{ await g.close(); } }
 
 (async()=>{
  const t0=Date.now(), H=loadHist(), S=await getCtx(), ctx=S.ctx;
- if(A["dump-ctx"]){ fs.writeFileSync(A["dump-ctx"],JSON.stringify({kind:"trend-ctx",ctx:{...ctx,loc:null,years:{}},R:S.R,POL:S.POL})); console.log("書き出し: "+A["dump-ctx"]); return; } ctx.loc=H.loc; ctx.hours=H.hours; ctx.years={};
+ if(A["dump-ctx"]){ fs.writeFileSync(A["dump-ctx"],JSON.stringify({kind:"trend-ctx",ctx:{...ctx,loc:null,years:{}},R:S.R,POL:S.POL})); console.log("書き出し: "+A["dump-ctx"]); return; } ctx.loc=H.loc; ctx.locW=H.locW||null; ctx.hours=H.hours; ctx.years={};
  const all=Object.keys(H.years).map(Number); let years=all;
  if(A.years){ const y=String(A.years); years= /^\d{4}-\d{4}$/.test(y)? all.filter(x=>x>=+y.slice(0,4)&&x<=+y.slice(5)) : y.split(",").map(Number).filter(x=>all.includes(x)); }
  if(!years.length) throw new Error("--years に当てはまる年がありません");
