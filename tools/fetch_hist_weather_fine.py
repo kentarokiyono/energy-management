@@ -43,8 +43,16 @@ def grid(step):
     k = list(np.arange(0, TOTAL, step)) + [TOTAL]
     return [[round(float(x), 2), round(float(np.interp(x, gkm, gla)), 4), round(float(np.interp(x, gkm, glo)), 4)] for x in k]
 if USE_B:   # BARRA-C2 (tools/fetch_barra2.py) と同じ地点
-    G = json.load(open(os.path.join(BAR, "grids.json"))); locR, locW = G["R"], G["W"]
-    if locR != grid(A["rad-km"]): raise SystemExit("BARRA-C2 の地点が今のルートと合いません: tools/fetch_barra2.py を回し直してください (km を作り直した後など)")
+    G = json.load(open(os.path.join(BAR, "grids.json")))
+    # 地点の位置はそのまま (BARRA-C2 を取った場所)。km だけ今のルートに投影し直す (km を作り直した後でも取り直し不要)
+    def rekm(locs):
+        out = []
+        for km0, a, b in locs:
+            d = (gla - a) ** 2 + ((glo - b) * np.cos(np.radians(a))) ** 2; i = int(np.argmin(d)); j = min(len(gla) - 1, i + 1) if i == 0 or d[min(len(gla) - 1, i + 1)] < d[i - 1] else i - 1
+            p0, p1 = np.array([gla[i], glo[i]]), np.array([gla[j], glo[j]]); v = p1 - p0; t = float(np.clip(np.dot(np.array([a, b]) - p0, v) / max(np.dot(v, v), 1e-12), 0, 1))
+            out.append([round(float(gkm[i] + (gkm[j] - gkm[i]) * t), 2), a, b])
+        return out
+    locR, locW = rekm(G["R"]), rekm(G["W"])
 else: locR, locW = grid(A["rad-km"]), grid(A["wx-km"])
 TAG = lambda locs: hashlib.sha1(json.dumps(locs).encode()).hexdigest()[:8]   # 地点の位置の印 (km を作り直したら別の取得に)
 print(f"日射 {len(locR)} 地点・気象 {len(locW)} 地点 ({'BARRA-C2' if USE_B else 'ERA5'})", file=sys.stderr)

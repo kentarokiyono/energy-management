@@ -98,6 +98,7 @@ if not NO_OSM:
     used = set(); n0 = len(out)
     for e in els.values():
         tg = e.get("tags", {}); rail = tg.get("railway") == "rail"; nm = tg.get("name", "")
+        if not rail and "waterway" not in tg: continue   # 車道は使わない (交差点は A の OSRM で)
         Q = xy([g["lat"] for g in e["geometry"]], [g["lon"] for g in e["geometry"]])
         for i, t in cross(Q):
             k = kmNow[i] + t * st
