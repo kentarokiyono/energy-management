@@ -3,12 +3,12 @@
 
  出典: Copernicus DEM GLO-30 (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA)。AWS Open Data (copernicus-dem-30m)
  位置: 道の形は js/data/route-shape.js (100 m ごと)、公式 km との対応は js/data/route-geo.js (町・CS で合わせ込み済み) を正とする
- 処理: 各点で DEM を双一次補間 → 橋・切り通しの補正 (幅 --fix m 未満の凹凸を closing / opening で除く。既定 800 m = 今までと同じ)
+ 処理: 各点で DEM を双一次補間 → ノートの橋・跨線橋の前後 ±0.5 km をまっすぐに → 橋・切り通しの補正 (幅 --fix m 未満の凹凸を closing / opening で除く。既定 800 m = 今までと同じ)
        → ならし (三角窓、半幅 --smooth m。既定 100 m: DEM の誤差 (1〜2 m) が勾配に出にくい最小の幅。今までは 500 m)
  使い方: pip install tifffile imagecodecs && python3 tools/fetch_dem30.py [--step 25] [--smooth 200] [--fix 800] [--dry]
  タイル (1°×1°, 1 枚 20〜40 MB) は tools/real-cache/dem30/ に保存 (git 管理外)
 """
-import os, sys, json, subprocess, urllib.request, time, math
+import os, re, sys, json, subprocess, urllib.request, time, math
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -91,6 +91,17 @@ def run_min(a, h):
 
 H = max(1, int(round(A["fix"] / 2 / A["step"])))
 fil = run_max(run_min(run_min(run_max(elev, H), H), H), H)   # closing (凹みを埋める) → opening (細い出っ張りを削る)
+# ノートに載っている橋・跨線橋: 前後 ±BR km を、両端を結ぶまっすぐな線に (地形データは橋の下の谷・跨線橋の盛り土を拾う)。
+# 両端の点は、地形が線から 2 m 以上離れているときだけ直す (ノートの km は ±0.5 km の誤差があるので幅は ±0.5 km)
+RN = json.loads(subprocess.run(["node", "-e", 'const fs=require("fs"),vm=require("vm"),b={};vm.runInNewContext(fs.readFileSync("js/data/route-2025.js","utf8").replace(/const (\\w+)=/g,"this.$1="),b);process.stdout.write(JSON.stringify(b.RN_ROWS))'], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+BR = A.get("bridge", 0.5); nb = 0
+for k, t in RN:
+    if not re.search(r"bridge|overpass|flyover|over ?pass", t, re.I) or re.search(r"rest area", t, re.I) and not re.search(r"bridge", t, re.I): continue
+    i0, i1 = int(max(0, (k - BR) / st)), int(min(N - 1, (k + BR) / st))
+    if i1 - i0 < 4: continue
+    chord = np.linspace(fil[i0], fil[i1], i1 - i0 + 1)
+    if np.abs(fil[i0:i1 + 1] - chord).max() >= 2.0: fil[i0:i1 + 1] = chord; nb += 1
+print(f"ノートの橋・跨線橋で直した所: {nb}", file=sys.stderr)
 print(f"橋・切り通しの補正: 最大 {np.abs(elev - fil).max():.1f} m、5 m 以上直した点 {(np.abs(elev - fil) >= 5).sum():,}", file=sys.stderr)
 W = max(1, int(round(A["smooth"] / A["step"]))); w = (W + 1 - np.abs(np.arange(-W, W + 1))).astype(float); w /= w.sum()
 sm = np.convolve(np.pad(fil, W, mode="edge"), w, mode="valid")

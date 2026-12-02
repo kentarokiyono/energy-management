@@ -1,0 +1,65 @@
+[
+ {
+  "km": 223.0,
+  "lat": -13.81421,
+  "lon": 131.83158,
+  "name": "Kakadu Highway",
+  "src": "OSRM nearest (道路名)"
+ },
+ {
+  "km": 321.8,
+  "lat": -14.4817259,
+  "lon": 132.3236386,
+  "name": "Katherine CS1 計量所の入口",
+  "src": "tools/fetch_osm_towns.py の設定"
+ },
+ {
+  "km": 587.0,
+  "lat": -16.30688,
+  "lon": 133.38494,
+  "name": "Carpentaria Highway",
+  "src": "OSRM nearest (道路名)"
+ },
+ {
+  "km": 623.0,
+  "lat": -16.62164,
+  "lon": 133.36745,
+  "name": "Buchanan Highway",
+  "src": "OSRM nearest (道路名)"
+ },
+ {
+  "km": 987.62,
+  "lat": -19.65698,
+  "lon": 134.18751,
+  "name": "Kathleen Street",
+  "src": "OSRM nearest (道路名)"
+ },
+ {
+  "km": 1427.0,
+  "lat": -23.13216,
+  "lon": 133.69964,
+  "name": "Plenty Highway",
+  "src": "OSRM nearest (道路名)"
+ },
+ {
+  "km": 1499.0,
+  "lat": -23.73838,
+  "lon": 133.86619,
+  "name": "Ross Highway",
+  "src": "OSRM nearest (道路名)"
+ },
+ {
+  "km": 1694.0,
+  "lat": -25.19895,
+  "lon": 133.20195,
+  "name": "Lasseter Highway",
+  "src": "OSRM nearest (道路名)"
+ },
+ {
+  "km": 2180.0,
+  "lat": -29.02229,
+  "lon": 134.75671,
+  "name": "Hutchison Street",
+  "src": "OSRM nearest (道路名)"
+ }
+]

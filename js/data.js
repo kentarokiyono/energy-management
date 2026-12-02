@@ -6,7 +6,7 @@ const ROUTE = [
 { name:"Adelaide River",       km:112,  elev:60,  lat:-13.237, lon:131.106, cp:false },
 { name:"Hayes Creek Hill",     km:170,  elev:203, lat:-13.55,  lon:131.4,  cp:false },
 { name:"Pine Creek",           km:226,  elev:190, lat:-13.823, lon:131.835, cp:false },
-{ name:"Katherine (CS1)",      km:322,  elev:108, lat:-14.465, lon:132.264, cp:true  },
+{ name:"Katherine (CS1)",      km:322,  elev:108, lat:-14.4825, lon:132.3255, cp:true  },   // 計量所 (町の中心ではない)
 { name:"Mataranka",            km:420,  elev:130, lat:-14.923, lon:133.066, cp:false },
 { name:"Larrimah",             km:496,  elev:190, lat:-15.575, lon:133.214, cp:false },
 { name:"Daly Waters",          km:590,  elev:210, lat:-16.25,  lon:133.37, cp:false },
