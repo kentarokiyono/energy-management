@@ -189,7 +189,7 @@ def main():
 
     # 6. チームの日射計 (--meas、無ければ取り込んだ記録 private/irradiance/*.csv)
     if not a.get("meas"):
-        pd = os.path.join(ROOT, "private", "irradiance"); fs_ = sorted(f for f in os.listdir(pd) if f.lower().endswith(".csv")) if os.path.isdir(pd) else []
+        pd = os.path.join(ROOT, "private", "irradiance"); fs_ = sorted(f for f in os.listdir(pd) if f.lower().endswith(".csv") and "km" in open(os.path.join(pd, f), encoding="utf-8-sig").readline().split(",")) if os.path.isdir(pd) else []   # 気象局の 1 分値 (km の列が無い) は analysis/check_ground.py で
         if fs_: a["meas"] = os.path.join(pd, fs_[0]); print(f"日射計の記録: {os.path.relpath(a['meas'], ROOT)}" + (f" (ほか {len(fs_) - 1} 件は --meas で)" if len(fs_) > 1 else ""))
     if a.get("meas"):
         import csv

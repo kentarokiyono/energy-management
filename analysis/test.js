@@ -24,7 +24,7 @@ function boxSTL(file,L,W,H){ const v=[[0,0,0],[W,0,0],[W,H,0],[0,H,0],[0,0,L],[W
   if(!fs.existsSync(fb)) check("細かい天気: ファイルがある",false,"js/data/weather-hist-fine.bin が無い");
   else { const b=fs.readFileSync(fb), H=require(path.join(ROOT,"js/wx-fine.js")).decode(b.buffer.slice(b.byteOffset,b.byteOffset+b.length)); const ys=Object.keys(H.years); let bad=0, mx=0;
    for(const y of ys) for(const k of ["dni","dhi","t","ws","wg"]) for(const r of H.years[y][k]) for(const x of r){ if(!Number.isFinite(x)) bad++; if(k==="dni"&&x>mx) mx=x; }
-   check("細かい天気: 日射 5 km・気象 25 km・21 年・値の範囲",H.loc.length>500&&H.locW.length>100&&ys.length===21&&bad===0&&mx>700&&mx<1200,`日射 ${H.loc.length} 地点・気象 ${H.locW.length} 地点・直達の最大 ${mx.toFixed(0)}`); } }
+   check("細かい天気: 日射 5 km・気象 10 km・21 年・値の範囲",H.loc.length>500&&H.locW.length>100&&ys.length===21&&bad===0&&mx>700&&mx<1200,`日射 ${H.loc.length} 地点・気象 ${H.locW.length} 地点・直達の最大 ${mx.toFixed(0)}`); } }
 { const W=load("js/data/weather-2025.js","WEATHER_2025"); const ok=W.loc.length>500&&W.locW&&W.locW.length>100&&["ghi","dni","dhi"].every(k=>W[k].length===W.loc.length)&&["t","ws","wd","cc"].every(k=>W[k].length===W.locW.length);
   check("2025 年の天気: 日射と気象で地点が分かれている",ok,`${W.loc.length} / ${(W.locW||[]).length} 地点`); }
 

@@ -54,6 +54,7 @@ if USE_B:   # BARRA-C2 (tools/fetch_barra2.py) と同じ地点
         return out
     locR, locW = rekm(G["R"]), rekm(G["W"])
 else: locR, locW = grid(A["rad-km"]), grid(A["wx-km"])
+DNI_MAX = 1150   # 直達の上限 (晴れた日の直達は地上で 1100 W/m² 前後が限度。分け直し・補正で朝夕の小さい値が膨らむのを止める)
 TAG = lambda locs: hashlib.sha1(json.dumps(locs).encode()).hexdigest()[:8]   # 地点の位置の印 (km を作り直したら別の取得に)
 print(f"日射 {len(locR)} 地点・気象 {len(locW)} 地点 ({'BARRA-C2' if USE_B else 'ERA5'})", file=sys.stderr)
 
@@ -109,7 +110,7 @@ era, sat, base = {}, {}, {}
 for y in YEARS:
     if USE_B:   # 日射の土台: BARRA-C2 (水平面の直達 → 法線面、散乱)。気象: BARRA-C2
         sa = sin_alt(locR, y); dr, df = bar("rsdsdir", y), bar("rsdsdif", y)
-        base[y] = {"direct_normal_irradiance": np.where(sa > 0.02, np.minimum(dr / np.maximum(sa, 0.05), 1200), 0.0), "diffuse_radiation": df}
+        base[y] = {"direct_normal_irradiance": np.where(sa > 0.02, np.minimum(dr / np.maximum(sa, 0.05), DNI_MAX), 0.0), "diffuse_radiation": df}
         u, v = bar("uas", y), bar("vas", y)
         era[y] = {"temperature_2m": bar("tas", y) - 273.15, "wind_speed_10m": np.hypot(u, v), "wind_direction_10m": (np.degrees(np.arctan2(-u, -v)) + 360) % 360,
                   "wind_gusts_10m": bar("wsgsmax", y), "cloud_cover": bar("clt", y)}
@@ -150,7 +151,7 @@ def resplit(dni, dhi, locs, y):
         j = int(np.clip(np.searchsorted(K0, km[i]) - 1, 0, len(K0) - 2)); t = float(np.clip((km[i] - K0[j]) / (K0[j + 1] - K0[j]), 0, 1))
         kd[i] = kds[j][i] * (1 - t) + kds[j + 1][i] * t
     ok = (sa > 0.1) & (g > 20)
-    return np.where(ok, np.minimum((g - kd * g) / np.maximum(sa, 0.1), 1200), dni), np.where(ok, kd * g, dhi)
+    return np.where(ok, np.minimum((g - kd * g) / np.maximum(sa, 0.1), DNI_MAX), dni), np.where(ok, kd * g, dhi)
 from datetime import datetime, timedelta
 # ---- 全天の水準: NASA POWER ÷ 衛星 ----
 PW = os.path.join(ROOT, "tools", "real-cache", "wx-check")   # analysis/check_weather.py が取った POWER (100 km ごと、UTC の 1 時間)
@@ -231,6 +232,7 @@ for y in YEARS:
         if g == "R":
             v = "direct_normal_irradiance" if k == "dni" else "diffuse_radiation"
             e = rad_base(y, v) * K[v][:, hod]
+            if k == "dni": e = np.minimum(e, DNI_MAX)
             a = e if y not in sat else np.where(np.isfinite(sat[y][v]), sat[y][v], e)
         else: a = era[y][SRC[k]]
         a = np.nan_to_num(a, nan=0.0) * sc
@@ -253,7 +255,7 @@ print(f"書き出し: {os.path.relpath(out, ROOT)} {os.path.getsize(out) / 10485
 g25 = fetch("https://satellite-api.open-meteo.com/v1/archive", locR, 2025, ["shortwave_radiation"], "himag", {"models": "jma_jaxa_himawari"})["shortwave_radiation"]
 def rows(a, nd=0): return "[" + ",".join("[" + ",".join("null" if not np.isfinite(x) else (str(int(round(x))) if nd == 0 else f"{x:.{nd}f}".rstrip("0").rstrip(".")) for x in r) + "]" for r in a) + "]"
 e25 = era[2025]; fill = lambda s, e: np.where(np.isfinite(s), s, e)
-dni25 = fill(sat[2025]["direct_normal_irradiance"], rad_base(2025, "direct_normal_irradiance") * K["direct_normal_irradiance"][:, hod])
+dni25 = fill(sat[2025]["direct_normal_irradiance"], np.minimum(rad_base(2025, "direct_normal_irradiance") * K["direct_normal_irradiance"][:, hod], DNI_MAX))
 dhi25 = fill(sat[2025]["diffuse_radiation"], rad_base(2025, "diffuse_radiation") * K["diffuse_radiation"][:, hod])
 ghi25 = np.where(np.isfinite(g25), g25 * RLEV[:, None], np.nan)   # 全天も POWER の水準に
 out25 = os.path.join(ROOT, "js", "data", "weather-2025.js")

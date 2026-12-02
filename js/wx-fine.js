@@ -1,6 +1,6 @@
 "use strict";
 /* ============ 細かい過去の天気 (js/data/weather-hist-fine.bin, tools/fetch_hist_weather_fine.py が作る) を読む ============
- 日射 (dni・dhi) はルート上 5 km ごと (2015 年から衛星 Himawari、それより前は衛星で補正した ERA5)、気温・風・突風・雲量は ERA5 25 km ごと。
+ 日射 (dni・dhi) はルート上 5 km ごと (2015 年から衛星 Himawari、それより前は衛星で補正した BARRA-C2)、気温・風・突風・雲量は BARRA-C2 (気象局の再解析 4.4 km) を 10 km ごと。
  WEATHER_HIST と同じ形 {hours, loc, years:{年:{dni:[地点][時間], …}}} に直す。loc = 日射の地点、locW = 気象の地点 (項目で地点が違う)
  ブラウザ (傾向タブ) とコマンド (node) の両方で使う */
 const WxFine={
