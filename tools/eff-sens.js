@@ -44,7 +44,7 @@ function loadHist(){ const fb=path.join(ROOT,"js/data/weather-hist-fine.bin");
  const box={}; vm.runInNewContext(fs.readFileSync(path.join(ROOT,"js/data/weather-hist.js"),"utf8").replace("var WEATHER_HIST","this.WEATHER_HIST"),box); return box.WEATHER_HIST; }
 function policies(POL,K,seed){ const keys=Object.keys(POL), perm={}; let x=seed||12345; const r=()=>((x=(x*16807)%2147483647)/2147483647);
  for(const k of keys){ const a=[...Array(K).keys()]; for(let i=K-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } perm[k]=a; }
- return [...Array(K)].map((_,i)=>{ const o={}; for(const k of keys){ const d=POL[k], u=(perm[k][i]+r())/K; let v=d.fix!=null? d.fix : d.min+(d.max-d.min)*u; if(k==="replanH"||k==="stormLead"||k==="csExtra") v=Math.round(v); o[k]=v; } return o; }); }
+ return [...Array(K)].map((_,i)=>{ const o={}; for(const k of keys){ const d=POL[k], u=(perm[k][i]+r())/K; let v=d.fix!=null? d.fix : d.min+(d.max-d.min)*u; const st={replanH:1,stormLead:5,csExtra:5}[k]; if(st) v=Math.round(v/st)*st; o[k]=v;   /* 運用できる刻み (js/ui/trend.js の OP_STEP と同じ) */ } return o; }); }
 /* 車両の値: --ctx か、ゲーム (trend-cli.js と同じ取り方) */
 async function getCtx(){
  if(A.ctx){ const S=JSON.parse(fs.readFileSync(A.ctx,"utf8")); if(S.kind!=="trend-ctx") throw new Error("--ctx は傾向タブの「コマンド用の設定を書き出す」のファイルです"); S.src=path.basename(A.ctx); return S; }
@@ -84,9 +84,10 @@ async function getCtx(){
    w.once("message",(m)=>{ out.set(m.buf,m.i0*W); doneRuns+=m.n; outN--; const now=Date.now(); if(now-lastLog>3000){ lastLog=now; process.stderr.write(`\r  ${doneRuns.toLocaleString()} 本  ${(doneRuns/((now-t1)/1000)).toFixed(0)} 本/秒   `); } give(w); });
    w.postMessage({t:"job",i0,n,pols:ps,R,years,condSeed,width:W}); };
   return new Promise((res)=>{ fin=res; pool.forEach(give); }); }
- const stat=(buf,np,M,pi)=>{ let ok=0; const why={}, fins=[], rh=[]; for(let c=0;c<M;c++){ const o=(c*np+pi)*W; if(buf[o+1]){ ok++; fins.push(buf[o+2]); rh.push(raceH(buf[o+2])); } else { const w=WHY[buf[o+8]]||"?"; why[w]=(why[w]||0)+1; } }
-  return {n:M,ok,rate:ok/M,finMed:med(fins),race:rh.length? rh.reduce((a,x)=>a+x,0)/rh.length : NaN,raceMed:med(rh),why}; };
- const better=(a,b)=> a.rate!==b.rate? a.rate>b.rate : (Number.isFinite(a.race)?a.race:1e9)<(Number.isFinite(b.race)?b.race:1e9);
+ const stat=(buf,np,M,pi)=>{ let ok=0, km=0; const why={}, fins=[], rh=[]; for(let c=0;c<M;c++){ const o=(c*np+pi)*W; km+=buf[o+4]; if(buf[o+1]){ ok++; fins.push(buf[o+2]); rh.push(raceH(buf[o+2])); } else { const w=WHY[buf[o+8]]||"?"; why[w]=(why[w]||0)+1; } }
+  return {n:M,ok,rate:ok/M,km:km/M,finMed:med(fins),race:rh.length? rh.reduce((a,x)=>a+x,0)/rh.length : NaN,raceMed:med(rh),why}; };
+ /* 完走率が高い方。同じなら、走行時間が短い (完走が無ければ平均の到達距離が長い) 方 */
+ const better=(a,b)=> a.rate!==b.rate? a.rate>b.rate : (a.ok||b.ok)? (Number.isFinite(a.race)?a.race:1e9)<(Number.isFinite(b.race)?b.race:1e9) : a.km>b.km;
  /* 段階ごとに方針を選ぶ */
  async function choose(lv){ const R=Rlv(lv), b1=await batch(pols,R,SEED_A,M1);
   const s1=pols.map((_,i)=>({i,...stat(b1,K,M1,i)})).sort((a,b)=>better(a,b)?-1:1), cand=s1.slice(0,TOP).map(x=>x.i);

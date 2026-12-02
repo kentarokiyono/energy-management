@@ -40,7 +40,7 @@ Object.assign(Trend,{
   if(pol.stormLead>=1) out.push(`暴風雨は前縁の ${Math.round(pol.stormLead)} 分前に止まる`);
   if(pol.csExtra>=1) out.push(`CS で ${Math.round(pol.csExtra)} 分余分に充電`);
   return out; },
- async easyRun(){ if(this.busy) return; const st=this.easyState={p:0,msg:"過去 21 年の天気を読み込んでいます"}; this.easyUi();
+ async easyRun(){ if(this.busy) return; this.warnToast(); const st=this.easyState={p:0,msg:"過去 21 年の天気を読み込んでいます"}; this.easyUi();
   const tick=setInterval(()=>{ const r=this.res; if(st.phase==="search"&&r&&r.search){ const b=r.search.budget||1; st.p=Math.min(0.7,0.7*r.done/b); st.msg= r.search.stage===1? "広く探しています" : "完走率 90 % 以上で一番速い方針に絞っています"; } this.easyUi(); },400);
   try{ const keep={...this.cfg}; Object.assign(this.cfg,{mode:"search",s1:this.EASY_BUDGET[0],s2:this.EASY_BUDGET[1],years:null,thr:0.9}); st.phase="search";
    try{ await this.start(); } finally{ Object.assign(this.cfg,keep,{years:null}); }
@@ -62,7 +62,7 @@ Object.assign(Trend,{
     <div class="te-row"><span class="te-k">推奨の走り方</span><ul>${E.words.map(w=>`<li>${w}</li>`).join("")}</ul></div>
     <div class="te-row"><span class="te-k">一番効く改善</span><div>${top.length? `<ol>${top.map(l=>`<li>${escHtml(l.label)} → 完走率 <b>${pct(l.rate)}</b> <span class="dim">(+${(l.d*100).toFixed(0)} ポイント)</span></li>`).join("")}</ol>` : `<div class="dim">どれも完走率はほぼ変わりません${E.base.rate>=0.97?" (もう十分に完走できます)":""}</div>`}
      ${rest.length&&top.length? `<div class="dim tr-note">効きが小さい: ${rest.map(l=>escHtml(l.label)).join("・")}</div>` : ""}</div></div>
-    <div class="dim tr-note">${new Date(E.ts).toLocaleString("ja-JP")} に調べた結果${E.best?"":"。完走率 90 % 以上の方針がないため、完走率が一番高い方針"}。</div>`; }
+    <div class="dim tr-note">${new Date(E.ts).toLocaleString("ja-JP")} に調べた結果${E.best?"":"。完走率 90 % 以上の方針がないため、完走率と未完走時の到達距離が一番良い方針"}。</div>`; }
   else body=`<div class="dim tr-note">「調べる」を押すと、過去 21 年の大会時期の天気で走り方を探し、完走率・推奨の走り方・効く改善を出します。</div>`;
   el.innerHTML=`<div class="hv-card te-card"><div class="hv-h">${ic("chart")}戦略を考える<span class="dim">天気: 過去 21 年 (2005〜2025)</span></div>
    <div class="te-car">${car}</div>

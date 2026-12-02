@@ -27,7 +27,7 @@ function loadHist(){ const fb=path.join(ROOT,"js/data/weather-hist-fine.bin");  
 /* 方針の組: 傾向タブと同じ (ラテン超方格) */
 function policies(POL,K,seed){ const keys=Object.keys(POL), perm={}; let x=seed||12345; const r=()=>((x=(x*16807)%2147483647)/2147483647);
  for(const k of keys){ const a=[...Array(K).keys()]; for(let i=K-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } perm[k]=a; }
- return [...Array(K)].map((_,i)=>{ const o={}; for(const k of keys){ const d=POL[k], u=(perm[k][i]+r())/K; let v=d.fix!=null? d.fix : d.min+(d.max-d.min)*u; if(k==="replanH"||k==="stormLead"||k==="csExtra") v=Math.round(v); o[k]=v; } return o; }); }
+ return [...Array(K)].map((_,i)=>{ const o={}; for(const k of keys){ const d=POL[k], u=(perm[k][i]+r())/K; let v=d.fix!=null? d.fix : d.min+(d.max-d.min)*u; const st={replanH:1,stormLead:5,csExtra:5}[k]; if(st) v=Math.round(v/st)*st; o[k]=v;   /* 運用できる刻み (js/ui/trend.js の OP_STEP と同じ) */ } return o; }); }
 /* ゲームを裏のブラウザで開く */
 async function openGame(){
  let chromium; try{ ({chromium}=require("playwright")); }catch(e){ throw new Error("playwright がありません (npm install)。または --ctx で傾向タブから書き出した設定を渡してください"); }
@@ -94,13 +94,13 @@ async function runSearch(){ const t0=Date.now(), g=await openGame(), p=g.p;
    w.on("error",fail); w.postMessage({t:"ctx",ctx}); } });
  const time=(Date.now()-t0)/1000; process.stderr.write(`\n完了: ${time.toFixed(0)} 秒\n`);
  // 集計 (方針ごと)
- const P=pols.map(()=>({n:0,ok:0,f:[],why:{}})); let okAll=0;
- for(let i=0;i<N;i++){ const o=i*W, p=P[buf[o]]; p.n++; if(buf[o+1]){ p.ok++; okAll++; p.f.push(buf[o+2]); } else { const w=WHY[buf[o+8]]||"?"; p.why[w]=(p.why[w]||0)+1; } }
+ const P=pols.map(()=>({n:0,ok:0,f:[],why:{},km:0})); let okAll=0;
+ for(let i=0;i<N;i++){ const o=i*W, p=P[buf[o]]; p.n++; if(buf[o+1]){ p.ok++; okAll++; p.f.push(buf[o+2]); p.km+=1; } else { const w=WHY[buf[o+8]]||"?"; p.why[w]=(p.why[w]||0)+1; p.km+=Math.min(1,buf[o+4]/(ctx.total||3027)); } }
  const q=(a,f)=>a.length? a[Math.min(a.length-1,Math.floor(f*a.length))] : NaN;
  P.forEach(p=>{ p.f.sort((a,b)=>a-b); p.rate=p.n?p.ok/p.n:0; p.mean=p.f.length? p.f.reduce((a,x)=>a+x,0)/p.f.length : NaN; p.p10=q(p.f,0.1); p.p90=q(p.f,0.9); });
- const score=(p)=>{ const m=Number.isFinite(p.mean)?p.mean:999; return p.rate>=thr? -m : -1e6+p.rate*1e4-m*0.001; };
+ const score=(p)=>{ const m=Number.isFinite(p.mean)?p.mean:999; return p.rate>=thr? -m : -1e6+(0.7*p.rate+0.3*p.km/Math.max(1,p.n))*1e4-m*0.001; };   /* 下限に届かない: 完走率 7 割 + 未完走時の到達距離 3 割 (傾向タブと同じ) */
  const order=P.map((p,i)=>i).sort((a,b)=>score(P[b])-score(P[a])), best=order[0];
- console.log(`\n全体の完走率 ${(okAll/N*100).toFixed(1)} %。推奨の方針: ${P[best].rate>=thr?`完走率 ${(thr*100).toFixed(0)} % 以上でゴールが一番早い`:`完走率 ${(thr*100).toFixed(0)} % 以上が無い → 完走率が一番高い`}`);
+ console.log(`\n全体の完走率 ${(okAll/N*100).toFixed(1)} %。推奨の方針: ${P[best].rate>=thr?`完走率 ${(thr*100).toFixed(0)} % 以上でゴールが一番早い`:`完走率 ${(thr*100).toFixed(0)} % 以上が無い → 完走率と未完走時の到達距離 (7:3) が一番良い`}`);
  console.log("順位  方針   完走率   ゴール平均   早い1割 / 遅い1割   "+Object.keys(POL).join(" "));
  for(const [k,i] of order.slice(0,10).entries()){ const p=P[i], pl=pols[i]; console.log(`${String(k+1).padStart(3)}  #${String(i+1).padEnd(4)} ${(p.rate*100).toFixed(1).padStart(5)} %  ${fmtH(p.mean).padEnd(10)}  ${fmtH(p.p10)} / ${fmtH(p.p90)}   ${Object.keys(POL).map(k2=>+(+pl[k2]).toFixed(2)).join(" ")}`); }
  const why={}; for(const p of P) for(const [w,c] of Object.entries(p.why)) why[w]=(why[w]||0)+c;

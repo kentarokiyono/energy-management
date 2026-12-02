@@ -661,3 +661,9 @@ I18N.add({"実車データ":"Real-car data","諸元 (vehicle-private.js)":"Spec 
 "諸元を保存しました。開き直すと使います":"Spec saved. Reload to use it","保存した諸元を消しました。開き直すと反映します":"Saved spec deleted. Reload to apply","外形から発電の倍率を出しました。「使う」で設定に入れます":"Solar factors computed from the shape. Press “Use” to apply","発電の倍率 (太陽の高さ別・傾けて) と前面投影面積を入れました":"Applied solar factors (by elevation, tilted) and frontal area","外形から出した発電の倍率を外しました":"Removed the solar factors from the shape",
 "セルの枚数と 1 枚の面積を入れてください":"Enter the number of cells and the area per cell","STEP はコマンドで STL に直してください: python3 tools/import_private.py 車体.step":"Convert STEP to STL on the command line: python3 tools/import_private.py body.step","VEHICLE_PRIVATE がありません (vehicle-private.js を選んでください)":"No VEHICLE_PRIVATE found (choose vehicle-private.js)","ファイルが大きすぎます":"File too large",
 "読み込み中…":"Loading…","天気・ルートを準備中…":"Preparing weather and route…","投影の面積":"Projected areas","上から見た高さ":"Height map","影と向き":"Shading and angles","完了":"Done"});
+/* 傾向: 実行前の注意・車両のばらつき */
+I18N.add({"車両のばらつき":"Vehicle variation","両方向 (劣化 + モデルの誤差)":"Both ways (wear + model error)","実戦用 (劣化側だけ)":"Race use (wear side only)",
+"エンジンとの合わせ込みがまだです。速い計算はエンジンと数 % ずれます (左の「合わせ込み」)":"Not yet tuned to the game engine. The fast model differs from the engine by a few % (see “Tuning” on the left)",
+"エンジンとの合わせ込みが古い (車両の値・発電の補正・データが変わった) ので使っていません。合わせ直すまで、速い計算はエンジンと数 % ずれます":"The engine tuning is out of date (vehicle values, solar factors or data changed), so it is not used. Until you re-tune, the fast model differs from the engine by a few %",
+"CS での待ち (30 分の停車の外。実戦では待たないので既定は 0 分固定)":"Wait at control stops (beyond the 30-minute stop; fixed at 0 by default since there is no wait in the race)"});
+I18N.pat([[/^天気の年が (\d+) 年だけです: その年の再現テスト用。本番の方針は全部の年で決めてください$/,"Only $1 is selected: for reproducing that year. Decide race strategy using all years."]]);

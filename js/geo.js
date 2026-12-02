@@ -31,13 +31,18 @@ const RealWx={
  wts(lat,lon,doy,hour,rad){
   const W=this.W, g=(rad||!W.locW)? 0 : 1, L=g? W.locW : W.loc, key=lat*1e4+lon, M=this._nm||(this._nm=[{},{}]); let i0,d0,i1,d1;
   if(M[g].k===key){ [i0,d0,i1,d1]=M[g].v; }   // 同じ場所が続く (戦略の先読み) ので、近い 2 地点を覚えておく
-  else { const c=Math.cos(lat*Math.PI/180); i0=0; d0=1e9; i1=0; d1=1e9;
-   for(let i=0;i<L.length;i++){ const d=Math.hypot(L[i][1]-lat,(L[i][2]-lon)*c); if(d<d0){ d1=d0; i1=i0; d0=d; i0=i; } else if(d<d1){ d1=d; i1=i; } }
+  else { const c=Math.cos(lat*Math.PI/180), cand=this.near(g,L,lat,lon); i0=0; d0=1e9; i1=0; d1=1e9;
+   for(const i of cand){ const d=Math.hypot(L[i][1]-lat,(L[i][2]-lon)*c); if(d<d0){ d1=d0; i1=i0; d0=d; i0=i; } else if(d<d1){ d1=d; i1=i; } }
    M[g].k=key; M[g].v=[i0,d0,i1,d1]; }
   const h=(doy-this.DOY0)*24+hour; if(!(h>=0&&h<=W.hours-1)) return null;   // データの期間外 → 呼び出し側で従来の計算
   const k=clamp(Math.floor(h),0,W.hours-2), t=clamp(h-k,0,1), w0=(d0+d1)>0? d1/(d0+d1) : 1;
   return [[i0,k,w0*(1-t)],[i0,k+1,w0*t],[i1,k,(1-w0)*(1-t)],[i1,k+1,(1-w0)*t]];
  },
+ /* 近い地点の候補: 0.5° の升目ごとに地点を分けておき、周りの升目だけ見る (地点が多い細かい天気でも速く)。候補が 2 つ未満なら全部 */
+ near(g,L,lat,lon){ const G=this._grid||(this._grid=[null,null]); let idx=G[g];
+  if(!idx){ idx=G[g]=new Map(); L.forEach((l,i)=>{ const k=Math.floor(l[1]*2)*1000+Math.floor(l[2]*2); if(!idx.has(k)) idx.set(k,[]); idx.get(k).push(i); }); }
+  const a=Math.floor(lat*2), b=Math.floor(lon*2), out=[]; for(let da=-1;da<=1;da++) for(let db=-1;db<=1;db++){ const v=idx.get((a+da)*1000+b+db); if(v) for(const i of v) out.push(i); }
+  return out.length>=2? out : L.map((_,i)=>i); },
  at(key,lat,lon,doy,hour){ const S=this.W[key], W=this.wts(lat,lon,doy,hour,!!this.RAD[key]); if(!W) return null; let s=0,w=0; for(const [i,k,q] of W){ const v=S[i][k]; if(v==null) continue; s+=v*q; w+=q; } return w>0? s/w : null; },
  /* 風: 向きは成分に分けて平均 (350° と 10° の間が 180° にならないように) */
  wind(lat,lon,doy,hour){ const W=this.wts(lat,lon,doy,hour); if(!W) return null; let u=0,v=0,w=0; for(const [i,k,q] of W){ const ws=this.W.ws[i][k], wd=this.W.wd[i][k]; if(ws==null||wd==null) continue;
