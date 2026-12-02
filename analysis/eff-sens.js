@@ -19,7 +19,8 @@
  出力: 完走率、基準との差、完走した本のゴール時刻の中央値と走行時間 (8〜17 時だけ数える。夜をまたぐ時刻の平均は比べられないため)
   --seg 0.1  区間の長さ [km] (既定 0.1。ゲームの傾向タブは 0.25。2 → 0.5 km で走行時間 −20 分、0.5 → 0.25 km で −6 分)
   --coarse-weather  細かい天気 (weather-hist-fine.bin) があっても 100 km ごとの天気を使う (比べる用)
-  --no-private  取り込んだ実車のデータ (private/vehicle/pv-geometry.json) を使わない
+  --no-private  取り込んだ実車のデータ (private/vehicle/pv-geometry.json・log-calibration.json) を使わない
+  --no-logcal   実車のログで合わせた値 (private/vehicle/log-calibration.json) だけ使わない
   --dump-ctx FILE  車両の値とルートの区間だけ書き出して終わる (analysis/pv_geometry.py が使う)
   --years 2010-2025 / 2015,2020,2025   --threads T   --seed S   --out FILE (既定 analysis/out/eff-sens-日時.json) */
 const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm"), { Worker }=require("worker_threads");
@@ -54,6 +55,8 @@ async function getCtx(){
  if(set&&set.kind==="pv-geometry") set=set.set;   /* pv_geometry.py の出力: その中の set だけ使う */
  const PG=path.join(ROOT,"private","vehicle","pv-geometry.json");   /* 取り込んだ実車のデータ (analysis/import_private.py): --set が無ければ使う。諸元 (vehicle-private.js) に同じ値があればそちらが先 */
  if(!set&&!A["no-private"]&&fs.existsSync(PG)){ set={...JSON.parse(fs.readFileSync(PG,"utf8")).set,_soft:1}; process.stderr.write("実車のデータ: private/vehicle/pv-geometry.json\n"); }
+ const LC=path.join(ROOT,"private","vehicle","log-calibration.json");   /* 実車のログで合わせた値 (analysis/zp_compare.py): 質量・転がり抵抗・太陽の高さ別の発電。外形の値より先 */
+ if(!A.set&&!A["no-private"]&&!A["no-logcal"]&&fs.existsSync(LC)){ set={...(set||{}),...JSON.parse(fs.readFileSync(LC,"utf8")).set,_soft:1}; process.stderr.write("実車のログで合わせた値: private/vehicle/log-calibration.json\n"); }
  set={...(set||{})}; if(set._seg==null) set._seg=+A.seg||0.1;   /* 区間の長さ [km] (勾配・制限速度・天気を見る細かさ) */
  const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,_seg,_soft,...ps}=set;
    if(_soft&&VEH.active){ const S=VEH.spec, so=S.solar||{}, ae=S.aero||{}; const has={pvAltS:so.altLoss,pvTiltK:so.tiltK,frontal:ae.frontal,arrayArea:so.area,cellEff:so.cellEff}; for(const k in has) if(has[k]!=null) delete ps[k]; }
