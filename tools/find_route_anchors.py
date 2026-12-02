@@ -63,7 +63,9 @@ for nk, rx in FEAT:
     else: print(f"  交差点 {nk:8.2f} {rx}: 見つからない")
 
 # ---- B. 橋・鉄道 (Overpass の川・鉄道の線との交点) ----
-PBF_JSON = os.path.join(CACHE, "osm_route_corridor.json")   # tools/extract_osm_route.py (OSM の全データから切り出し) があれば Overpass は使わない
+PBF_JSON = os.path.join(CACHE, "osm_route_corridor.json")
+if not os.path.exists(PBF_JSON) and os.path.exists(PBF_JSON + ".gz"):   # 送ってもらった .json.gz をほどく
+    import gzip; open(PBF_JSON, "wb").write(gzip.open(PBF_JSON + ".gz").read())   # tools/extract_osm_route.py (OSM の全データから切り出し) があれば Overpass は使わない
 if not NO_OSM and not os.path.exists(PBF_JSON):
     pts = list(range(0, len(la), 5)); got = 0; tot = 0
     cov = {int(f[4:9]) for f in os.listdir(CACHE) if re.fullmatch(r"osm_\d{5}\.json", f)}   # 前に取った 150 点ずつの区画
