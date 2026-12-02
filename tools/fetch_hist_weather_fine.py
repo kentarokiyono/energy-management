@@ -121,6 +121,24 @@ for y in range(SAT0, YEARS[-1] + 1):
     sat[y] = fetch("https://satellite-api.open-meteo.com/v1/archive", locR, y, ["direct_normal_irradiance", "diffuse_radiation"], "hima", {"models": "jma_jaxa_himawari"})   # 必ず衛星を指定 (指定しないと数値モデルの値が返る)
     print(f"衛星 {y} ok (欠け {np.isnan(sat[y]['direct_normal_irradiance']).mean() * 100:.1f} %)", file=sys.stderr)
 
+# 衛星の直達・散乱の分け方を直す: 衛星の全天日射 (= 直達 × sin 高度 + 散乱) はよく合うが、分け方がずれている
+# (Alice Springs 空港の気象局の実測 2015〜2020 年 8〜9 月と比べて、直達 −11 %・散乱 +74 %)。
+# 実測で学ばせた散乱の割合の式 kd = 1 / (1 + exp(a + b·kt + c·cosZ)) (kt = 全天 ÷ 大気の外の水平面の日射) で分け直す。
+# 2015〜2017 年で学ばせて 2018〜2020 年で確かめると: 直達 +1.6 %・散乱 +6.8 % (今までは −13.9 %・+136 %)。下の係数は全部の年で学ばせたもの
+KD = (-4.9797, 10.08, -1.3008)
+def resplit(dni, dhi, locs, y):
+    sa = sin_alt(locs, y); g = dni * np.clip(sa, 0, None) + dhi
+    doy = np.array([(datetime(y, 8, 22) + timedelta(hours=k - 0.5)).timetuple().tm_yday for k in range(H)])[None, :]
+    i0 = 1361 * (1 + 0.033 * np.cos(2 * np.pi * doy / 365)); kt = np.where(sa > 0.1, g / np.maximum(i0 * sa, 1e-6), 0)
+    kd = 1 / (1 + np.exp(KD[0] + KD[1] * kt + KD[2] * sa)); ok = (sa > 0.1) & (g > 20)
+    return np.where(ok, np.minimum((g - kd * g) / np.maximum(sa, 0.1), 1200), dni), np.where(ok, kd * g, dhi)
+from datetime import datetime, timedelta
+for y in sat:
+    d0, f0 = sat[y]["direct_normal_irradiance"], sat[y]["diffuse_radiation"]; m = np.isfinite(d0) & np.isfinite(f0)
+    d1, f1 = resplit(np.nan_to_num(d0), np.nan_to_num(f0), locR, y)
+    sat[y]["direct_normal_irradiance"] = np.where(m, d1, np.nan); sat[y]["diffuse_radiation"] = np.where(m, f1, np.nan)
+print("衛星の直達・散乱を、実測で学ばせた分け方で分け直した", file=sys.stderr)
+
 kmR = np.array([l[0] for l in locR]); kmW = np.array([l[0] for l in locW])
 def to_r(a):   # 気象の地点 → 日射の地点 (km で直線補間)
     return np.stack([np.interp(kmR, kmW, a[:, t]) for t in range(H)], 1)
@@ -175,7 +193,7 @@ for y in YEARS:
         blobs.append(a.tobytes())
 WX = "BARRA-C2 (BoM, 約 4.4 km)" if USE_B else "ERA5"
 head = {"hours": H, "start": "08-22T00:00", "years": YEARS, "locR": locR, "locW": locW, "vars": {k: {"grid": g, "type": t, "scale": s} for k, (g, t, s) in VARS.items()}, "gustCal": round(gustCal, 4),
-        "src": {"rad": f"衛星 Himawari {SAT0}〜{YEARS[-1]}、{WX} (衛星で補正) {YEARS[0]}〜{SAT0 - 1}", "wx": "BARRA-C2" if USE_B else "ERA5"},
+        "src": {"rad": f"衛星 Himawari {SAT0}〜{YEARS[-1]} (直達・散乱の分け方は気象局 Alice Springs の実測で学ばせた式)、{WX} (衛星で補正) {YEARS[0]}〜{SAT0 - 1}", "wx": "BARRA-C2" if USE_B else "ERA5"},
         "license": ("BARRA2 (Bureau of Meteorology, CC BY 4.0)、" if USE_B else "") + "Open-Meteo (CC BY 4.0): " + ("" if USE_B else "ERA5 (Copernicus C3S), ") + "satellite radiation (JMA Himawari / JAXA)"}
 hb = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode()
 hb += b" " * ((-len(hb)) % 4)
