@@ -17,8 +17,9 @@ a = sys.argv[1:]
 if "-h" in a or "--help" in a: print(__doc__); sys.exit(0)
 opt = lambda k, d: a[a.index(k) + 1] if k in a else d
 DIR = opt("--dir", os.path.join(ROOT, "private", "logs", "zp2025")); OUT = os.path.join(ROOT, "analysis", "out"); os.makedirs(OUT, exist_ok=True)
-CTXF = opt("--ctx", os.path.join(OUT, "zp-ctx.json"))
-if not os.path.exists(CTXF): subprocess.run(["node", "analysis/eff-sens.js", "--dump-ctx", CTXF], cwd=ROOT, check=True)
+SET = opt("--set", None)   # 車両の値を変えて比べる (analysis/eff-sens.js の --set と同じ)
+CTXF = opt("--ctx", os.path.join(OUT, "zp-ctx.json" if not SET else "zp-ctx-set.json"))
+if not os.path.exists(CTXF) or SET: subprocess.run(["node", "analysis/eff-sens.js", "--dump-ctx", CTXF] + (["--set", SET] if SET else []), cwd=ROOT, check=True, stderr=subprocess.DEVNULL)
 C = json.load(open(CTXF))["ctx"]; SEG = C["seg"]; CS = [c["km"] for c in C["cs"]]; D2R = math.pi / 180
 W = json.loads(subprocess.run(["node", "-e", 'const fs=require("fs"),vm=require("vm"),b={};vm.runInNewContext(fs.readFileSync("js/data/weather-2025.js","utf8").replace("const WEATHER_2025","this.W"),b);process.stdout.write(JSON.stringify(b.W))'],
                               cwd=ROOT, check=True, capture_output=True, text=True).stdout)
