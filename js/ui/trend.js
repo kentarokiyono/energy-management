@@ -20,7 +20,7 @@ const Trend={
   gustK:{label:"その年の突風の強さ (再解析比)",min:0.9,max:1.3,unit:"×",g:"天気"},
   windK:{label:"風の強さ",min:0.7,max:1.3,unit:"×",g:"天気"},
   tOff:{label:"気温のずれ",min:-3,max:3,unit:"°C",g:"天気"},
-  fcErr:{label:"予報のずれ (日ごとの日射)",min:0,max:0.25,unit:"σ",g:"予報"},
+  fcErr:{label:"予報のずれ (日ごとの日射)",min:0.08,max:0.16,unit:"σ",g:"予報"},   /* 2 日先の大きさ。NOAA GFS の過去の予報 2021〜2025 年 (analysis/fc_err_gfs.py): 1 日に走る 500 km の平均で 2 日先 11 % → 発電の倍率では約 0.12 */
   effK:{label:"発電の効率 (セル効率に換算)",min:0.93,max:1.04,unit:"×",ab:{u:"%",base:()=>P.cellEff*100,dp:1},g:"車両"},
   lossK:{label:"走行の消費 (80 km/h・平地・無風)",min:0.96,max:1.10,unit:"×",ab:{u:"W",base:()=>Strategy.drivePower(80/3.6,0),dp:0},g:"車両"},
   cdaK:{label:"空気抵抗 (CdA)",min:0.94,max:1.06,unit:"×",ab:{u:"m²",base:()=>P.Cd*P.frontal,dp:3},g:"車両"},

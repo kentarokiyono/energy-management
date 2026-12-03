@@ -137,8 +137,9 @@ function run(cd,pl,trace){
 function sampleCond(r,R,years){ const u=(k)=>{ const x=R[k]; return x.fix!=null? x.fix : x.min+(x.max-x.min)*r(); };
  const year=years[Math.floor(r()*years.length)], fcLv=u("fcErr"), daySd=u("daySd");
  const dayK=[...Array(7)].map(()=>Math.max(0.5,1+gauss(r)*daySd));
- /* 予報は毎朝出し直す。ずれの大きさは何日先かで変わる: 当日 0.5 倍、1 日先 0.8 倍、… 5 日先 2 倍 (fcLv は 2 日先あたりの大きさ) */
- const leadK=(l)=>Math.min(2,0.5+0.3*l), fcM=[...Array(7)].map((_,c)=>dayK.map((k,d)=> d<c? k : Math.max(0.5,k*(1+gauss(r)*fcLv*leadK(d-c))))), fcDayK=fcM[0];
+ /* 予報は毎朝出し直す。ずれの大きさは何日先かで変わる: 当日 0.75 倍、1 日先 0.88 倍、2 日先 1.01 倍、… 5 日先 1.4 倍 (fcLv は 2 日先の大きさ)。
+  NOAA GFS の過去の予報 2021〜2025 年の 8/22〜9/1 (analysis/fc_err_gfs.py): 500 km 平均の日射のずれ 当日 7.7 %・2 日先 11.4 %・5 日先 13.4 % → 直線 0.080 + 0.014 L */
+ const leadK=(l)=>0.75+0.13*l, fcM=[...Array(7)].map((_,c)=>dayK.map((k,d)=> d<c? k : Math.max(0.5,k*(1+gauss(r)*fcLv*leadK(d-c))))), fcDayK=fcM[0];
  const late=u("late"), stP=u("stormP"); let storm=null; if(r()<stP){ const d=3+Math.floor(r()*4); storm={start:(d-1)*24+12+r()*4.5,dur:0.4+r()*0.3,max:u("stormMax")}; }
  const Wh=C.Wh*u("batK"), gustK=R.gustK? u("gustK") : 1;
  /* トラブルでの停車 (C.trouble、選んだときだけ): 日ごとに確率 p で 1 回、走行中の 8:30〜16:30 のどこかで、mins から選んだ長さだけ止まる。
