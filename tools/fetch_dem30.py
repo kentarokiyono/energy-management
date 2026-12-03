@@ -7,6 +7,8 @@
        → ならし (三角窓、半幅 --smooth m。既定 100 m: DEM の誤差 (1〜2 m) が勾配に出にくい最小の幅。今までは 500 m)
  使い方: pip install tifffile imagecodecs pyproj && python3 tools/fetch_dem30.py [--step 25] [--smooth 100] [--fix 800] [--extra フォルダ] [--dry]
   --extra: もっと細かい標高の GeoTIFF (ELVIS の LiDAR 1〜5 m、FABDEM など) を入れたフォルダ。覆っている所はそちらを使う
+           大きすぎて読めない GeoTIFF の代わりに、点ごとの CSV (列 km,z。z は空欄で欠け) も置ける (--points の点で手元で取ったもの)
+  --points 出力.csv [--kmin 2700] [--kmax 3100]: 標高を取る点 (km,lat,lon、WGS84) を書き出して終わる。手元の大きな DEM でこの点の z を取って --extra に置く
  タイル (1°×1°, 1 枚 20〜40 MB) は tools/real-cache/dem30/ に保存 (git 管理外)
 """
 import os, re, sys, json, subprocess, urllib.request, time, math
@@ -19,6 +21,7 @@ for x in it:
     if x in ("-h", "--help"): print(__doc__); sys.exit(0)
     if x == "--dry": A["dry"] = True
     elif x == "--extra": A["extra"] = next(it)
+    elif x == "--points": A["points"] = next(it)
     elif x.startswith("--"): A[x[2:]] = float(next(it))
 
 shape = json.loads(subprocess.run(["node", "-e", 'const fs=require("fs"),vm=require("vm"),b={};vm.runInNewContext(fs.readFileSync("js/data/route-shape.js","utf8").replace("const ROUTE_SHAPE","this.ROUTE_SHAPE"),b);'
@@ -45,6 +48,11 @@ total = (len(la0) - 1) * s0   # 公式の全長 (route-shape と同じ)
 st = A["step"] / 1000; N = int(round(total / st)) + 1; km = np.minimum(total, np.arange(N) * st)
 s = np.interp(km, gkm, spos) + np.maximum(0, km - gkm[-1]) * 1000; lat = np.interp(s, cum, la0); lon = np.interp(s, cum, lo0)
 print(f"ルート {total:.1f} km、{A['step']:.0f} m ごと {N:,} 点", file=sys.stderr)
+if A.get("points"):
+    m = (km >= A.get("kmin", 0)) & (km <= A.get("kmax", 1e9))
+    with open(A["points"], "w") as f:
+        f.write("km,lat,lon\n"); f.writelines(f"{a:.3f},{b:.7f},{c:.7f}\n" for a, b, c in zip(km[m], lat[m], lon[m]))
+    print(f"点 {m.sum():,} → {A['points']}", file=sys.stderr); sys.exit(0)
 
 
 def tile_name(la, lo):
@@ -109,6 +117,15 @@ def geotiff_sample(path, lat, lon):
 # 高さの基準 (AHD と EGM2008) の差で段差ができないよう、範囲の端 500 m で GLO-30 となめらかにつなぐ
 if A.get("extra"):
     ex = np.full(N, np.nan); files = sorted(f for f in os.listdir(A["extra"]) if f.lower().endswith((".tif", ".tiff")))
+    for f in sorted(f for f in os.listdir(A["extra"]) if f.lower().endswith(".csv")):   # 点ごとの CSV (km,z): 先に入れる
+        import csv as _csv
+        v = np.full(N, np.nan)
+        for r in _csv.DictReader(open(os.path.join(A["extra"], f), encoding="utf-8-sig")):
+            try: z = float(r["z"])
+            except (ValueError, KeyError, TypeError): continue
+            i = int(round(float(r["km"]) / st))
+            if 0 <= i < N and abs(i * st - float(r["km"])) < st / 4 and -100 < z < 3000: v[i] = z
+        m = np.isfinite(v) & np.isnan(ex); ex[m] = v[m]; print(f"  細かい標高 {f} (点の CSV): {m.sum():,} 点", file=sys.stderr)
     for f in files:
         v, epsg = geotiff_sample(os.path.join(A["extra"], f), lat, lon); m = np.isfinite(v) & np.isnan(ex); ex[m] = v[m]
         print(f"  細かい標高 {f} (EPSG {epsg}): {m.sum():,} 点", file=sys.stderr)
