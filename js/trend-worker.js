@@ -89,7 +89,7 @@ function run(cd,pl,trace){
  const FX=pl.sp||null, NR=!!pl.noRules;   /* NR: 締め切りを見ないで最後まで (合わせ込み用) */   /* 決まった速度 (pl.spStep km ごと、既定 2 km。区間の長さとは別) でなぞる: エンジンとの合わせ込み用 */
  const Wh=cd.Wh*CAP(), ST=pl.start;   /* ST: 途中の状態 {abs, km, soc} から始める (実車のログの続きなど) */
  let abs=ST? ST.abs : 8+(cd.grid-1)/60, km=ST? ST.km : 0, soc=ST? ST.soc : (C.soc0!=null? C.soc0 : 1), minSoc=soc, why="", vPlan=60, nextPlan=0;
- const tr=trace?[]:null, dayKm=[0,0,0,0,0,0,0]; let csI=ST? (ST.csI!=null? ST.csI : C.cs.filter(c=>c.km<=km+1e-6).length) : 0, dcDone=ST? (ST.dcDone!=null? ST.dcDone : km>=C.dc) : false, moving=0, energyUse=0, energySun=0, stormStop=0, csRem=ST&&ST.csRem||0, tbDone=ST&&ST.tbDone||0, missMin=0, missAt=-2;
+ const tr=trace?[]:null, dayKm=[0,0,0,0,0,0,0]; let gCap=0, gCapI=-1, csI=ST? (ST.csI!=null? ST.csI : C.cs.filter(c=>c.km<=km+1e-6).length) : 0, dcDone=ST? (ST.dcDone!=null? ST.dcDone : km>=C.dc) : false, moving=0, energyUse=0, energySun=0, stormStop=0, csRem=ST&&ST.csRem||0, tbDone=ST&&ST.tbDone||0, missMin=0, missAt=-2;
  const DE=trace?{}:null, de=(a)=>{ const d=Math.floor(a/24)+1; return DE[d]||(DE[d]={mv:0,load:0,tilt:0}); };   /* 日ごとの電力量 (記録付きのときだけ) */
  const charge=(t0,t1,tilted)=>{ for(let x=t0;x<t1-1e-6;x+=0.25){ const d=Math.min(0.25,t1-x), p=actSolar(cd,W,km,x+d/2,tilted); energySun+=p*d; if(DE&&tilted) de(x).tilt+=p*d; soc=Math.min(1,soc+bat((p-(tilted?2:cd.auxW))*d)/Wh); } };
  const UK=pl.untilKm;   /* 途中で止める (戦略 F の区切り): この km に着いたら、続きに必要な状態を返す (ST に渡せば続きから走れる) */
@@ -119,12 +119,14 @@ function run(cd,pl,trace){
   if(!FX&&pFc>200&&pNow<pFc*0.6) v-=pl.cloudKmh;   // 予報より暗い (雲): 減速
   if(!FX&&soc>0.97&&pNow>pDrive(v,g)) v+=pl.boostKmh;   // 満充電で発電が余る: 速く
   v=Math.max(15,Math.min(v,s.vlim,C.vTop));
+  if(gCapI===i) v=Math.min(v,gCap);   /* 突風の警告で減速中 (選んだときだけ) */
   const dt=s.len/v, pAir=airExtra(cd,W,km,abs,s,v);
   const pD=(pDrive(v,g)*cd.lossK+pAir+cd.auxD)*KL(km);
   // 暴風雨の中を走っている: 横転の判定 (いちばん強い突風)
   if(sm&&abs+dt>sm.start&&abs<sm.start+sm.dur){ const gust= abs<sm.start+0.05? sm.max : sm.max*0.8; if(rollRisk(gust,v/3.6)>=1){ why="突風で横転・コースアウト"; km+=0; break; } }
   // その年の実際の突風 (再解析の最大瞬間風速 × 倍率) の、道に直角な成分: 方針が警告で止まるなら止まって待つ、走り続けて危険度が 1 を超えたら横転
   if(W.wg&&!NR&&!pl.noGust){ const th=abs+C.dayOff*24, gc=wx(W,"wg",km,th)*cd.gustK*(C.gustCal||1)*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)), rk=rollRisk(gc,v/3.6);
+   if(C.gustSlow&&!FX&&pl.stormLead>0&&rk>=ROLL_HIST*0.8&&rollRisk(gc,25/3.6)<ROLL_HIST*0.8){ let lo=25,hi=v; for(let k=0;k<12;k++){ const m=(lo+hi)/2; if(rollRisk(gc,m/3.6)<ROLL_HIST*0.8) lo=m; else hi=m; } gCap=lo; gCapI=i; continue; }   /* 止まる代わりに警告を下回る速度まで落とす (選んだときだけ) */
    if(pl.stormLead>0&&rk>=ROLL_HIST*0.8&&(!FX||pl.fxGustStop)){ const t1=Math.floor(abs)+1; charge(abs,t1,false); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
    if(rk>=ROLL_HIST){ why="突風で横転・コースアウト"; break; } }
   const dtT=dt*KT();   /* 加減速・減速の手前などで実際にかかる時間 (エンジンとの合わせ込み)。その間も発電する */
