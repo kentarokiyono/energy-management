@@ -168,7 +168,8 @@ const E0=(VEH.active&&VEH.spec.eye)||[0,.84,-.45];
 const deckY=SB&&SB.profiles? .68 : .62;
 this.cockE0=E0; this.cockDeckY=deckY;   // 乗降手順 (crew.js) の配置基準
 Cockpit.build(this,cock,E0,deckY,carbon);   // 内装は js/render/cockpit.js
-if(typeof ChassisMesh!=="undefined") g.userData.chassis=ChassisMesh.build(this,body,SB,E0,carbon);   // 車内の構造 (前の足回り・上面の板・後部の板・バッテリー・ロールバー)
+if(typeof ChassisMesh!=="undefined"){ g.userData.chassis=ChassisMesh.build(this,body,SB,E0,carbon);
+ if(g.userData.yMesh&&YataMesh.section()){ const n=ChassisMesh.fit(g.userData.chassis,YataMesh.section()); if(n) console.info(`[chassis] 実車の外形に合わせて ${n} 個の部品を胴体の内側へ寄せた`); } }   // 車内の構造 (前の足回り・上面の板・後部の板・バッテリー・ロールバー)
 body.add(cock);
 } else if(P.shape==="catamaran"){
 for(const sx of [-0.72,0.72]){

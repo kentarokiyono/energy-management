@@ -16,6 +16,22 @@ const YataMesh={
    if(typeof View!=="undefined"&&View.car&&View.scene&&P.shape==="wadai"){ try{ View.buildCar(); }catch(e){ console.error(e); } }
   }).catch(()=>{ this.state="none"; }); },
  ready(){ return this.state==="ready"&&!!this.data; },
+ /* 下の胴体の断面 (車体の座標: x 右・y 上・z 後ろ、地面 y = 0。build と同じ高さのずらし)。前後 2 cm × 高さ 2 cm の升目ごとの外側の半幅と、前後の位置ごとの上端・下端
+  → {hw(z), top(z), bot(z), secX(z, y)}。車内の骨組み (chassis.js) を胴体の中に収めるのに使う */
+ section(){ if(this._sec) return this._sec; if(!this.ready()||!this.data.G.lower) return null;
+  const p=this.data.G.lower.pos, D=0.02;
+  let yMin=9, z0=9, z1=-9; for(let i=0;i<p.length;i+=3){ if(p[i+1]<yMin) yMin=p[i+1]; if(p[i+2]<z0) z0=p[i+2]; if(p[i+2]>z1) z1=p[i+2]; }
+  const yOff=0.07-yMin, NZ=Math.ceil((z1-z0)/D)+1, NY=Math.ceil(1.2/D), X=new Float32Array(NZ*NY), T=new Float32Array(NZ).fill(-9), B=new Float32Array(NZ).fill(9);
+  for(let i=0;i<p.length;i+=3){ const y=p[i+1]+yOff, zi=Math.round((p[i+2]-z0)/D), yi=Math.round(y/D); if(yi<0||yi>=NY) continue;
+   const k=zi*NY+yi, ax=Math.abs(p[i]); if(ax>X[k]) X[k]=ax; if(y>T[zi]) T[zi]=y; if(y<B[zi]) B[zi]=y; }
+  for(let zi=0;zi<NZ;zi++) if(T[zi]<B[zi]){ let a=zi-1; while(a>=0&&T[a]<B[a]) a--; if(a>=0){ T[zi]=T[a]; B[zi]=B[a]; for(let yi=0;yi<NY;yi++) X[zi*NY+yi]=X[a*NY+yi]; } }
+  // 頂点の無い升目: 同じ前後の位置の上下の升目のうち近い方の値 (胴体の上端・下端の間だけ)
+  for(let zi=0;zi<NZ;zi++){ const r=zi*NY; let last=0; for(let yi=0;yi<NY;yi++){ if(X[r+yi]>0) last=X[r+yi]; else if(yi*D>B[zi]&&yi*D<T[zi]) X[r+yi]=-last; }
+   last=0; for(let yi=NY-1;yi>=0;yi--){ const v=X[r+yi]; if(v>0) last=v; else if(v<0) X[r+yi]= last>0? Math.min(-v,last) : -v; } }
+  const zIdx=z=>clamp(Math.round((z-z0)/D),0,NZ-1);
+  const S={ top:z=>T[zIdx(z)], bot:z=>B[zIdx(z)], hw:z=>{ const r=zIdx(z)*NY; let m=0; for(let yi=0;yi<NY;yi++) if(X[r+yi]>m) m=X[r+yi]; return m; },
+   secX:(z,y)=>{ const r=zIdx(z)*NY, yi=clamp(Math.round(y/D),0,NY-1); let m=X[r+yi]; for(const d of [-1,1]){ const j=yi+d; if(j>=0&&j<NY&&X[r+j]>0&&(m<=0||X[r+j]<m)) m=X[r+j]; } return Math.max(0,m); } };   // 上下の升目の狭い方 (余裕を持って内側)
+  return this._sec=S; },
  /* カーボン (2x2 綾織) の材質: 黒に近い濃いグレーにクリアのつや */
  carbon(){ if(this._cb) return this._cb; const cv=document.createElement("canvas"); cv.width=cv.height=128; const c=cv.getContext("2d"); c.fillStyle="#0c0d10"; c.fillRect(0,0,128,128);
   for(let y=0;y<16;y++) for(let x=0;x<16;x++){ const on=((x+y)>>1)%2===0, g=c.createLinearGradient(x*8,y*8,x*8+(on?8:0),y*8+(on?0:8)); g.addColorStop(0,on?"#1b1e23":"#101215"); g.addColorStop(1,on?"#101215":"#1b1e23"); c.fillStyle=g; c.fillRect(x*8,y*8,8,8); }

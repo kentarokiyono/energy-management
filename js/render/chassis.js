@@ -108,6 +108,19 @@ const ChassisMesh={
    const m=add(new THREE.Mesh(geo,M(0x0b0c0e,{roughness:.35,metalness:.2}))); m.name="rollbar"; }
   body.add(g); return {g,steer,pedal,fbox,rearHalf};
  },
+ /* 実車の外形で車体を作ったとき: 骨組みの頂点のうち胴体の外に出るものを、胴体の内側 (面から m) へ寄せる。
+  動く部品 (ステアリング・ペダル) とロールバー (キャノピーの中) は除く。直した部品の数を返す */
+ fit(C,S,m=.012){ if(!C||!C.g||!S) return 0; let n=0; const v=new THREE.Vector3(), inv=new THREE.Matrix4();
+  const skip=new Set(); if(C.steer){ skip.add(C.steer.rack); skip.add(C.steer.col); for(const t of C.steer.ties) skip.add(t.m); }
+  if(C.pedal) C.pedal.traverse(o=>skip.add(o));
+  for(const o of C.g.children){ if(!o.isMesh||skip.has(o)||o.name==="rollbar"||!o.geometry||!o.geometry.attributes.position) continue;
+   o.updateMatrix(); inv.copy(o.matrix).invert(); const ps=o.geometry.attributes.position; let ch=false;
+   for(let i=0;i<ps.count;i++){ v.fromBufferAttribute(ps,i).applyMatrix4(o.matrix);
+    const lo=S.bot(v.z)+m, hi=S.top(v.z)-m; let y=hi>lo? clamp(v.y,lo,hi) : v.y; const xm=Math.max(0,S.secX(v.z,y)-m), x=Math.abs(v.x)>xm? Math.sign(v.x)*xm : v.x;
+    if(x!==v.x||y!==v.y){ v.x=x; v.y=y; v.applyMatrix4(inv); ps.setXYZ(i,v.x,v.y,v.z); ch=true; } }
+   if(ch){ ps.needsUpdate=true; o.geometry.computeVertexNormals(); o.geometry.computeBoundingSphere(); n++; } }
+  if(C.bulkZ!=null||this.bulkZ!=null){ const zs=this.bulkZ; C.rearHalf=Math.min(C.rearHalf,S.secX(zs,S.bot(zs)+.03)-.03); }   // 後ろのアームを付けられる半幅も胴体の中に
+  return n; },
  _v:null, _up:null,
  link(o,a,b){ const v=this._v||(this._v=new THREE.Vector3()), up=this._up||(this._up=new THREE.Vector3(0,1,0)); v.subVectors(b,a); const L=v.length()||1e-4;
   o.position.copy(a); o.quaternion.setFromUnitVectors(up,v.multiplyScalar(1/L)); o.scale.set(1,L,1); },
