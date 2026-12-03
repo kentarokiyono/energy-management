@@ -188,6 +188,9 @@ i0 = src.index("stepElev:"); i1 = src.index(",", i0); src = src[:i0] + f"stepEle
 e0 = src.index(" elev:["); e1 = src.index("]", e0); src = src[:e0] + " elev:[" + ",".join(map(str, d)) + src[e1:]
 src = src.replace(" 標高: Copernicus DEM GLO-90 (Open-Meteo Elevation API 経由)。橋・切り通しの凹凸 (幅 800 m 未満) を除き、500 m 幅でならしたもの",
                   f" 標高: Copernicus DEM GLO-30 (tools/fetch_dem30.py)。橋・切り通しの凹凸 (幅 {A['fix']:.0f} m 未満) を除き、半幅 {A['smooth']:.0f} m の三角窓でならしたもの")
+LX = " km 2700 から先の一部は ELVIS (Geoscience Australia / SA 州政府) の LiDAR 1 m DEM で置き換え (覆う所のみ、端 500 m でつなぐ)。"
+src = src.replace("。" + LX, "")
+if A.get("extra"): src = src.replace("の三角窓でならしたもの", "の三角窓でならしたもの。" + LX, 1)
 src = src.replace("標高は 100 m ごと (0.1 m の差分)", f"標高は {A['step']:.0f} m ごと (0.1 m の差分)")
 open(os.path.join(ROOT, "js", "data", "route-geo.js"), "w", encoding="utf-8").write(src)
 print(f"書き出し: js/data/route-geo.js {os.path.getsize(os.path.join(ROOT, 'js', 'data', 'route-geo.js')) // 1024} KB")
