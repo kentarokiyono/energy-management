@@ -72,7 +72,7 @@ Object.assign(Trend,{
   const head=`<div class="hv-card" id="tr-cal"><div class="hv-h">${ic("sliders")}ゲームのエンジンに合わせ込む</div>`;
   if(st) return head+`<div class="tr-prog"><i style="width:${(st.p*100).toFixed(0)}%"></i></div><div class="dim tr-note">${escHtml(st.msg)} (${(st.p*100).toFixed(0)} %)。約 1 分かかります。</div></div>`;
   const btn=`<div class="tr-run"><button class="btn ana-sm" ${this.busy?"disabled":""} onclick="Trend.calibrate()">${ic("play")}${o?"合わせ直す":"エンジンで合わせ込む"} (約 1 分)</button>${o?`<label class="chk" style="padding:4px 8px"><input type="checkbox" ${this.cfg.useCal!==false?"checked":""} onchange="Trend.cfg.useCal=this.checked;Trend.left()"><i></i>使う</label>`:""}</div>`;
-  if(!o) return head+`<div class="dim tr-note">速い計算 (2 km ごと) を、ゲームのエンジン (1 秒ごとの走り) に合わせます。見えない枠でゲームを開いて本戦を 1 回走らせ、発電・消費・電池の出入りの倍率を出します。</div>${btn}</div>`;
+  if(!o) return head+`<div class="dim tr-note">速い計算 (0.25 km ごと) を、ゲームのエンジン (1 秒ごとの走り) に合わせます。見えない枠でゲームを開いて本戦を 1 回走らせ、発電・消費・電池の出入りの倍率を出します。</div>${btn}</div>`;
   const C=o.cmp;
   return head+`<div class="dim tr-note">${new Date(o.ts).toLocaleString("ja-JP")}・${escHtml(o.src)}で比較${o.stale?` <b class="bad">車両の値が変わったので合わせ直しが必要 (いまは使っていません)</b>`:""}</div>
    <div class="tr-calk"><span>走行中の発電</span><b>${kf(o.k.solar)}</b><span>傾けての充電</span><b>${kf(o.k.tilt)}</b><span>消費 (モーター + 補機)</span><b>${kf(o.k.load)}</b><span>時間 (同じ距離にかかる)</span><b>${kf(o.k.time||1)}</b><span>電池: 容量 / 放電 / 充電</span><b>${kf(o.k.cap||1)} / ${kf(o.k.batD)} / ${kf(o.k.batC)}</b><span>CS に着く手前の電池のずれ (合わせ込み後)</span><b>${Number.isFinite(o.k.rms)?o.k.rms.toFixed(1)+" 点":"―"}</b></div>

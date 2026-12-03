@@ -322,7 +322,7 @@ Object.assign(Trend,{
    <h2>完走できなかった理由 (全部の方針)</h2><table>${Object.entries(why).sort((a,b)=>b[1]-a[1]).map(([w,c])=>`<tr><td>${escHtml(w)}</td><td>${c.toLocaleString()} 本</td></tr>`).join("")||"<tr><td>なし</td></tr>"}</table>
    <h2>変えた要素の範囲</h2><table>${cond}</table>
    ${T? `<h2>ドライバーの目標 (推奨の方針、CS 間)</h2><table><tr><th>区間</th><th>目標速度</th><th>幅 (25〜75 %)</th><th>目標電流</th></tr>${T.cs.map(x=>`<tr><td>${escHtml(x.name)}</td><td>${x.v.toFixed(0)} km/h</td><td>${x.vlo.toFixed(0)}〜${x.vhi.toFixed(0)}</td><td>${x.I.toFixed(1)} A</td></tr>`).join("")}</table>` : ""}
-   <p class="sub">速い計算 (2 km ごとの区間) による見込み。ハンドル操作・交通・ドライバーの疲れは入らない。車両の値は、この端末の設定 (走行ログでの合わせ込みを含む) を使う。</p></body></html>`;
+   <p class="sub">速い計算 (0.25 km ごとの区間) による見込み。ハンドル操作・交通・ドライバーの疲れは入らない。車両の値は、この端末の設定 (走行ログでの合わせ込みを含む) を使う。</p></body></html>`;
   const blob=new Blob([html],{type:"text/html"}), url=URL.createObjectURL(blob), w=window.open(url,"_blank");
   if(!w){ const a=document.createElement("a"); a.href=url; a.download=`trend_report_${Date.now()}.html`; document.body.appendChild(a); a.click(); a.remove(); } setTimeout(()=>URL.revokeObjectURL(url),60000); },
  csv(){ const r=this.res; if(!r||!r.P) return; const keys=Object.keys(this.POL), H=["方針","完走率","ゴール平均(経過h)","ゴール早い1割","ゴール遅い1割","本数",...keys.map(k=>this.POL[k].label)];
