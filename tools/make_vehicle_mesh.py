@@ -3,6 +3,7 @@
 
 使い方: python3 tools/make_vehicle_mesh.py <車体の STL> [出力先] [--cell=0.012]
  --cell: 近い頂点をまとめる格子の大きさ m (0 = まとめない)。大きいほど軽く、粗くなる
+ --wheel-r: タイヤの半径 m (既定: js/data/vehicle-private.js の tyre.radius、無ければ 0.28)。STL に付いているタイヤを外すのに使う
  出力先の既定は js/data/vehicle-mesh-private.bin (コミットしない。.gitignore 済み)
 
 やること
@@ -18,6 +19,7 @@ import sys, json, struct
 import numpy as np
 
 CELL = 0.0
+WR = 0.28   # タイヤの半径 m (--wheel-r=、無ければ js/data/vehicle-private.js の tyre.radius)
 
 def simplify(v, cell):
     """格子 (cell m) ごとに頂点をまとめる。代表の位置は面の二乗誤差 (quadric) が最小の点 (求まらなければ平均)"""
@@ -47,6 +49,12 @@ def main():
     args = [x for x in sys.argv[1:] if not x.startswith("--")]
     for x in sys.argv[1:]:
         if x.startswith("--cell="): CELL = float(x.split("=", 1)[1])
+    global WR
+    try:
+        import re as _re; mm = _re.search(r"tyre:\{[^}]*radius:([\d.]+)", open("js/data/vehicle-private.js", encoding="utf-8").read()); WR = float(mm.group(1)) if mm else WR
+    except OSError: pass
+    for x in sys.argv[1:]:
+        if x.startswith("--wheel-r="): WR = float(x.split("=", 1)[1])
     src = args[0]; dst = args[1] if len(args) > 1 else "js/data/vehicle-mesh-private.bin"
     b = open(src, "rb").read(); n = struct.unpack("<I", b[80:84])[0]
     if 84 + n * 50 != len(b): raise SystemExit("バイナリ形式の STL ではありません")
@@ -72,6 +80,26 @@ def main():
     root = np.array([find(x) for x in range(len(par))])[inv[:, 0]]
     ids, cnt = np.unique(root, return_counts=True); keep = root == ids[np.argmax(cnt)]
     v, c, fn, ar = v[keep], c[keep], fn[keep], ar[keep]; V = v.reshape(-1, 3)
+
+    # タイヤ (STL に付いていれば) を外す: ゲームは自分で車輪を描く (回る・舵を切る)。いちばん低い所 (接地点) のかたまりごとに、
+    # 半径 WR + 4 mm の円柱 (半幅は接地点の幅の半分 + 6 mm、最低 4.5 cm。車輪カバーの内側の面は残す) の中の三角形を消し、車輪の位置を記録する
+    yG = float(V[:, 1].min()); low = c[c[:, 1] < yG + 0.015]; wheels = []
+    if len(low):
+        order = np.lexsort((low[:, 0], low[:, 2])); low = low[order]; groups = [[low[0]]]
+        for p_ in low[1:]:
+            for g_ in groups:
+                if abs(p_[2] - np.mean([q[2] for q in g_])) < 0.15 and abs(p_[0] - np.mean([q[0] for q in g_])) < 0.12: g_.append(p_); break
+            else: groups.append([p_])
+        drop = np.zeros(len(c), bool)
+        for g_ in groups:
+            g_ = np.array(g_); xc = float((g_[:, 0].min() + g_[:, 0].max()) / 2); zc_w = float((g_[:, 2].min() + g_[:, 2].max()) / 2)
+            hw = max((g_[:, 0].max() - g_[:, 0].min()) / 2 + 0.006, 0.045); yc = yG + WR
+            ins = (np.abs(v[..., 0] - xc) <= hw) & (np.hypot(v[..., 1] - yc, v[..., 2] - zc_w) <= WR + 0.004); m = ins.all(axis=1)   # 3 頂点とも中 (車体の面の縁は残す)
+            if m.sum() < 50: continue
+            drop |= m; wheels.append([round(xc, 4), round(zc_w, 4), WR, round(2 * hw, 4)])
+        if wheels:
+            print(f"タイヤを外した: {len(wheels)} 本・三角形 {int(drop.sum())} 個")
+            v, c, fn, ar = v[~drop], c[~drop], fn[~drop], ar[~drop]; V = v.reshape(-1, 3)
 
     # 軽くする: 近い頂点を格子ごとに 1 つにまとめる (まとめた先は、周りの面からのずれがいちばん小さくなる位置)
     if CELL > 0:
@@ -106,7 +134,7 @@ def main():
     part = np.where(canopy, 3, np.where(deck, 2, np.where(upper, 1, 0)))
     names = ["lower", "upperPaint", "deck", "canopy"]
 
-    out = []; head = {"version": 1, "length": float(L), "rimWide": rimWide, "yBottom": yBot, "deckTop": deckTop, "groups": []}
+    out = []; head = {"version": 1, "length": float(L), "ground": yG, "wheels": wheels, "rimWide": rimWide, "yBottom": yBot, "deckTop": deckTop, "groups": []}
     cos40 = np.cos(np.radians(40))
     for gi, name in enumerate(names):
         m = part == gi; tv = v[m]; tn = fn[m]; ta = ar[m]; nt = len(tv)

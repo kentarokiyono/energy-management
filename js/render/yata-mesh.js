@@ -16,13 +16,20 @@ const YataMesh={
    if(typeof View!=="undefined"&&View.car&&View.scene&&P.shape==="wadai"){ try{ View.buildCar(); }catch(e){ console.error(e); } }
   }).catch(()=>{ this.state="none"; }); },
  ready(){ return this.state==="ready"&&!!this.data; },
+ /* 形のデータの置き場所 (高さ・前後のずらし)。タイヤの位置が分かれば: 接地点 (STL のタイヤの下端) を路面に、タイヤの前後の位置を諸元の車輪に合わせる。
+  分からなければ: 胴体の下端を路面から 7 cm */
+ offs(){ if(this._off) return this._off; const {head,G}=this.data, W=head.wheels||[], SW=(typeof VEH!=="undefined"&&VEH.spec&&VEH.spec.body&&VEH.spec.body.wheels)||[];
+  if(W.length&&head.ground!=null){ let dz=0, n=0;
+   for(const w of W){ let b=null; for(const s of SW) if(!b||Math.hypot(s[0]-w[0],s[1]-w[1])<Math.hypot(b[0]-w[0],b[1]-w[1])) b=s; if(b&&Math.abs(b[1]-w[1])<0.3){ dz+=b[1]-w[1]; n++; } }
+   return this._off={y:-head.ground,z:n? dz/n : 0}; }
+  const yMin=G.lower.pos.reduce((m,v,i)=>i%3===1&&v<m? v : m,9); return this._off={y:0.07-yMin,z:0}; },
  /* 下の胴体の断面 (車体の座標: x 右・y 上・z 後ろ、地面 y = 0。build と同じ高さのずらし)。前後 2 cm × 高さ 2 cm の升目ごとの外側の半幅と、前後の位置ごとの上端・下端
   → {hw(z), top(z), bot(z), secX(z, y)}。車内の骨組み (chassis.js) を胴体の中に収めるのに使う */
  section(){ if(this._sec) return this._sec; if(!this.ready()||!this.data.G.lower) return null;
   const p=this.data.G.lower.pos, D=0.02;
-  let yMin=9, z0=9, z1=-9; for(let i=0;i<p.length;i+=3){ if(p[i+1]<yMin) yMin=p[i+1]; if(p[i+2]<z0) z0=p[i+2]; if(p[i+2]>z1) z1=p[i+2]; }
-  const yOff=0.07-yMin, NZ=Math.ceil((z1-z0)/D)+1, NY=Math.ceil(1.2/D), X=new Float32Array(NZ*NY), T=new Float32Array(NZ).fill(-9), B=new Float32Array(NZ).fill(9);
-  for(let i=0;i<p.length;i+=3){ const y=p[i+1]+yOff, zi=Math.round((p[i+2]-z0)/D), yi=Math.round(y/D); if(yi<0||yi>=NY) continue;
+  const OF=this.offs(); let z0=9, z1=-9; for(let i=2;i<p.length;i+=3){ const z=p[i]+OF.z; if(z<z0) z0=z; if(z>z1) z1=z; }
+  const yOff=OF.y, NZ=Math.ceil((z1-z0)/D)+1, NY=Math.ceil(1.2/D), X=new Float32Array(NZ*NY), T=new Float32Array(NZ).fill(-9), B=new Float32Array(NZ).fill(9);
+  for(let i=0;i<p.length;i+=3){ const y=p[i+1]+yOff, zi=Math.round((p[i+2]+OF.z-z0)/D), yi=Math.round(y/D); if(yi<0||yi>=NY) continue;
    const k=zi*NY+yi, ax=Math.abs(p[i]); if(ax>X[k]) X[k]=ax; if(y>T[zi]) T[zi]=y; if(y<B[zi]) B[zi]=y; }
   for(let zi=0;zi<NZ;zi++) if(T[zi]<B[zi]){ let a=zi-1; while(a>=0&&T[a]<B[a]) a--; if(a>=0){ T[zi]=T[a]; B[zi]=B[a]; for(let yi=0;yi<NY;yi++) X[zi*NY+yi]=X[a*NY+yi]; } }
   // 頂点の無い升目: 同じ前後の位置の上下の升目のうち近い方の値 (胴体の上端・下端の間だけ)
@@ -42,15 +49,15 @@ const YataMesh={
   const col={O:[226,86,10],K:[16,18,22],W:[232,234,238]};
   for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const k=col[yataLivery((x+0.5)/W,1-(y+0.5)/H)]||col.W, o=(y*W+x)*4; d[o]=k[0]; d[o+1]=k[1]; d[o+2]=k[2]; d[o+3]=255; }
   c.putImageData(im,0,0); const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.anisotropy=8; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; return this._liv=t; },
- geo(g,colorFn,yOff){ const b=new THREE.BufferGeometry(), pos=Float32Array.from(g.pos); if(yOff) for(let i=1;i<pos.length;i+=3) pos[i]+=yOff; b.setAttribute("position",new THREE.BufferAttribute(pos,3)); b.setAttribute("normal",new THREE.BufferAttribute(g.nrm,3)); b.setAttribute("uv",new THREE.BufferAttribute(g.uv,2)); b.setIndex(new THREE.BufferAttribute(g.idx,1));
+ geo(g,colorFn,yOff,zOff){ const b=new THREE.BufferGeometry(), pos=Float32Array.from(g.pos); if(yOff) for(let i=1;i<pos.length;i+=3) pos[i]+=yOff; if(zOff) for(let i=2;i<pos.length;i+=3) pos[i]+=zOff; b.setAttribute("position",new THREE.BufferAttribute(pos,3)); b.setAttribute("normal",new THREE.BufferAttribute(g.nrm,3)); b.setAttribute("uv",new THREE.BufferAttribute(g.uv,2)); b.setIndex(new THREE.BufferAttribute(g.idx,1));
   if(colorFn){ const n=g.pos.length/3, col=new Float32Array(n*3); for(let i=0;i<n;i++){ const c=colorFn(g.uv[i*2],g.uv[i*2+1]); col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b; } b.setAttribute("color",new THREE.BufferAttribute(col,3)); }
   return b; },
  /* Y: コードで作った車 (開口・傾ける軸・影の板をもらう)。M: 材質 {paint(c), array, glass} */
  build(Y,M){ const {head,G}=this.data, grp=new THREE.Group(), tilt=Y.tilt;
   // 高さ: 車輪カバーの下端が路面から 7 cm (車輪がほぼ隠れる)。傾ける軸はパネルの縁
-  const yMin=this._yMin!=null? this._yMin : (this._yMin=G.lower.pos.reduce((m,v,i)=>i%3===1&&v<m? v : m,9)), yOff=0.07-yMin;
+  const OF=this.offs(), yOff=OF.y, zOff=OF.z;
   const paint=M.paint(0xffffff); paint.map=this.livTex(); paint.side=THREE.FrontSide;
-  const mk=(g,mat)=>{ const m=new THREE.Mesh(this.geo(g,null,yOff),mat); m.castShadow=true; return m; };
+  const mk=(g,mat)=>{ const m=new THREE.Mesh(this.geo(g,null,yOff,zOff),mat); m.castShadow=true; return m; };
   if(G.lower){ // 鼻先の上を向いた面は、太陽電池のない上面と同じオレンジ (つやの塗装だと空を映して白っぽくなる)。uv.x は鼻先からの割合
    const g=G.lower, I=g.idx, N=g.nrm, U=g.uv, L=head.length||5, rest=[], tip=[];
    for(let t=0;t<I.length;t+=3){ const a=I[t],b=I[t+1],c=I[t+2], ny=(N[a*3+1]+N[b*3+1]+N[c*3+1])/3, zN=(U[a*2]+U[b*2]+U[c*2])/3*L;
@@ -74,10 +81,10 @@ const YataMesh={
    if(tip.length){ const k=mk({...g,idx:Uint32Array.from(tip)},M.tip); k.userData.upper=true; k.receiveShadow=true; upper.add(k); }
    if(bare.length){ const bm=M.bare.clone(); bm.side=THREE.FrontSide; const k=mk({...g,idx:Uint32Array.from(bare)},bm); k.userData.upper=true; k.receiveShadow=true; upper.add(k); } }
   let canopy=null;
-  if(G.canopy){ const g=this.geo(G.canopy,null,yOff); g.addGroup(0,G.canopy.idx.length,0); canopy=new THREE.Mesh(g,[M.glass]); canopy.castShadow=true; canopy.userData.upper=true; upper.add(canopy); }
+  if(G.canopy){ const g=this.geo(G.canopy,null,yOff,zOff); g.addGroup(0,G.canopy.idx.length,0); canopy=new THREE.Mesh(g,[M.glass]); canopy.castShadow=true; canopy.userData.upper=true; upper.add(canopy); }
   // 影: 細かい形の代わりに軽い形で作る (影を描く手間を減らす)。軽い形は画面に色も奥行きも書かない
   if(G.shadowLower){ for(const o of grp.children.concat(upper.children)) if(o.isMesh) o.castShadow=false;
-   const sm=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}), sh=(g,parent)=>{ const m=new THREE.Mesh(this.geo(g,null,yOff),sm); m.castShadow=true; m.renderOrder=-5; parent.add(m); };
+   const sm=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}), sh=(g,parent)=>{ const m=new THREE.Mesh(this.geo(g,null,yOff,zOff),sm); m.castShadow=true; m.renderOrder=-5; parent.add(m); };
    sh(G.shadowLower,grp); if(G.shadowUpper) sh(G.shadowUpper,upper); }
   // 接地の影 (コードで作った車のものをもらう)
   const sh=Y.group.children.find(o=>o.isMesh&&o.geometry&&o.geometry.type==="PlaneGeometry"&&o.material&&o.material.transparent&&o.rotation.x!==0); if(sh){ Y.group.remove(sh); grp.add(sh); }
