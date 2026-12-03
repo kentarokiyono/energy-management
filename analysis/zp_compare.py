@@ -2,7 +2,7 @@
 """実車のログ (ZP、5 秒ごと) と、解析のモデル (js/trend-worker.js と同じ式) を比べる: 発電と消費
 
  使い方: python3 analysis/zp_compare.py [--dir private/logs/zp2025] [--ctx 文脈の JSON] [--offset 分]
-  ログ: ZP_Data0824.csv (Day1) と、ZP_Data (3)〜(5) の .xlsx の「ZPデータ」シート (Day3〜5)。列 No, Solar[A], Battery[A], Main_Volt[V], Solar_Watt[W], Battery_Watt[W], Sub_Volt[V], Speed[kmh]
+  ログ: ZP_Data0824.csv (Day1)・ZP_Data0825day2.csv (Day2、時刻つき。1 個目のキャトルグリッドでパネルのコネクタが外れた日) と、ZP_Data (3)〜(5) の .xlsx の「ZPデータ」シート (Day3〜5)。列 No, Solar[A], Battery[A], Main_Volt[V], Solar_Watt[W], Battery_Watt[W], Sub_Volt[V], Speed[kmh]
   ログに時刻と位置は無い → 位置: 車速を足した距離を、CS (30 分の停車) の公式 km に合わせる。時刻: 各日の出発 (Day2 から 8:00、Day1 は 8:30 と仮定) を基準に、
   発電の形が太陽の動きに一番合うずれを ±90 分で探して確かめる
   モデル: 天気は js/data/weather-2025.js (衛星 5 km・BARRA-C2 10 km)、車両は analysis/eff-sens.js --dump-ctx の値 (実車データがあればそれ)
@@ -26,20 +26,24 @@ W = json.loads(subprocess.run(["node", "-e", 'const fs=require("fs"),vm=require(
 LK = np.array([l[0] for l in W["loc"]]); LW = np.array([l[0] for l in W["locW"]]); WA = {k: np.array(W[k], float) for k in ("dni", "dhi", "t", "ws", "wd")}
 
 # 日ごとの設定: ファイル名の印・日・出発の時刻 (ACST)・CS の対応 (ログの距離で何 km 目の停車 → CS の番号)・前の日の終わりから続けるか
-DAYS = [("0824", 1, 8.5, [(0.0, None), (323.0, 0)]), ("0826", 3, 8.0, [(136.7, 3), (421.0, 4)]), ("0827", 4, 8.0, [(89.7, 5)]), ("0828", 5, 8.0, [(93.1, 6), (347.3, 7)])]
+DAYS = [("0824", 1, 8.5, [(0.0, None), (323.0, 0)]), ("0825day2", 2, 8.0, [(97.6, 1), (453.5, 2)]), ("0826", 3, 8.0, [(136.7, 3), (421.0, 4)]), ("0827", 4, 8.0, [(89.7, 5)]), ("0828", 5, 8.0, [(93.1, 6), (347.3, 7)])]
 
 
 def read_log(tag):
     f = [x for x in glob.glob(os.path.join(DIR, "*")) if tag in os.path.basename(x) and x.lower().endswith(".csv")]
     if f:
-        r = list(csv.reader(open(f[0], encoding="cp932"))); i = [k for k, x in enumerate(r) if x and x[0] == "No"][0]; R = [x[:8] for x in r[i + 1:] if x and x[0].isdigit()]
+        r = list(csv.reader(open(f[0], encoding="cp932")))
+        if r[0] and r[0][-1] == "time":   # 時刻つき (No の列なし): 列をそろえ、時刻 (ACST、時) を返す
+            R = [x for x in r[1:] if x and x[0] and ":" in x[7]]; T = np.array([sum(float(v) / 60 ** j for j, v in enumerate(x[7].split(":"))) for x in R])
+            return np.array([[k] + [float(v) if v not in (None, "") else np.nan for v in x[:7]] for k, x in enumerate(R)]), T
+        i = [k for k, x in enumerate(r) if x and x[0] == "No"][0]; R = [x[:8] for x in r[i + 1:] if x and x[0].isdigit()]
     else:
         import openpyxl
         for x in sorted(glob.glob(os.path.join(DIR, "*.xlsx"))):
             ws = openpyxl.load_workbook(x, read_only=True)["ZPデータ"]; R0 = list(ws.iter_rows(values_only=True))
             if tag in str(R0[2][0]): i = [k for k, y in enumerate(R0) if y and y[0] == "No"][0]; R = [y[:8] for y in R0[i + 1:] if y and isinstance(y[0], (int, float))]; break
-        else: return None
-    return np.array([[float(v) if v not in (None, "") else np.nan for v in r] for r in R])
+        else: return None, None
+    return np.array([[float(v) if v not in (None, "") else np.nan for v in r] for r in R]), None
 
 
 def seg_at(km):
@@ -84,7 +88,7 @@ def km_of(odo, anchors, prev_end):
 
 rep = {"days": []}; prev = None; prevDay = None; allc = []
 for tag, day, dep, anchors in DAYS:
-    A = read_log(tag)
+    A, TCLK = read_log(tag)
     if A is None: print(f"Day{day}: ログ ({tag}) がありません"); prev = None; continue
     sp = np.nan_to_num(A[:, 7]); n = len(A); odo = np.cumsum(sp) * 5 / 3600; km, sl = km_of(odo, anchors, prev if prevDay == day - 1 else None)
     mv = sp > 2
@@ -97,6 +101,9 @@ for tag, day, dep, anchors in DAYS:
         r = np.corrcoef(pm, ms)[0, 1] if len(pm) > 20 else -1
         if best is None or r > best[1]: best = (off, r)
     off = float(opt("--offset", best[0])); hh = dep + off / 60 + (np.arange(n) - i0) * 5 / 3600
+    if TCLK is not None:   # 本当の時刻がある日: それを使い、太陽の動きで合わせたずれと比べる (時刻の合わせ方の確かめ)
+        true_off = (TCLK[i0] - dep) * 60; print(f"\n  時刻つきのログ: 出発 {TCLK[i0]:.2f} 時 (仮定 {dep:.2f} 時から {true_off:+.0f} 分)・太陽の動きで合わせると {best[0]:+d} 分 → 差 {best[0] - true_off:+.0f} 分")
+        hh = TCLK.copy(); off = true_off
     # 停車の傾け充電: 出発前と、最後に止まったあと (5 分以上止まっていて 200 W 以上)
     last = n - 1 - int(np.argmax(mv[::-1]))
     tilt = (~mv) & ((np.arange(n) < i0) | (np.arange(n) > last))
