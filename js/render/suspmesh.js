@@ -70,7 +70,7 @@ const SuspMesh={
  pose(car,th,ph,zb,zu){
   const W=car.userData.wheels; if(!W) return null; const cv=car.userData._cv||(car.userData._cv=[]), tp=typeof Susp!=="undefined"? Susp.params() : null;
   W.forEach((w,i)=>{ if(w.z0==null) w.z0=w.g.position.z; const x=w.g.position.x, z=w.z0, u=zu&&Number.isFinite(zu[i])? zu[i] : 0, c=th*z+ph*x-zb+u; cv[i]=c;   // u: 車輪の上下 (路面の凸凹で跳ねる)
-   w.g.position.y=w.r+c; const sw=tp&&tp.wh[i], gm=sw&&sw.geo.tab? Susp.geoAt(sw,c) : null;
+   w.g.position.y=w.r+(w.dy||0)+c; const sw=tp&&tp.wh[i], gm=sw&&sw.geo.tab? Susp.geoAt(sw,c) : null;
    w.g.position.z= gm&&sw.geo.kind==="link"? z-gm.wc.y : z;   // 後ろ: リンクの動きで車輪が少し前後する
    const c0= sw&&sw.geo.kind==="wishbone"? tp.cam0 : 0;
    w.g.rotation.order="YZX"; w.g.rotation.z=ph-(x>=0?1:-1)*((gm? gm.camber : 0)+c0); });   // 車体のロールを打ち消し、アームの幾何のキャンバーだけ傾ける

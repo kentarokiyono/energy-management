@@ -16,13 +16,14 @@ const YataMesh={
    if(typeof View!=="undefined"&&View.car&&View.scene&&P.shape==="wadai"){ try{ View.buildCar(); }catch(e){ console.error(e); } }
   }).catch(()=>{ this.state="none"; }); },
  ready(){ return this.state==="ready"&&!!this.data; },
- /* 形のデータの置き場所 (高さ・前後のずらし)。タイヤの位置が分かれば: 接地点 (STL のタイヤの下端) を路面に、タイヤの前後の位置を諸元の車輪に合わせる。
-  分からなければ: 胴体の下端を路面から 7 cm */
- offs(){ if(this._off) return this._off; const {head,G}=this.data, W=head.wheels||[], SW=(typeof VEH!=="undefined"&&VEH.spec&&VEH.spec.body&&VEH.spec.body.wheels)||[];
-  if(W.length&&head.ground!=null){ let dz=0, n=0;
-   for(const w of W){ let b=null; for(const s of SW) if(!b||Math.hypot(s[0]-w[0],s[1]-w[1])<Math.hypot(b[0]-w[0],b[1]-w[1])) b=s; if(b&&Math.abs(b[1]-w[1])<0.3){ dz+=b[1]-w[1]; n++; } }
-   return this._off={y:-head.ground,z:n? dz/n : 0}; }
-  const yMin=G.lower.pos.reduce((m,v,i)=>i%3===1&&v<m? v : m,9); return this._off={y:0.07-yMin,z:0}; },
+ /* 形のデータの置き場所: 下端 (STL のタイヤの接地点、タイヤの無い形なら胴体の下端) を、車の座標の高さ 7 cm に置く (前後はそのまま)。
+  目線・灯火・車内の骨組みの諸元の値は、この置き方に合わせてある。
+  STL のタイヤの位置が分かるとき (wheels) は、ゲームの車輪をその位置に置き、車全体を 7 cm 下げて接地させる (wheelFit) */
+ offs(){ if(this._off) return this._off; const {head,G}=this.data;
+  const yMin= head.ground!=null? head.ground : G.lower.pos.reduce((m,v,i)=>i%3===1&&v<m? v : m,9); return this._off={y:0.07-yMin,z:0}; },
+ /* ゲームの車輪 (諸元の [x, z, r, w]) ごとに、STL のタイヤの位置 {z, dy} (dy: 車輪の高さの上げ分)。無ければ null */
+ wheelFit(SW){ const W=this.ready()&&this.data.head.wheels; if(!W||!W.length||!SW) return null;
+  return SW.map(s=>{ let b=null; for(const w of W) if(!b||Math.hypot(s[0]-w[0],s[1]-w[1])<Math.hypot(s[0]-b[0],s[1]-b[1])) b=w; return b&&Math.abs(b[1]-s[1])<0.3? {z:b[1],dy:0.07} : {z:s[1],dy:0.07}; }); },
  /* 下の胴体の断面 (車体の座標: x 右・y 上・z 後ろ、地面 y = 0。build と同じ高さのずらし)。前後 2 cm × 高さ 2 cm の升目ごとの外側の半幅と、前後の位置ごとの上端・下端
   → {hw(z), top(z), bot(z), secX(z, y)}。車内の骨組み (chassis.js) を胴体の中に収めるのに使う */
  section(){ if(this._sec) return this._sec; if(!this.ready()||!this.data.G.lower) return null;
