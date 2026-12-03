@@ -56,7 +56,7 @@ const Trend={
   const rollC=46, rollV=41, roll=new Float32Array(rollC*rollV), es={lastRho:1.17,gLat:0,gLong:0}; for(let c=0;c<rollC;c++) for(let v=0;v<rollV;v++) roll[c*rollV+v]=VehDyn.roll(es,c,v,false).risk;
   const curve=[...Array(9)].map((_,i)=>PVLoss.k(i*10*Math.PI/180,false));
   return {seg,pTab,vN,g0,gStep,gN,roll,rollC,rollV,pvCurve:curve,tiltK:PVLoss.k(0.5,true),pvA:P.arrayArea*P.cellEff*P.mpptEff*PRO.solarScale,cellEff:P.cellEff,gamma:PANEL_TYPES[P.panel].gamma,tilt:40,albedo:PRO.albedo,
-   yawTab:[...Array(46)].map((_,i)=>cdYawFactor(i*2*Math.PI/180)),rhoFix:PRO.airRho||0,Wh:P.batteryWh,auxW:P.auxW,vTop:Strategy.topSpeed(true),CdA:P.Cd*P.frontal,total:TOTAL_KM,dc:RP_RULES.driverChange.km,dcMin:RP_RULES.driverChange.minutes||5,cs:RP_CS.map(c=>({km:c.km,close:Route.absHour(c.close)})),
+   yawTab:[...Array(46)].map((_,i)=>cdYawFactor(i*2*Math.PI/180)),rhoFix:PRO.airRho||0,Wh:P.batteryWh,soc0:Math.max(0,Math.min(1,PRO.startSoc)),auxW:P.auxW,vTop:Strategy.topSpeed(true),CdA:P.Cd*P.frontal,total:TOTAL_KM,dc:RP_RULES.driverChange.km,dcMin:RP_RULES.driverChange.minutes||5,cs:RP_CS.map(c=>({km:c.km,close:Route.absHour(c.close)})),
    doy0:PRO.dayOfYear,dayOff:2,hours:WEATHER_HIST.hours,loc:WEATHER_HIST.loc,locW:WEATHER_HIST.locW||null,gustCal:WEATHER_HIST.gustCal||1,years:{},cal:this.calActive?this.calActive():null,csFlat:P.csTilt===false}; },   /* csFlat: CS で傾けて充電しない (できない) */   /* cal: エンジンとの合わせ込みの倍率 (js/ui/trend-cal.js) */
  /* 車両・チームの設定の「実車との比」(P.realK) を、発電の効率・走行の消費の範囲の中心に (± 3 %)。比が無ければ既定の範囲 */
  /* 車両のばらつきの範囲: 「両方向」(既定。劣化とモデルの誤差の両方) / 「実戦用」(劣化側だけ: 発電は下がる・消費と空気抵抗は増えるだけ)。

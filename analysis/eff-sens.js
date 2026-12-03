@@ -14,7 +14,7 @@
  オプション:
   --levels 0.80:1.20:0.02  効率の倍率の段階 (始め:終わり:刻み)   --pols 120  広域の方針の数
   --m1 400  広域の条件の数   --top 8  選び直す方針の数   --m1b 1500  選び直しの条件の数   --m2 4000  評価の条件の数
-  --set '{"frontal":0.78,"pvAltS":"[...]","_gamma":0.0029}' または --set @file.json  ゲームの設定 (P、_gamma = パネルの温度係数) を変えてから車両の値を取る (--ctx が無いとき)
+  --set '{"frontal":0.78,"pvAltS":"[...]","_gamma":0.0029}' または --set @file.json  ゲームの設定 (P、_gamma = パネルの温度係数、_startV = スタート電圧 V か _startSoc = 初期 SOC) を変えてから車両の値を取る (--ctx が無いとき)
               analysis/pv_geometry.py (車体の STL から発電の倍率・面積) が書き出す set ファイルをそのまま渡せる
  出力: 完走率、基準との差、完走した本のゴール時刻の中央値と走行時間 (8〜17 時だけ数える。夜をまたぐ時刻の平均は比べられないため)
   --seg 0.1  区間の長さ [km] (既定 0.1。ゲームの傾向タブは 0.25。2 → 0.5 km で走行時間 −20 分、0.5 → 0.25 km で −6 分)
@@ -58,9 +58,9 @@ async function getCtx(){
  const LC=path.join(ROOT,"private","vehicle","log-calibration.json");   /* 実車のログで合わせた値 (analysis/zp_compare.py): 質量・転がり抵抗・太陽の高さ別の発電。外形の値より先 */
  if(!A.set&&!A["no-private"]&&!A["no-logcal"]&&fs.existsSync(LC)){ set={...(set||{}),...JSON.parse(fs.readFileSync(LC,"utf8")).set,_soft:1}; process.stderr.write("実車のログで合わせた値: private/vehicle/log-calibration.json\n"); }
  set={...(set||{})}; if(set._seg==null) set._seg=+A.seg||0.1;   /* 区間の長さ [km] (勾配・制限速度・天気を見る細かさ) */
- const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,_seg,_soft,...ps}=set;
+ const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,_seg,_soft,_startV,_startSoc,...ps}=set;
    if(_soft&&VEH.active){ const S=VEH.spec, so=S.solar||{}, ae=S.aero||{}; const has={pvAltS:so.altLoss,pvTiltK:so.tiltK,frontal:ae.frontal,arrayArea:so.area,cellEff:so.cellEff}; for(const k in has) if(has[k]!=null) delete ps[k]; }
-   Object.assign(P,ps); if(_gamma!=null) PANEL_TYPES[P.panel].gamma=_gamma; if(_seg) Trend.segKm=_seg; const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; return {ctx:c,R:Trend.ranges(),POL:Trend.POL}; },set); S.src="game+"+JSON.stringify(set); return S; } finally{ await g.close(); } }
+   Object.assign(P,ps); if(_startSoc!=null) PRO.startSoc=_startSoc; if(_startV!=null) PRO.startSoc=socFromVoc(_startV); if(_gamma!=null) PANEL_TYPES[P.panel].gamma=_gamma; if(_seg) Trend.segKm=_seg; const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; return {ctx:c,R:Trend.ranges(),POL:Trend.POL}; },set); S.src="game+"+JSON.stringify(set); return S; } finally{ await g.close(); } }
 
 (async()=>{
  const t0=Date.now(), H=loadHist(), S=await getCtx(), ctx=S.ctx;
