@@ -26,7 +26,7 @@ const TeleNet={
 /* ---------- ドライバー側 ---------- */
 const Tele={
  peer:null, conns:[], id:null, key:null, t1:0, t30:-1e9, on:false,
- async start(){
+ async start(){ if(typeof Voice!=="undefined") Voice.micUp();   // 無線のマイクを先に準備 (始めて押したときに数秒かかり、話し始めが送られないため。ボタンを押したこの時に許可を聞く)
   if(this.peer){ this.panel(); return; }
   this.status("つないでいます…");
   try{ await TeleNet.load(); }catch(e){ this.status("読み込めませんでした"); return; }
@@ -39,7 +39,7 @@ const Tele={
  },
  /* 同じ PC の別ウィンドウ: BroadcastChannel で監視画面とやり取りする */
  lid:null, lkey:null, ch:null, lconns:new Map(),
- startLocal(){
+ startLocal(){ if(typeof Voice!=="undefined") Voice.micUp();
   if(!this.ch){
    if(typeof BroadcastChannel==="undefined"){ toast("このブラウザは別ウィンドウでのやり取りに対応していません","#f59e0b"); return; }
    this.lid="local-"+TeleNet.rid(10); this.lkey=TeleNet.rid(6); this.ch=new BroadcastChannel("bwsc-tm-"+this.lid);
