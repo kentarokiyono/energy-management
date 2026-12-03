@@ -104,7 +104,9 @@ async function getCtx(){
   const b=await batch([pols[ch.pi],basePol],R,SEED_C,M2), sa=stat(b,2,M2,0), sb=stat(b,2,M2,1);
   /* 条件ごとの結果 (基準との対の差・年ごと・発電量) */
   const okA=new Uint8Array(M2), okB=new Uint8Array(M2), rA=new Float32Array(M2), yr={}, eSun=[]; for(let c=0;c<M2;c++){ const o=c*2*W, o2=(c*2+1)*W; okA[c]=b[o+1]; okB[c]=b[o2+1]; rA[c]=b[o+1]? raceH(b[o+2]) : NaN; const y=Math.round(b[o+9]); (yr[y]||(yr[y]={n:0,ok:0})).n++; yr[y].ok+=b[o+1]; if(b[o+1]) eSun.push(b[o+7]); }
-  levels.push({lv,pi:ch.pi,pol:pols[ch.pi],sel:ch.sel,opt:{...sa,ci:wilson(sa.ok,M2)},fixed:{...sb,ci:wilson(sb.ok,M2)},okA,okB,rA,yr,eSun:eSun.length?eSun.reduce((a,x)=>a+x,0)/eSun.length:NaN});
+  /* 評価の条件ごとの結果 (同じ --seed なら別の実行とも同じ条件の並び → 対応のある比較に使える): 完走 0/1・走行時間 [h]・失敗の理由の番号・遅れ [分]・どこで・到達 km */
+  const per={ok:Array.from(okA).join(""),race:Array.from(rA,x=>Number.isFinite(x)?+x.toFixed(3):null),why:[],miss:[],at:[],km:[]}; for(let c=0;c<M2;c++){ const o=c*2*W; per.why.push(b[o+8]); per.miss.push(+b[o+26].toFixed(1)); per.at.push(b[o+27]); per.km.push(+b[o+4].toFixed(1)); }
+  levels.push({lv,pi:ch.pi,pol:pols[ch.pi],sel:ch.sel,opt:{...sa,ci:wilson(sa.ok,M2)},fixed:{...sb,ci:wilson(sb.ok,M2)},okA,okB,rA,per,yr,eSun:eSun.length?eSun.reduce((a,x)=>a+x,0)/eSun.length:NaN});
   process.stderr.write(`\r  効率 ×${lv.toFixed(2)}: 完走率 ${(sa.rate*100).toFixed(1)} % (方針を変えない: ${(sb.rate*100).toFixed(1)} %)                    \n`); }
  pool.forEach(w=>w.terminate());
  /* 基準 (×1.00) との対の差: 同じ条件どうし */
@@ -119,7 +121,7 @@ async function getCtx(){
  for(const L of levels){ const o=L.opt, f=L.fixed, top=Object.entries(o.why).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([w,c])=>`${w} ${(c/M2*100).toFixed(0)}%`).join("・");
   const sg=(x,d=1)=>(x>=0?"+":"")+x.toFixed(d);
   console.log(`${(L.lv*ce*100).toFixed(2)} % (×${L.lv.toFixed(3)})  ${(o.rate*100).toFixed(1).padStart(5)} % [${(o.ci[0]*100).toFixed(1)}, ${(o.ci[1]*100).toFixed(1)}]  ${sg(o.d*100).padStart(6)} pt [${(o.dci[0]*100).toFixed(1)}, ${(o.dci[1]*100).toFixed(1)}]  ${(f.rate*100).toFixed(1).padStart(5)} %        ${fmtH(o.finMed).padEnd(11)}   ${o.race.toFixed(2)} h (${Number.isFinite(o.dRace)?`${sg(o.dRace*60,0)} 分 [${sg(o.dRaceCi[0]*60,0)}, ${sg(o.dRaceCi[1]*60,0)}]`:"―"})  ${top}`); }
- console.log("\n惜しさ (締め切り・ゴールに遅れて失敗した本の遅れ [分]、評価の条件。「〜分以内」は、その分だけ早ければ完走できた本の割合の目安 (電池は考えない))");
+ console.log("\n惜しさ (締め切り・ゴールに遅れて失敗した本の遅れ [分]、評価の条件。「〜分以内」は、その分だけ早ければ「その締め切りを通過できた」本の割合 (全体に対して。その後の区間で失敗することはある・電池は考えない))");
  for(const L of levels){ const m=L.opt.miss; if(!m) continue; const at=Object.entries(m.at).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,c])=>`${k} ${(c/M2*100).toFixed(0)}%`).join("・");
   console.log(`×${L.lv.toFixed(3)}  遅れの中央値 ${m.q50.toFixed(0)} 分 (25〜75 %: ${m.q25.toFixed(0)}〜${m.q75.toFixed(0)})  10 分以内 ${(m.le10*100).toFixed(1)} %・30 分以内 ${(m.le30*100).toFixed(1)} %・60 分以内 ${(m.le60*100).toFixed(1)} %・120 分以内 ${(m.le120*100).toFixed(1)} %  どこで: ${at}`); }
  const out=A.out||path.join(ROOT,"analysis","out",`eff-sens-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
