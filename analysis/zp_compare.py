@@ -2,7 +2,7 @@
 """実車のログ (ZP、5 秒ごと) と、解析のモデル (js/trend-worker.js と同じ式) を比べる: 発電と消費
 
  使い方: python3 analysis/zp_compare.py [--dir private/logs/zp2025] [--ctx 文脈の JSON] [--offset 分]
-  ログ: ZP_Data0824.csv (Day1)・ZP_Data0825day2.csv (Day2、時刻つき。1 個目のキャトルグリッドでパネルのコネクタが外れた日) と、ZP_Data (3)〜(5) の .xlsx の「ZPデータ」シート (Day3〜5)。列 No, Solar[A], Battery[A], Main_Volt[V], Solar_Watt[W], Battery_Watt[W], Sub_Volt[V], Speed[kmh]
+  ログ: 時刻つきの ZP_Data0824day1.csv〜ZP_Data0828day5.csv (Day2 は 1 個目のキャトルグリッドでパネルのコネクタが外れた日)。時刻なしのログ (ZP_Data0824.csv、.xlsx の「ZPデータ」シート) も読める。列 No, Solar[A], Battery[A], Main_Volt[V], Solar_Watt[W], Battery_Watt[W], Sub_Volt[V], Speed[kmh]
   ログに時刻と位置は無い → 位置: 車速を足した距離を、CS (30 分の停車) の公式 km に合わせる。時刻: 各日の出発 (Day2 から 8:00、Day1 は 8:30 と仮定) を基準に、
   発電の形が太陽の動きに一番合うずれを ±90 分で探して確かめる
   モデル: 天気は js/data/weather-2025.js (衛星 5 km・BARRA-C2 10 km)、車両は analysis/eff-sens.js --dump-ctx の値 (実車データがあればそれ)
@@ -26,15 +26,16 @@ W = json.loads(subprocess.run(["node", "-e", 'const fs=require("fs"),vm=require(
 LK = np.array([l[0] for l in W["loc"]]); LW = np.array([l[0] for l in W["locW"]]); WA = {k: np.array(W[k], float) for k in ("dni", "dhi", "t", "ws", "wd")}
 
 # 日ごとの設定: ファイル名の印・日・出発の時刻 (ACST)・CS の対応 (ログの距離で何 km 目の停車 → CS の番号)・前の日の終わりから続けるか
-DAYS = [("0824", 1, 8.5, [(0.0, None), (323.0, 0)]), ("0825day2", 2, 8.0, [(97.6, 1), (453.5, 2)]), ("0826", 3, 8.0, [(136.7, 3), (421.0, 4)]), ("0827", 4, 8.0, [(89.7, 5)]), ("0828", 5, 8.0, [(93.1, 6), (347.3, 7)])]
+DAYS = [("0824day1", 1, 8.5, [(0.0, None), (323.0, 0)]), ("0825day2", 2, 8.0, [(97.6, 1), (453.5, 2)]), ("0826day3", 3, 8.0, [(136.7, 3), (421.0, 4)]), ("0827day4", 4, 8.0, [(89.7, 5)]), ("0828day5", 5, 8.0, [(93.1, 6), (347.3, 7)])]
+# 時刻つきのログ (ZP_DataMMDDdayN.csv) が無い日は、時刻なしのログ (タグを "0824" などに) で太陽の動きから時刻を合わせる
 
 
 def read_log(tag):
     f = [x for x in glob.glob(os.path.join(DIR, "*")) if tag in os.path.basename(x) and x.lower().endswith(".csv")]
     if f:
-        r = list(csv.reader(open(f[0], encoding="cp932")))
+        raw = open(f[0], "rb").read(); r = list(csv.reader((raw.decode("utf-8-sig") if raw[:3] == b"\xef\xbb\xbf" else raw.decode("cp932")).splitlines()))
         if r[0] and r[0][-1] == "time":   # 時刻つき (No の列なし): 列をそろえ、時刻 (ACST、時) を返す
-            R = [x for x in r[1:] if x and x[0] and ":" in x[7]]; T = np.array([sum(float(v) / 60 ** j for j, v in enumerate(x[7].split(":"))) for x in R])
+            R = [x for x in r[1:] if x and len(x) > 7 and ":" in x[7] and x[2] not in ("", "0")]; T = np.array([sum(float(v) / 60 ** j for j, v in enumerate(x[7].split(":"))) for x in R])
             return np.array([[k] + [float(v) if v not in (None, "") else np.nan for v in x[:7]] for k, x in enumerate(R)]), T
         i = [k for k, x in enumerate(r) if x and x[0] == "No"][0]; R = [x[:8] for x in r[i + 1:] if x and x[0].isdigit()]
     else:
@@ -111,7 +112,7 @@ for tag, day, dep, anchors in DAYS:
     pin = np.nan_to_num(A[:, 5]) + np.nan_to_num(A[:, 4])   # モーター + 補機 = 電池から + パネルから
     g = np.array([seg_at(k)["g"] for k in km]); pc = np.array([p_drive(sp[i], g[i]) + air_extra(km[i], day, hh[i], sp[i]) if mv[i] else C["auxW"] for i in range(n)])
     wh = lambda x, m: float(np.nansum(x[m]) * 5 / 3600)
-    d = {"day": day, "file": tag, "hours": n * 5 / 3600, "odoScale": sl, "kmStart": float(km[0]), "kmEnd": float(km[-1]), "depart": f"{int(dep + off / 60):02d}:{int(round((dep + off / 60) % 1 * 60)):02d}",
+    d = {"day": day, "file": tag, "hours": n * 5 / 3600, "odoScale": sl, "kmStart": float(km[0]), "kmEnd": float(km[-1]), "depart": "%02d:%02d" % divmod(int(round((dep + off / 60) * 60)), 60),
          "clockFitMin": best[0], "clockFitR": best[1],
          "solarDrive": [wh(A[:, 4], mv), wh(pm, mv)], "solarStop": [wh(A[:, 4], tilt), wh(pm, tilt)], "use": [wh(pin, mv), wh(pc, mv)], "byHour": []}
     print(f"\nDay{day} ({tag}): km {km[0]:.0f}→{km[-1]:.0f}・速度計の倍率 {sl:.4f}・出発 {d['depart']} (太陽の動きで合わせたずれ {best[0]:+d} 分・相関 {best[1]:.3f})")
@@ -124,12 +125,13 @@ for tag, day, dep, anchors in DAYS:
         x = {"h": H, "km": float(km[mm].mean()), "v": float(sp[mm].mean()), "solar": [wh(A[:, 4], mm), wh(pm, mm)], "use": [wh(pin, mm), wh(pc, mm)]}; d["byHour"].append(x)
         print(f"   {H:02d} 時 km {x['km']:6.0f} {x['v']:5.1f} km/h  発電 {x['solar'][0]:4.0f}/{x['solar'][1]:4.0f} = {x['solar'][0] / max(1, x['solar'][1]):.2f}  消費 {x['use'][0]:5.0f}/{x['use'][1]:5.0f} = {x['use'][0] / max(1, x['use'][1]):.2f}")
     rep["days"].append(d); prev = float(km[-1]); prevDay = day
-    allc += [(sp[i], g[i], pin[i], pc[i]) for i in np.where(mv)[0]]
+    st = np.zeros(n, bool); st[6:-6] = np.abs(sp[12:] - sp[:-12]) < 2   # 一定の速度 (前後 30 秒で 2 km/h 未満の変化)
+    allc += [(sp[i], g[i], pin[i], pc[i], st[i]) for i in np.where(mv)[0]]
 X = np.array(allc)
-print("\n速度ごとの消費 (走行中・勾配 ±0.5 % 以内、5 秒値の平均):")
+print("\n速度ごとの消費 (走行中・勾配 ±0.5 % 以内・一定の速度 (前後 30 秒で 2 km/h 未満の変化)、5 秒値の平均):")
 rep["bySpeed"] = []
 for v0 in range(40, 111, 10):
-    m = (X[:, 0] >= v0) & (X[:, 0] < v0 + 10) & (abs(X[:, 1]) < 0.005)
+    m = (X[:, 0] >= v0) & (X[:, 0] < v0 + 10) & (abs(X[:, 1]) < 0.005) & (X[:, 4] > 0)
     if m.sum() < 100: continue
     rep["bySpeed"].append([v0 + 5, float(X[m, 2].mean()), float(X[m, 3].mean()), int(m.sum())])
     print(f"  {v0:3d}〜{v0 + 10:3d} km/h: 実測 {X[m, 2].mean():5.0f} W / モデル {X[m, 3].mean():5.0f} W = {X[m, 2].mean() / X[m, 3].mean():.3f}  ({m.sum()} 点)")
