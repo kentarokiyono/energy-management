@@ -14,7 +14,7 @@ import json, math, os, subprocess, sys, urllib.request, concurrent.futures as cf
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-A = {"years": "2021-2025", "threads": "8", "out": os.path.join(ROOT, "analysis", "out", "fc-err-gfs.json"), "win": "500", "step": "10"}
+A = {"years": "2021-2025", "threads": "8", "detail": "", "out": os.path.join(ROOT, "analysis", "out", "fc-err-gfs.json"), "win": "500", "step": "10"}
 it = iter(sys.argv[1:])
 for x in it:
     if x in ("-h", "--help"): print(__doc__); sys.exit(0)
@@ -116,3 +116,43 @@ fc = float((sd * k).sum() / (k * k).sum()); rep["fit"] = {"fcLv": fc, "leadK": "
 bb, aa = np.polyfit(Ls, sd, 1); rep["fitLin"] = {"a": float(aa), "b": float(bb)}
 print(f"\n当てはめ (500 km 平均): fcLv = {fc:.3f} (leadK = 0.5 + 0.3 L のまま)   直線: sd = {aa:.3f} + {bb:.3f} L   → leadK 相当 = {aa/(aa+2*bb):.2f} + {bb/(aa+2*bb):.2f} L (2 日先 = 1)")
 json.dump(rep, open(A["out"], "w"), ensure_ascii=False, indent=1); print(f"書き出し: {os.path.relpath(A['out'], ROOT)}")
+
+# ---- 内訳 (--detail): 地域・晴れ/曇り・過大/過小・地点どうし・日どうし・午前/午後の相関 ----
+if A.get("detail"):
+    km = np.array([l[0] for l in LOC]); reg = [("北 (〜1000 km)", km < 1000), ("中央 (1000〜2200 km)", (km >= 1000) & (km < 2200)), ("南 (2200 km〜)", km >= 2200)]
+    E = {}; ACT = {}; AM = {}
+    for y in YEARS:
+        if str(y) not in F["y"]: continue
+        for dd in range(NDAY):
+            T = date(y, 8, 22) + timedelta(days=dd); act = act_day(y, dd); ACT[(y, dd)] = act
+            for L in LEADS:
+                I = (T - timedelta(days=1 + L)).strftime("%Y%m%d"); f = lambda h: field(I, h + 24 * L)
+                fc = 6 * f(12) - 3 * f(9) + 6 * f(18) + 3 * f(21); E[(y, dd, L)] = np.log(np.maximum(fc, 1) / np.maximum(act, 1))
+                AM[(y, dd, L)] = (6 * f(12) - 3 * f(9), 6 * f(18) + 3 * f(21))   # 午前 (6:30〜12:30)・午後 (12:30〜18:30) の予報
+    clr = np.max(np.array(list(ACT.values())), axis=0)   # 晴天の目安: 地点ごとの期間中の最大
+    print("\n内訳 (地点ごと、かたよりを引かない)")
+    for L in (0, 2, 5):
+        e = np.array([E[k] for k in E if k[2] == L]); a = np.array([ACT[k[:2]] for k in E if k[2] == L]) / clr
+        print(f" リード {L}:")
+        for lab, m in reg: x = e[:, m].ravel(); print(f"   {lab:16s} かたより {x.mean():+.3f}  ばらつき {x.std():.3f}")
+        for lab, m in (("晴れ (最大の 85 % 以上)", a >= 0.85), ("やや曇り (60〜85 %)", (a >= 0.6) & (a < 0.85)), ("曇り (60 % 未満)", a < 0.6)):
+            x = e[m]; print(f"   {lab:22s} {m.mean()*100:4.0f} %  かたより {x.mean():+.3f}  ばらつき {x.std():.3f}")
+        x = e.ravel(); print(f"   過大 (予報 > 実際 +5 %) {np.mean(x > 0.05)*100:.0f} %・過小 (< −5 %) {np.mean(x < -0.05)*100:.0f} %・大きく過大 (> +20 %) {np.mean(x > 0.2)*100:.0f} %・大きく過小 (< −20 %) {np.mean(x < -0.2)*100:.0f} %")
+        c = [np.corrcoef(e[:, i], e[:, j])[0, 1] for i in range(NP) for j in range(NP) if j > i]; dk = [abs(km[j] - km[i]) for i in range(NP) for j in range(NP) if j > i]; c, dk = np.array(c), np.array(dk)
+        print("   地点どうしの相関: " + "  ".join(f"{a_}〜{b_} km {c[(dk >= a_) & (dk < b_)].mean():.2f}" for a_, b_ in ((0, 150), (150, 300), (300, 600), (600, 1200), (1200, 3100))))
+        ks = sorted(k for k in E if k[2] == L); dc = [np.corrcoef(E[k1], E[k2])[0, 1] for k1, k2 in zip(ks, ks[1:]) if k1[0] == k2[0] and k2[1] == k1[1] + 1]
+        print(f"   次の日との相関 (同じ地点の並び): {np.mean(dc):.2f}")
+        am = []; pm = []
+        for k in ks:
+            y, dd, _ = k; fa, fp = AM[k]; d = F["y"][str(y)]
+            # 実際の午前・午後
+            from datetime import date as _d
+            doy = (_d(y, 8, 22) - _d(y, 1, 1)).days + 1 + dd; ra = np.zeros(NP); rp = np.zeros(NP)
+            for p, (kk, lat, lon, *_) in enumerate(LOC):
+                for h in range(6, 19):
+                    kx = dd * 24 + h + 1; w = 0.5 if h in (6, 18) else 1.0; g = w * (d[p]["dni"][kx] * max(0, sin_alt(lat, lon, doy, h + 0.5)) + d[p]["dhi"][kx])
+                    if h < 12 or (h == 12 and False): ra[p] += g
+                    elif h == 12: ra[p] += g / 2; rp[p] += g / 2
+                    else: rp[p] += g
+            ok = (ra > 300) & (rp > 300) & (fa > 300) & (fp > 300); am += list(np.log(fa[ok] / ra[ok])); pm += list(np.log(fp[ok] / rp[ok]))
+        print(f"   午前と午後の誤差の相関: {np.corrcoef(am, pm)[0, 1]:.2f}")
