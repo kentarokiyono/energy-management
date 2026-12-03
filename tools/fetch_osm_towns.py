@@ -918,12 +918,15 @@ def build_town(G, t):
            'prog': flat, 'man': man, 'sig': sig, 'ped': ped, 'rab': rab, 'arms': arms, 'prof': prof, 'bridges': bridges, 'rabs': rabs}
     if cs: out['cs'] = {k: v for k, v in cs.items() if v is not None}
     out.update(extra)
+    x0, y0 = G.xy[path[0]]   # 経路の始点の緯度経度と最初の方位 (--frames 用。prog をここから積分すると経路になる)
+    out['_frame'] = {'lat': round(y0 / G.ky + G.lat0, 7), 'lon': round(x0 / G.kx + G.lon0, 7), 'b0': round(b0, 6)}
     return out, log
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('out')
+    ap.add_argument('out', help="出力 js (- = 書かない: --frames だけ作るとき)")
+    ap.add_argument('--frames', default=None, help='町の経路の始点・方位を書く json (tools/fetch_buildings.py が使う)')
     ap.add_argument('--cache', default=None)
     ap.add_argument('--offline', action='store_true')
     ap.add_argument('--only', default=None)
@@ -954,6 +957,12 @@ def main():
             print(f"    動作 {k:>8s} → {v[0]:.3f}  (差 {v[0] - float(k):+.3f} km)")
         res.append(town)
         time.sleep(1.0 if a.offline else 5.0)
+    if a.frames:
+        fr = {t['name']: dict(t['_frame'], km0=t['km0'], len=t['len']) for t in res}
+        json.dump(fr, open(a.frames, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        print(f'{len(fr)} 町の始点・方位 → {a.frames}')
+    for t in res: t.pop('_frame', None)
+    if a.out == '-': return
     js = ('"use strict";\n/* OSM (© OpenStreetMap contributors, ODbL) の道路形状 — tools/fetch_osm_towns.py で生成\n'
           ' prog: [長さ m, 曲率 1/m] の並び (右 +)。man: {ノートkm: [km, 進入方位rad, 曲がり損ね角deg]}\n'
           ' arms: [km, 方位rad(町の座標系), 名前] */\n'

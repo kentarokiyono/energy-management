@@ -237,11 +237,12 @@ buildChunk(view,s0,s1){
  this.buildOcc(ctx); this._ctxOcc=ctx.occ;
  this.buildSurf(ctx); this.guardPR(); this._guard=ctx;
  if(P.mode==="race"){ this.sites(ctx); this.bridges(ctx); }
+ this.dataBuildings(ctx); this._bOcc=ctx.bOcc;
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
  this.townOverlay(ctx);
  this.features(ctx);
  this.roadSigns(ctx);
- this._ctxOcc=null; this._capBr=null; this._guard=null; if(typeof Collide!=="undefined") Collide.owner=null;
+ this._ctxOcc=null; this._capBr=null; this._guard=null; this._bOcc=null; if(typeof Collide!=="undefined") Collide.owner=null;
  bs.toGroup(grp);
  for(const sg of signs) grp.add(sg);
  return grp;
@@ -315,7 +316,8 @@ guardPR(){
   PR[k]=function(bs,x,y,z,...r){ const g=Scenery._guard; if(!kp&&g&&Scenery.surfHit(g,x,z,pad[k]!=null?pad[k]:0.25)) return;
    if(g&&BR[k]&&k!=="tank"&&Scenery.ovalHit(g.view,x,z)) return;   // CS の芝のオーバルの上には建てない
    if(g&&BR[k]){ const rr= k==="shopStrip"? 5+4.5*(r[1]||3) : k==="mullock"||k==="marbles"? BR[k]*(r[0]||1) : BR[k]; if(!Scenery.bldFree(x,z,rr,g.grp)) return; }   // 建物どうしが重ならない
-   if(decor&&typeof GFX!=="undefined"&&GFX.skip(x,z)) return;   // 画質設定で景観の小物を間引く
+   if(decor&&typeof GFX!=="undefined"&&GFX.skip(x,z)) return;
+   const bo=Scenery._bOcc; if(bo&&(decor||BR[k])&&bo.cells.has(Math.floor(x/bo.CS)+","+Math.floor(z/bo.CS))) return;   // 衛星画像の建物の中には置かない   // 画質設定で景観の小物を間引く
    if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.addPR(k,x,z);   // 当たり判定に登録
    return f.call(this,bs,x,y,z,...r); }; }
 },
@@ -397,11 +399,12 @@ rural(ctx){
    for(let i=0;i<n0;i++){
     const s=rndr(s0,s1), km=this.kmOfS(view,s);
     const w=this.floraWeights(km)[sp]||0;
-    if(rnd()>w) continue;
+    const u=rnd(); if(u>w*3) continue;   // (衛星の土地の種類で最大 3 倍まで増える分を見込んで、先に粗く間引く)
     const small=(sp==="spinifex"||sp==="grass"||sp==="saltbush"||sp==="rock");
     const minOff= small? 2.5 : 9;
     const maxOff= sp==="grass"? 90 : small? 170 : 560;
     const off=sd*(SH+minOff+Math.pow(rnd(),small?1.7:1.3)*(maxOff-minOff));
+    if(u>w*(typeof LandCover!=="undefined"&&LandCover.OF[sp]? LandCover.k(km,sd,off,LandCover.OF[sp]) : 1)) continue;   // 衛星画像の土地の種類 (この側・この距離で多いか少ないか)
     if((sp==="spinifex"||sp==="grass")&&Math.abs(off)<SH+Grass.OFF1&&typeof Grass!=="undefined") continue;   // 近くの草は js/render/grass.js が細かく置く
     const q=this.at(view,s,off);
     if(q.blocked||this.salt(km,off)) continue;
@@ -486,7 +489,7 @@ urban(ctx,kind){
   while(s<s1){
    const km=this.kmOfS(view,s);
    const lotW= kind==="darwin_cbd"? rndr(30,44) : kind==="adelaide"? rndr(17,21) : rndr(18,26);
-   if(nearSide(s)){ s+=lotW; continue; }
+   if(nearSide(s)||this.realBld(km)){ s+=lotW; continue; }   /* 実寸の区間は衛星画像の建物 (dataBuildings) */
    const off=sd*rndr(oa,ob), q=this.at(view,s,off), y=q.y-0.05;
    if(q.blockedFar||this.pavedSite(view,s,off)||this.waterSite(view,s,off)){ s+=lotW; continue; }
    if(kind==="darwin_cbd"){ // 高層ビルは敷地の四隅も道路にかからないこと
@@ -512,9 +515,42 @@ urban(ctx,kind){
  if(kind==="parklands"){
   for(let i=0;i<34;i++){ const sd=rnd()<0.5?-1:1, q=this.at(view,rndr(s0,s1),sd*(SH+rndr(8,160))); PR.tree(bs,q.x,q.y,q.z,"redgum",rndr(0.8,1.2)); }
   // 右手(西)にアデレードCBDのスカイライン
-  for(let i=0;i<10;i++){ const q=this.at(view,rndr(s0,s1),rndr(300,520)); PR.tower(bs,q.x,q.y,q.z,q.face,rnd()<0.3?"resi":"office"); }
+  for(let i=0;i<10;i++){ const q=this.at(view,rndr(s0,s1),rndr(300,520)); if(this.realBld(this.kmOfS(view,s0))) continue; PR.tower(bs,q.x,q.y,q.z,q.face,rnd()<0.3?"resi":"office"); }
  }
  if(kind==="darwin_sub"||kind==="adelaide") for(let i=0;i<10;i++){ const sd=rnd()<0.5?-1:1, q=this.at(view,rndr(s0,s1),sd*rndr(110,300)); PR.tree(bs,q.x,q.y,q.z,kind==="adelaide"?"redgum":"mango"); }
+},
+/* 衛星画像の建物 (js/data/route-buildings.js) を使う所か: 実寸で描く区間 (町・等倍ゾーン・時間 ×1) */
+realBld(km){ return typeof ROUTE_BUILDINGS!=="undefined"&&ROUTE_BUILDINGS.length>0&&P.mode==="race"&&(Route.real(km)||Route.base<=1)
+  &&!(typeof ROUTE_BUILDINGS_SKIP!=="undefined"&&ROUTE_BUILDINGS_SKIP.some(r=>km>=r[0]&&km<=r[1])); },   /* 町の経路の始点が無い町 (データなし) は今の決まりの家 */
+/* 実際の建物を、実際の位置・大きさ・向きで置く。決まりで置く家 (urban・townOverlay) は、この区間では置かない */
+dataBuildings(ctx){
+ const {view,bs,s0,s1,kmA,kmB}=ctx, B=typeof ROUTE_BUILDINGS!=="undefined"? ROUTE_BUILDINGS : null; if(!B||P.mode!=="race") return;
+ let lo=0, hi=B.length; while(lo<hi){ const m=(lo+hi)>>1; if(B[m][0]<kmA) lo=m+1; else hi=m; }
+ const MAX=600, cells=new Set(), CS=4, led=this._bld||(this._bld=[]);
+ ctx.bOcc={cells,CS};
+ for(let i=lo;i<B.length&&B[i][0]<kmB;i++){
+  const [km,off,L,W,rel,hd]=B[i]; if(Math.abs(off)>MAX||!this.realBld(km)) continue;
+  const s=view.sOfKm(km); if(s<s0||s>=s1||s>=view.road.builtS-1) continue;
+  if(this.pavedSite(view,s,off)||this.waterSite(view,s,off)||this.csZone(km,off)||this.salt(km,off)) continue;
+  const q=this.at(view,s,off), sg=Math.sign(off)||1;
+  let ry=Math.PI/2-q.h-rel;   // 長い向き = 道の向きから rel (時計回り)
+  if(Math.sin(ry)*(-q.nx*sg)+Math.cos(ry)*(-q.nz*sg)>0) ry+=Math.PI;   // ローカル -z を道の側へ
+  const c=Math.cos(ry), sn=Math.sin(ry), P2=(lx,lz)=>[q.x+lx*c+lz*sn, q.z-lx*sn+lz*c];
+  let hit=false;
+  for(const [a,b] of [[-0.5,-0.5],[0.5,-0.5],[0.5,0.5],[-0.5,0.5],[0,-0.5],[0,0.5],[-0.5,0],[0.5,0],[0,0]]){ const [px,pz]=P2(a*L,b*W);
+   if(this.surfHit(ctx,px,pz,1.0)||this.inRab(view,px,pz)||this.ovalHit(view,px,pz)){ hit=true; break; } }
+  if(hit||!this.roadClear(view,q.x,q.z,s)) continue;
+  const R=Math.min(L,W)/2; if(led.some(b=>!b.data&&(b.x-q.x)**2+(b.z-q.z)**2<(R+b.r)**2*0.72)) continue;   // CS の会場などの建物と重ならない
+  const A=L*W, h=hd>0? hd : -1;
+  const kind= A<28? "small" : (h>11&&A>150)? "tall" : (A>320||L/W>3.2)? "big" : "house";
+  const H= kind==="small"? 2.3 : kind==="tall"? clamp(h,10,90) : kind==="big"? clamp(h>0?h-0.8:5.5,3.6,12) : (h>7.2? 5.6 : 2.7);
+  const reg= km>2900? "adl" : km<60? "dwn" : "out", det=Math.abs(off)<220;
+  const shop= kind==="big"&&Math.abs(off)-W/2<26&&A<2500&&(OsmRoute.townAt(km)||km<60||km>2900);
+  PR.footprint(bs,q.x,q.y-0.05,q.z,ry,L,W,H,{kind,reg,det,shop});
+  led.push({x:q.x,z:q.z,r:R,o:ctx.grp,data:true});
+  if(typeof Collide!=="undefined"&&Collide.owner!=null&&kind!=="small") Collide.box(q.x,q.z,Math.PI/2-ry,L,W);
+  for(let a=-L/2;a<=L/2+0.01;a+=Math.min(CS,L/2)) for(let b=-W/2;b<=W/2+0.01;b+=Math.min(CS,W/2)){ const [px,pz]=P2(a,b); cells.add(Math.floor(px/CS)+","+Math.floor(pz/CS)); }   // 木・草を建物の中に置かない
+ }
 },
 townOverlay(ctx){
  const {view,bs,s0,s1}=ctx, SH=view.SHOULDER;
@@ -525,7 +561,7 @@ townOverlay(ctx){
   const ts=townSize(km);
   if(rnd()>(1.15-ts.dist/ts.r)*ts.dens) continue;
   for(const [oa,ob] of [[SH+16,SH+26],[SH+50,SH+62],[SH+95,SH+120]]){
-   if(rnd()<0.35) continue;
+   if(rnd()<0.35||this.realBld(km)) continue;
    const off=sd*rndr(oa,ob), q=this.at(view,s,off), y=q.y-0.05;
    if(q.blockedFar||this.pavedSite(view,s,off)||this.waterSite(view,s,off)||this.csZone(km,off)) continue;
    if(tk==="cooberpedy"){ rnd()<0.5? PR.mullock(bs,q.x,y,q.z,0.6) : PR.houseOutback(bs,q.x,y,q.z,q.face); }
@@ -533,7 +569,7 @@ townOverlay(ctx){
    else PR.houseOutback(bs,q.x,y,q.z,q.face);
    if(rnd()<0.35){ const t=this.at(view,s+rndr(-8,8),off+sd*rndr(6,12)); PR.tree(bs,t.x,t.y,t.z,tk==="alice"?"ghost":"redgum",0.8); }
   }
-  if(rnd()<0.08){ const q=this.at(view,s,sd*(SH+rndr(30,70))); PR.windmill(bs,q.x,q.y,q.z); }
+  if(rnd()<0.08&&!this.realBld(km)){ const q=this.at(view,s,sd*(SH+rndr(30,70))); PR.windmill(bs,q.x,q.y,q.z); }
   lots.push(s);
  }
  // 町中の電柱

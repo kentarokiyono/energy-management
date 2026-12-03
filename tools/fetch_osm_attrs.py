@@ -121,7 +121,7 @@ for w in ways.values():
     for a, b in zip(ns, ns[1:]):
         pair_way[(a, b)] = w["id"]; pair_way[(b, a)] = w["id"]
 route_ways, segs = set(), []
-KEYS = ("highway", "lanes", "width", "surface", "bridge", "maxspeed", "name", "ref")
+KEYS = ("highway", "lanes", "width", "surface", "bridge", "maxspeed", "name", "ref", "oneway")
 for a, b in zip(nodes, nodes[1:]):
     wid = pair_way.get((a, b))
     if wid is None or a not in node_km or b not in node_km: continue
@@ -157,46 +157,14 @@ for w in ways.values():
         side.append([node_km[n], "L" if cx > 0 else "R", t.get("name", ""), t.get("highway", "")])
 side.sort()
 
-out = os.path.join(ROOT, "js", "data", "route-osm-attrs.js")
+out = os.path.join(ROOT, "tools", "osm-raw", "route-osm-attrs.raw.js")   # km はまだ 7 都市だけで合わせたもの (tools/fit_km.py がノートに合わせる)
+os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, "w", encoding="utf-8") as f:
     f.write('"use strict";\n/* OSM の道路の属性 (tools/fetch_osm_attrs.py が作成。© OpenStreetMap contributors, ODbL)\n'
-            ' seg: [km0, km1, {highway, lanes, width, surface, bridge, maxspeed, name, ref}]・pts: [km, rail|grid|signal]・side: [km, L|R, 名前, 種類] */\n')
+            ' seg: [km0, km1, {highway, lanes, width, surface, bridge, maxspeed, name, ref, oneway}]・pts: [km, rail|grid|signal]・side: [km, L|R, 名前, 種類] */\n')
     f.write("const OSM_ATTRS=" + json.dumps({"seg": [[round(a, 3), round(b, 3), t] for a, b, t in segs], "pts": pts, "side": side}, ensure_ascii=False, separators=(",", ":")) + ";\n")
 print("書き出し:", out, os.path.getsize(out) // 1024, "KB")
-
-# ---- 3. ルートノートとの比べ ----
-rn = open(os.path.join(ROOT, "js", "data", "route-2025.js"), encoding="utf-8").read()
-RN = json.loads(re.search(r"const RN_ROWS=(\[.*?\]);", rn, re.S).group(1))
-def near(lst, km, tol): return any(abs(x - km) <= tol for x in lst)
-lines = ["# OSM とルートノートの食い違い (tools/fetch_osm_attrs.py)", "",
-         "ゲームに取り込む前に確認してください。各行の「どちらを使うか」を決めて返してもらえれば、その通りに取り込みます。", ""]
-def section(title, rn_km, osm_km, tol, rn_label, osm_label):
-    a = [(k, t) for k, t in rn_km if not near([x for x, _ in osm_km], k, tol)]
-    b = [(k, t) for k, t in osm_km if not near([x for x, _ in rn_km], k, tol)]
-    lines.append(f"## {title} (±{tol} km で対応を探した)"); lines.append("")
-    if not a and not b: lines.append("食い違いなし"); lines.append(""); return
-    for k, t in a: lines.append(f"- {k:8.2f} km  ルートノートだけ: {t}  ({rn_label})")
-    for k, t in b: lines.append(f"- {k:8.2f} km  OSM だけ: {t}  ({osm_label})")
-    lines.append("")
-# 制限速度の変わる所
-rn_sl = [(k, t) for k, t in RN if re.search(r"Speed Limit (\d+)", t)]
-osm_sl, prev = [], None
-for a, b, t in segs:
-    v = t.get("maxspeed")
-    if v and v != prev: osm_sl.append((a, f"maxspeed {v}")); prev = v
-section("制限速度の変わる所", rn_sl, osm_sl, 0.5, "OSM の maxspeed が近くで変わっていない", "ルートノートに速度の変わり目がない")
-# 脇道
-rn_to = [(k, t) for k, t in RN if re.search(r"t/o|turn ?off|junction|Intersection", t, re.I)]
-osm_to = [(k, f"{s} {n or '(名前なし)'} [{h}]") for k, s, n, h in side if h in ("primary", "secondary", "tertiary", "unclassified", "residential", "trunk", "track") and n]
-section("脇道 (名前のある道)", rn_to, osm_to, 0.3, "OSM で近くに名前のある脇道がない", "ルートノートにない")
-# 踏切・キャトルグリッド・信号
-for kind, pat, title in (("rail", r"rail", "踏切"), ("grid", r"grid", "キャトルグリッド"), ("signal", r"traffic light", "信号")):
-    section(title, [(k, t) for k, t in RN if re.search(pat, t, re.I)], [(k, kind) for k, kk in pts if kk == kind], 0.3, "OSM にない", "ルートノートにない")
-# 橋
-rn_br = [(k, t) for k, t in RN if re.search(r"bridge", t, re.I)]
-osm_br = [(a, f"bridge {t.get('name', '')}") for a, b, t in segs if t.get("bridge") in ("yes", "viaduct")]
-section("橋", rn_br, osm_br, 0.3, "OSM で近くに橋がない", "ルートノートにない (小さな橋・暗渠のことが多い)")
-cf = os.path.join(ROOT, "tools", "osm-conflicts.md")
-open(cf, "w", encoding="utf-8").write("\n".join(lines) + "\n")
-print("食い違いの一覧:", cf)
-print("終わり。js/data/route-osm-attrs.js と tools/osm-conflicts.md を送ってください (またはコミット)。")
+# ---- 3. km をルートノートに合わせ (js/data/route-osm-attrs.js・route-shape.js)、食い違いを tools/osm-conflicts.md に ----
+import subprocess
+for t in ("fit_km.py", "osm_conflicts.py"): subprocess.run([sys.executable, os.path.join(ROOT, "tools", t)], check=True)
+print("終わり。tools/osm-raw/route-osm-attrs.raw.js と tools/osm-conflicts.md を送ってください (またはコミット)。")

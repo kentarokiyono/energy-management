@@ -5,12 +5,15 @@
  ・ドライバーの PC が中継: 監視端末から来た声はドライバーが聞き、ほかの監視端末へ回す。ドライバーの声は全員へ
  ・受ける: 少し貯めてから続けて鳴らす。300〜3000 Hz に絞って少しひずませ、無線らしく。
    ドライバーからの送り始めだけ、先に「ピロリ」(F1 の無線のように)。ほかの役割は鳴らさない
- ・押すボタン: ドライバー = R キー / ハンコンのボタン (割当)。監視画面 = 「押して話す」ボタン / スペースキー (監督は聞くだけ) */
+ ・押すボタン: ドライバー = F キー / ハンコンのボタン (割当)。監視画面 = 「押して話す」ボタン / スペースキー (監督は聞くだけ) */
 const Voice={
  RATE:16000, ctx:null, mic:null, node:null, on:false, seq:0, role:"driver", send:null, play0:{}, rx:0,
  audio(){ if(!this.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; this.ctx=new C(); } if(this.ctx.state==="suspended") this.ctx.resume(); return this.ctx; },
  async micUp(){
-  if(this.node) return true; const ctx=this.audio(); if(!ctx||!navigator.mediaDevices||!ctx.audioWorklet) return false;
+  if(this.node) return true; const ctx=this.audio();
+  if(!ctx||!navigator.mediaDevices||!ctx.audioWorklet){   // マイク・音の処理は https (または localhost) のページでしか使えない
+   if(typeof toast==="function") toast(window.isSecureContext===false? "マイクは https のページでしか使えません (http で開いています)。公開のサイト、または localhost で開いてください" : "この端末・ブラウザではマイクを使えません","#f59e0b",6000);
+   return false; }
   try{ const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
    await ctx.audioWorklet.addModule("js/voice-worklet.js?v=2");   // 別ファイル (サイトの決まりで blob の読み込みは不可)
    const src=ctx.createMediaStreamSource(st), node=new AudioWorkletNode(ctx,"vox-tap"); src.connect(node);
@@ -19,7 +22,9 @@ const Voice={
    this.mic=st; this.node=node; return true; }
   catch(e){ if(typeof toast==="function") toast("マイクを使えません: "+escHtml(String(e.message||e)).slice(0,60),"#f59e0b"); return false; } },
  /* 押した / 離した */
- async press(){ if(this.on||!this.send) return; this.on=true; this.seq=0; const ok=await this.micUp(); if(!ok){ this.on=false; return; } if(!this.on) return; this.node.port.postMessage(true); this.ui(true); },
+ async press(){ if(this.on||!this.send) return; this.on=true; this.seq=0; const first=!this.node; const ok=await this.micUp(); if(!ok){ this.on=false; return; }
+  if(!this.on){ if(first&&typeof toast==="function") toast("マイクの準備ができました。押している間、話せます","#16a34a"); return; }   // 初めて押したときはマイクの許可を聞く間に指が離れることが多い
+  this.node.port.postMessage(true); this.ui(true); },
  release(){ if(!this.on) return; this.on=false; if(this.node) this.node.port.postMessage(false); if(this.send) this.send({t:"vox",role:this.role,seq:this.seq++,end:1}); this.ui(false); },
  ui(on){ const b=document.getElementById("mon-ptt"); if(b) b.classList.toggle("on",on); },
  /* 受けた声のかけらを鳴らす */
@@ -39,6 +44,6 @@ const Voice={
  label(who){ const el=document.getElementById("mon-vox"); if(!el) return; const N={driver:"ドライバー",base:"戦略",lead:"前方誘導車",chase:"後方追走車"};
   clearTimeout(this._lt); if(who){ el.textContent="🎙 "+(N[who]||who); el.style.visibility="visible"; this._lt=setTimeout(()=>{ el.style.visibility="hidden"; },600); } else el.style.visibility="hidden"; },
 };
-/* ドライバー: R キーを押している間 (ゲームを走っているとき・テレメトリがつながっているとき) */
-addEventListener("keydown",e=>{ if(e.repeat||(e.key||"").toLowerCase()!=="r") return; if(typeof Monitor!=="undefined"&&Monitor.wanted&&Monitor.wanted()) return; if(typeof running!=="undefined"&&running&&typeof Tele!=="undefined"&&Tele.conns.length){ Voice.role="driver"; Voice.send=(m)=>Tele.all(m); Voice.press(); } });
-addEventListener("keyup",e=>{ if((e.key||"").toLowerCase()==="r") Voice.release(); });
+/* ドライバー: F キーを押している間 (R は回生) (ゲームを走っているとき・テレメトリがつながっているとき) */
+addEventListener("keydown",e=>{ if(e.repeat||(e.key||"").toLowerCase()!=="f") return; if(typeof Monitor!=="undefined"&&Monitor.wanted&&Monitor.wanted()) return; if(typeof running!=="undefined"&&running&&typeof Tele!=="undefined"&&Tele.conns.length){ Voice.role="driver"; Voice.send=(m)=>Tele.all(m); Voice.press(); } });
+addEventListener("keyup",e=>{ if((e.key||"").toLowerCase()==="f") Voice.release(); });

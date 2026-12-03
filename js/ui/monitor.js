@@ -109,8 +109,13 @@ const Monitor={
   document.getElementById("mon-role").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) this.setRole(b.dataset.r); });
   document.getElementById("mon-dir").addEventListener("click",e=>{ const b=e.target.closest("button[data-k]"); if(b) this.dirFire(b.dataset.k,+(b.dataset.s||0)); });
   { const cam=document.getElementById("mon-cam"); cam.addEventListener("click",e=>{ if(e.target.id==="mon-cam-x"){ cam.classList.add("off"); return; } cam.classList.remove("off"); cam.classList.toggle("small"); }); }
-  { const b=document.getElementById("mon-ptt"), dn=(e)=>{ e.preventDefault(); if(this.role==="dir") return; Voice.role=this.role; Voice.send=(m)=>this.send(m); Voice.press(); }, up=()=>Voice.release();
-   b.addEventListener("pointerdown",dn); b.addEventListener("pointerup",up); b.addEventListener("pointerleave",up); b.addEventListener("pointercancel",up);
+  { const b=document.getElementById("mon-ptt"), dn=(e)=>{ e.preventDefault(); if(this.role==="dir") return; Voice.role=this.role; Voice.send=(m)=>this.send(m);
+     if(e.pointerId!=null) try{ b.setPointerCapture(e.pointerId); }catch(_){}   // 指が少しずれてもボタンから外れない
+     Voice.press(); }, up=()=>Voice.release();
+   // スマホ: 長押しで出るメニュー (contextmenu) がタッチを取り消す (pointercancel) ので止める。押している間はボタンが指を捕まえる
+   b.addEventListener("pointerdown",dn); b.addEventListener("pointerup",up); b.addEventListener("pointercancel",up); b.addEventListener("lostpointercapture",up);
+   b.addEventListener("contextmenu",e=>e.preventDefault());
+   addEventListener("pointerdown",()=>Voice.audio(),{once:true});   // スマホは、画面に一度触れるまで音を鳴らせない (受けた声を聞くため)
    addEventListener("keydown",e=>{ if(e.code!=="Space"||e.repeat||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||"")) return; dn(e); });
    addEventListener("keyup",e=>{ if(e.code==="Space") up(); }); }   // 声の無線: 押している間だけ (監督は聞くだけ)
   document.getElementById("mon-page").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) this.setPage(b.dataset.p); });
