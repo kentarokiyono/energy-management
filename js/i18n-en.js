@@ -131,7 +131,7 @@ I18N.add({
 "変える要素: 予報":"Varied: forecast","予報のずれ (日ごとの日射)":"Forecast error (daily irradiance)","変える要素: 車両":"Varied: vehicle","発電の効率":"Solar efficiency","走行の消費":"Driving consumption","空気抵抗 (CdA)":"Drag (CdA)","電池の容量 (劣化)":"Battery capacity (ageing)","補機の電力の増減":"Auxiliary power change",
 "変える要素: レース":"Varied: race","スタートの順位":"Grid position","番":"th","CS での待ち":"Wait at CSs","分":"min","走り方の方針 (比べる範囲)":"Driving policy (range compared)","巡航速度の上限":"Max cruise speed","電池の下限 (残す量)":"Battery floor (reserve)","予報の発電の見込み (悲観 < 1)":"Forecast solar factor (pessimistic < 1)","後半の悪化の見込み":"Expected late-race decline","勾配で速度を変える強さ":"Speed change on grades","雲 (予報より暗い) での減速":"Slow down in cloud (darker than forecast)","満充電で発電が余るときの加速":"Speed up when full and solar is spare","見直しの間隔":"Re-plan interval","時間":"h","暴風雨で止まる (前縁の何分前、0 = 止まらない)":"Stop for storms (minutes before the front, 0 = don't stop)","CS での追加の充電":"Extra charging at CSs",
 "推奨の方針: 完走率が下限以上の中で、ゴール時刻の平均が一番早いもの。":"Recommended policy: the one with the earliest average finish among those at or above the minimum finish rate.",
-"天気: 過去 21 年 (2005〜2025)":"Weather: past 21 years (2005–2025)","傾けて充電":"Tilt charging","実車との比:":"Ratio to real car:","合わせ込み:":"Tuning:","変える":"Vary","調べる (約 20 秒)":"Analyse (about 20 s)",
+"天気: 過去 21 年 (2005〜2025)":"Weather: past 21 years (2005–2025)","傾けて充電":"Tilt charging","実車との比:":"Ratio to real car:","合わせ込み:":"Tuning:","変える":"Vary","調べる (約 1 分)":"Analyse (about 1 min)",
 "「調べる」を押すと、過去 21 年の大会時期の天気で走り方を探し、完走率・推奨の走り方・効く改善を出します。":"Press “Analyse” to search driving policies over 21 years of event-period weather and show the finish rate, recommended pace and the most effective improvements.",
 "詳しく (図・レポート・変える要素・合わせ込み・実車のログ)":"Details (charts · report · varied factors · tuning · real logs)",
 "外すと、CS (30 分の停車) では平置きのまま充電 (朝・夕方は傾ける)":"Unchecked: charge flat at CSs (30-minute stops); still tilt morning and evening","コマンド (analysis/trend-cli.js) で回した結果を開く":"Open results from the command line (analysis/trend-cli.js)","この端末の車両の値と、変える要素の範囲を、コマンド用に書き出す":"Export this device's vehicle values and varied ranges for the command line","チェックを外すと固定 (中央の値)":"Uncheck to fix (centre value)",
@@ -667,3 +667,13 @@ I18N.add({"車両のばらつき":"Vehicle variation","両方向 (劣化 + モ�
 "エンジンとの合わせ込みが古い (車両の値・発電の補正・データが変わった) ので使っていません。合わせ直すまで、速い計算はエンジンと数 % ずれます":"The engine tuning is out of date (vehicle values, solar factors or data changed), so it is not used. Until you re-tune, the fast model differs from the engine by a few %",
 "CS での待ち (30 分の停車の外。実戦では待たないので既定は 0 分固定)":"Wait at control stops (beyond the 30-minute stop; fixed at 0 by default since there is no wait in the race)"});
 I18N.pat([[/^天気の年が (\d+) 年だけです: その年の再現テスト用。本番の方針は全部の年で決めてください$/,"Only $1 is selected: for reproducing that year. Decide race strategy using all years."]]);
+I18N.add({"効く改善 (完走率)":"Improvements (finish rate)","セル効率と完走率":"Cell efficiency vs finish rate","セル効率:":"Cell eff.:","重さ:":"Mass:","電池:":"Battery:","(今)":"(now)"});
+I18N.pat([
+ [/^転がり抵抗 Crr ([\d.]+) → ([\d.]+)$/,"Rolling resistance Crr $1 → $2"],
+ [/^車両を 10 kg 軽く \((\d+) → (\d+) kg\)$/,"10 kg lighter ($1 → $2 kg)"],
+ [/^空気抵抗 CdA ([\d.]+) → ([\d.]+) m² \(−5 %\)$/,"Drag CdA $1 → $2 m² (−5 %)"],
+ [/^セル効率 ([\d.]+) → ([\d.]+) %$/,"Cell efficiency $1 → $2 %"],
+ [/^電池 (\d+) → (\d+) Wh$/,"Battery $1 → $2 Wh"],
+ [/^([+-]?\d+) ポイント$/,"$1 pts"],
+ [/^セル効率を変えて比べています: ([\d.]+) %$/,"Comparing cell efficiency: $1 %"],
+]);
