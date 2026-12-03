@@ -79,6 +79,10 @@ function stopFrac(cd,t,dt){ let s=0; if(C.budget) s+=C.budget/540*dt; if(C.oracl
 function vNeed(abs,km,ci,pl){ const c=ci<C.cs.length? C.cs[ci] : null, tk=c? c.km : C.total, tt=c? c.close : 5*24+((pl.endH&&pl.endH[6])||17);
  let h=0, t=abs; for(let g=0;g<12&&t<tt;g++){ const d=Math.floor(t/24), s=d*24+8, e=Math.min(d*24+17,tt); if(t<s) t=s; if(e>t) h+=(e-t)*(1-stopFrac(vNeed.cd,t,e-t)); t=(d+1)*24+8; }
  return h>0.05? (tk-km)/h : 999; }
+/* 進捗の目標 (C.pace のときだけ使う): D6 の C.pace.end 時にゴールする一定ペースで、残りの距離を残りの走れる時間 (8〜17 時、残りの CS の停車と見込む停車を除く) で割る */
+function vPace(cd,abs,km,ci,pl){ const tt=5*24+C.pace.end; let h=-(C.cs.length-ci)*(0.5+(cd.csWait+pl.csExtra)/60), t=abs;
+ for(let g=0;g<12&&t<tt;g++){ const d=Math.floor(t/24), s=d*24+8, e=Math.min(d*24+17,tt); if(t<s) t=s; if(e>t) h+=(e-t)*(1-stopFrac(cd,t,e-t)); t=(d+1)*24+8; }
+ return h>0.05? (C.total-km)/h : 999; }
 function planSpeed(cd,pl,W,st,prev){ const top=Math.min(pl.vcap,C.vTop); let lo=25, hi=top, it=9;
  if(prev){ const a=Math.max(25,prev-10), b=Math.min(top,prev+10); if(feasible(cd,pl,W,st,a)){ lo=a; hi=b; it=6; if(b<top&&feasible(cd,pl,W,st,b)){ lo=b; hi=top; it=8; } } }   // 前の速度の近くから探す
  if(lo===25&&!feasible(cd,pl,W,st,lo)) return lo;
@@ -112,6 +116,7 @@ function run(cd,pl,trace){
   const sm=cd.storm;
   if(sm&&pl.stormLead>0&&abs>=sm.start-pl.stormLead/60&&abs<sm.start+sm.dur){ const t1=sm.start+sm.dur+0.08; charge(abs,t1,true); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
   if(!FX&&abs>=nextPlan){ vPlan=planSpeed(cd,pl,W,{abs,km,soc,csI},nextPlan>0?vPlan:0); nextPlan=abs+pl.replanH;
+   if(C.pace&&soc>=C.pace.gate){ const vp=vPace(cd,abs,km,csI,pl)*(C.pace.k||1); if(vp>vPlan) vPlan=Math.min(pl.vcap,C.vTop,vp); }   /* 予定の進捗より遅れていて電池に余裕があれば、予定に追いつく速度まで上げる (選んだときだけ) */
    if(C.dlChase){ vNeed.cd=cd; const vm=vNeed(abs,km,csI,pl)*1.05; if(vm>vPlan) vPlan=Math.min(pl.vcap,C.vTop,vm); } }   /* 締め切りに合わせる (選んだときだけ): 電池の見積もりより速くても、次の締め切りに間に合う速度まで上げる */
   const s=C.seg[i], g=s.g;
   let v= FX? FX[Math.min(FX.length-1,Math.floor((s.k0+s.len/2)/(pl.spStep||2)))] : Math.max(0.6*vPlan,Math.min(1.25*vPlan,vPlan-pl.gradeKmh*g*100));   // 登りは遅く・下りは速く (FX: 決まった速度でなぞる)
