@@ -28,7 +28,7 @@ Object.assign(Trend,{
      await new Promise(r=>setTimeout(r,500)); done(res,await w.CalDrive.run({speed:sp,onProgress:onP})); }catch(e){ done(rej,e); } };
    f.src="index.html?cal=1"; document.body.appendChild(f); }); },
  calPol(){ const r=this.res; if(r&&r.P){ const bi=r.best>=0?r.best:r.fallback; if(bi>=0) return {pol:r.pols[bi],src:"推奨の方針"}; }
-  return {pol:{vcap:100,floor:0.08,fcBias:1,lateBias:0,gradeK:0.3,cloudSlow:0.05,fullBoost:0.1,replanH:1,stormLead:0,csExtra:0},src:"標準的な方針"}; },
+  return {pol:{vcap:100,floor:0.08,fcBias:1,lateBias:0,gradeKmh:5,cloudKmh:4,boostKmh:8,replanH:1,stormLead:0,csExtra:0},src:"標準的な方針"}; },
  /* 合わせ込みで走らせる方針: 電池を使い切ると、エンジンは電流を絞って遅くなり比べられないので、下限を 20 % 以上・巡航 95 km/h まで */
  calDrivePol(){ const {pol,src}=this.calPol(); return {pol:{...pol,floor:Math.max(0.2,pol.floor),vcap:Math.min(95,pol.vcap),fcBias:Math.min(0.97,pol.fcBias),noRules:true},src}; },   /* 締め切りで止めずに最後まで走る */
  async calibrate(){ if(this.busy) return; this.busy=true; const st=this.calState={p:0,msg:"準備中"}; const upd=(p,msg)=>{ st.p=p; if(msg) st.msg=msg; this.left(); };

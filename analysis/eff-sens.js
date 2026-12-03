@@ -113,10 +113,10 @@ async function getCtx(){
   const m=n? s/n : NaN, sd=n>1? Math.sqrt(Math.max(0,s2/n-m*m)/(n-1)) : NaN; L.opt.dRace=m; L.opt.dRaceCi=[m-1.96*sd,m+1.96*sd]; L.opt.nPair=n; }
  const ce=ctx.cellEff||0.24, time=(Date.now()-t0)/1000;
  console.log(`\n発電効率の感度 (${doneRuns.toLocaleString()} 本・${(time/60).toFixed(1)} 分・車両: ${S.src}・セル効率 ${(ce*100).toFixed(1)} %・評価の条件 ${M2} 通り)`);
- console.log("効率      セル換算  完走率 [95%区間]          基準との差 [95%区間]     方針を変えない  ゴール中央値  走行時間 (基準との差 [95%区間])  主な失敗");
+ console.log("セル効率 (倍率)       完走率 [95%区間]          基準との差 [95%区間]     方針を変えない  ゴール中央値  走行時間 (基準との差 [95%区間])  主な失敗");
  for(const L of levels){ const o=L.opt, f=L.fixed, top=Object.entries(o.why).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([w,c])=>`${w} ${(c/M2*100).toFixed(0)}%`).join("・");
   const sg=(x,d=1)=>(x>=0?"+":"")+x.toFixed(d);
-  console.log(`×${L.lv.toFixed(3)}  ${sg((L.lv-1)*ce*100,2)} pt  ${(o.rate*100).toFixed(1).padStart(5)} % [${(o.ci[0]*100).toFixed(1)}, ${(o.ci[1]*100).toFixed(1)}]  ${sg(o.d*100).padStart(6)} pt [${(o.dci[0]*100).toFixed(1)}, ${(o.dci[1]*100).toFixed(1)}]  ${(f.rate*100).toFixed(1).padStart(5)} %        ${fmtH(o.finMed).padEnd(11)}   ${o.race.toFixed(2)} h (${Number.isFinite(o.dRace)?`${sg(o.dRace*60,0)} 分 [${sg(o.dRaceCi[0]*60,0)}, ${sg(o.dRaceCi[1]*60,0)}]`:"―"})  ${top}`); }
+  console.log(`${(L.lv*ce*100).toFixed(2)} % (×${L.lv.toFixed(3)})  ${(o.rate*100).toFixed(1).padStart(5)} % [${(o.ci[0]*100).toFixed(1)}, ${(o.ci[1]*100).toFixed(1)}]  ${sg(o.d*100).padStart(6)} pt [${(o.dci[0]*100).toFixed(1)}, ${(o.dci[1]*100).toFixed(1)}]  ${(f.rate*100).toFixed(1).padStart(5)} %        ${fmtH(o.finMed).padEnd(11)}   ${o.race.toFixed(2)} h (${Number.isFinite(o.dRace)?`${sg(o.dRace*60,0)} 分 [${sg(o.dRaceCi[0]*60,0)}, ${sg(o.dRaceCi[1]*60,0)}]`:"―"})  ${top}`); }
  const out=A.out||path.join(ROOT,"analysis","out",`eff-sens-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
  fs.writeFileSync(out,JSON.stringify({kind:"eff-sens",ts:Date.now(),src:S.src,cellEff:ce,pvA:ctx.pvA,Wh:ctx.Wh,years,cfg:{K,M1,TOP,M1B,M2,seed,levels:LEVELS},R:R0,POL,basePol,time,runs:doneRuns,
   levels:levels.map(({okA,okB,rA,...L})=>L)},null,1));

@@ -32,11 +32,12 @@ Object.assign(Trend,{
  words(pol,T){ const out=[];
   if(T&&T.length>10){ const avg=(a,b)=>{ let d=0,t=0; for(let i=1;i<T.length;i++){ const x=T[i], p=T[i-1], day=Math.floor(p[1]/24)+1; if(day<a||day>b||x[3]<5) continue; const dk=x[0]-p[0], dt=x[1]-p[1]; if(dk>0&&dt>0&&dt<1){ d+=dk; t+=dt; } } return t>0? d/t : NaN; };
    const v1=avg(1,3), v2=avg(4,7); if(Number.isFinite(v1)) out.push(`前半 (Day1〜3) は平均 <b>${v1.toFixed(0)} km/h</b>${Number.isFinite(v2)? `、後半は <b>${v2.toFixed(0)} km/h</b>` : ""} (2025 年の天気で)`); }
-  out.push(`速度の上限は ${Math.round(pol.vcap)} km/h。電池は ${(pol.floor*100).toFixed(0)} % を残す`);
+  out.push(`速度の上限は ${Math.round(pol.vcap)} km/h。電池は ${Math.round(pol.floor*P.batteryWh)} Wh を残す`);
   if(pol.lateBias>=0.05) out.push(`後半の天気の悪化を ${(pol.lateBias*100).toFixed(0)} % 見込んで、前半は控えめに`);
-  if(pol.fcBias<0.97) out.push(`予報の発電は ${((1-pol.fcBias)*100).toFixed(0)} % 低めに見積もる`);
-  if(pol.cloudSlow>=0.05) out.push(`予報より暗いときは ${(pol.cloudSlow*100).toFixed(0)} % 速度を落とす`);
-  if(pol.fullBoost>=0.05) out.push(`満充電で発電が余るときは ${(pol.fullBoost*100).toFixed(0)} % 上げる`);
+  if(pol.fcBias<0.97) out.push(`発電は予報の ${(pol.fcBias*100).toFixed(0)} % で見込む`);
+  if(pol.cloudKmh>=1) out.push(`予報より暗いときは ${Math.round(pol.cloudKmh)} km/h 落とす`);
+  if(pol.boostKmh>=1) out.push(`満充電で発電が余るときは ${Math.round(pol.boostKmh)} km/h 上げる`);
+  if(pol.gradeKmh>=0.5) out.push(`勾配 1 % あたり ${pol.gradeKmh.toFixed(1)} km/h 変える (登りで遅く・下りで速く)`);
   if(pol.stormLead>=1) out.push(`暴風雨は前縁の ${Math.round(pol.stormLead)} 分前に止まる`);
   if(pol.csExtra>=1) out.push(`CS で ${Math.round(pol.csExtra)} 分余分に充電`);
   return out; },

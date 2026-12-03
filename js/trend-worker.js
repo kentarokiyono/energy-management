@@ -100,10 +100,10 @@ function run(cd,pl,trace){
   if(sm&&pl.stormLead>0&&abs>=sm.start-pl.stormLead/60&&abs<sm.start+sm.dur){ const t1=sm.start+sm.dur+0.08; charge(abs,t1,true); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
   if(!FX&&abs>=nextPlan){ vPlan=planSpeed(cd,pl,W,{abs,km,soc,csI},nextPlan>0?vPlan:0); nextPlan=abs+pl.replanH; }
   const s=C.seg[i], g=s.g;
-  let v= FX? FX[Math.min(FX.length-1,Math.floor((s.k0+s.len/2)/(pl.spStep||2)))] : vPlan*Math.max(0.6,Math.min(1.25,1-pl.gradeK*g*20));   // 登りは遅く・下りは速く (FX: 決まった速度でなぞる)
+  let v= FX? FX[Math.min(FX.length-1,Math.floor((s.k0+s.len/2)/(pl.spStep||2)))] : Math.max(0.6*vPlan,Math.min(1.25*vPlan,vPlan-pl.gradeKmh*g*100));   // 登りは遅く・下りは速く (FX: 決まった速度でなぞる)
   cd.fcIss=Math.floor(abs/24); const pNow=actSolar(cd,W,km,abs,false), pFc=fcSolar(cd,W,km,abs,false);
-  if(!FX&&pFc>200&&pNow<pFc*0.6) v*=1-pl.cloudSlow;   // 予報より暗い (雲): 減速
-  if(!FX&&soc>0.97&&pNow>pDrive(v,g)) v*=1+pl.fullBoost;   // 満充電で発電が余る: 速く
+  if(!FX&&pFc>200&&pNow<pFc*0.6) v-=pl.cloudKmh;   // 予報より暗い (雲): 減速
+  if(!FX&&soc>0.97&&pNow>pDrive(v,g)) v+=pl.boostKmh;   // 満充電で発電が余る: 速く
   v=Math.max(15,Math.min(v,s.vlim,C.vTop));
   const dt=s.len/v, pAir=airExtra(cd,W,km,abs,s,v);
   const pD=(pDrive(v,g)*cd.lossK+pAir+cd.auxD)*KL(km);

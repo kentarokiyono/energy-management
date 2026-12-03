@@ -12,7 +12,7 @@ const Trend={
  WHY:["","電池切れ","Day6 17 時までにゴールできない","暴風雨で横転","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"],
  /* 変える要素 (条件): 既定の範囲。fix を入れると固定 */
  COND:{
-  solarK:{label:"日射の全体の多さ (データ比)",min:0.92,max:1.04,unit:"×",g:"天気"},
+  solarK:{label:"1 日の日射量 (ルート平均。過去の天気の平均 5.63)",min:0.92,max:1.04,unit:"×",ab:{u:"kWh/m²/日",base:()=>Trend.GHI_DAY,dp:2},g:"天気"},
   daySd:{label:"日ごとの日射の揺らぎ (過去の天気に上乗せ)",min:0,max:0.05,unit:"σ",g:"天気"},
   late:{label:"後半 (Day4〜6) の日射の低下 (過去の天気に上乗せ)",min:0,max:0.1,unit:"",pct:true,g:"天気"},
   stormP:{label:"局地的な暴風雨 (ダウンバースト) の起きる確率",min:0.05,max:0.25,unit:"",pct:true,g:"天気"},
@@ -21,22 +21,22 @@ const Trend={
   windK:{label:"風の強さ",min:0.7,max:1.3,unit:"×",g:"天気"},
   tOff:{label:"気温のずれ",min:-3,max:3,unit:"°C",g:"天気"},
   fcErr:{label:"予報のずれ (日ごとの日射)",min:0,max:0.25,unit:"σ",g:"予報"},
-  effK:{label:"発電の効率",min:0.93,max:1.04,unit:"×",g:"車両"},
-  lossK:{label:"走行の消費",min:0.96,max:1.10,unit:"×",g:"車両"},
-  cdaK:{label:"空気抵抗 (CdA)",min:0.94,max:1.06,unit:"×",g:"車両"},
-  batK:{label:"電池の容量 (劣化)",min:0.88,max:1.0,unit:"×",g:"車両"},
+  effK:{label:"発電の効率 (セル効率に換算)",min:0.93,max:1.04,unit:"×",ab:{u:"%",base:()=>P.cellEff*100,dp:1},g:"車両"},
+  lossK:{label:"走行の消費 (80 km/h・平地・無風)",min:0.96,max:1.10,unit:"×",ab:{u:"W",base:()=>Strategy.drivePower(80/3.6,0),dp:0},g:"車両"},
+  cdaK:{label:"空気抵抗 (CdA)",min:0.94,max:1.06,unit:"×",ab:{u:"m²",base:()=>P.Cd*P.frontal,dp:3},g:"車両"},
+  batK:{label:"電池の容量 (劣化込み)",min:0.88,max:1.0,unit:"×",ab:{u:"Wh",base:()=>P.batteryWh,dp:0},g:"車両"},
   auxD:{label:"補機の電力の増減",min:-10,max:30,unit:"W",g:"車両"},
   grid:{label:"スタートの順位",min:1,max:26,unit:"番",g:"レース"},
   csWait:{label:"CS での待ち (30 分の停車の外。実戦では待たないので既定は 0 分固定)",min:0,max:10,fix:0,unit:"分",g:"レース"}},
  /* 走り方の方針 (比べる側) */
  POL:{
   vcap:{label:"巡航速度の上限",min:70,max:110,unit:"km/h"},
-  floor:{label:"電池の下限 (残す量)",min:0.03,max:0.2,unit:"",pct:true},
-  fcBias:{label:"予報の発電の見込み (悲観 < 1)",min:0.8,max:1.05,unit:"×"},
+  floor:{label:"電池の下限 (残す量)",min:0.03,max:0.2,unit:"",ab:{u:"Wh",base:()=>P.batteryWh,dp:0}},
+  fcBias:{label:"見込む発電 (予報の何 %。100 未満 = 悲観)",min:0.8,max:1.05,unit:"×",ab:{u:"%",base:()=>100,dp:0}},
   lateBias:{label:"後半の悪化の見込み",min:0,max:0.25,unit:"",pct:true},
-  gradeK:{label:"勾配で速度を変える強さ",min:0,max:0.6,unit:""},
-  cloudSlow:{label:"雲 (予報より暗い) での減速",min:0,max:0.2,unit:"",pct:true},
-  fullBoost:{label:"満充電で発電が余るときの加速",min:0,max:0.2,unit:"",pct:true},
+  gradeKmh:{label:"勾配で速度を変える (勾配 1 % あたり。登りで遅く・下りで速く)",min:0,max:10,unit:"km/h"},
+  cloudKmh:{label:"雲 (予報より暗い) での減速",min:0,max:15,unit:"km/h"},
+  boostKmh:{label:"満充電で発電が余るときの加速",min:0,max:15,unit:"km/h"},
   replanH:{label:"見直しの間隔",min:1,max:3,unit:"時間"},
   stormLead:{label:"暴風雨で止まる (前縁の何分前、0 = 止まらない)",min:0,max:20,unit:"分"},
   csExtra:{label:"CS での追加の充電",min:0,max:15,unit:"分"}},
@@ -74,7 +74,7 @@ const Trend={
   for(const k of keys){ const a=[...Array(K).keys()]; for(let i=K-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } perm[k]=a; }
   return [...Array(K)].map((_,i)=>{ const o={}; for(const k of keys){ const d=this.POL[k], u=(perm[k][i]+r())/K; let v=d.fix!=null? d.fix : d.min+(d.max-d.min)*u; o[k]=this.opRound(k,v); } return o; }); },
  /* 方針を現場で運用できる刻みに: 見直しの間隔 1 時間、暴風雨で止める (前縁の何分前) 5 分、CS での追加の充電 5 分 */
- OP_STEP:{replanH:1,stormLead:5,csExtra:5}, opRound(k,v){ const s=this.OP_STEP[k]; return s? Math.round(v/s)*s : v; },
+ OP_STEP:{replanH:1,stormLead:5,csExtra:5,gradeKmh:0.5,cloudKmh:1,boostKmh:1}, opRound(k,v){ const s=this.OP_STEP[k]; return s? Math.round(v/s)*s : v; },
  /* ---------- 実行 ---------- */
  /* 実行前の注意: エンジンとの合わせ込みが無い・古い / 天気の年が 1 つだけ (再現テスト用) */
  warns(){ const w=[], c=this.cfg, o=this.calGet&&this.calGet();
@@ -143,7 +143,11 @@ const Trend={
 Object.assign(Trend,{
  fmtH(a){ if(!Number.isFinite(a)) return "―"; const d=Math.floor(a/24)+1, h=a-(d-1)*24; return `D${d} ${Math.floor(h)}:${String(Math.floor(h%1*60)).padStart(2,"0")}`; },
  pct(x,d=0){ return Number.isFinite(x)? (x*100).toFixed(d)+" %" : "―"; },
- fv(def,v){ if(!Number.isFinite(v)) return "―"; return def.pct? (v*100).toFixed(0)+" %" : (Math.abs(v)>=10||Number.isInteger(v)? v.toFixed(0) : v.toFixed(2))+(def.unit&&def.unit!=="×"&&def.unit!=="σ"?" "+def.unit:def.unit==="×"?" ×":""); },
+ /* 表示は実際の量で (def.ab: 倍率 × 基準 = 表示。基準 = いまの車両の値など)。中の計算は倍率のまま */
+ GHI_DAY:5.63,   /* 過去の天気 (2005〜2025、Day1〜9 の時間帯) のルート平均の 1 日の全天日射 [kWh/m²]。js/data/weather-hist-fine.bin から */
+ shv(d,x){ if(d.ab){ const b=d.ab.base(); return Number.isFinite(b)? +(x*b).toFixed(d.ab.dp+1) : x; } return d.pct? +(x*100).toFixed(1) : x; },
+ unv(d,y){ if(d.ab){ const b=d.ab.base(); return Number.isFinite(b)&&b? y/b : y; } return d.pct? y/100 : y; },
+ fv(def,v){ if(!Number.isFinite(v)) return "―"; if(def.ab){ const b=def.ab.base(); if(Number.isFinite(b)) return (v*b).toFixed(def.ab.dp)+" "+def.ab.u; } return def.pct? (v*100).toFixed(0)+" %" : (Math.abs(v)>=10||Number.isInteger(v)? v.toFixed(0) : v.toFixed(2))+(def.unit&&def.unit!=="×"&&def.unit!=="σ"?" "+def.unit:def.unit==="×"?" ×":""); },
  hide(){ const el=document.getElementById("ana-trend"); if(el&&el.style.display!=="none"){ el.style.display="none"; const b=document.getElementById("ana-body"); if(b) b.style.display=""; } },
  ensure(){ let el=document.getElementById("ana-trend"); if(el) return el; el=document.createElement("div"); el.id="ana-trend"; document.getElementById("ana-body").after(el); return el; },
  render(){ const el=this.ensure(); el.style.display="grid"; document.getElementById("ana-body").style.display="none"; document.getElementById("ana-empty").style.display="none"; if(typeof HVA!=="undefined"){ const h=document.getElementById("ana-hv"); if(h) h.style.display="none"; }
@@ -152,7 +156,7 @@ Object.assign(Trend,{
  ui(state,info){ const L=document.getElementById("tr-l"); if(!L) return; this.left(state,info); this.right(); },
  left(state,info){ const L=document.getElementById("tr-l"); if(!L) return; const c=this.cfg, years=typeof WEATHER_HIST!=="undefined"? Object.keys(WEATHER_HIST.years) : [...Array(21)].map((_,i)=>String(2005+i));
   const row=(k,d,grp)=>`<div class="tr-v"><label class="chk" title="チェックを外すと固定 (中央の値)"><input type="checkbox" ${d.fix==null?"checked":""} onchange="Trend.toggleVar('${grp}','${k}',this.checked)"><i></i>${escHtml(d.label)}</label>
-   <span>${d.fix==null? `<input type="number" step="any" value="${d.pct?+(d.min*100).toFixed(1):d.min}" onchange="Trend.setVar('${grp}','${k}','min',this.value)"> 〜 <input type="number" step="any" value="${d.pct?+(d.max*100).toFixed(1):d.max}" onchange="Trend.setVar('${grp}','${k}','max',this.value)">` : `<input type="number" step="any" value="${d.pct?+(d.fix*100).toFixed(1):d.fix}" onchange="Trend.setVar('${grp}','${k}','fix',this.value)"> 固定`} <i>${d.pct?"%":d.unit}</i></span></div>`;
+   <span>${d.fix==null? `<input type="number" step="any" value="${this.shv(d,d.min)}" onchange="Trend.setVar('${grp}','${k}','min',this.value)"> 〜 <input type="number" step="any" value="${this.shv(d,d.max)}" onchange="Trend.setVar('${grp}','${k}','max',this.value)">` : `<input type="number" step="any" value="${this.shv(d,d.fix)}" onchange="Trend.setVar('${grp}','${k}','fix',this.value)"> 固定`} <i>${d.ab? d.ab.u : d.pct?"%":d.unit}</i></span></div>`;
   const groups={}; for(const [k,d] of Object.entries(this.COND)) (groups[d.g]=groups[d.g]||[]).push(row(k,d,"COND"));
   const run=state==="run"||this.busy, n=info&&info.n||0, N=info&&info.N||c.runs;
   L.innerHTML=`<div class="hv-card"><div class="hv-h">${ic("play")}実行</div>
@@ -180,7 +184,7 @@ Object.assign(Trend,{
   if(this.drawCal) this.drawCal(); if(this.drawReal) this.drawReal();
   this.saved().then(list=>{ const s=document.getElementById("tr-saved"); if(s) s.innerHTML=`<option value="">保存した結果…</option>`+list.map(o=>`<option value="${o.id}">${escHtml(o.name)} (${o.N.toLocaleString()} 本)</option>`).join(""); }); },
  toggleVar(g,k,on){ const d=this[g][k]; if(on) delete d.fix; else d.fix= +( (d.min+d.max)/2 ).toFixed(3); this.left(); },
- setVar(g,k,f,v){ const d=this[g][k]; let x=+v; if(!Number.isFinite(x)) return; if(d.pct) x/=100; d[f]=x; if(f!=="fix"&&d.min>d.max){ const t=d.min; d.min=d.max; d.max=t; this.left(); } },
+ setVar(g,k,f,v){ const d=this[g][k]; let x=+v; if(!Number.isFinite(x)) return; x=this.unv(d,x); d[f]=x; if(f!=="fix"&&d.min>d.max){ const t=d.min; d.min=d.max; d.max=t; this.left(); } },
  toggleYear(y){ const all=Object.keys(typeof WEATHER_HIST!=="undefined"?WEATHER_HIST.years:{}).map(Number); let c=this.cfg.years||(all.length?all:[...Array(21)].map((_,i)=>2005+i)); c= c.includes(y)? c.filter(x=>x!==y) : [...c,y].sort(); this.cfg.years=c.length?c:null; this.left(); },
  /* ---------- 結果 ---------- */
  right(){ const R=document.getElementById("tr-r"), r=this.res; if(!R) return;
