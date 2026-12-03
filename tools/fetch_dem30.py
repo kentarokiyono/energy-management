@@ -125,7 +125,15 @@ if A.get("extra"):
             except (ValueError, KeyError, TypeError): continue
             i = int(round(float(r["km"]) / st))
             if 0 <= i < N and abs(i * st - float(r["km"])) < st / 4 and -100 < z < 3000: v[i] = z
-        m = np.isfinite(v) & np.isnan(ex); ex[m] = v[m]; print(f"  細かい標高 {f} (点の CSV): {m.sum():,} 点", file=sys.stderr)
+        # モザイクのタイルの継ぎ目の短い欠け (200 m 以下、両端あり) は直線で埋める
+        fin = np.isfinite(v); i = 0; gw = int(200 / A["step"])
+        while i < N:
+            if fin[i] or i == 0 or not fin[i - 1]: i += 1; continue
+            j = i
+            while j < N and not fin[j]: j += 1
+            if j < N and j - i <= gw: v[i:j] = np.interp(np.arange(i, j), [i - 1, j], [v[i - 1], v[j]])
+            i = j
+        m = np.isfinite(v) & np.isnan(ex); ex[m] = v[m]; print(f"  細かい標高 {f} (点の CSV): {m.sum():,} 点 (継ぎ目を埋めた {m.sum() - fin.sum():,})", file=sys.stderr)
     for f in files:
         v, epsg = geotiff_sample(os.path.join(A["extra"], f), lat, lon); m = np.isfinite(v) & np.isnan(ex); ex[m] = v[m]
         print(f"  細かい標高 {f} (EPSG {epsg}): {m.sum():,} 点", file=sys.stderr)
