@@ -223,8 +223,8 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("実車データ: 外形 (STL) から発電の倍率・前面投影面積、細かい天気 (日射 5 km・気象 25 km)",vi.fine&&vi.nR>500&&vi.nW>100&&Math.abs(vi.frontal-1.5)<0.02&&vi.drive>0.97&&vi.drive<1.01&&vi.tiltK>0.97&&vi.tiltK<1.01&&Math.abs(vi.dims[0]-5)<0.01&&vi.ui&&!!vi.ap[0]&&vi.rw>100,JSON.stringify(vi));
   // かんたん表示: 「調べる」で完走率・推奨の走り方 (言葉)・改善の候補 (同じ条件の並びで比べる)
   const ez=await p.evaluate(async()=>{ const keepCs=P.csTilt; P.csTilt=false; Trend.EASY_BUDGET=[400,1000]; Trend.EASY_N=120; Trend.setView("easy"); await Trend.easyRun(); const E=Trend.easy, ui=document.getElementById("tr-easy").textContent;
-   P.csTilt=keepCs; Trend.setView("detail"); return E&&{rate:E.base.rate,n:E.base.n,words:E.words.length,lev:E.lev.map(l=>l.k).join(","),cs:(E.lev.find(l=>l.k==="cs")||{}).d,ui:ui.includes("完走率")&&ui.includes("推奨の走り方")&&ui.includes("一番効く改善"),years:Trend.cfg.years}; });
-  check("傾向: かんたん表示 (完走率・推奨の走り方・効く改善)",ez&&ez.n===120&&ez.rate>=0&&ez.rate<=1&&ez.words>=2&&ez.lev.split(",").length===4&&ez.cs>=0&&ez.ui&&ez.years==null,JSON.stringify(ez));
+   P.csTilt=keepCs; Trend.setView("detail"); return E&&{rate:E.base.rate,n:E.base.n,words:E.words.length,lev:E.lev.map(l=>l.k).join(","),cs:(E.lev.find(l=>l.k==="cs")||{}).d,ui:ui.includes("完走率")&&ui.includes("推奨の走り方")&&ui.includes("効く改善")&&ui.includes("セル効率と完走率"),cell:(E.cell||[]).length,years:Trend.cfg.years}; });
+  check("傾向: かんたん表示 (完走率・推奨の走り方・効く改善)",ez&&ez.n===120&&ez.rate>=0&&ez.rate<=1&&ez.words>=2&&ez.lev.split(",").length===6&&ez.cs>=0&&ez.cell===5&&ez.ui&&ez.years==null,JSON.stringify(ez));
   // 二段階の探索 (広域 → 完走率の制約付き最適化 → 上位を確かめ直す)
   const sr=await p.evaluate(async()=>{ Trend.cfg.mode="search"; Trend.cfg.s1=400; Trend.cfg.s2=1000; Trend.cfg.years=[2019,2025]; await Trend.start(); const R=Trend.res, bi=R.best>=0?R.best:R.fallback;
    const B=R.search.bounds, narrowed=Object.entries(B).every(([k,b])=>b.lo>=Trend.POL[k].min-1e-9&&b.hi<=Trend.POL[k].max+1e-9&&b.hi>b.lo);
