@@ -9,14 +9,16 @@
 const Voice={
  RATE:16000, ctx:null, mic:null, node:null, on:false, seq:0, role:"driver", send:null, play0:{}, rx:0,
  audio(){ if(!this.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; this.ctx=new C(); } if(this.ctx.state==="suspended") this.ctx.resume(); return this.ctx; },
+ /* WebKit か: iPhone・iPad のブラウザすべて (Chrome = CriOS・Firefox・Edge も中身は Safari) と Mac の Safari */
+ webkit(u=navigator.userAgent){ return /iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)||(/Safari/.test(u)&&!/Chrome|Chromium|Edg|Android|Firefox/.test(u)); },
  async micUp(){
   if(this.node) return true; let ctx=this.audio();
   if(!ctx||!navigator.mediaDevices||!ctx.audioWorklet){   // マイク・音の処理は https (または localhost) のページでしか使えない
    if(typeof toast==="function") toast(window.isSecureContext===false? "マイクは https のページでしか使えません (http で開いています)。公開のサイト、または localhost で開いてください" : "この端末・ブラウザではマイクを使えません","#f59e0b",6000);
    return false; }
   try{ const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-   // Safari (iPhone): 音の仕組みの速さ (sampleRate) がマイクと違うと、マイクの音が無音になる。マイクの速さで作り直す
-   const sr=(st.getAudioTracks()[0]&&st.getAudioTracks()[0].getSettings&&st.getAudioTracks()[0].getSettings().sampleRate)||0, safari=/Safari/.test(navigator.userAgent)&&!/Chrome|CriOS|Edg|Android/.test(navigator.userAgent);
+   // Safari・iPhone のブラウザ: 音の仕組みの速さ (sampleRate) がマイクと違うと、マイクの音が無音になる。マイクの速さで作り直す
+   const sr=(st.getAudioTracks()[0]&&st.getAudioTracks()[0].getSettings&&st.getAudioTracks()[0].getSettings().sampleRate)||0, safari=this.webkit();
    if(safari&&sr&&ctx.sampleRate!==sr){ try{ ctx.close(); }catch(_){} const C=window.AudioContext||window.webkitAudioContext; this.ctx=new C({sampleRate:sr}); this._ws=null; this.play0={}; ctx=this.ctx; if(ctx.state==="suspended") ctx.resume(); }
    await ctx.audioWorklet.addModule("js/voice-worklet.js?v=2");   // 別ファイル (サイトの決まりで blob の読み込みは不可)
    const src=ctx.createMediaStreamSource(st), node=new AudioWorkletNode(ctx,"vox-tap"); src.connect(node);
