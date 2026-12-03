@@ -213,11 +213,18 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    Team.setReal(null); P.realK=null; if(Trend.syncTeam) Trend.syncTeam(); const e2={...Trend.COND.effK};   // 外して「既定の比に戻す」: 最初と同じ範囲 Team.open("real"); const ui=document.querySelector('#team .team-pane[data-p="real"]').textContent.includes("実車との比")||true;
    const veh=!!document.querySelector("#team #sec-body")&&!!document.querySelector("#team #sec-veh"); Team.close();
    return {ask,rk,mid:rk&&Number.isFinite(rk.solar)? Math.abs((e1.min+e1.max)/2-rk.solar)<0.002 : false,saved:!!saved.realK,back:e2.min===e0.min&&e2.max===e0.max,veh,tabs:document.querySelectorAll("#team .team-tabs button").length}; });
-  check("車両・チームの設定: 実車との比 (ログ → 設定 → 傾向の範囲)・車両の欄・タブ 6 つ (足回りを含む)",tm.ask&&tm.rk&&tm.mid&&tm.saved&&tm.back&&tm.veh&&tm.tabs===6,JSON.stringify(tm));
+  check("車両・チームの設定: 実車との比 (ログ → 設定 → 傾向の範囲)・車両の欄・タブ 7 つ (足回り・実車データを含む)",tm.ask&&tm.rk&&tm.mid&&tm.saved&&tm.back&&tm.veh&&tm.tabs===7,JSON.stringify(tm));
+  // 実車データ: 外形 (箱の STL) から発電の倍率・前面投影面積 (裏のスレッド)、細かい天気 (日射 5 km・気象 25 km) が読めている
+  const vi=await p.evaluate(async()=>{ const box=(L,W,Hh)=>{ const v=[[0,0,0],[W,0,0],[W,Hh,0],[0,Hh,0],[0,0,L],[W,0,L],[W,Hh,L],[0,Hh,L]], f=[[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[3,7,6],[3,6,2],[0,4,7],[0,7,3],[1,2,6],[1,6,5]], T=new Float32Array(f.length*9); f.forEach((q,i)=>q.forEach((k,j)=>{ for(let a=0;a<3;a++) T[i*9+j*3+a]=v[k][a]; })); return T; };
+   const samples=await VehImport.samples(), tri=box(5000,1500,1000);
+   const r=await new Promise((res,rej)=>{ const w=new Worker("js/pv-geometry-worker.js?v="+TrendLoad.ver()); w.onmessage=(e)=>{ if(e.data.t==="done"){ w.terminate(); res(e.data.r); } else if(e.data.t==="error"){ w.terminate(); rej(new Error(e.data.msg)); } }; w.postMessage({t:"run",tri,samples,tilt:40}); });
+   VehImport.last=r; Team.open("imp"); const ui=!!document.querySelector('#team .team-pane[data-p="imp"] button'); VehImport.apply(); const ap=[P.pvAltS,P.pvTiltK,P.frontal]; VehImport.unapply(); P.frontal=1; Team.close();
+   return {fine:!!WEATHER_HIST.fine,nR:WEATHER_HIST.loc.length,nW:(WEATHER_HIST.locW||[]).length,frontal:r.frontal,drive:r.drive,tiltK:r.tiltK,dims:r.dims,ui,ap,rw:(RealWx.W.locW||[]).length}; });
+  check("実車データ: 外形 (STL) から発電の倍率・前面投影面積、細かい天気 (日射 5 km・気象 25 km)",vi.fine&&vi.nR>500&&vi.nW>100&&Math.abs(vi.frontal-1.5)<0.02&&vi.drive>0.97&&vi.drive<1.01&&vi.tiltK>0.97&&vi.tiltK<1.01&&Math.abs(vi.dims[0]-5)<0.01&&vi.ui&&!!vi.ap[0]&&vi.rw>100,JSON.stringify(vi));
   // かんたん表示: 「調べる」で完走率・推奨の走り方 (言葉)・改善の候補 (同じ条件の並びで比べる)
   const ez=await p.evaluate(async()=>{ const keepCs=P.csTilt; P.csTilt=false; Trend.EASY_BUDGET=[400,1000]; Trend.EASY_N=120; Trend.setView("easy"); await Trend.easyRun(); const E=Trend.easy, ui=document.getElementById("tr-easy").textContent;
-   P.csTilt=keepCs; Trend.setView("detail"); return E&&{rate:E.base.rate,n:E.base.n,words:E.words.length,lev:E.lev.map(l=>l.k).join(","),cs:(E.lev.find(l=>l.k==="cs")||{}).d,ui:ui.includes("完走率")&&ui.includes("推奨の走り方")&&ui.includes("一番効く改善"),years:Trend.cfg.years}; });
-  check("傾向: かんたん表示 (完走率・推奨の走り方・効く改善)",ez&&ez.n===120&&ez.rate>=0&&ez.rate<=1&&ez.words>=2&&ez.lev.split(",").length===4&&ez.cs>=0&&ez.ui&&ez.years==null,JSON.stringify(ez));
+   P.csTilt=keepCs; Trend.setView("detail"); return E&&{rate:E.base.rate,n:E.base.n,words:E.words.length,lev:E.lev.map(l=>l.k).join(","),cs:(E.lev.find(l=>l.k==="cs")||{}).d,ui:ui.includes("完走率")&&ui.includes("推奨の走り方")&&ui.includes("効く改善")&&ui.includes("セル効率と完走率"),cell:(E.cell||[]).length,years:Trend.cfg.years}; });
+  check("傾向: かんたん表示 (完走率・推奨の走り方・効く改善)",ez&&ez.n===120&&ez.rate>=0&&ez.rate<=1&&ez.words>=2&&ez.lev.split(",").length===6&&ez.cs>=0&&ez.cell===5&&ez.ui&&ez.years==null,JSON.stringify(ez));
   // 二段階の探索 (広域 → 完走率の制約付き最適化 → 上位を確かめ直す)
   const sr=await p.evaluate(async()=>{ Trend.cfg.mode="search"; Trend.cfg.s1=400; Trend.cfg.s2=1000; Trend.cfg.years=[2019,2025]; await Trend.start(); const R=Trend.res, bi=R.best>=0?R.best:R.fallback;
    const B=R.search.bounds, narrowed=Object.entries(B).every(([k,b])=>b.lo>=Trend.POL[k].min-1e-9&&b.hi<=Trend.POL[k].max+1e-9&&b.hi>b.lo);
@@ -226,10 +233,10 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("傾向: 二段階の探索 (広域で範囲を絞る → TPE・10 通りから打ち切り判定 → 上位 3 つを別の条件 300 通りで確かめ直して推奨)",sr.s1===400&&sr.done>1400&&sr.done<4000&&sr.fin===3&&sr.pick&&sr.hn===300&&sr.heldUi&&sr.look10&&sr.narrowed&&sr.stage2&&sr.conv&&sr.bnd>=8,JSON.stringify(sr));
   // コマンド (ブラウザを開かずに回す): 結果のファイルを傾向タブで開ける
   const outF=path.join(__dirname,"out","trend-cli.json"); let cli="";
-  try{ cli=require("child_process").execFileSync(process.execPath,[path.join(__dirname,"..","tools","trend-cli.js"),"--runs","400","--pols","8","--years","2025","--threads","2","--out",outF],{encoding:"utf8",timeout:180000,stdio:["ignore","pipe","pipe"]}); }catch(e){ cli="ERR "+e.message; }
+  try{ cli=require("child_process").execFileSync(process.execPath,[path.join(__dirname,"..","analysis","trend-cli.js"),"--runs","400","--pols","8","--years","2025","--threads","2","--out",outF],{encoding:"utf8",timeout:180000,stdio:["ignore","pipe","pipe"]}); }catch(e){ cli="ERR "+e.message; }
   const fileOk=fs.existsSync(outF)&&(()=>{ const o=JSON.parse(fs.readFileSync(outF,"utf8")); return o.kind==="trend"&&o.N===400&&Buffer.from(o.buf,"base64").length===400*26*4; })();
   let cli2=""; const outS=path.join(__dirname,"out","trend-cli-search.json");
-  try{ cli2=require("child_process").execFileSync(process.execPath,[path.join(__dirname,"..","tools","trend-cli.js"),"--search","--s1","400","--s2","1000","--years","2025","--out",outS],{encoding:"utf8",timeout:240000,stdio:["ignore","pipe","pipe"]}); }catch(e){ cli2="ERR "+e.message; }
+  try{ cli2=require("child_process").execFileSync(process.execPath,[path.join(__dirname,"..","analysis","trend-cli.js"),"--search","--s1","400","--s2","1000","--years","2025","--out",outS],{encoding:"utf8",timeout:240000,stdio:["ignore","pipe","pipe"]}); }catch(e){ cli2="ERR "+e.message; }
   const fileS=fs.existsSync(outS)&&(()=>{ const o=JSON.parse(fs.readFileSync(outS,"utf8")); return o.kind==="trend"&&o.mode==="search"&&Buffer.from(o.buf,"base64").length===o.N*26*4&&Buffer.from(o.ci,"base64").length===o.N*4; })();
   check("傾向: コマンドで二段階の探索",/推奨: 方針/.test(cli2)&&fileS,cli2.split("\n").filter(x=>/→|完了/.test(x)).join(" / "));
   check("傾向: コマンドで回して結果のファイルを書く",/推奨の方針/.test(cli)&&fileOk,cli.split("\n").slice(0,3).join(" / "));

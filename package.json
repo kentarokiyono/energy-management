@@ -6,7 +6,8 @@
     "test": "node tests/model.js && node tests/smoke.js",
     "test:model": "node tests/model.js",
     "test:long": "node tests/endurance.js",
-    "test:visual": "node tests/visual.js"
+    "test:visual": "node tests/visual.js",
+    "test:analysis": "node analysis/test.js"
   },
   "devDependencies": {
     "playwright": "1.56.1"

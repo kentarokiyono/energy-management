@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """道路の細かい形 → js/data/route-shape.js (OSRM の道路網の線を公式 km に合わせ、100 m ごとの位置)
+ 注意: 作り直したら python3 tools/remap_route_km.py --anchors tools/route-km-anchors.json と python3 tools/fetch_dem30.py も回す (km をノートの交差点で合わせ直す)
  js/data/route-geo.js (500 m ごと) は物理・天気の方位用にそのまま。こちらは時間 ×1 のときの画面の道のカーブ用
  使い方: python3 tools/fetch_route_shape.py   (キャッシュ: tools/real-cache/ を fetch_real_data.py と共用)
 """

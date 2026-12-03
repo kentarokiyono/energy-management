@@ -12,6 +12,7 @@ for(let i=1;i<OCV_TBL.length;i++){ const [s1,f1]=OCV_TBL[i]; if(soc<=s1){ const 
 return 1;
 }
 const VOC=soc=>PRO.vEmpty+(PRO.vFull-PRO.vEmpty)*ocvFrac(soc);
+const socFromVoc=v=>{ const f=Math.max(0,Math.min(1,(v-PRO.vEmpty)/((PRO.vFull-PRO.vEmpty)||1))); for(let i=1;i<OCV_TBL.length;i++){ const [s0,f0]=OCV_TBL[i-1],[s1,f1]=OCV_TBL[i]; if(f<=f1) return s0+(s1-s0)*(f-f0)/((f1-f0)||1); } return 1; };   // 休止電圧 → SOC (VOC の逆)
 const V_AVG=(()=>{ let k0=NaN,k1=NaN,a=0; return ()=>{ if(PRO.vEmpty!==k0||PRO.vFull!==k1){ k0=PRO.vEmpty; k1=PRO.vFull; a=0; for(let i=0;i<20;i++) a+=VOC((i+0.5)/20); a/=20; } return a; }; })();   // 電圧の範囲が変わったときだけ計算し直す
 const CAP_AH=()=>P.batteryWh/V_AVG();
 // ---- 物理ヘルパ ----

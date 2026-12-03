@@ -3,14 +3,17 @@
  1 本 = ある条件 (天気の年・揺らぎ・予報のずれ・車両・レース) で、ある方針 (走り方) が Darwin → Adelaide を走った結果。
  2 km の区間ごとに: その時刻・地点の実際の天気から発電、走行電力の表 (速度 × 勾配) と向かい風から消費、電池を進める。
  CS (30 分 + 待ち + 方針の追加充電、傾けて充電)、ドライバー交代 (5 分)、17 時に止まり日没まで・朝 6:15 から 8 時まで傾けて充電。
- 失敗: 電池切れ・CS の締め切り・Katherine に Day1 の日没まで・Day6 17 時までにゴールできない (土曜は Port Augusta より南を走れない)・暴風雨で横転。
+ 失敗: 電池切れ・CS の締め切り・Katherine に Day1 の日没まで・Day6 17 時までにゴールできない (土曜は Port Augusta より南を走れない)・突風で横転・コースアウト。
  方針: 1〜3 時間ごと (と朝) に、予報 (ずれ入り) で「電池の下限を割らずにゴールまで走れる一番速い一定速度」を見積もる (締め切りに間に合うかは走った結果で判定)。
   区間の速度 = その速度 × 勾配の調整 × 曇りの減速 × 満充電の上げ。制限速度・モーターの上限で切る。暴風雨は前縁の何分前に止まるか */
 let C=null;   // 事前計算 (ゲーム側から 1 回だけ受け取る)
 const D2R=Math.PI/180;
-/* その年の突風 (再解析) で横転とみなす危険度: 再解析の突風は地点・1 時間の平均的な値なので、実車が横転しなかった値より上に置く
- (2025 年 Day3 の実車の走り: 再解析の突風で 1.36 でも横転していない)。局地的な暴風雨 (突風を直接与える) は 1 のまま */
-const ROLL_HIST=1.5;
+/* その年の突風 (再解析 BARRA-C2 の 1 時間の最大) で横転・コースアウトとみなす危険度。2025 年の実車の走り (時刻つきのログ) で決めた:
+ Day1〜5 は最大 0.92 (Day3 km 1565) で無事。Day6 (強風で公式に 45 分遅れの 8:45 出発、10 km ごとの時刻の記録) は km 2600 (10:34) 1.26・km 2754 (13:38) 1.38 を無事に通り、
+ 事故の地点 (km 2833.6・Crystal Brook の近く、14:45 ごろ) の手前 km 2825 (14:41) で 1.60 → 突風にあおられてコースアウト (約 10 km 前の他チームも横転)。
+ 無事の最大 1.38 と事故の 1.60 の間 → 1.45。
+ 局地的な暴風雨 (突風を直接与える) は 1 のまま */
+const ROLL_HIST=1.45;
 function sunPos(lat,lon,doy,clockH){ const B=2*Math.PI*(doy-81)/364, eot=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B), solarH=clockH+(4*(lon-142.5)+eot)/60, g=2*Math.PI/365*(doy-1);
  const dl=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g), la=lat*D2R, ha=(solarH-12)*15*D2R;
  const s=Math.sin(la)*Math.sin(dl)+Math.cos(la)*Math.cos(dl)*Math.cos(ha); return Math.asin(Math.max(-1,Math.min(1,s))); }
@@ -21,7 +24,8 @@ const iam=(c)=>c<=0?0:(1-Math.exp(-c/0.16))/(1-Math.exp(-1/0.16));
 function rnd(seed){ let x=(seed>>>0)||1; return ()=>((x=Math.imul(x^(x>>>15),2246822507)^Math.imul(x^(x>>>13),3266489909),(x^=x>>>16)>>>0)/4294967296); }
 function gauss(r){ let u=0; while(u===0) u=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r()); }
 /* 天気の値: 年 y・項目 k・km・天気の時刻 (データの 0 時からの時間) → 地点と時刻で直線補間 */
-function wx(W,k,km,th){ const A=W[k], L=C.locKm, n=L.length; let i=0; while(i<n-2&&L[i+1]<=km) i++; const u=Math.max(0,Math.min(1,(km-L[i])/((L[i+1]-L[i])||1)));
+/* 項目で地点が違う (細かい天気: 日射は 5 km ごと、気温・風は 25 km ごと)。地点は二分探索 */
+function wx(W,k,km,th){ const A=W[k], L=(C.locKmW&&k!=="dni"&&k!=="dhi")? C.locKmW : C.locKm, n=L.length; let lo=0,hi=n-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(L[m]<=km) lo=m; else hi=m; } const i=Math.min(lo,n-2), u=Math.max(0,Math.min(1,(km-L[i])/((L[i+1]-L[i])||1)));
  const H=C.hours, t0=Math.max(0,Math.min(H-1,Math.floor(th))), t1=Math.min(H-1,t0+1), v=th-t0;
  const a=(A[i][t0]??0)*(1-v)+(A[i][t1]??0)*v, b=(A[i+1][t0]??0)*(1-v)+(A[i+1][t1]??0)*v; return a*(1-u)+b*u; }
 /* 走行電力 [W] (表: 速度 1 km/h ごと × 勾配 0.2 % ごと) */
@@ -76,9 +80,9 @@ function planSpeed(cd,pl,W,st,prev){ const top=Math.min(pl.vcap,C.vTop); let lo=
 /* 1 本を走らせる (trace=true で区間ごとの記録も返す) */
 function run(cd,pl,trace){
  const W=C.years[cd.year]; if(!W) return {ok:false,why:"天気のデータなし"}; if(!cd._c){ cd._c=new Map(); cd._a=new Map(); }
- const FX=pl.sp||null, NR=!!pl.noRules;   /* NR: 締め切りを見ないで最後まで (合わせ込み用) */   /* 決まった速度 (2 km ごと) でなぞる: エンジンとの合わせ込み用 */
+ const FX=pl.sp||null, NR=!!pl.noRules;   /* NR: 締め切りを見ないで最後まで (合わせ込み用) */   /* 決まった速度 (pl.spStep km ごと、既定 2 km。区間の長さとは別) でなぞる: エンジンとの合わせ込み用 */
  const Wh=cd.Wh*CAP(), ST=pl.start;   /* ST: 途中の状態 {abs, km, soc} から始める (実車のログの続きなど) */
- let abs=ST? ST.abs : 8+(cd.grid-1)/60, km=ST? ST.km : 0, soc=ST? ST.soc : 1, minSoc=soc, why="", vPlan=60, nextPlan=0;
+ let abs=ST? ST.abs : 8+(cd.grid-1)/60, km=ST? ST.km : 0, soc=ST? ST.soc : (C.soc0!=null? C.soc0 : 1), minSoc=soc, why="", vPlan=60, nextPlan=0;
  const tr=trace?[]:null, dayKm=[0,0,0,0,0,0,0]; let csI=ST? C.cs.filter(c=>c.km<=km+1e-6).length : 0, dcDone=!!ST&&km>=C.dc, moving=0, energyUse=0, energySun=0, stormStop=0, csRem=0;
  const DE=trace?{}:null, de=(a)=>{ const d=Math.floor(a/24)+1; return DE[d]||(DE[d]={mv:0,load:0,tilt:0}); };   /* 日ごとの電力量 (記録付きのときだけ) */
  const charge=(t0,t1,tilted)=>{ for(let x=t0;x<t1-1e-6;x+=0.25){ const d=Math.min(0.25,t1-x), p=actSolar(cd,W,km,x+d/2,tilted); energySun+=p*d; if(DE&&tilted) de(x).tilt+=p*d; soc=Math.min(1,soc+bat((p-(tilted?2:cd.auxW))*d)/Wh); } };
@@ -99,19 +103,19 @@ function run(cd,pl,trace){
   if(sm&&pl.stormLead>0&&abs>=sm.start-pl.stormLead/60&&abs<sm.start+sm.dur){ const t1=sm.start+sm.dur+0.08; charge(abs,t1,true); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
   if(!FX&&abs>=nextPlan){ vPlan=planSpeed(cd,pl,W,{abs,km,soc,csI},nextPlan>0?vPlan:0); nextPlan=abs+pl.replanH; }
   const s=C.seg[i], g=s.g;
-  let v= FX? FX[Math.min(FX.length-1,i)] : vPlan*Math.max(0.6,Math.min(1.25,1-pl.gradeK*g*20));   // 登りは遅く・下りは速く (FX: 決まった速度でなぞる)
+  let v= FX? FX[Math.min(FX.length-1,Math.floor((s.k0+s.len/2)/(pl.spStep||2)))] : Math.max(0.6*vPlan,Math.min(1.25*vPlan,vPlan-pl.gradeKmh*g*100));   // 登りは遅く・下りは速く (FX: 決まった速度でなぞる)
   cd.fcIss=Math.floor(abs/24); const pNow=actSolar(cd,W,km,abs,false), pFc=fcSolar(cd,W,km,abs,false);
-  if(!FX&&pFc>200&&pNow<pFc*0.6) v*=1-pl.cloudSlow;   // 予報より暗い (雲): 減速
-  if(!FX&&soc>0.97&&pNow>pDrive(v,g)) v*=1+pl.fullBoost;   // 満充電で発電が余る: 速く
+  if(!FX&&pFc>200&&pNow<pFc*0.6) v-=pl.cloudKmh;   // 予報より暗い (雲): 減速
+  if(!FX&&soc>0.97&&pNow>pDrive(v,g)) v+=pl.boostKmh;   // 満充電で発電が余る: 速く
   v=Math.max(15,Math.min(v,s.vlim,C.vTop));
   const dt=s.len/v, pAir=airExtra(cd,W,km,abs,s,v);
   const pD=(pDrive(v,g)*cd.lossK+pAir+cd.auxD)*KL(km);
   // 暴風雨の中を走っている: 横転の判定 (いちばん強い突風)
-  if(sm&&abs+dt>sm.start&&abs<sm.start+sm.dur){ const gust= abs<sm.start+0.05? sm.max : sm.max*0.8; if(rollRisk(gust,v/3.6)>=1){ why="暴風雨で横転"; km+=0; break; } }
+  if(sm&&abs+dt>sm.start&&abs<sm.start+sm.dur){ const gust= abs<sm.start+0.05? sm.max : sm.max*0.8; if(rollRisk(gust,v/3.6)>=1){ why="突風で横転・コースアウト"; km+=0; break; } }
   // その年の実際の突風 (再解析の最大瞬間風速 × 倍率) の、道に直角な成分: 方針が警告で止まるなら止まって待つ、走り続けて危険度が 1 を超えたら横転
-  if(W.wg&&!NR&&!pl.noGust){ const th=abs+C.dayOff*24, gc=wx(W,"wg",km,th)*cd.gustK*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)), rk=rollRisk(gc,v/3.6);
+  if(W.wg&&!NR&&!pl.noGust){ const th=abs+C.dayOff*24, gc=wx(W,"wg",km,th)*cd.gustK*(C.gustCal||1)*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)), rk=rollRisk(gc,v/3.6);
    if(pl.stormLead>0&&rk>=ROLL_HIST*0.8&&!FX){ const t1=Math.floor(abs)+1; charge(abs,t1,false); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
-   if(rk>=ROLL_HIST){ why="暴風雨で横転"; break; } }
+   if(rk>=ROLL_HIST){ why="突風で横転・コースアウト"; break; } }
   const dtT=dt*KT();   /* 加減速・減速の手前などで実際にかかる時間 (エンジンとの合わせ込み)。その間も発電する */
   soc+=bat(pNow*dtT-pD*dt)/Wh; energyUse+=pD*dt; energySun+=pNow*dtT; soc=Math.min(1,soc); if(DE){ const q=de(abs); q.mv+=pNow*dtT; q.load+=pD*dt; }
   if(soc<minSoc) minSoc=soc;
@@ -141,7 +145,7 @@ function row(out,o,pi,res,cd){ out[o]=pi; out[o+1]=res.ok?1:0; out[o+2]=res.ok?r
  let q=9; for(const k of CKEYS) out[o+(q++)]= k==="year"? cd.year : k==="storm"? (cd.storm?1:0) : cd[k]; }
 self.onmessage=(e)=>{ const m=e.data;
  if(m.t==="ctx"){ C=m.ctx; const S=C.seg; C.segAt=(km)=>{ let lo=0,hi=S.length-1; while(hi-lo>1){ const md=(lo+hi)>>1; if(S[md].k0<=km) lo=md; else hi=md; } return S[lo]; }; C.segN=S.length;
-  C.locKm=C.loc.map(l=>l[0]); self.postMessage({t:"ready"}); return; }
+  C.locKm=C.loc.map(l=>l[0]); C.locKmW=C.locW? C.locW.map(l=>l[0]) : null; self.postMessage({t:"ready"}); return; }
  if(m.t==="years"){ for(const y in m.years) C.years[y]=m.years[y]; self.postMessage({t:"yearsOk"}); return; }
  if(m.t==="job"){   // 一括: 方針 m.pols[i] × 条件 (種 m.seed から)
   const out=new Float32Array(m.n*m.width); const r=rnd(m.seed);
@@ -162,10 +166,10 @@ self.onmessage=(e)=>{ const m=e.data;
  if(m.t==="probe"){   // 合わせ込み用: ゲームのエンジンが走った点 [km, 経過時間, 速度 km/h, 傾け (1/0)] で、速い計算の発電・消費 [W] を求める
   const P=m.pts, n=P.length/4, out=new Float32Array(n*3), cd=m.cond, W=C.years[cd.year], cal0=C.cal; if(!m.useCal) C.cal=null; cd._c=new Map(); cd._a=new Map();   /* エンジンとの合わせ込みは補正なしの値で、実車との比較は補正入りで */
   for(let j=0;j<n;j++){ const km=P[j*4], abs=P[j*4+1], v=P[j*4+2], tl=P[j*4+3]>0.5, s=C.segAt(km);
-   out[j*3]=solar(cd,W,km,abs,tl,false); { const th=abs+C.dayOff*24; out[j*3+2]= W.wg? rollRisk(wx(W,"wg",km,th)*(cd.gustK||1)*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)),v/3.6) : 0; }   /* その年の突風での横転の危険度 */
+   out[j*3]=solar(cd,W,km,abs,tl,false); { const th=abs+C.dayOff*24; out[j*3+2]= W.wg? rollRisk(wx(W,"wg",km,th)*(cd.gustK||1)*(C.gustCal||1)*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)),v/3.6) : 0; }   /* その年の突風での横転の危険度 */
    if(v>1){ out[j*3+1]=(pDrive(v,s.g)*cd.lossK+airExtra(cd,W,km,abs,s,v)+cd.auxD)*KL(km); } else out[j*3+1]=NaN; }
   C.cal=cal0; self.postMessage({t:"probe",id:m.id,buf:out},[out.buffer]); return; }
  if(m.t==="trace"){ const cr=rnd(m.condSeed), cd=m.cond||sampleCond(cr,m.R,m.years); const res=run(cd,m.pol,true); delete cd._c; delete cd._a; self.postMessage({t:"trace",id:m.id,res,cond:cd}); return; }
 };
-const WHY=["","電池切れ","Day6 17 時までにゴールできない","暴風雨で横転","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
+const WHY=["","電池切れ","Day6 17 時までにゴールできない","突風で横転・コースアウト","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
 const CKEYS=["year","solarK","daySd","late","fcLv","storm","stormMax","windK","tOff","effK","lossK","cdaK","batK","auxD","grid","csWait","gustK"];

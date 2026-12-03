@@ -40,7 +40,7 @@ Object.assign(Trend,{
  paired(a,b){ const fa=a.f, fb=b.f, m=Math.min(fa.length,fb.length); let d=0, k=0; for(let c=0;c<m;c++){ const x=fa[c], y=fb[c]; if(x===x&&y===y){ d+=x-y; k++; } } return k>=5? d/k : NaN; },
  /* TPE: 良い組 (上位 γ) と悪い組の、パラメータごとの分布 (正規分布の重ね合わせ) の比が大きい方針を出す */
  tpe(nNew){ const r=this.res, B=r.search.bounds, keys=Object.keys(B), D=keys.length, rnd=Math.random;
-  const toU=(pl)=>keys.map(k=>clamp((pl[k]-B[k].lo)/((B[k].hi-B[k].lo)||1),0,1)), fromU=(u)=>{ const o={}; for(const [k,d] of Object.entries(this.POL)){ if(B[k]){ const v=B[k].lo+u[keys.indexOf(k)]*(B[k].hi-B[k].lo); o[k]=(k==="replanH"||k==="stormLead"||k==="csExtra")? Math.round(v) : v; } else o[k]=d.fix!=null? d.fix : (d.min+d.max)/2; } return o; };
+  const toU=(pl)=>keys.map(k=>clamp((pl[k]-B[k].lo)/((B[k].hi-B[k].lo)||1),0,1)), fromU=(u)=>{ const o={}; for(const [k,d] of Object.entries(this.POL)){ if(B[k]){ const v=B[k].lo+u[keys.indexOf(k)]*(B[k].hi-B[k].lo); o[k]=this.opRound(k,v); } else o[k]=d.fix!=null? d.fix : (d.min+d.max)/2; } return o; };
   const obs=r.pols.map((pl,i)=>({u:toU(pl),s:this.sScore(r.st[i]),n:r.st[i].n,in:keys.every(k=>pl[k]>=B[k].lo-1e-9&&pl[k]<=B[k].hi+1e-9)})).filter(o=>o.n>0&&o.in).sort((a,b)=>a.s-b.s);
   if(obs.length<10) return [...Array(nNew)].map(()=>fromU(keys.map(()=>rnd())));
   const nG=Math.max(2,Math.min(200,Math.ceil(obs.length*0.2))), G=obs.slice(0,nG); let Bd=obs.slice(nG); if(Bd.length>800){ const st=Bd.length/800; Bd=[...Array(800)].map((_,k)=>Bd[Math.floor(k*st)]); }   // 多いときは間引く (速さ)
@@ -69,6 +69,7 @@ Object.assign(Trend,{
  progress(){ const r=this.res, inc=this.incumbent(), e=inc? this.est(r.st[inc.i]) : null; r.search.hist.push({runs:r.done,stage:r.search.stage,best:e&&e.rate>=r.thr? e.mean : NaN,rate:e? e.rate : NaN});
   const now=performance.now(); if(!this._lu||now-this._lu>500){ this._lu=now; try{ this.aggregate(); this.ui("run",{n:r.done,N:r.search.budget,rate:r.done/((now-r.t0)/1000),phase:r.search.stage===1?"広域":r.search.stage===2?"最適化":"仕上げ"}); }catch(err){ console.error(err); } } },
  async search(){
+  if(!this._warned) this.warnToast(); this._warned=false;
   const c=this.cfg, S=this.SRCH, s1=clamp(Math.round(c.s1||2000),400,100000), s2=clamp(Math.round(c.s2||5000),1000,1000000); this.plan(s2);
   this.busy=true; this.stopReq=false; this.ui("run",{n:0,N:s1+s2}); try{ await this.loadHist(); }catch(e){ this.busy=false; toast(e.message,"#ef4444"); this.ui(); return; }
   const years=(c.years&&c.years.length? c.years : Object.keys(WEATHER_HIST.years).map(Number)), ctx=this.ctx(), yearsData={}; for(const y of years) yearsData[y]=WEATHER_HIST.years[y];
@@ -115,9 +116,11 @@ Object.assign(Trend,{
   if(S.s1Done){ c.strokeStyle="rgba(245,181,28,.45)"; c.setLineDash([3,3]); c.beginPath(); c.moveTo(X(S.s1Done),6); c.lineTo(X(S.s1Done),PH); c.stroke(); c.setLineDash([]); c.fillStyle="#8b9097"; c.fillText("広域",X(S.s1Done/2)-10,16); c.fillText("最適化",X(S.s1Done)+6,16); }
   for(const p of pts){ c.fillStyle=p.ok? "rgba(245,181,28,.85)" : "rgba(139,144,151,.45)"; c.beginPath(); c.arc(X(p.x),Y(p.y),p.n>=((S.plan||{}).mMax||150)?3.6:2.2,0,7); c.fill(); }
   c.strokeStyle="#22d3ee"; c.lineWidth=1.6; c.beginPath(); line.forEach((h,k)=>{ k? c.lineTo(X(h.x),Y(h.y)) : c.moveTo(X(h.x),Y(h.y)); }); c.stroke(); c.lineWidth=1; },
- /* 確かめ直しの結果から推奨を決める: 別の条件で下限以上の中でゴールが一番早い (無ければ完走率が一番高い) */
+ /* 確かめ直しの結果から推奨を決める: 別の条件で下限以上の中でゴールが一番早い (無ければ完走率 7 割 + 未完走時の到達距離 3 割が一番良い) */
  pickFinal(){ const r=this.res, F=r.search&&r.search.final; if(!F||!F.length) return null; const H=F.map(i=>({i,h:r.st[i].h})).filter(x=>x.h&&x.h.n);
-  if(!H.length) return null; const ok=H.filter(x=>x.h.ok/x.h.n>=r.thr&&x.h.ok); if(ok.length) return ok.sort((a,b)=>a.h.sum/a.h.ok-b.h.sum/b.h.ok)[0].i; return H.sort((a,b)=>b.h.ok/b.h.n-a.h.ok/a.h.n)[0].i; },
+  if(!H.length) return null; const ok=H.filter(x=>x.h.ok/x.h.n>=r.thr&&x.h.ok); if(ok.length) return ok.sort((a,b)=>a.h.sum/a.h.ok-b.h.sum/b.h.ok)[0].i;
+  /* 下限に届く方針が無い: 探索と同じ物差し (完走率 7 割 + どこまで走れたか 3 割。未完走は走った距離の割合。BWSC も未完走は距離で順位) */
+  const sc=(h)=>0.7*h.ok/h.n+0.3*(h.km||0)/h.n; return H.sort((a,b)=>sc(b.h)-sc(a.h))[0].i; },
  heldLine(i){ const r=this.res, s=r&&r.st&&r.st[i]; if(!s||!s.h||!s.h.n) return ""; const h=s.h, e=this.est(s);
   return `<div class="tr-held">${ic("check")}<span>探索で使っていない別の条件 ${h.n} 通りで確かめ直し: 完走率 <b>${this.pct(h.ok/h.n,1)}</b>・ゴール平均 <b>${this.fmtH(h.ok?h.sum/h.ok:NaN)}</b><i class="dim">(探索中の見込み: ${this.pct(s.ok/s.n,1)}・${this.fmtH(e.mean)}、${s.n} 通り)</i></span></div>`; },
  convCard(){ const r=this.res; if(!r||r.mode!=="search") return ""; const S=r.search, B=S.bounds||{};

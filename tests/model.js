@@ -226,6 +226,29 @@ const T0=Date.now();
  check("スピンすると横に滑ってタイヤの摩擦で止まる (どこまでも滑らない)",spn.t<6&&spn.d<60,`72 km/h から ${spn.t.toFixed(1)} 秒・${spn.d.toFixed(0)} m`);
 }
 
+{ // ---- 手計算・実測との照合と極端な条件 ----
+ const C=load({realWeather:false}), R=C.run;
+ // 晴天の 1 日の日射量 (8〜17 時、水平面) を気象局の実測の晴れた日 (2015〜2020 年 8/22〜9/1 の上位 10 % の平均: Darwin 6.6・Alice Springs 6.3 kWh/m²) と比べる
+ // 晴天の式 (Phys.clearSky、Meinel 型) は乾いた内陸で低め: Darwin −4 %・Alice Springs −10 %。傾向・戦略・本戦は実際の天気 (衛星・再解析) を使うので影響しない。
+ // 実際の天気が無いとき (天気を使わない設定・コーヒー休憩の晴天の目安・偵察車の予報の土台) だけ低め。今は差が 12 % 以内であることを確かめる
+ const day=R(`[[-12.42,130.89,30,6.6],[-23.80,133.89,546,6.3]].map(([la,lo,el,ref])=>{ let e=0; for(let h=8;h<17;h+=0.05) e+=Model.irradiance({lat:la,lon:lo,elev:el,doy:238,hour:h+0.025,tilted:false}).ghi*0.05; return [e/1000,ref]; })`);
+ check("晴天の 1 日の日射量 = 気象局の実測の晴れた日 ±12 % (Darwin・Alice Springs。式は内陸で低め)",day.every(([e,r])=>Math.abs(e/r-1)<0.12),day.map(([e,r])=>`${e.toFixed(2)}/${r} kWh/m²`).join("・"));
+ // 晴天・無風・平地を 80 km/h で 9 時間: 発電と消費を手計算 (面積 × 効率 × 日射、抵抗 × 速度) と比べる
+ const bal=R(`(()=>{ let pv=0, hand=0; for(let h=8;h<17;h+=0.05){ const o=Model.irradiance({lat:-23.8,lon:133.89,elev:546,doy:238,hour:h+0.025,tilted:false}); pv+=Model.pvSteady(o.G,o.alt,false,22,22)*0.05; hand+=P.arrayArea*P.cellEff*P.mpptEff*PRO.solarScale*o.ghi*0.05; }
+  const v=80/3.6, m=massTotal(), dr=(Model.cruisePower(v,{m})+P.auxW)*9, dh=((P.Crr*(1+0.003*v)*m*GRAV+0.5*1.17*P.Cd*P.frontal*v*v)*v+P.auxW)*9; return {pv,hand,dr,dh}; })()`);
+ check("晴天の 1 日の発電 = 手計算 (面積 × 効率 × 日射) の 80〜100 % (角度・温度の損失)",bal.pv>bal.hand*0.8&&bal.pv<=bal.hand*1.0,`${(bal.pv/1000).toFixed(2)} / ${(bal.hand/1000).toFixed(2)} kWh`);
+ check("80 km/h で 9 時間の消費 = 手計算の 100〜112 % (モーター・駆動の損失)",bal.dr>bal.dh&&bal.dr<bal.dh*1.12,`${(bal.dr/1000).toFixed(2)} / ${(bal.dh/1000).toFixed(2)} kWh`);
+ // 極端な条件で変な値を出さない
+ const ex=R(`(()=>{ const m=massTotal(); return {
+   stop:Model.cruisePower(0.01,{m}), night:Model.irradiance({lat:-23.8,lon:133.89,elev:546,doy:238,hour:23,tilted:false}).G,
+   hot:Model.pv(1000,1.2,false,120), cold:Model.pv(1000,1.2,false,-10), base:Model.pv(1000,1.2,false,25),
+   gale:Model.cruisePower(25,{m,head:30}), steep:Model.cruisePower(25,{m,grade:-0.08}), steepUp:Model.cruisePower(10,{m,grade:0.08}), zeroG:Model.pv(0,1.2,false,25) }; })()`);
+ const fin=Object.values(ex).every(Number.isFinite);
+ check("極端な条件: 値が有限・止まると駆動電力ほぼ 0・夜は日射 0・日射 0 で発電 0",fin&&Math.abs(ex.stop)<20&&ex.night===0&&ex.zeroG===0,`止まる ${ex.stop.toFixed(1)} W・夜 ${ex.night}`);
+ check("極端な条件: セル 120 °C でも発電は正で 25 °C の 60〜100 %・-10 °C で 25 °C 以下は無い",ex.hot>0&&ex.hot>=ex.base*0.6-1e-6&&ex.hot<ex.base&&ex.cold>=ex.base-1e-6,`${ex.hot.toFixed(0)} / ${ex.base.toFixed(0)} / ${ex.cold.toFixed(0)} W`);
+ check("極端な条件: 向かい風 30 m/s は無風より大きく有限・下り 8 % は回生 (負)・登り 8 % は正",ex.gale>R(`Model.cruisePower(25,{m:massTotal()})`)&&ex.steep<0&&ex.steepUp>0,`${ex.gale.toFixed(0)} / ${ex.steep.toFixed(0)} / ${ex.steepUp.toFixed(0)} W`);
+}
+
 console.log(results.join("\n"));
 console.log(`\n${results.length-failed}/${results.length} 件成功 (${((Date.now()-T0)/1000).toFixed(1)} 秒)`);
 process.exit(failed?1:0);

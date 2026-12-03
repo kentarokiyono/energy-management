@@ -131,10 +131,10 @@ I18N.add({
 "変える要素: 予報":"Varied: forecast","予報のずれ (日ごとの日射)":"Forecast error (daily irradiance)","変える要素: 車両":"Varied: vehicle","発電の効率":"Solar efficiency","走行の消費":"Driving consumption","空気抵抗 (CdA)":"Drag (CdA)","電池の容量 (劣化)":"Battery capacity (ageing)","補機の電力の増減":"Auxiliary power change",
 "変える要素: レース":"Varied: race","スタートの順位":"Grid position","番":"th","CS での待ち":"Wait at CSs","分":"min","走り方の方針 (比べる範囲)":"Driving policy (range compared)","巡航速度の上限":"Max cruise speed","電池の下限 (残す量)":"Battery floor (reserve)","予報の発電の見込み (悲観 < 1)":"Forecast solar factor (pessimistic < 1)","後半の悪化の見込み":"Expected late-race decline","勾配で速度を変える強さ":"Speed change on grades","雲 (予報より暗い) での減速":"Slow down in cloud (darker than forecast)","満充電で発電が余るときの加速":"Speed up when full and solar is spare","見直しの間隔":"Re-plan interval","時間":"h","暴風雨で止まる (前縁の何分前、0 = 止まらない)":"Stop for storms (minutes before the front, 0 = don't stop)","CS での追加の充電":"Extra charging at CSs",
 "推奨の方針: 完走率が下限以上の中で、ゴール時刻の平均が一番早いもの。":"Recommended policy: the one with the earliest average finish among those at or above the minimum finish rate.",
-"天気: 過去 21 年 (2005〜2025)":"Weather: past 21 years (2005–2025)","傾けて充電":"Tilt charging","実車との比:":"Ratio to real car:","合わせ込み:":"Tuning:","変える":"Vary","調べる (約 20 秒)":"Analyse (about 20 s)",
+"天気: 過去 21 年 (2005〜2025)":"Weather: past 21 years (2005–2025)","傾けて充電":"Tilt charging","実車との比:":"Ratio to real car:","合わせ込み:":"Tuning:","変える":"Vary","調べる (約 1 分)":"Analyse (about 1 min)",
 "「調べる」を押すと、過去 21 年の大会時期の天気で走り方を探し、完走率・推奨の走り方・効く改善を出します。":"Press “Analyse” to search driving policies over 21 years of event-period weather and show the finish rate, recommended pace and the most effective improvements.",
 "詳しく (図・レポート・変える要素・合わせ込み・実車のログ)":"Details (charts · report · varied factors · tuning · real logs)",
-"外すと、CS (30 分の停車) では平置きのまま充電 (朝・夕方は傾ける)":"Unchecked: charge flat at CSs (30-minute stops); still tilt morning and evening","コマンド (tools/trend-cli.js) で回した結果を開く":"Open results from the command line (tools/trend-cli.js)","この端末の車両の値と、変える要素の範囲を、コマンド用に書き出す":"Export this device's vehicle values and varied ranges for the command line","チェックを外すと固定 (中央の値)":"Uncheck to fix (centre value)",
+"外すと、CS (30 分の停車) では平置きのまま充電 (朝・夕方は傾ける)":"Unchecked: charge flat at CSs (30-minute stops); still tilt morning and evening","コマンド (analysis/trend-cli.js) で回した結果を開く":"Open results from the command line (analysis/trend-cli.js)","この端末の車両の値と、変える要素の範囲を、コマンド用に書き出す":"Export this device's vehicle values and varied ranges for the command line","チェックを外すと固定 (中央の値)":"Uncheck to fix (centre value)",
 // ---- 走行中 ----
 "前方誘導車":"Lead car","チーフ":"Chief","戦略班":"Strategy","偵察車":"Scout","我々":"Us","電装班長":"Electrical lead","Event Official":"Event Official",
 "エネマネ班の役割: 車は自動運転。速度指示を送ってください (左の欄)。指示がない間は時速 70 km で走ります。":"Energy management: the car drives itself. Send speed orders (left panel). Without an order it drives at 70 km/h.",
@@ -554,7 +554,7 @@ I18N.pat([
 ]);
 /* ---- 傾向・合わせ込み・予選の分析・デモ・反力・保存など ---- */
 I18N.add({
-"電池切れ":"Battery flat","Day6 17 時までにゴールできない":"Can't finish by Day 6 17:00","暴風雨で横転":"Rolled over in a storm","Day1 の日没までに Katherine に着けない":"Can't reach Katherine by Day 1 sunset","CS の締め切りに遅れた":"Missed a CS deadline","天気のデータなし":"No weather data","天気":"Weather","レース":"Race","天気のデータを読み込めません":"Can't load the weather data","計算でエラー:":"Calculation error:","計算でエラー":"Calculation error","暴風雨の有無":"Storm or not","・準備中 (天気のデータを読み込み)":" · preparing (loading weather data)","完走率 →":"Finish rate →","ゴール (平均) ↓ 早い":"Finish (avg) ↓ earlier","本数が足りません":"Not enough runs",
+"電池切れ":"Battery flat","Day6 17 時までにゴールできない":"Can't finish by Day 6 17:00","突風で横転・コースアウト":"Rolled over or blown off the road by a gust","Day1 の日没までに Katherine に着けない":"Can't reach Katherine by Day 1 sunset","CS の締め切りに遅れた":"Missed a CS deadline","天気のデータなし":"No weather data","天気":"Weather","レース":"Race","天気のデータを読み込めません":"Can't load the weather data","計算でエラー:":"Calculation error:","計算でエラー":"Calculation error","暴風雨の有無":"Storm or not","・準備中 (天気のデータを読み込み)":" · preparing (loading weather data)","完走率 →":"Finish rate →","ゴール (平均) ↓ 早い":"Finish (avg) ↓ earlier","本数が足りません":"Not enough runs",
 "棒 = 完走率の幅 (点)。黄 = 値が大きいほど完走しやすい、赤 = 小さいほど。右 = ゴール時刻の幅。":"Bar = range of finish rate (dot). Yellow = higher values finish more often, red = lower. Right = range of finish time.","数字 = ゴールの日・時 (平均。6日16時 = Day6 16 時台)。× = 完走なし。行をクリックで、その方針を選ぶ。":"Number = finish day and hour (average; 6 16 = Day 6 16:00s). × = no finishes. Click a row to choose that policy.","完走した走りがありません":"No finishing runs","2025 年の天気がありません":"No 2025 weather",
 "上位 5 つの方針を、ゲームと同じ 2025 年の天気・揺らぎなしで速い計算で走らせ、同じ速度でゲームの戦略計算 (発電・消費・充電の計算) になぞらせて比べます。差が大きいときは、速い計算の結果を割り引いて見てください。":"Runs the top 5 policies with the fast model on the same 2025 weather as the game (no variation), then replays the same speeds through the game's strategy model (solar, consumption, charging) to compare. If they differ a lot, discount the fast model's results.",
 "完走できず":"Did not finish","の締め切りに遅れる":" deadline missed","完走":"Finished",
@@ -652,3 +652,28 @@ I18N.pat([[/^開けた道の平均が時速 (\d+) km です \(60 km\/h 未満・
 I18N.add({"監督":"Director","出来事を起こす (監督だけ。エネマネ班には知らせない)":"Trigger events (director only; not shown to the crew)","故障":"Fault","発電の低下":"Solar drop","モーターの出力低下":"Motor power loss","補機の消費増":"Aux overload","テレメトリの故障":"Telemetry fault","電圧異常":"Voltage fault","上振れ":"High","下振れ":"Low","直す":"Fix","タイヤ":"Tyre","パンク (30〜120 秒後)":"Puncture (in 30–120 s)","バースト (すぐ)":"Blow-out (now)","天気":"Weather","分後から":"min from now for","分間":"min","スコール":"Squall","曇り":"Cloud","突風":"Gust","横風":"Crosswind","右から":"From right","左から":"From left","道路":"Road","動物の飛び出し":"Animal","対向のロードトレイン":"Oncoming road train","後ろからロードトレイン":"Road train behind","前に遅い車":"Slow car ahead","映像なし":"No video","隠す":"Hide"});
 I18N.add({"🎙 押して話す":"🎙 Push to talk","無線 (押して話す)":"Radio (push to talk)"});
 I18N.add({"🥽 VR で走る (ヘッドセット)":"🥽 Drive in VR (headset)","VR: Y キーで頭の位置を合わせ直せます":"VR: press Y to recentre your head","このブラウザは VR に対応していません":"This browser doesn't support VR"});
+/* 実車データの取り込み */
+I18N.add({"実車データ":"Real-car data","諸元 (vehicle-private.js)":"Spec (vehicle-private.js)","いま使っている諸元":"Spec in use","この端末に保存した諸元":"Spec saved on this device","サーバーのファイル (js/data/vehicle-private.js)":"File on the server (js/data/vehicle-private.js)","なし (公開用の仮の値)":"None (public placeholder values)",
+"諸元を読み込む":"Load spec","保存した諸元を消す":"Delete saved spec","この端末のブラウザに保存します (外へは送りません)。サーバーに js/data/vehicle-private.js があれば、そちらを使います。読み込んだら開き直してください。":"Saved in this browser only (never sent anywhere). If js/data/vehicle-private.js exists on the server, that file is used instead. Reload after loading.",
+"車体の外形 (STL)":"Body shape (STL)","向き":"Orientation","上下を逆に":"Flip up/down","前後を逆に":"Flip front/back","長い向き = 前後、短い向き = 上下に自動でそろえる":"Longest axis = front/back, shortest = up/down (automatic)","傾けて充電の角度":"Tilt angle for charging","シェル (キャノピー込み) を長辺の軸で傾ける":"Shell (with canopy) tilted about its long axis",
+"外形 (STL) を読み込む":"Load body shape (STL)","ファイル":"File","寸法 (長さ × 幅 × 高さ)":"Size (length × width × height)","前面投影面積":"Frontal area","セルを置ける上面":"Top surface for cells","走行中 (平置き) の発電":"Solar while driving (flat)","平らな板と比べて (影・面の向き・反射)":"vs a flat plate (shading, surface angle, reflection)",
+"太陽の高さ別 (0〜80°)":"By sun elevation (0–80°)","傾けて充電":"Tilted charging","使う":"Use","使っています (入れ直す)":"In use (apply again)","発電の倍率を外す":"Remove solar factors","パネル":"Panel","セルの枚数 × 1 枚の面積":"Cells × area per cell","セルの効率":"Cell efficiency","例: Maxeon Gen III 0.231〜0.243":"e.g. Maxeon Gen III 0.231–0.243","発電の面積・効率に入れる":"Set array area and efficiency",
+"諸元を保存しました。開き直すと使います":"Spec saved. Reload to use it","保存した諸元を消しました。開き直すと反映します":"Saved spec deleted. Reload to apply","外形から発電の倍率を出しました。「使う」で設定に入れます":"Solar factors computed from the shape. Press “Use” to apply","発電の倍率 (太陽の高さ別・傾けて) と前面投影面積を入れました":"Applied solar factors (by elevation, tilted) and frontal area","外形から出した発電の倍率を外しました":"Removed the solar factors from the shape",
+"セルの枚数と 1 枚の面積を入れてください":"Enter the number of cells and the area per cell","STEP はコマンドで STL に直してください: python3 analysis/import_private.py 車体.step":"Convert STEP to STL on the command line: python3 analysis/import_private.py body.step","VEHICLE_PRIVATE がありません (vehicle-private.js を選んでください)":"No VEHICLE_PRIVATE found (choose vehicle-private.js)","ファイルが大きすぎます":"File too large",
+"読み込み中…":"Loading…","天気・ルートを準備中…":"Preparing weather and route…","投影の面積":"Projected areas","上から見た高さ":"Height map","影と向き":"Shading and angles","完了":"Done"});
+/* 傾向: 実行前の注意・車両のばらつき */
+I18N.add({"車両のばらつき":"Vehicle variation","両方向 (劣化 + モデルの誤差)":"Both ways (wear + model error)","実戦用 (劣化側だけ)":"Race use (wear side only)",
+"エンジンとの合わせ込みがまだです。速い計算はエンジンと数 % ずれます (左の「合わせ込み」)":"Not yet tuned to the game engine. The fast model differs from the engine by a few % (see “Tuning” on the left)",
+"エンジンとの合わせ込みが古い (車両の値・発電の補正・データが変わった) ので使っていません。合わせ直すまで、速い計算はエンジンと数 % ずれます":"The engine tuning is out of date (vehicle values, solar factors or data changed), so it is not used. Until you re-tune, the fast model differs from the engine by a few %",
+"CS での待ち (30 分の停車の外。実戦では待たないので既定は 0 分固定)":"Wait at control stops (beyond the 30-minute stop; fixed at 0 by default since there is no wait in the race)"});
+I18N.pat([[/^天気の年が (\d+) 年だけです: その年の再現テスト用。本番の方針は全部の年で決めてください$/,"Only $1 is selected: for reproducing that year. Decide race strategy using all years."]]);
+I18N.add({"効く改善 (完走率)":"Improvements (finish rate)","セル効率と完走率":"Cell efficiency vs finish rate","セル効率:":"Cell eff.:","重さ:":"Mass:","電池:":"Battery:","(今)":"(now)"});
+I18N.pat([
+ [/^転がり抵抗 Crr ([\d.]+) → ([\d.]+)$/,"Rolling resistance Crr $1 → $2"],
+ [/^車両を 10 kg 軽く \((\d+) → (\d+) kg\)$/,"10 kg lighter ($1 → $2 kg)"],
+ [/^空気抵抗 CdA ([\d.]+) → ([\d.]+) m² \(−5 %\)$/,"Drag CdA $1 → $2 m² (−5 %)"],
+ [/^セル効率 ([\d.]+) → ([\d.]+) %$/,"Cell efficiency $1 → $2 %"],
+ [/^電池 (\d+) → (\d+) Wh$/,"Battery $1 → $2 Wh"],
+ [/^([+-]?\d+) ポイント$/,"$1 pts"],
+ [/^セル効率を変えて比べています: ([\d.]+) %$/,"Comparing cell efficiency: $1 %"],
+]);

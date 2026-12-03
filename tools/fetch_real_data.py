@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """実データの取得 (ルートの形・標高・2025 年大会期間の天気) → js/data/route-geo.js, js/data/weather-2025.js
+ 注意: km の合わせ込みに js/data.js の町・CS の座標 (粗い。Katherine CS は約 7 km ずれ) を使う。作り直したら python3 tools/remap_route_km.py --anchors tools/route-km-anchors.json と python3 tools/fetch_dem30.py も回す
 
  1. 道路の形: OSRM (OpenStreetMap の道路網) で、公式ルートの町を経由点にして Darwin → Adelaide の線を取る
     → 公式の km (Route Notes) と経由点で合わせ、距離の比で 100 m ごとの位置に直す

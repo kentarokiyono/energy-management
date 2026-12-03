@@ -700,6 +700,7 @@ body.mon-meter #mon{ max-width:none; }
 .te-k{ font-size:12px; color:var(--dim); letter-spacing:.06em; }
 .te-big{ font-size:34px; font-family:var(--fn); }
 .te-big.ok{ color:var(--ok); } .te-big.bad{ color:var(--bad); }
+.te-tab{ border-collapse:collapse; font-size:14px; } .te-tab td{ padding:3px 14px 3px 0; vertical-align:baseline; } .te-tab td:nth-child(2){ font-family:var(--fn); text-align:right; } .te-tab td:nth-child(n+2){ white-space:nowrap; } .te-tab td:last-child{ padding-right:0; }
 .te-row ul, .te-row ol{ margin:0; padding-left:1.2em; line-height:1.9; font-size:14px; }
 .te-more{ display:flex; justify-content:center; }
 #te-back2{ margin-bottom:-2px; }
