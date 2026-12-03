@@ -89,10 +89,12 @@ function run(cd,pl,trace){
  const FX=pl.sp||null, NR=!!pl.noRules;   /* NR: 締め切りを見ないで最後まで (合わせ込み用) */   /* 決まった速度 (pl.spStep km ごと、既定 2 km。区間の長さとは別) でなぞる: エンジンとの合わせ込み用 */
  const Wh=cd.Wh*CAP(), ST=pl.start;   /* ST: 途中の状態 {abs, km, soc} から始める (実車のログの続きなど) */
  let abs=ST? ST.abs : 8+(cd.grid-1)/60, km=ST? ST.km : 0, soc=ST? ST.soc : (C.soc0!=null? C.soc0 : 1), minSoc=soc, why="", vPlan=60, nextPlan=0;
- const tr=trace?[]:null, dayKm=[0,0,0,0,0,0,0]; let csI=ST? C.cs.filter(c=>c.km<=km+1e-6).length : 0, dcDone=!!ST&&km>=C.dc, moving=0, energyUse=0, energySun=0, stormStop=0, csRem=0, tbDone=0, missMin=0, missAt=-2;
+ const tr=trace?[]:null, dayKm=[0,0,0,0,0,0,0]; let csI=ST? (ST.csI!=null? ST.csI : C.cs.filter(c=>c.km<=km+1e-6).length) : 0, dcDone=ST? (ST.dcDone!=null? ST.dcDone : km>=C.dc) : false, moving=0, energyUse=0, energySun=0, stormStop=0, csRem=ST&&ST.csRem||0, tbDone=ST&&ST.tbDone||0, missMin=0, missAt=-2;
  const DE=trace?{}:null, de=(a)=>{ const d=Math.floor(a/24)+1; return DE[d]||(DE[d]={mv:0,load:0,tilt:0}); };   /* 日ごとの電力量 (記録付きのときだけ) */
  const charge=(t0,t1,tilted)=>{ for(let x=t0;x<t1-1e-6;x+=0.25){ const d=Math.min(0.25,t1-x), p=actSolar(cd,W,km,x+d/2,tilted); energySun+=p*d; if(DE&&tilted) de(x).tilt+=p*d; soc=Math.min(1,soc+bat((p-(tilted?2:cd.auxW))*d)/Wh); } };
- for(let i=ST? Math.min(C.segN-1,Math.max(0,C.seg.indexOf(C.segAt(km)))) : 0;i<C.segN&&km<C.total-1e-6;){
+ const UK=pl.untilKm;   /* 途中で止める (戦略 F の区切り): この km に着いたら、続きに必要な状態を返す (ST に渡せば続きから走れる) */
+ for(let i=ST? (ST.i!=null? ST.i : Math.min(C.segN-1,Math.max(0,C.seg.indexOf(C.segAt(km))))) : 0;i<C.segN&&km<C.total-1e-6;){
+  if(UK!=null&&km>=UK-1e-6) return {part:true,ok:false,why:"",km,minSoc,state:{abs,km,soc,i,csI,dcDone,csRem,tbDone},eUse:energyUse/1000,eSun:energySun/1000,stormStop,trace:tr,dayKm};
   const day=Math.floor(abs/24), h=abs-day*24;
   if(day>=(NR?9:6)&&!(h<8)){ why="Day6 17 時までにゴールできない"; missMin=(C.total-km)/Math.max(40,moving>0?km/moving:60)*60; missAt=-1; break; }
   const hEnd=(pl.endH&&pl.endH[day+1])||17;   // その日の走行の終わり (例: 出発が遅れた日は後ろにずれる)
@@ -123,7 +125,7 @@ function run(cd,pl,trace){
   if(sm&&abs+dt>sm.start&&abs<sm.start+sm.dur){ const gust= abs<sm.start+0.05? sm.max : sm.max*0.8; if(rollRisk(gust,v/3.6)>=1){ why="突風で横転・コースアウト"; km+=0; break; } }
   // その年の実際の突風 (再解析の最大瞬間風速 × 倍率) の、道に直角な成分: 方針が警告で止まるなら止まって待つ、走り続けて危険度が 1 を超えたら横転
   if(W.wg&&!NR&&!pl.noGust){ const th=abs+C.dayOff*24, gc=wx(W,"wg",km,th)*cd.gustK*(C.gustCal||1)*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)), rk=rollRisk(gc,v/3.6);
-   if(pl.stormLead>0&&rk>=ROLL_HIST*0.8&&!FX){ const t1=Math.floor(abs)+1; charge(abs,t1,false); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
+   if(pl.stormLead>0&&rk>=ROLL_HIST*0.8&&(!FX||pl.fxGustStop)){ const t1=Math.floor(abs)+1; charge(abs,t1,false); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
    if(rk>=ROLL_HIST){ why="突風で横転・コースアウト"; break; } }
   const dtT=dt*KT();   /* 加減速・減速の手前などで実際にかかる時間 (エンジンとの合わせ込み)。その間も発電する */
   soc+=bat(pNow*dtT-pD*dt)/Wh; energyUse+=pD*dt; energySun+=pNow*dtT; soc=Math.min(1,soc); if(DE){ const q=de(abs); q.mv+=pNow*dtT; q.load+=pD*dt; }
@@ -135,7 +137,7 @@ function run(cd,pl,trace){
   if(!dcDone&&km>=C.dc){ dcDone=true; charge(abs,abs+C.dcMin/60,true); abs+=C.dcMin/60; }
   while(csI<C.cs.length&&km>=C.cs[csI].km){ const c=C.cs[csI]; if(!NR&&abs>c.close){ why="CS の締め切りに遅れた"; missMin=(abs-c.close)*60; missAt=csI; break; }
    if(!NR&&csI===0&&abs>sunset(s.lat,s.lon,C.doy0)){ why="Day1 の日没までに Katherine に着けない"; missMin=(abs-sunset(s.lat,s.lon,C.doy0))*60; missAt=0; break; }
-   const stay=0.5+(cd.csWait+pl.csExtra)/60, dEnd=Math.floor(abs/24)*24+((pl.endH&&pl.endH[Math.floor(abs/24)+1])||17);   /* 17 時に CS の計時は止まり、残りは翌朝 8 時から */
+   const stay=0.5+(cd.csWait+(pl.csExtraArr? (pl.csExtraArr[csI]||0) : pl.csExtra))/60, dEnd=Math.floor(abs/24)*24+((pl.endH&&pl.endH[Math.floor(abs/24)+1])||17);   /* 17 時に CS の計時は止まり、残りは翌朝 8 時から */
    if(abs+stay>dEnd){ const pre=Math.max(0,dEnd-abs); if(pre>0) charge(abs,dEnd,!C.csFlat); abs=Math.max(abs,dEnd); csRem=stay-pre; } else { charge(abs,abs+stay,!C.csFlat); abs+=stay; } csI++; }   /* C.csFlat: CS では傾けられない (平置きのまま) */
   if(why) break; }
  const ok=!why&&km>=C.total-1e-6&&abs<=5*24+((pl.endH&&pl.endH[6])||17)+1e-6; if(!ok&&!why) why="Day6 17 時までにゴールできない";
