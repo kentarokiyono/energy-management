@@ -9,10 +9,11 @@
 let C=null;   // 事前計算 (ゲーム側から 1 回だけ受け取る)
 const D2R=Math.PI/180;
 /* その年の突風 (再解析 BARRA-C2 の 1 時間の最大) で横転・コースアウトとみなす危険度。2025 年の実車の走り (時刻つきのログ) で決めた:
- Day1〜5 は最大 0.92 (Day3 km 1565) で無事、Day6 の事故の地点 (km 2833.6・Crystal Brook の近く、14:45 ごろ。突風 24.4 m/s (物差しをそろえた値)・横風 21 m/s・75 km/h) は 1.26 で
- 突風にあおられてコースアウト (約 10 km 前の他チームも横転) → 1.2。
+ Day1〜5 は最大 0.92 (Day3 km 1565) で無事。Day6 (強風で公式に 45 分遅れの 8:45 出発、10 km ごとの時刻の記録) は km 2600 (10:34) 1.26・km 2754 (13:38) 1.38 を無事に通り、
+ 事故の地点 (km 2833.6・Crystal Brook の近く、14:45 ごろ) の手前 km 2825 (14:41) で 1.60 → 突風にあおられてコースアウト (約 10 km 前の他チームも横転)。
+ 無事の最大 1.38 と事故の 1.60 の間 → 1.45。
  局地的な暴風雨 (突風を直接与える) は 1 のまま */
-const ROLL_HIST=1.2;
+const ROLL_HIST=1.45;
 function sunPos(lat,lon,doy,clockH){ const B=2*Math.PI*(doy-81)/364, eot=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B), solarH=clockH+(4*(lon-142.5)+eot)/60, g=2*Math.PI/365*(doy-1);
  const dl=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g), la=lat*D2R, ha=(solarH-12)*15*D2R;
  const s=Math.sin(la)*Math.sin(dl)+Math.cos(la)*Math.cos(dl)*Math.cos(ha); return Math.asin(Math.max(-1,Math.min(1,s))); }
