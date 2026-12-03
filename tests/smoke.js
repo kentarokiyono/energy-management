@@ -500,11 +500,13 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   await p.context().close(); await b2.close(); }
  // ---- 戦略の先読みと実際の走行 (Engine.step) が一致する・天気番号で同じ天気・空が描画距離の内側 ----
  { const p=await newPage(b,base);
-  const r=await p.evaluate(()=>{ P.mode="race"; P.event=false; P.fcErr="off"; P.crewProc=false; startGame(); View.update=()=>{};
+  /* 運転: 速度の差に対してゆっくりアクセルを動かす (1 秒あたり 0.01)。強く動かすと (0.04) 速度が上下してブレーキ (回生) を多く使い、
+   電池の差が 0.8〜1.0 % に増える (式のずれではなく運転の差)。不具合・バースト (ランダム) は止める: 補機 +150 W の不具合が起きると差が約 6 % になる */
+  const r=await p.evaluate(()=>{ P.mode="race"; P.event=false; P.fcErr="off"; P.crewProc=false; PRO.faultScale=0; startGame(); View.update=()=>{};
    const es=Engine.st; es.weatherPlan=[]; es.stormPlan=null; es.hour=es.gridStartH+0.001; const V=70, out=[];
    const sim=Strategy.simulate(V,{abs:(es.day-1)*24+es.hour,km:0,soc:es.soc,floor:-9,trace:true}), at=(km)=>sim.trace.find(t=>t[0]>=km);
    let n=0, next=50; while(es.km<150&&n<100000){ n++; const tgt=Math.min(V,speedLimitAt(es.km))/3.6;
-    es.throttleSet=clamp(es.throttleSet+(tgt-es.v)*0.08,0,1); es.brakeRegen=es.v>tgt+1.5?0.3:0; Engine.step(2,2);
+    es.throttleSet=clamp(es.throttleSet+(tgt-es.v)*0.02,0,1); es.brakeRegen=es.v>tgt+1.5?0.3:0; Engine.step(2,2);
     if(es.km>=next){ out.push([next,es.soc,at(next)[2]]); next+=50; } }
    return {out,sky:View.skyDome.geometry.parameters.radius<View.camera.far}; });
   const d=Math.max(...r.out.map(x=>Math.abs(x[1]-x[2])));
