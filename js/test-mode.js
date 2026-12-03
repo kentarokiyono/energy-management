@@ -180,7 +180,7 @@ if(this.kind==="circuit"&&this.trackPts){ const n=this.trackN, P=this.trackPts, 
  const fx=Math.sin(this.heading), fz=-Math.cos(this.heading), yF=hY(this.x+fx*df,this.z+fz*df), yR=hY(this.x-fx*dr,this.z-fz*dr);
  if(Number.isFinite(yF)&&Number.isFinite(yR)){ slopeA=Math.atan2(yF-yR,df+dr); carY=yR+(yF-yR)*dr/(df+dr); } }
 this.pitchS=S.th;   // サスペンションの計算 (機首上げ +)
-this.car.position.set(this.x,carY+S.z,this.z);
+this.car.position.set(this.x,carY+S.z+(View.carDY||0),this.z);
 if(typeof Skid!=="undefined"){ const slid=this.v>2||Math.abs(T.vy||0)>1;   // タイヤ痕 (コースで滑る)・轍 (コースの外の土を転がる)
  Skid.frame(this.scene,this.x,carY,this.z,this.heading,slid&&!offTrack? es.tireW : null,Skid.kOf);
  Ruts.frame(this.scene,this.x,carY,this.z,this.heading,offTrack? (es.tireW||Tire.params().wh) : null,Ruts.kOfSink(0)); }

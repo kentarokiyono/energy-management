@@ -154,7 +154,10 @@ g.userData.canopy=Y.canopy; g.userData.upperTilt=Y.tilt;
 // 車輪 (諸元にある場合): [x, z(車体中心基準, 前方 -), 半径, 幅]
 if(SB&&SB.wheels){ g.userData.wheels=[];
  for(const [x,z,r,w] of SB.wheels){ const wg=new THREE.Group(); wg.position.set(x,r,z); wg.add(this.mkWheel(r,w||0.1,x<0?-1:1));
-  g.add(wg); g.userData.wheels.push({g:wg,r,front:z<0}); } }
+  g.add(wg); g.userData.wheels.push({g:wg,r,front:z<0}); }
+ // 実車の外形 (STL のタイヤの位置が分かるとき): 車輪を形のタイヤの位置へ (7 cm 上・前後) 置き、車全体を 7 cm 下げて接地させる
+ const WF=g.userData.yMesh&&typeof YataMesh!=="undefined"? YataMesh.wheelFit(SB.wheels) : null; this.carDY=0;
+ if(WF){ g.userData.wheels.forEach((w,i)=>{ w.dy=WF[i].dy; w.g.position.z=WF[i].z; w.g.position.y=w.r+w.dy; }); this.carDY=-0.07; } }
 // ---- コックピット内装(ドライバーカメラで体感) ----
 const cock=new THREE.Group();
 // カーボン調 (2x2 綾織) の質感: 濃いグレー〜黒
@@ -300,10 +303,14 @@ if(g.userData.yMesh){ try{ YataMesh.snap(body,g.userData.yMesh.hull); }catch(e){
 if(rcLens.length){ body.updateMatrixWorld(true); const hm=[]; body.traverse(o=>{ if(o.isMesh&&o.visible&&!rcLens.includes(o)&&o.geometry&&o.geometry.type==="BufferGeometry"&&!(o.material&&o.material.colorWrite===false)) hm.push(o); });
  const rc=new THREE.Raycaster();
  for(const ln of rcLens){ const p0=ln.position.clone(); let h=null;
-  for(const dy of [0,-0.015,0.015,-0.03,0.03]){ rc.set(body.localToWorld(new THREE.Vector3(p0.x,p0.y+dy,p0.z+1.5)),new THREE.Vector3(0,0,-1).transformDirection(body.matrixWorld));
-   const q=rc.intersectObjects(hm,false)[0]; if(q&&Math.abs(body.worldToLocal(q.point.clone()).z-p0.z)<0.12){ h=q; h.dy=dy; break; } }   // 後端の面に当たったものだけ (奥まで抜けたものは使わない)
+  // 実車の外形 (STL) のときは後端の形が諸元と少し違うので、上下・内側へ広く探す (レンズの幅の半分が面に収まる所)
+  const DY=g.userData.yMesh? [0,-0.015,0.015,-0.03,0.03,-0.045,0.045,-0.06,0.06] : [0,-0.015,0.015,-0.03,0.03], DX=g.userData.yMesh? [0,0.02,0.04,0.06,0.08,0.1,0.12,0.15] : [0], ZT=g.userData.yMesh? 0.3 : 0.12, hw=(ln.geometry.parameters.width||0.18)/2, sg=Math.sign(p0.x)||1;
+  const hit=(x,y)=>{ rc.set(body.localToWorld(new THREE.Vector3(x,y,p0.z+1.5)),new THREE.Vector3(0,0,-1).transformDirection(body.matrixWorld)); const q=rc.intersectObjects(hm,false)[0]; return q&&Math.abs(body.worldToLocal(q.point.clone()).z-p0.z)<ZT? q : null; };
+  search: for(const dx of DX) for(const dy of DY){ const x=p0.x-sg*dx, q=hit(x,p0.y+dy); if(!q) continue;   // 後端の面に当たったものだけ (奥まで抜けたものは使わない)
+   if(g.userData.yMesh&&!(hit(x+sg*hw,p0.y+dy)&&hit(x-sg*hw,p0.y+dy))) continue;   // レンズの両端も後端の面の上
+   h=q; h.dy=dy; h.x=x; break search; }
   ln.geometry.dispose(); ln.geometry=new THREE.BoxGeometry(ln.geometry.parameters.width,0.03,0.008); ln.quaternion.identity();   // 薄いレンズ。常に真後ろへ向ける
-  if(h){ const p=body.worldToLocal(h.point.clone()); ln.position.set(p0.x,p0.y+h.dy,p.z+0.004);
+  if(h){ const p=body.worldToLocal(h.point.clone()); ln.position.set(h.x!=null? h.x : p0.x,p0.y+h.dy,p.z+0.004);
    if(h.object.userData.upper){ h.object.updateMatrixWorld(true); h.object.attach(ln); } } } }   // アッパーカウルの後端に付くものは、傾けたときも一緒に動く
 if(typeof Glare!=="undefined") Glare.build(g);   // 灯火のグレア
 g.userData.body=body; if(typeof SuspMesh!=="undefined") SuspMesh.build(g);   // サスペンションの部品 (車体を透かすと見える)
@@ -1088,7 +1095,7 @@ if(typeof Skid!=="undefined"){ const gy=carY+(this.sink||0)*0.8, slid=es.v>2||Ma
 if(typeof PushCrew!=="undefined"&&(this.pushOn||PushCrew.g)) PushCrew.update(this.scene,!!this.pushOn,this.cx,carY+(this.sink||0)*0.8,this.cz,this.ch,es.v,carDims()[0],dtR);   // 砂に埋まったとき、押し出すクルー
 const nx=Math.cos(pHere.h), nz=Math.sin(pHere.h);
 const hCar=this.ch;
-this.car.position.set(this.cx, carY, this.cz);
+this.car.position.set(this.cx, carY+(this.carDY||0), this.cz);
 this.car.rotation.y=-hCar;
 if(this.car.userData.wheels) this.car.userData.wheels.forEach((w,i)=>{   // 車輪の回転と前輪の舵角
  w.spin=((w.spin||0)+vv*dtR/w.r)%(Math.PI*2); w.g.rotation.order="YZX";
