@@ -16,7 +16,7 @@ const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm")
 const ROOT=path.dirname(__dirname);
 const A={}; for(let i=2;i<process.argv.length;i++){ const a=process.argv[i]; if(a.startsWith("--")){ const k=a.slice(2), v=process.argv[i+1]; if(v==null||v.startsWith("--")) A[k]=true; else { A[k]=v; i++; } } }
 if(A.help||A.h){ console.log(fs.readFileSync(__filename,"utf8").split("*/")[0].replace(/^[\s\S]*?\/\*/,"")); process.exit(0); }
-const W=26, WHY=["","電池切れ","Day6 17 時までにゴールできない","暴風雨で横転","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
+const W=26, WHY=["","電池切れ","Day6 17 時までにゴールできない","突風で横転・コースアウト","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
 const N=Math.max(100,Math.round(+A.runs||100000)), K0=Math.max(2,Math.round(+A.pols||200)), thr=+A.thr||0.9, nT=Math.max(1,Math.round(+A.threads||Math.max(1,os.cpus().length-1)));
 const fmtH=(a)=>{ if(!Number.isFinite(a)) return "―"; const d=Math.floor(a/24)+1, h=a-(d-1)*24; return `D${d} ${Math.floor(h)}:${String(Math.floor(h%1*60)).padStart(2,"0")}`; };
 

@@ -27,7 +27,7 @@ const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm")
 const ROOT=path.dirname(__dirname);
 const A={}; for(let i=2;i<process.argv.length;i++){ const a=process.argv[i]; if(a.startsWith("--")){ const k=a.slice(2), v=process.argv[i+1]; if(v==null||v.startsWith("--")) A[k]=true; else { A[k]=v; i++; } } }
 if(A.help||A.h){ console.log(fs.readFileSync(__filename,"utf8").split("*/")[0].replace(/^[\s\S]*?\/\*/,"")); process.exit(0); }
-const W=26, WHY=["","電池切れ","Day6 17 時までにゴールできない","暴風雨で横転","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
+const W=26, WHY=["","電池切れ","Day6 17 時までにゴールできない","突風で横転・コースアウト","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
 const I=(k,d)=>Math.max(1,Math.round(+A[k]||d));
 const K=I("pols",120), M1=I("m1",400), TOP=I("top",8), M1B=I("m1b",1500), M2=I("m2",4000), nT=I("threads",Math.max(1,os.cpus().length));
 const [lv0,lv1,lvS]=String(A.levels||"0.80:1.20:0.02").split(":").map(Number);

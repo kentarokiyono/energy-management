@@ -3,14 +3,15 @@
  1 本 = ある条件 (天気の年・揺らぎ・予報のずれ・車両・レース) で、ある方針 (走り方) が Darwin → Adelaide を走った結果。
  2 km の区間ごとに: その時刻・地点の実際の天気から発電、走行電力の表 (速度 × 勾配) と向かい風から消費、電池を進める。
  CS (30 分 + 待ち + 方針の追加充電、傾けて充電)、ドライバー交代 (5 分)、17 時に止まり日没まで・朝 6:15 から 8 時まで傾けて充電。
- 失敗: 電池切れ・CS の締め切り・Katherine に Day1 の日没まで・Day6 17 時までにゴールできない (土曜は Port Augusta より南を走れない)・暴風雨で横転。
+ 失敗: 電池切れ・CS の締め切り・Katherine に Day1 の日没まで・Day6 17 時までにゴールできない (土曜は Port Augusta より南を走れない)・突風で横転・コースアウト。
  方針: 1〜3 時間ごと (と朝) に、予報 (ずれ入り) で「電池の下限を割らずにゴールまで走れる一番速い一定速度」を見積もる (締め切りに間に合うかは走った結果で判定)。
   区間の速度 = その速度 × 勾配の調整 × 曇りの減速 × 満充電の上げ。制限速度・モーターの上限で切る。暴風雨は前縁の何分前に止まるか */
 let C=null;   // 事前計算 (ゲーム側から 1 回だけ受け取る)
 const D2R=Math.PI/180;
-/* その年の突風 (再解析) で横転とみなす危険度: 再解析の突風は地点・1 時間の平均的な値なので、実車が横転しなかった値より上に置く
- (2025 年 Day3 の実車の走り: 再解析の突風で 1.36 でも横転していない)。局地的な暴風雨 (突風を直接与える) は 1 のまま */
-const ROLL_HIST=1.5;
+/* その年の突風 (再解析 BARRA-C2 の 1 時間の最大) で横転・コースアウトとみなす危険度。2025 年の実車の走り (時刻つきのログ) で決めた:
+ Day1〜5 は最大 0.92 (Day3 km 1565) で無事、Day6 km 2831 の 14〜15 時 (突風 26.4 m/s・横風 20〜22 m/s・75 km/h) は 1.14〜1.38 で突風にあおられてコースアウト → 1.2。
+ 局地的な暴風雨 (突風を直接与える) は 1 のまま */
+const ROLL_HIST=1.2;
 function sunPos(lat,lon,doy,clockH){ const B=2*Math.PI*(doy-81)/364, eot=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B), solarH=clockH+(4*(lon-142.5)+eot)/60, g=2*Math.PI/365*(doy-1);
  const dl=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g), la=lat*D2R, ha=(solarH-12)*15*D2R;
  const s=Math.sin(la)*Math.sin(dl)+Math.cos(la)*Math.cos(dl)*Math.cos(ha); return Math.asin(Math.max(-1,Math.min(1,s))); }
@@ -108,11 +109,11 @@ function run(cd,pl,trace){
   const dt=s.len/v, pAir=airExtra(cd,W,km,abs,s,v);
   const pD=(pDrive(v,g)*cd.lossK+pAir+cd.auxD)*KL(km);
   // 暴風雨の中を走っている: 横転の判定 (いちばん強い突風)
-  if(sm&&abs+dt>sm.start&&abs<sm.start+sm.dur){ const gust= abs<sm.start+0.05? sm.max : sm.max*0.8; if(rollRisk(gust,v/3.6)>=1){ why="暴風雨で横転"; km+=0; break; } }
+  if(sm&&abs+dt>sm.start&&abs<sm.start+sm.dur){ const gust= abs<sm.start+0.05? sm.max : sm.max*0.8; if(rollRisk(gust,v/3.6)>=1){ why="突風で横転・コースアウト"; km+=0; break; } }
   // その年の実際の突風 (再解析の最大瞬間風速 × 倍率) の、道に直角な成分: 方針が警告で止まるなら止まって待つ、走り続けて危険度が 1 を超えたら横転
   if(W.wg&&!NR&&!pl.noGust){ const th=abs+C.dayOff*24, gc=wx(W,"wg",km,th)*cd.gustK*(C.gustCal||1)*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)), rk=rollRisk(gc,v/3.6);
    if(pl.stormLead>0&&rk>=ROLL_HIST*0.8&&!FX){ const t1=Math.floor(abs)+1; charge(abs,t1,false); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
-   if(rk>=ROLL_HIST){ why="暴風雨で横転"; break; } }
+   if(rk>=ROLL_HIST){ why="突風で横転・コースアウト"; break; } }
   const dtT=dt*KT();   /* 加減速・減速の手前などで実際にかかる時間 (エンジンとの合わせ込み)。その間も発電する */
   soc+=bat(pNow*dtT-pD*dt)/Wh; energyUse+=pD*dt; energySun+=pNow*dtT; soc=Math.min(1,soc); if(DE){ const q=de(abs); q.mv+=pNow*dtT; q.load+=pD*dt; }
   if(soc<minSoc) minSoc=soc;
@@ -168,5 +169,5 @@ self.onmessage=(e)=>{ const m=e.data;
   C.cal=cal0; self.postMessage({t:"probe",id:m.id,buf:out},[out.buffer]); return; }
  if(m.t==="trace"){ const cr=rnd(m.condSeed), cd=m.cond||sampleCond(cr,m.R,m.years); const res=run(cd,m.pol,true); delete cd._c; delete cd._a; self.postMessage({t:"trace",id:m.id,res,cond:cd}); return; }
 };
-const WHY=["","電池切れ","Day6 17 時までにゴールできない","暴風雨で横転","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
+const WHY=["","電池切れ","Day6 17 時までにゴールできない","突風で横転・コースアウト","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
 const CKEYS=["year","solarK","daySd","late","fcLv","storm","stormMax","windK","tOff","effK","lossK","cdaK","batK","auxD","grid","csWait","gustK"];

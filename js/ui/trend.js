@@ -9,7 +9,7 @@
  天気: 2005〜2025 年の大会時期の実際の天気 (js/data/weather-hist.js、使うときだけ読み込む) */
 const Trend={
  W:26, segKm:0.25 /* 区間の長さ [km]: 勾配 (標高は 25 m ごと)・制限速度・天気を見る細かさ。2 km → 0.5 km で走行時間 −20 分、0.5 → 0.25 km で −6 分 (計算は 2 km の約 2 倍の時間) */, CK:["year","solarK","daySd","late","fcLv","storm","stormMax","windK","tOff","effK","lossK","cdaK","batK","auxD","grid","csWait","gustK"],
- WHY:["","電池切れ","Day6 17 時までにゴールできない","暴風雨で横転","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"],
+ WHY:["","電池切れ","Day6 17 時までにゴールできない","突風で横転・コースアウト","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"],
  /* 変える要素 (条件): 既定の範囲。fix を入れると固定 */
  COND:{
   solarK:{label:"1 日の日射量 (ルート平均。過去の天気の平均 5.63)",min:0.92,max:1.04,unit:"×",ab:{u:"kWh/m²/日",base:()=>Trend.GHI_DAY,dp:2},g:"天気"},
