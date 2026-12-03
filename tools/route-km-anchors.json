@@ -1,0 +1,522 @@
+[
+ {
+  "km": 38.7,
+  "lat": -12.605935,
+  "lon": 131.07361,
+  "name": "Elizabeth River | Elizabeth River Bridge over road Straigh",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 86.0,
+  "lat": -13.01383,
+  "lon": 131.122591,
+  "name": "Coomalie Creek | Coomalie Creek Bridge – Road works",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 129.0,
+  "lat": -13.33984,
+  "lon": 131.212095,
+  "name": "鉄道 | Bridge over train tracks",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 223.0,
+  "lat": -13.81423,
+  "lon": 131.83194,
+  "name": "Kakadu Highway",
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 252.0,
+  "lat": -14.032745,
+  "lon": 131.944333,
+  "name": "Cullen River | Cullen River bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 258.0,
+  "lat": -14.070932,
+  "lon": 131.97712,
+  "name": "Fergusson River | Fergusson River",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 305.0,
+  "lat": -14.408306,
+  "lon": 132.199715,
+  "name": "鉄道 | Railway bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 314.0,
+  "lat": -14.461571,
+  "lon": 132.258436,
+  "name": "Katherine River | Katherine River Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 321.8,
+  "lat": -14.4817259,
+  "lon": 132.3236386,
+  "name": "Katherine CS1 計量所の入口",
+  "src": "fetch_osm_towns.py",
+  "exact": true
+ },
+ {
+  "km": 358.0,
+  "lat": -14.622092,
+  "lon": 132.595214,
+  "name": "King River | King River Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 587.0,
+  "lat": -16.30667,
+  "lon": 133.38498,
+  "name": "Carpentaria Highway",
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 623.0,
+  "lat": -16.62178,
+  "lon": 133.36751,
+  "name": "Buchanan Highway",
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 895.0,
+  "lat": -18.888154,
+  "lon": 134.083652,
+  "name": "Morphett Creek | Morphett Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 913.0,
+  "lat": -19.022585,
+  "lon": 134.140631,
+  "name": "Attack Creek | Attack Creek Rest Area bridge Good Camp",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 926.0,
+  "lat": -19.135888,
+  "lon": 134.167641,
+  "name": "Hayward Creek | Hayward Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 933.0,
+  "lat": -19.200801,
+  "lon": 134.16861,
+  "name": "Gibson Creek | Gibson Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 942.0,
+  "lat": -19.274863,
+  "lon": 134.183762,
+  "name": "Phillip Creek | Phillip Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 961.0,
+  "lat": -19.44004,
+  "lon": 134.20806,
+  "name": "Barkly Highway",
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 974.0,
+  "lat": -19.562847,
+  "lon": 134.220478,
+  "name": "Tennant Creek | Tennant Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 987.62,
+  "lat": -19.65664,
+  "lon": 134.18762,
+  "name": "Kathleen Street",
+  "src": "OSRM nearest",
+  "exact": true
+ },
+ {
+  "km": 1030.0,
+  "lat": -20.033975,
+  "lon": 134.209622,
+  "name": "Edinburgh Creek | Edinburgh Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1064.0,
+  "lat": -20.335778,
+  "lon": 134.234928,
+  "name": "McLaren Creek | McLaren Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1075.0,
+  "lat": -20.432196,
+  "lon": 134.246952,
+  "name": "Bonney Creek | Bonney Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1082.0,
+  "lat": -20.495435,
+  "lon": 134.251301,
+  "name": "Dixon Creek | Dixon Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1172.0,
+  "lat": -21.243461,
+  "lon": 134.118868,
+  "name": "Taylor Creek | Taylor Creek Rest Area Satellite + Toile",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1213.0,
+  "lat": -21.533999,
+  "lon": 133.884745,
+  "name": "Barrow Creek | Barrow Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1427.0,
+  "lat": -23.1323,
+  "lon": 133.69977,
+  "name": "Plenty Highway",
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 1437.0,
+  "lat": -23.205553,
+  "lon": 133.759779,
+  "name": "Burt Creek | Burt Creek Warburton memorial",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1441.0,
+  "lat": -23.259846,
+  "lon": 133.774197,
+  "name": "Harry Creek | Harry Creek",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1448.0,
+  "lat": -23.305727,
+  "lon": 133.788674,
+  "name": "McGrath Creek | McGrath Creek",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1488.0,
+  "lat": -23.646876,
+  "lon": 133.862205,
+  "name": "Charles River | Charles River Geoff Mott Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1507.0,
+  "lat": -23.799831,
+  "lon": 133.861434,
+  "name": "鉄道 | Railway Crossing Overpass bridge CAUTION",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1510.0,
+  "lat": -23.817354,
+  "lon": 133.842587,
+  "name": "Roe Creek | Roe Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1538.0,
+  "lat": -24.002564,
+  "lon": 133.661243,
+  "name": "Orange Creek | Orange Creek Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1588.0,
+  "lat": -24.352346,
+  "lon": 133.435826,
+  "name": "Hugh River | Hugh River Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1614.0,
+  "lat": -24.505693,
+  "lon": 133.262693,
+  "name": "Maloney Creek | Maloney Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1620.0,
+  "lat": -24.552907,
+  "lon": 133.238749,
+  "name": "Finke River | Finke River Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1644.0,
+  "lat": -24.751375,
+  "lon": 133.186807,
+  "name": "Palmer River | Palmer River Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1664.0,
+  "lat": -24.929237,
+  "lon": 133.196577,
+  "name": "Salt Creek | Salt Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1694.0,
+  "lat": -25.19928,
+  "lon": 133.20204,
+  "name": "Lasseter Highway",
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 1755.0,
+  "lat": -25.72283,
+  "lon": 133.267952,
+  "name": "Kalamurta Creek | Kalamurta Creek On left good campsite",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1840.0,
+  "lat": -26.444842,
+  "lon": 133.253926,
+  "name": "Eateringinna Creek | Eateringinna Creek Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1862.0,
+  "lat": -26.638822,
+  "lon": 133.27813,
+  "name": "Agnes Creek | Agnes Creek Parking on left Good camping",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1881.0,
+  "lat": -26.798537,
+  "lon": 133.327959,
+  "name": "Tarcoonyinna Creek | Tarcoonyinna Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1886.0,
+  "lat": -26.842032,
+  "lon": 133.342222,
+  "name": "鉄道 | Railway bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1905.0,
+  "lat": -26.986742,
+  "lon": 133.412805,
+  "name": "Indulkana Creek | Indulkana Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 1995.0,
+  "lat": -27.650352,
+  "lon": 133.910002,
+  "name": "Wintinna Creek | Wintinna Creek",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2000.0,
+  "lat": -27.682157,
+  "lon": 133.945086,
+  "name": "Tower Creek | Tower Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2015.0,
+  "lat": -27.795582,
+  "lon": 134.019648,
+  "name": "Apreetinna Creek | Apreetinna Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2092.0,
+  "lat": -28.451766,
+  "lon": 134.200144,
+  "name": "Pootnoura Creek Channel 3 | Pootnoura Channel No 3 bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2097.0,
+  "lat": -28.493073,
+  "lon": 134.208021,
+  "name": "Pootnoura Creek Channel 2 | Pootnoura Channel No: bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2098.0,
+  "lat": -28.504563,
+  "lon": 134.218705,
+  "name": "Pootnoura Creek Channel 1 | Pootnoura Channel No: bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2158.0,
+  "lat": -28.88213,
+  "lon": 134.625097,
+  "name": "Cottonbush Creek | Cottonbush Creek Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2180.0,
+  "lat": -29.01737,
+  "lon": 134.75602,
+  "name": "Hutchison Street",
+  "src": "OSRM nearest",
+  "exact": false
+ },
+ {
+  "km": 2252.0,
+  "lat": -29.55219,
+  "lon": 135.06739,
+  "name": "Brumby Creek | Brumby Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2285.0,
+  "lat": -29.833142,
+  "lon": 135.123277,
+  "name": "Old Peake Creek | Old Peake Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2288.0,
+  "lat": -29.858018,
+  "lon": 135.122979,
+  "name": "Dresley Creek | Dresley Creek bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2446.0,
+  "lat": -31.055523,
+  "lon": 135.824112,
+  "name": "鉄道 | Railway bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2608.0,
+  "lat": -31.679305,
+  "lon": 137.17128,
+  "name": "Woocalla Creek | Woocalla Creek Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2722.0,
+  "lat": -32.503346,
+  "lon": 137.781448,
+  "name": "鉄道 | Bridge Rail crossing",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2766.0,
+  "lat": -32.843321,
+  "lon": 137.981531,
+  "name": "Mambray Creek | Mambray Creek Rest Area On left",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2785.0,
+  "lat": -33.001356,
+  "lon": 138.007154,
+  "name": "Baroota Creek | Bridge Baroota Creek",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2829.0,
+  "lat": -33.349197,
+  "lon": 138.177952,
+  "name": "Crystal Brook | Crystal Brooke Creek Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2839.0,
+  "lat": -33.436004,
+  "lon": 138.152729,
+  "name": "Broughton River | Broughton River bridge",
+  "src": "OSM crossing",
+  "exact": false
+ },
+ {
+  "km": 2991.0,
+  "lat": -34.639393,
+  "lon": 138.531508,
+  "name": "Gawler River | Gawler River Bridge",
+  "src": "OSM crossing",
+  "exact": false
+ }
+]

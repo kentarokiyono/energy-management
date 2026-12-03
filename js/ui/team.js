@@ -5,12 +5,12 @@
  ・P.csTilt: CS (30 分の停車) で傾けて充電できるか。ゲーム本戦・戦略・傾向が共通で使う
  ・P.drivers: ドライバーの名前 (1 人目・2 人目) */
 const Team={
- tab:"veh", TABS:[["veh","車両","car"],["sus","足回り","sliders"],["real","実車との比","activity"],["cal","合わせ込み","sliders"],["ops","運用","sun"],["drv","ドライバー","users"]],
+ tab:"veh", TABS:[["veh","車両","car"],["sus","足回り","sliders"],["real","実車との比","activity"],["cal","合わせ込み","sliders"],["ops","運用","sun"],["drv","ドライバー","users"],["imp","実車データ","upload"]],
  el(){ let e=document.getElementById("team");
   if(!e){ e=document.createElement("div"); e.id="team"; e.className="fixed inset-0 z-50 hidden items-center justify-center";
    e.innerHTML=`<div class="card2 team-card"><div class="hd"><span class="lb">Vehicle &amp; Team</span><button class="btn ana-sm" onclick="Team.close()">${this.ic("x")}閉じる</button></div>
     <h2>車両・チームの設定</h2><div class="seg team-tabs">${this.TABS.map(([k,l,i])=>`<button type="button" data-t="${k}">${this.ic(i)}${l}</button>`).join("")}</div>
-    <div class="team-body"><div class="team-pane" data-p="veh"><div class="team-src" id="team-veh-src"></div><div id="team-veh"></div></div><div class="team-pane" data-p="sus"></div><div class="team-pane" data-p="real"></div><div class="team-pane" data-p="cal"></div><div class="team-pane" data-p="ops"></div><div class="team-pane" data-p="drv"></div></div></div>`;
+    <div class="team-body"><div class="team-pane" data-p="veh"><div class="team-src" id="team-veh-src"></div><div id="team-veh"></div></div><div class="team-pane" data-p="sus"></div><div class="team-pane" data-p="real"></div><div class="team-pane" data-p="imp"></div><div class="team-pane" data-p="cal"></div><div class="team-pane" data-p="ops"></div><div class="team-pane" data-p="drv"></div></div></div>`;
    document.body.appendChild(e);
    e.querySelector(".team-tabs").addEventListener("click",ev=>{ const b=ev.target.closest("button"); if(b) this.show(b.dataset.t); });
    e.addEventListener("click",ev=>{ if(ev.target===e) this.close(); });
@@ -25,6 +25,7 @@ const Team={
   p.innerHTML=this[t]? this[t]() : ""; },
  when(ts){ if(!ts) return "―"; const d=new Date(ts); return `${d.getMonth()+1}/${d.getDate()}`; },
  row(l,v,src,act){ return `<div class="team-row"><span class="lb">${l}</span><span class="num">${v}</span><span class="dim">${src||""}</span>${act||""}</div>`; },
+ imp(){ return typeof VehImport!=="undefined"? VehImport.pane() : ""; },
  /* ---- 実車との比 ---- */
  real(){ const r=this.realK(), x=(k)=>k!=null&&Number.isFinite(k)? "×"+k.toFixed(3) : "なし";
   const src=r? `${escHtml(r.src||"走行ログ")}${r.date?` (${escHtml(r.date)})`:""} から${r.builtin?" (非公開ファイルの既定)":"、"+this.when(r.ts)}` : "";
@@ -71,6 +72,8 @@ const Team={
  /* ---- 運用 ---- */
  ops(){ setTimeout(()=>this.aiState(),0); return `<label class="chk team-chk"><input type="checkbox" ${P.csTilt!==false?"checked":""} onchange="P.csTilt=this.checked;Team.saved();if(typeof Trend!=='undefined'&&Trend.left)Trend.left()"><i></i>CS (30 分の停車) で傾けて充電する</label>
    <div class="dim team-note">外すと、ゲーム本戦の CS では平置きのまま充電し、戦略・速度の指示・傾向もそれを前提に計算します (朝・夕方は傾ける)。</div>
+   <label class="chk team-chk"><input type="checkbox" ${P.troubleStops?"checked":""} onchange="P.troubleStops=this.checked;Team.saved();if(typeof Trend!=='undefined'&&Trend.left)Trend.left()"><i></i>傾向 (完走率) にトラブルでの停車を入れる</label>
+   <div class="dim team-note">1 日に約 3 分の 2 の確率で 1 回、10〜70 分止まる (2025 年の実車の記録: ハッチの脱落・異音の点検・パンク・電装の不具合。平均すると 1 日約 18 分)。</div>
    <label class="chk team-chk"><input type="checkbox" ${P.crewProc!==false?"checked":""} onchange="P.crewProc=this.checked;const c=document.getElementById('crew-proc');if(c)c.checked=this.checked;Team.saved()"><i></i>乗降手順を実践 (CS・17 時・朝)</label>
    <div class="team-sec">AI (Google Gemini)</div>
    <label class="chk team-chk"><input type="checkbox" ${P.aiOn===true?"checked":""} onchange="P.aiOn=this.checked;Team.saved();Team.aiState()"><i></i>AI を使う (この端末だけ)</label>

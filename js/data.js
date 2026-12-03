@@ -6,7 +6,7 @@ const ROUTE = [
 { name:"Adelaide River",       km:112,  elev:60,  lat:-13.237, lon:131.106, cp:false },
 { name:"Hayes Creek Hill",     km:170,  elev:203, lat:-13.55,  lon:131.4,  cp:false },
 { name:"Pine Creek",           km:226,  elev:190, lat:-13.823, lon:131.835, cp:false },
-{ name:"Katherine (CS1)",      km:322,  elev:108, lat:-14.465, lon:132.264, cp:true  },
+{ name:"Katherine (CS1)",      km:322,  elev:108, lat:-14.4825, lon:132.3255, cp:true  },   // 計量所 (町の中心ではない)
 { name:"Mataranka",            km:420,  elev:130, lat:-14.923, lon:133.066, cp:false },
 { name:"Larrimah",             km:496,  elev:190, lat:-15.575, lon:133.214, cp:false },
 { name:"Daly Waters",          km:590,  elev:210, lat:-16.25,  lon:133.37, cp:false },
@@ -63,7 +63,7 @@ arrayArea:4.0, cellEff:0.24, mpptEff:0.98,
 batteryWh:3027, Cd:0.12, frontal:1.00,
 massDry:190, massDriver:68, Crr:0.004,
 motorMaxA:48, regenStrength:0.5, auxW:35,
-timeScale:60, infiniteBattery:false, nlcStrict:false, crewProc:true, logStepM:50, gfx:"auto", realWeather:true, ffb:"mid", ffbInv:false, ffbTune:{}, susp:{}, xray:false, wheelDeg:900, carLockDeg:900, orders:true, showFps:false, demo60:false, ghost:true, tts:"orders", fcErr:"mid", ordersK:1, pvAltS:"", pvTiltK:1, lossK:1, planLate:false, raceStorm:true, useTargets:false, targetCls:"all", ordersK:1, csTilt:true, realK:null, drivers:[], coffee:true, coffeeSpeed:2, crewNames:{}, aiOn:false, aiModel:"", rearHud:true,
+timeScale:60, infiniteBattery:false, nlcStrict:false, crewProc:true, logStepM:50, gfx:"auto", realWeather:true, ffb:"mid", ffbInv:false, ffbTune:{}, susp:{}, xray:false, wheelDeg:900, carLockDeg:900, orders:true, showFps:false, demo60:false, ghost:true, tts:"orders", fcErr:"mid", ordersK:1, pvAltS:"", pvTiltK:1, lossK:1, planLate:false, raceStorm:true, useTargets:false, targetCls:"all", ordersK:1, csTilt:true, troubleStops:false, realK:null, drivers:[], coffee:true, coffeeSpeed:2, crewNames:{}, aiOn:false, aiModel:"", rearHud:true,
 uiMode:('ontouchstart' in window)?"mobile":"pc",
 };
 const PRO={

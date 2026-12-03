@@ -16,7 +16,7 @@ const SLIDERS = [
 /* 実車諸元の読み込み状態 (手元で開いたときだけ表示。公開サイトでは出さない) */
 function vehStatusHtml(){
  if(VEH.active&&VEH.rev<VEH.revNeed) return '<div class="text-[10px] text-rose-300 mt-1">○ vehicle-private.js が旧版です (rev '+VEH.rev+' / 必要 rev '+VEH.revNeed+')。最新版に置き換えてください</div>';
- if(VEH.active) return '<div class="text-[10px] text-amber-300 mt-1">● 実車諸元を使用中 (rev '+VEH.rev+')</div>';
+ if(VEH.active) return '<div class="text-[10px] text-amber-300 mt-1">● 実車諸元を使用中 (rev '+VEH.rev+(window.__vehPrivStored?'・この端末に保存したもの':'')+')</div>';
  const local=location.protocol==="file:"||location.protocol==="app:"||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
  if(!local) return '';
  const why= window.__vehPrivMissing? 'js/data/vehicle-private.js が見つかりません' : 'vehicle-private.js は読めましたが VEHICLE_PRIVATE がありません';
@@ -50,7 +50,7 @@ buildProUI();
 refreshDerived();
 }
 const PRO_FIELDS=[
-["startSoc","初期SOC (0-1)",0.05],["vFull","満充電電圧 V",0.5],["vEmpty","空電圧 V",0.5],
+["startSoc","初期SOC (0-1)",0.01],["_startV","スタート電圧 V (休止時)",0.1],["vFull","満充電電圧 V",0.5],["vEmpty","空電圧 V",0.5],
 ["rInternal","内部抵抗 Ω (25°C)",0.01],["rWinding","巻線抵抗 Ω",0.01],
 ["ironK1","鉄損 k1 W/(rad/s)",0.01],["ironK2","鉄損 k2",0.0001],["ctrlW","コントローラ待機損 W",1],
 ["battCth","電池熱容量 J/K",1000],["battUA","電池放熱 W/K",0.5],["albedo","地面アルベド",0.01],
@@ -66,13 +66,17 @@ const PRO_FIELDS=[
 ["trainPerHour","ロードトレイン台/h",0.5],["trafficK","一般車両の多さ (0=なし)",0.25],["wildK","動物の多さ (0=なし)",0.25],["faultScale","故障確率係数",0.1],
 ["gridRisk","グリッドリスク係数",0.1],
 ];
+/* スタート電圧は初期 SOC に直して持つ (電圧の範囲・OCV の形は満充電・空電圧と js/physics.js の OCV_TBL)。電圧の範囲を変えたら SOC の側を保つ */
+function setProField(k,v){ if(!Number.isFinite(v)) return;
+ if(k==="_startV") PRO.startSoc=Math.round(socFromVoc(v)*1000)/1000; else if(k==="startSoc") PRO.startSoc=Math.max(0,Math.min(1,v)); else PRO[k]=v;
+ Settings.save(); if(k==="_startV"||k==="startSoc"||k==="vFull"||k==="vEmpty") buildProUI(); }
 function buildProUI(){
 const g=document.getElementById("pro-grid"); if(!g) return;
 g.innerHTML=PRO_FIELDS.map(([k,label,step])=>
 `<label class="flex justify-between items-center gap-1"><span class="text-cyan-100/60">${label}</span>
-<input type="number" step="${step}" value="${PRO[k]}" data-pro="${k}"
+<input type="number" step="${step}" value="${k==="_startV"? VOC(PRO.startSoc).toFixed(1) : PRO[k]}" data-pro="${k}"
 class="bg-slate-900 border border-cyan-900 rounded px-1 py-0.5 w-20 text-right mono"
-onchange="PRO[this.dataset.pro]=parseFloat(this.value);Settings.save()"></label>`).join("")
+onchange="setProField(this.dataset.pro,parseFloat(this.value))"></label>`).join("")
 + `<label class="flex items-center gap-2 col-span-2 md:col-span-4 text-amber-300 mt-1">
 <input type="checkbox" ${PRO.noSpeedCap?"checked":""} onchange="PRO.noSpeedCap=this.checked?1:0;Settings.save()" style="width:15px;height:15px">
 🚀 最高速リミッター解除(逆起電力・出力一定制限を無視 ― 非現実的な伸び)</label>`;
@@ -144,7 +148,7 @@ function resetQuali(){ if(!confirm("予選のベストラップを消去しま�
 /* ---- 設定の保存 (この端末のブラウザ): 既定値から変えた項目だけを保存し、起動時に戻す ---- */
 const Settings={
  KEY:"bwsc_settings", PKEYS:null, def:null,
- keys(){ return this.PKEYS||(this.PKEYS=["shape","panel","infiniteBattery","nlcStrict","crewProc","uiMode","logStepM","gfx","realWeather","ffb","ffbInv","ffbTune","susp","xray","wheelDeg","carLockDeg","orders","showFps","demo60","ghost","tts","fcErr","ordersK","pvAltS","pvTiltK","lossK","planLate","raceStorm","useTargets","targetCls","csTilt","realK","drivers","coffee","coffeeSpeed","crewNames","aiOn","aiModel","rearHud",...SLIDERS.map(s=>s.id)]); },
+ keys(){ return this.PKEYS||(this.PKEYS=["shape","panel","infiniteBattery","nlcStrict","crewProc","uiMode","logStepM","gfx","realWeather","ffb","ffbInv","ffbTune","susp","xray","wheelDeg","carLockDeg","orders","showFps","demo60","ghost","tts","fcErr","ordersK","pvAltS","pvTiltK","lossK","planLate","raceStorm","useTargets","targetCls","csTilt","troubleStops","realK","drivers","coffee","coffeeSpeed","crewNames","aiOn","aiModel","rearHud",...SLIDERS.map(s=>s.id)]); },
  snapshot(){ const o={P:{},PRO:{}}; for(const k of this.keys()) o.P[k]=P[k]; for(const [k] of PRO_FIELDS) o.PRO[k]=PRO[k]; o.PRO.noSpeedCap=PRO.noSpeedCap;
   o.ts=document.getElementById("time-scale").value; o.evCourse=EventGame.course; o.evLevel=EventGame.level; o.evPractice=EventGame.practice; o.testKind=P.testKind; return o; },
  load(){

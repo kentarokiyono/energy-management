@@ -9,7 +9,10 @@
  倍率はこの端末に保存し、車両の値が変わったら「合わせ直しが必要」と出す (保存するのは値の指紋だけ) */
 Object.assign(Trend,{
  CAL_KEY:"bwsc_trend_cal",
- calSig(){ const t=JSON.stringify([P.batteryWh,P.arrayArea,P.cellEff,P.mpptEff,P.Cd,P.frontal,P.Crr,massTotal(),P.auxW,P.panel,P.regenStrength,PRO.solarScale,PRO.airRho,LossK.k()]); let h=2166136261; for(let i=0;i<t.length;i++){ h^=t.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); },
+ /* 合わせ込みが効く条件の印: 車両の値・発電の補正 (太陽の高さ別・傾けて)・CS で傾けるか・区間の長さ・データ (標高・2025 年の天気・過去の天気) の版。どれかが変わったら合わせ直しが要る */
+ calSig(){ const D=this._dsig||(this._dsig=JSON.stringify([typeof ROUTE_GEO!=="undefined"? [ROUTE_GEO.stepElev,ROUTE_GEO.elev.length,ROUTE_GEO.elev.reduce((a,x,i)=>(a+x*(i%97+1))%1e9,0)] : 0,
+   typeof WEATHER_2025!=="undefined"? [WEATHER_2025.loc.length,(WEATHER_2025.locW||[]).length,WEATHER_2025.dni.reduce((a,r,i)=>(a+(r[60]||0)*(i%89+1))%1e9,0)] : 0]));   /* データの版 (標高・2025 年の天気。過去の天気の 2025 年も同じ取得で作る) */
+  const t=JSON.stringify([P.batteryWh,P.arrayArea,P.cellEff,P.mpptEff,P.Cd,P.frontal,P.Crr,massTotal(),P.auxW,P.panel,P.regenStrength,PRO.solarScale,PRO.airRho,LossK.k(),P.pvAltS||"",P.pvTiltK||1,P.csTilt!==false,this.segKm||2,D]); let h=2166136261; for(let i=0;i<t.length;i++){ h^=t.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); },
  calGet(){ try{ const o=JSON.parse(localStorage.getItem(this.CAL_KEY)||"null"); if(!o||!o.k) return null; o.stale=o.sig!==this.calSig(); return o; }catch(e){ return null; } },
  calActive(){ const o=this.calGet(); return o&&!o.stale&&this.cfg.useCal!==false? o.k : null; },
  /* 速い計算のスレッド (2025 年の天気だけ・倍率を指定) */
@@ -25,7 +28,7 @@ Object.assign(Trend,{
      await new Promise(r=>setTimeout(r,500)); done(res,await w.CalDrive.run({speed:sp,onProgress:onP})); }catch(e){ done(rej,e); } };
    f.src="index.html?cal=1"; document.body.appendChild(f); }); },
  calPol(){ const r=this.res; if(r&&r.P){ const bi=r.best>=0?r.best:r.fallback; if(bi>=0) return {pol:r.pols[bi],src:"推奨の方針"}; }
-  return {pol:{vcap:100,floor:0.08,fcBias:1,lateBias:0,gradeK:0.3,cloudSlow:0.05,fullBoost:0.1,replanH:1,stormLead:0,csExtra:0},src:"標準的な方針"}; },
+  return {pol:{vcap:100,floor:0.08,fcBias:1,lateBias:0,gradeKmh:5,cloudKmh:4,boostKmh:8,replanH:1,stormLead:0,csExtra:0},src:"標準的な方針"}; },
  /* 合わせ込みで走らせる方針: 電池を使い切ると、エンジンは電流を絞って遅くなり比べられないので、下限を 20 % 以上・巡航 95 km/h まで */
  calDrivePol(){ const {pol,src}=this.calPol(); return {pol:{...pol,floor:Math.max(0.2,pol.floor),vcap:Math.min(95,pol.vcap),fcBias:Math.min(0.97,pol.fcBias),noRules:true},src}; },   /* 締め切りで止めずに最後まで走る */
  async calibrate(){ if(this.busy) return; this.busy=true; const st=this.calState={p:0,msg:"準備中"}; const upd=(p,msg)=>{ st.p=p; if(msg) st.msg=msg; this.left(); };
@@ -79,8 +82,9 @@ Object.assign(Trend,{
   c.font="500 9px 'Chakra Petch',sans-serif"; c.fillStyle="#8b9097"; for(const s of [0,0.5,1]){ c.strokeStyle="#1a1d21"; c.beginPath(); c.moveTo(L,Y(s)); c.lineTo(W-6,Y(s)); c.stroke(); c.fillText((s*100)+"%",0,Y(s)+3); } for(let k=0;k<=3000;k+=1000) c.fillText(k+"km",X(k)-10,H-3);
   for(const [key,col] of [["f0","rgba(139,144,151,.7)"],["eng","#e6e6e3"],["f1","#f5b51c"]]){ const A=o.cmp.curve[key]; c.strokeStyle=col; c.lineWidth=1.3; c.beginPath(); let k=0; A.forEach((s,j)=>{ if(!Number.isFinite(s)) return; k++? c.lineTo(X(j*20),Y(s)) : c.moveTo(X(j*20),Y(s)); }); c.stroke(); } },
  /* 過去 21 年の天気から: 後半 (Day4〜6) の日射の落ち方・突風の強い日 (変える要素の範囲の根拠) */
- histStats(){ if(typeof WEATHER_HIST==="undefined") return null; if(this._hs) return this._hs; const H=WEATHER_HIST, L=H.loc.map(l=>l[0]), out=[];
-  for(const [y,W] of Object.entries(H.years)){ const dd=[], gm=[]; for(let d=1;d<=6;d++){ let s=0,c=0,m=0; L.forEach((k,i)=>{ if(k<(d-1)*500-50||k>d*500+100) return; for(let h=8;h<17;h++){ const t=(d-1)*24+h+48; s+=W.dni[i][t]||0; c++; if(W.wg&&W.wg[i][t]>m) m=W.wg[i][t]; } }); dd.push(s/c); gm.push(m); }
+ histStats(){ if(typeof WEATHER_HIST==="undefined") return null; if(this._hs) return this._hs; const H=WEATHER_HIST, L=H.loc.map(l=>l[0]), LW=(H.locW||H.loc).map(l=>l[0]), out=[];
+  for(const [y,W] of Object.entries(H.years)){ const dd=[], gm=[]; for(let d=1;d<=6;d++){ let s=0,c=0,m=0; L.forEach((k,i)=>{ if(k<(d-1)*500-50||k>d*500+100) return; for(let h=8;h<17;h++){ const t=(d-1)*24+h+48; s+=W.dni[i][t]||0; c++; } });
+    if(W.wg) LW.forEach((k,i)=>{ if(k<(d-1)*500-50||k>d*500+100) return; for(let h=8;h<17;h++){ const t=(d-1)*24+h+48, g=W.wg[i][t]*(H.gustCal||1); if(g>m) m=g; } });   /* 突風は ERA5 の物差し (gustCal) で */ dd.push(s/c); gm.push(m); }
    out.push({y:+y,late:(dd[3]+dd[4]+dd[5])/(dd[0]+dd[1]+dd[2]),gust:Math.max(...gm)}); }
   const ls=out.map(o=>o.late).sort((a,b)=>a-b), q=(f)=>ls[Math.min(ls.length-1,Math.floor(f*ls.length))];
   return this._hs={rows:out,lateMin:ls[0],lateMed:q(0.5),lateMax:ls[ls.length-1],g20:out.filter(o=>o.gust>=20).map(o=>o.y),hasG:out.some(o=>o.gust>0)}; },

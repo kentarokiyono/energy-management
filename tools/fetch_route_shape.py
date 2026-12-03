@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """道路の細かい形 → js/data/route-shape.js (OSRM の道路網の線を公式 km に合わせ、100 m ごとの位置)
+ 注意: 作り直したら python3 tools/remap_route_km.py --anchors tools/route-km-anchors.json と python3 tools/fetch_dem30.py も回す (km をノートの交差点で合わせ直す)
  js/data/route-geo.js (500 m ごと) は物理・天気の方位用にそのまま。こちらは時間 ×1 のときの画面の道のカーブ用
  使い方: python3 tools/fetch_route_shape.py   (キャッシュ: tools/real-cache/ を fetch_real_data.py と共用)
 """
@@ -94,14 +95,9 @@ print(f"道路の線: {len(line)} 点, {cum[-1]/1000:.1f} km → 公式 {TOTAL} 
 lat_d, lon_d, pl, po = [], [], 0, 0
 for la, lo in pts:
     a, b = round(la * 1e5), round(lo * 1e5); lat_d.append(a - pl); lon_d.append(b - po); pl, po = a, b
-out = os.path.join(ROOT, "tools", "osm-raw", "route-shape.raw.js")   # km は 7 都市だけで合わせたもの (tools/fit_km.py がノートに合わせて js/data/route-shape.js へ)
-os.makedirs(os.path.dirname(out), exist_ok=True)
+out = os.path.join(ROOT, "js", "data", "route-shape.js")
 with open(out, "w", encoding="utf-8") as f:
     f.write('"use strict";\n/* 道路の細かい形 (tools/fetch_route_shape.py が作成)。OpenStreetMap の道路網 (OSRM で経路を取得, © OpenStreetMap contributors, ODbL)\n'
             ' 公式 km 0 から 100 m ごとの位置 (1e-5 度の差分)。時間 ×1 のときの画面の道のカーブに使う */\n')
     f.write("const ROUTE_SHAPE={step:0.1,\n lat:[" + ",".join(map(str, lat_d)) + "],\n lon:[" + ",".join(map(str, lon_d)) + "]};\n")
 print("書き出し:", out, os.path.getsize(out) // 1024, "KB")
-import subprocess
-if os.path.exists(os.path.join(ROOT, "tools", "osm-raw", "route-osm-attrs.raw.js")):
-    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "fit_km.py")], check=True)
-else: print("tools/osm-raw/route-osm-attrs.raw.js が無いので km 合わせはしない (js/data/route-shape.js は変えない)")

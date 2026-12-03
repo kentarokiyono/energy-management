@@ -168,4 +168,3 @@ print("書き出し:", out, os.path.getsize(out) // 1024, "KB")
 import subprocess
 for t in ("fit_km.py", "osm_conflicts.py"): subprocess.run([sys.executable, os.path.join(ROOT, "tools", t)], check=True)
 print("終わり。tools/osm-raw/route-osm-attrs.raw.js と tools/osm-conflicts.md を送ってください (またはコミット)。")
-print("  (道の形を作り直したので、建物・土地の種類も: python3 tools/fetch_buildings.py && python3 tools/fetch_landcover.py)")

@@ -3,9 +3,9 @@
  1. ノート (js/data/route-2025.js) と OSM (tools/osm-raw/route-osm-attrs.raw.js) で同じ物を探す:
     名前の一致する脇道・信号・橋・キャトルグリッド (近くに同じ種類がほかに無いものだけ)
  2. 外れ値を除いて、単調な区分線形の対応 (OSM km → ノート km) を作る → tools/km-anchors.json
- 3. それで書き直す: js/data/route-osm-attrs.js (km)・js/data/route-shape.js (100 m ごとの位置をノート km で取り直す)
-    (route-shape は tools/osm-raw/route-shape.raw.js を元にする。無ければ今の route-shape.js をそこへ写してから)
- 使い方: python3 tools/fit_km.py   → その後 tools/fetch_buildings.py・tools/fetch_landcover.py を作り直す
+ 3. それで書き直す: js/data/route-osm-attrs.js (km)
+    (道の形 js/data/route-shape.js の km は別の手順 tools/find_route_anchors.py → tools/remap_route_km.py でノートに合わせている)
+ 使い方: python3 tools/fit_km.py
 """
 import json, os, re, shutil, statistics, sys
 
@@ -117,23 +117,3 @@ head = araw[:araw.index("const OSM_ATTRS")].replace("*/", " km はルートノ�
 open(J("js", "data", "route-osm-attrs.js"), "w", encoding="utf-8").write(head + "const OSM_ATTRS=" + json.dumps(A2, ensure_ascii=False, separators=(",", ":")) + ";\n")
 print("書き出し: js/data/route-osm-attrs.js")
 
-sraw = os.path.join(RAW, "route-shape.raw.js")
-if not os.path.exists(sraw): shutil.copy(J("js", "data", "route-shape.js"), sraw)
-src = open(sraw, encoding="utf-8").read()
-arr = lambda n: [int(x) for x in re.search(n + r":\[([-\d,]*)\]", src).group(1).split(",")]
-la, lo = [], []
-s = 0
-for v in arr("lat"): s += v; la.append(s)
-s = 0
-for v in arr("lon"): s += v; lo.append(s)
-STEP = float(re.search(r"step:([\d.]+)", src).group(1)); n = len(la)
-def at(L, k):
-    x = min(max(k / STEP, 0), n - 1); i = min(n - 2, int(x)); t = x - i
-    return L[i] + (L[i + 1] - L[i]) * t
-nla = [round(at(la, n2o(i * STEP))) for i in range(n)]; nlo = [round(at(lo, n2o(i * STEP))) for i in range(n)]
-dif = lambda a: [a[0]] + [a[i] - a[i - 1] for i in range(1, len(a))]
-out = re.sub(r"lat:\[[-\d,]*\]", "lat:[" + ",".join(map(str, dif(nla))) + "]", src)
-out = re.sub(r"lon:\[[-\d,]*\]", "lon:[" + ",".join(map(str, dif(nlo))) + "]", out)
-out = out.replace("*/", " km はルートノートに合わせ直した (tools/fit_km.py) */", 1)
-open(J("js", "data", "route-shape.js"), "w", encoding="utf-8").write(out)
-print("書き出し: js/data/route-shape.js")
