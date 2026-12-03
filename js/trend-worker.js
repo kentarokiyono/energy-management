@@ -38,7 +38,7 @@ function solar(cd,W,km,abs,tilted,fc){
  const day=Math.floor(abs/24)+1, h=abs-(day-1)*24, th=abs+C.dayOff*24, s=C.segAt(km), lat=s.lat, lon=s.lon;
  const alt=sunPos(lat,lon,C.doy0+day-1,h); if(alt<=0) return 0;
  let k=cd.solarK*cd.dayK[Math.min(6,day-1)]; if(day>=4&&day<=6) k*=(1-cd.late);
- if(fc){ const dd=Math.min(6,day-1), is=Math.min(6,Math.max(0,cd.fcIss||0)); k=cd.solarK*(cd.fcM? cd.fcM[is][dd] : cd.fcDayK[dd]); }   // 予報 (後半の悪化は知らない)。fcM[その朝の予報の日][対象の日]: 先の日ほどずれが大きい
+ if(fc&&!C.oracle){ const dd=Math.min(6,day-1), is=Math.min(6,Math.max(0,cd.fcIss||0)); k=cd.solarK*(cd.fcM? cd.fcM[is][dd] : cd.fcDayK[dd]); }   // 予報 (後半の悪化は知らない)。fcM[その朝の予報の日][対象の日]: 先の日ほどずれが大きい
  const dni=wx(W,"dni",km,th+0.5)*k, dhi=wx(W,"dhi",km,th+0.5)*(0.5+0.5*k), cz=Math.sin(alt);   /* 日射は「その前の 1 時間の平均」なので半時間ずらす (ゲームと同じ) */
  let G;
  if(tilted){ const tr=C.tilt*D2R, ci=Math.max(0,Math.cos(Math.PI/2-alt-tr)); G=dni*ci*iam(ci)+dhi*(1+Math.cos(tr))/2*0.95+C.albedo*(dni*cz+dhi)*(1-Math.cos(tr))/2*0.9; G*=C.tiltK; }
@@ -66,16 +66,18 @@ function feasible(cd,pl,W,st,v){ const WhC=cd.Wh*CAP(); cd.fcIss=Math.floor(st.a
    if(h>=17){ const s=C.segAt(km), ss=sunset(s.lat,s.lon,C.doy0+day); for(let x=abs;x<day*24+ss;x+=0.5) e+=bat(fcSolar(cd,W,km,x+0.25,true)*pl.fcBias*late(x)*0.5); }
    const m0=(h>=17?(day+1)*24:day*24)+6.25; for(let x=Math.max(abs,m0);x<m0+1.75;x+=0.5) e+=bat(fcSolar(cd,W,km,x+0.25,true)*pl.fcBias*late(x)*0.5);
    abs=m0+1.75+rem; rem=0; e=Math.min(e,WhC); continue; }
-  const dt=Math.min(1,17-h), s=C.segAt(km), vk=Math.min(v,s.vlimAvg,C.vTop);
-  e+=bat((fcSolar(cd,W,km,abs+dt/2,false)*pl.fcBias*late(abs)-(pDrive(vk,0)*cd.lossK+cd.auxD)*KL(km))*dt);
+  const dt=Math.min(1,17-h), s=C.segAt(km), vk=Math.min(v,s.vlimAvg,C.vTop), sf=stopFrac(cd,abs,dt);   /* sf: この 1 時間のうち止まっている割合 (見込む・分かっているときだけ) */
+  e+=bat((fcSolar(cd,W,km,abs+dt/2,false)*pl.fcBias*late(abs)-(pDrive(vk,0)*cd.lossK+cd.auxD)*KL(km)*(1-sf))*dt);
   if(e<fl) return false;
-  km+=vk*dt/KT(); abs+=dt; e=Math.min(e,WhC);
+  km+=vk*dt*(1-sf)/KT(); abs+=dt; e=Math.min(e,WhC);
   while(ci<C.cs.length&&km>=C.cs[ci].km){ const st2=0.5+(cd.csWait+pl.csExtra)/60, dEnd=Math.floor(abs/24)*24+17; e=Math.min(WhC,e+bat(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*pl.fcBias*late(abs)*st2));
    if(abs+st2>dEnd){ rem=abs+st2-Math.max(abs,dEnd); abs=Math.max(abs,dEnd); } else abs+=st2; ci++; } }   /* 17 時をまたぐ CS は残りを翌朝に */
  return true; }
+/* 先の停車を見込む: C.budget [分/日] (平均の停車を 8〜17 時に均す) / C.oracle (実際の停車が分かっている)。[t, t+dt) のうち止まっている割合 */
+function stopFrac(cd,t,dt){ let s=0; if(C.budget) s+=C.budget/540*dt; if(C.oracle&&cd.trb) for(const x of cd.trb){ const a=Math.max(t,x.start), b=Math.min(t+dt,x.start+x.dur); if(b>a) s+=b-a; } return Math.min(0.9,s/dt); }
 /* 締め切りに間に合う最低速度 (C.dlChase のときだけ使う): 次の CS (無ければゴール) の締め切りまでの走れる時間 (8〜17 時) で残りの距離を割る */
 function vNeed(abs,km,ci,pl){ const c=ci<C.cs.length? C.cs[ci] : null, tk=c? c.km : C.total, tt=c? c.close : 5*24+((pl.endH&&pl.endH[6])||17);
- let h=0, t=abs; for(let g=0;g<12&&t<tt;g++){ const d=Math.floor(t/24), s=d*24+8, e=Math.min(d*24+17,tt); if(t<s) t=s; if(e>t) h+=e-t; t=(d+1)*24+8; }
+ let h=0, t=abs; for(let g=0;g<12&&t<tt;g++){ const d=Math.floor(t/24), s=d*24+8, e=Math.min(d*24+17,tt); if(t<s) t=s; if(e>t) h+=(e-t)*(1-stopFrac(vNeed.cd,t,e-t)); t=(d+1)*24+8; }
  return h>0.05? (tk-km)/h : 999; }
 function planSpeed(cd,pl,W,st,prev){ const top=Math.min(pl.vcap,C.vTop); let lo=25, hi=top, it=9;
  if(prev){ const a=Math.max(25,prev-10), b=Math.min(top,prev+10); if(feasible(cd,pl,W,st,a)){ lo=a; hi=b; it=6; if(b<top&&feasible(cd,pl,W,st,b)){ lo=b; hi=top; it=8; } } }   // 前の速度の近くから探す
@@ -87,12 +89,12 @@ function run(cd,pl,trace){
  const FX=pl.sp||null, NR=!!pl.noRules;   /* NR: 締め切りを見ないで最後まで (合わせ込み用) */   /* 決まった速度 (pl.spStep km ごと、既定 2 km。区間の長さとは別) でなぞる: エンジンとの合わせ込み用 */
  const Wh=cd.Wh*CAP(), ST=pl.start;   /* ST: 途中の状態 {abs, km, soc} から始める (実車のログの続きなど) */
  let abs=ST? ST.abs : 8+(cd.grid-1)/60, km=ST? ST.km : 0, soc=ST? ST.soc : (C.soc0!=null? C.soc0 : 1), minSoc=soc, why="", vPlan=60, nextPlan=0;
- const tr=trace?[]:null, dayKm=[0,0,0,0,0,0,0]; let csI=ST? C.cs.filter(c=>c.km<=km+1e-6).length : 0, dcDone=!!ST&&km>=C.dc, moving=0, energyUse=0, energySun=0, stormStop=0, csRem=0, tbDone=0;
+ const tr=trace?[]:null, dayKm=[0,0,0,0,0,0,0]; let csI=ST? C.cs.filter(c=>c.km<=km+1e-6).length : 0, dcDone=!!ST&&km>=C.dc, moving=0, energyUse=0, energySun=0, stormStop=0, csRem=0, tbDone=0, missMin=0, missAt=-2;
  const DE=trace?{}:null, de=(a)=>{ const d=Math.floor(a/24)+1; return DE[d]||(DE[d]={mv:0,load:0,tilt:0}); };   /* 日ごとの電力量 (記録付きのときだけ) */
  const charge=(t0,t1,tilted)=>{ for(let x=t0;x<t1-1e-6;x+=0.25){ const d=Math.min(0.25,t1-x), p=actSolar(cd,W,km,x+d/2,tilted); energySun+=p*d; if(DE&&tilted) de(x).tilt+=p*d; soc=Math.min(1,soc+bat((p-(tilted?2:cd.auxW))*d)/Wh); } };
  for(let i=ST? Math.min(C.segN-1,Math.max(0,C.seg.indexOf(C.segAt(km)))) : 0;i<C.segN&&km<C.total-1e-6;){
   const day=Math.floor(abs/24), h=abs-day*24;
-  if(day>=(NR?9:6)&&!(h<8)){ why="Day6 17 時までにゴールできない"; break; }
+  if(day>=(NR?9:6)&&!(h<8)){ why="Day6 17 時までにゴールできない"; missMin=(C.total-km)/Math.max(40,moving>0?km/moving:60)*60; missAt=-1; break; }
   const hEnd=(pl.endH&&pl.endH[day+1])||17;   // その日の走行の終わり (例: 出発が遅れた日は後ろにずれる)
   if(h>=hEnd||h<8){   // 夜: 日没まで・朝 6:15 から 8:00 まで傾けて充電
    dayKm[Math.min(6,day)]=km; const s=C.segAt(km), ss=sunset(s.lat,s.lon,C.doy0+day);
@@ -108,7 +110,7 @@ function run(cd,pl,trace){
   const sm=cd.storm;
   if(sm&&pl.stormLead>0&&abs>=sm.start-pl.stormLead/60&&abs<sm.start+sm.dur){ const t1=sm.start+sm.dur+0.08; charge(abs,t1,true); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
   if(!FX&&abs>=nextPlan){ vPlan=planSpeed(cd,pl,W,{abs,km,soc,csI},nextPlan>0?vPlan:0); nextPlan=abs+pl.replanH;
-   if(C.dlChase){ const vm=vNeed(abs,km,csI,pl)*1.05; if(vm>vPlan) vPlan=Math.min(pl.vcap,C.vTop,vm); } }   /* 締め切りに合わせる (選んだときだけ): 電池の見積もりより速くても、次の締め切りに間に合う速度まで上げる */
+   if(C.dlChase){ vNeed.cd=cd; const vm=vNeed(abs,km,csI,pl)*1.05; if(vm>vPlan) vPlan=Math.min(pl.vcap,C.vTop,vm); } }   /* 締め切りに合わせる (選んだときだけ): 電池の見積もりより速くても、次の締め切りに間に合う速度まで上げる */
   const s=C.seg[i], g=s.g;
   let v= FX? FX[Math.min(FX.length-1,Math.floor((s.k0+s.len/2)/(pl.spStep||2)))] : Math.max(0.6*vPlan,Math.min(1.25*vPlan,vPlan-pl.gradeKmh*g*100));   // 登りは遅く・下りは速く (FX: 決まった速度でなぞる)
   cd.fcIss=Math.floor(abs/24); const pNow=actSolar(cd,W,km,abs,false), pFc=fcSolar(cd,W,km,abs,false);
@@ -131,13 +133,13 @@ function run(cd,pl,trace){
   if(trace) tr.push([+km.toFixed(1),+abs.toFixed(3),+(soc*100).toFixed(1),Math.round(v),Math.round(pNow),Math.round(pD)]);
   // ルール: Katherine に Day1 の日没まで、CS の締め切り
   if(!dcDone&&km>=C.dc){ dcDone=true; charge(abs,abs+C.dcMin/60,true); abs+=C.dcMin/60; }
-  while(csI<C.cs.length&&km>=C.cs[csI].km){ const c=C.cs[csI]; if(!NR&&abs>c.close){ why="CS の締め切りに遅れた"; break; }
-   if(!NR&&csI===0&&abs>sunset(s.lat,s.lon,C.doy0)){ why="Day1 の日没までに Katherine に着けない"; break; }
+  while(csI<C.cs.length&&km>=C.cs[csI].km){ const c=C.cs[csI]; if(!NR&&abs>c.close){ why="CS の締め切りに遅れた"; missMin=(abs-c.close)*60; missAt=csI; break; }
+   if(!NR&&csI===0&&abs>sunset(s.lat,s.lon,C.doy0)){ why="Day1 の日没までに Katherine に着けない"; missMin=(abs-sunset(s.lat,s.lon,C.doy0))*60; missAt=0; break; }
    const stay=0.5+(cd.csWait+pl.csExtra)/60, dEnd=Math.floor(abs/24)*24+((pl.endH&&pl.endH[Math.floor(abs/24)+1])||17);   /* 17 時に CS の計時は止まり、残りは翌朝 8 時から */
    if(abs+stay>dEnd){ const pre=Math.max(0,dEnd-abs); if(pre>0) charge(abs,dEnd,!C.csFlat); abs=Math.max(abs,dEnd); csRem=stay-pre; } else { charge(abs,abs+stay,!C.csFlat); abs+=stay; } csI++; }   /* C.csFlat: CS では傾けられない (平置きのまま) */
   if(why) break; }
  const ok=!why&&km>=C.total-1e-6&&abs<=5*24+((pl.endH&&pl.endH[6])||17)+1e-6; if(!ok&&!why) why="Day6 17 時までにゴールできない";
- return {ok,why,fin:ok?abs:NaN,km,minSoc,dayKm,avgV:moving>0?km/moving:0,eUse:energyUse/1000,eSun:energySun/1000,stormStop,trace:tr,dayE:DE}; }
+ return {ok,why,fin:ok?abs:NaN,km,minSoc,dayKm,avgV:moving>0?km/moving:0,eUse:energyUse/1000,eSun:energySun/1000,stormStop,missMin,missAt,trace:tr,dayE:DE}; }
 /* 条件・方針の乱数 (傾向タブで決めた範囲から) */
 function sampleCond(r,R,years){ const u=(k)=>{ const x=R[k]; return x.fix!=null? x.fix : x.min+(x.max-x.min)*r(); };
  const year=years[Math.floor(r()*years.length)], fcLv=u("fcErr"), daySd=u("daySd");
@@ -156,7 +158,7 @@ function sampleCond(r,R,years){ const u=(k)=>{ const x=R[k]; return x.fix!=null?
  trb.sort((x,y)=>x.start-y.start); if(!trb.length) trb=null;
  return {trb,year,daySd,fcLv,dayK,fcDayK,fcM,late,stormP:stP,storm,stormMax:storm?storm.max:0,solarK:u("solarK"),windK:u("windK"),tOff:u("tOff"),effK:u("effK"),lossK:u("lossK"),cdaK:u("cdaK"),batK:Wh/C.Wh,Wh,auxD:u("auxD"),auxW:C.auxW+u("auxD"),gustK,grid:Math.round(u("grid")),csWait:u("csWait")}; }
 /* 結果の 1 行: [方針, 完走, ゴール, 電池の最低, km, 平均速度, 使った電力量, 発電量, 理由, ...条件] */
-function row(out,o,pi,res,cd){ out[o]=pi; out[o+1]=res.ok?1:0; out[o+2]=res.ok?res.fin:NaN; out[o+3]=res.minSoc; out[o+4]=res.km; out[o+5]=res.avgV; out[o+6]=res.eUse; out[o+7]=res.eSun; out[o+8]=WHY.indexOf(res.why);
+function row(out,o,pi,res,cd,w){ if(w>=28){ out[o+26]=res.missMin||0; out[o+27]=res.missAt!=null?res.missAt:-2; } out[o]=pi; out[o+1]=res.ok?1:0; out[o+2]=res.ok?res.fin:NaN; out[o+3]=res.minSoc; out[o+4]=res.km; out[o+5]=res.avgV; out[o+6]=res.eUse; out[o+7]=res.eSun; out[o+8]=WHY.indexOf(res.why);
  let q=9; for(const k of CKEYS) out[o+(q++)]= k==="year"? cd.year : k==="storm"? (cd.storm?1:0) : cd[k]; }
 self.onmessage=(e)=>{ const m=e.data;
  if(m.t==="ctx"){ C=m.ctx; const S=C.seg; C.segAt=(km)=>{ let lo=0,hi=S.length-1; while(hi-lo>1){ const md=(lo+hi)>>1; if(S[md].k0<=km) lo=md; else hi=md; } return S[lo]; }; C.segN=S.length;
@@ -168,14 +170,14 @@ self.onmessage=(e)=>{ const m=e.data;
   for(let j=0;j<m.n;j++){ const idx=m.i0+j, pi=idx%m.pols.length, ci=Math.floor(idx/m.pols.length), pl=m.pols[pi];
    if(ci!==lastCi){ cd=sampleCond(rnd((m.condSeed+ci*7919)>>>0),m.R,m.years); lastCi=ci; }
    const res=run(cd,pl,false), o=j*m.width;
-   row(out,o,pi,res,cd); }
+   row(out,o,pi,res,cd,m.width); }
   self.postMessage({t:"done",i0:m.i0,n:m.n,buf:out},[out.buffer]); return; }
  if(m.t==="pairs"){   // 指定の (方針, 条件) の組だけ走らせる (二段階の探索)。条件の番号の順に並べてあると、条件と発電の覚えを使い回せる
   const P=m.pairs, n=P.length/2, out=new Float32Array(n*m.width); let lastCi=-1, cd=null;
   for(let j=0;j<n;j++){ const pi=P[j*2], ci=P[j*2+1], pl=m.pols[pi];
    if(ci!==lastCi){ cd=sampleCond(rnd((m.condSeed+ci*7919)>>>0),m.R,m.years); lastCi=ci; }
    const res=run(cd,pl,false), o=j*m.width;
-   row(out,o,pi,res,cd); }
+   row(out,o,pi,res,cd,m.width); }
   self.postMessage({t:"done",id:m.id,n,buf:out},[out.buffer]); return; }
  if(m.t==="cal"){ C.cal=m.cal; self.postMessage({t:"cal",id:m.id}); return; }   // 合わせ込みの倍率だけ入れ替える
  if(m.t==="probe"){   // 合わせ込み用: ゲームのエンジンが走った点 [km, 経過時間, 速度 km/h, 傾け (1/0)] で、速い計算の発電・消費 [W] を求める

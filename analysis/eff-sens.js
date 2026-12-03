@@ -27,7 +27,7 @@ const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm")
 const ROOT=path.dirname(__dirname);
 const A={}; for(let i=2;i<process.argv.length;i++){ const a=process.argv[i]; if(a.startsWith("--")){ const k=a.slice(2), v=process.argv[i+1]; if(v==null||v.startsWith("--")) A[k]=true; else { A[k]=v; i++; } } }
 if(A.help||A.h){ console.log(fs.readFileSync(__filename,"utf8").split("*/")[0].replace(/^[\s\S]*?\/\*/,"")); process.exit(0); }
-const W=26, WHY=["","電池切れ","Day6 17 時までにゴールできない","突風で横転・コースアウト","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
+const W=28, WHY=["","電池切れ","Day6 17 時までにゴールできない","突風で横転・コースアウト","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
 const I=(k,d)=>Math.max(1,Math.round(+A[k]||d));
 const K=I("pols",120), M1=I("m1",400), TOP=I("top",8), M1B=I("m1b",1500), M2=I("m2",4000), nT=I("threads",Math.max(1,os.cpus().length));
 const [lv0,lv1,lvS]=String(A.levels||"0.80:1.20:0.02").split(":").map(Number);
@@ -87,8 +87,10 @@ async function getCtx(){
    w.once("message",(m)=>{ out.set(m.buf,m.i0*W); doneRuns+=m.n; outN--; const now=Date.now(); if(now-lastLog>3000){ lastLog=now; process.stderr.write(`\r  ${doneRuns.toLocaleString()} 本  ${(doneRuns/((now-t1)/1000)).toFixed(0)} 本/秒   `); } give(w); });
    w.postMessage({t:"job",i0,n,pols:ps,R,years,condSeed,width:W}); };
   return new Promise((res)=>{ fin=res; pool.forEach(give); }); }
- const stat=(buf,np,M,pi)=>{ let ok=0, km=0; const why={}, fins=[], rh=[]; for(let c=0;c<M;c++){ const o=(c*np+pi)*W; km+=buf[o+4]; if(buf[o+1]){ ok++; fins.push(buf[o+2]); rh.push(raceH(buf[o+2])); } else { const w=WHY[buf[o+8]]||"?"; why[w]=(why[w]||0)+1; } }
-  return {n:M,ok,rate:ok/M,km:km/M,finMed:med(fins),race:rh.length? rh.reduce((a,x)=>a+x,0)/rh.length : NaN,raceMed:med(rh),why}; };
+ const stat=(buf,np,M,pi)=>{ let ok=0, km=0; const why={}, fins=[], rh=[], miss=[], at={}; for(let c=0;c<M;c++){ const o=(c*np+pi)*W; km+=buf[o+4]; if(buf[o+1]){ ok++; fins.push(buf[o+2]); rh.push(raceH(buf[o+2])); } else { const w=WHY[buf[o+8]]||"?"; why[w]=(why[w]||0)+1; if(buf[o+27]>-2){ miss.push(buf[o+26]); const a=buf[o+27]<0?"ゴール":"CS"+(buf[o+27]+1); at[a]=(at[a]||0)+1; } } }
+  const q=(p)=>{ const s=[...miss].sort((a,b)=>a-b); return s.length? s[Math.min(s.length-1,Math.floor(p*s.length))] : NaN; }, le=(x)=>miss.filter(m=>m<=x).length/M;
+  return {n:M,ok,rate:ok/M,km:km/M,finMed:med(fins),race:rh.length? rh.reduce((a,x)=>a+x,0)/rh.length : NaN,raceMed:med(rh),why,
+   miss:{n:miss.length,q25:q(0.25),q50:q(0.5),q75:q(0.75),le10:le(10),le30:le(30),le60:le(60),le120:le(120),at}}; };   /* 惜しさ: 締め切り・ゴールに遅れた分 [分] (遅れで失敗した本だけ)。le10 = 10 分以内の遅れの本の割合 (全体に対して) */
  /* 完走率が高い方。同じなら、走行時間が短い (完走が無ければ平均の到達距離が長い) 方 */
  const better=(a,b)=> a.rate!==b.rate? a.rate>b.rate : (a.ok||b.ok)? (Number.isFinite(a.race)?a.race:1e9)<(Number.isFinite(b.race)?b.race:1e9) : a.km>b.km;
  /* 段階ごとに方針を選ぶ */
@@ -117,6 +119,9 @@ async function getCtx(){
  for(const L of levels){ const o=L.opt, f=L.fixed, top=Object.entries(o.why).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([w,c])=>`${w} ${(c/M2*100).toFixed(0)}%`).join("・");
   const sg=(x,d=1)=>(x>=0?"+":"")+x.toFixed(d);
   console.log(`${(L.lv*ce*100).toFixed(2)} % (×${L.lv.toFixed(3)})  ${(o.rate*100).toFixed(1).padStart(5)} % [${(o.ci[0]*100).toFixed(1)}, ${(o.ci[1]*100).toFixed(1)}]  ${sg(o.d*100).padStart(6)} pt [${(o.dci[0]*100).toFixed(1)}, ${(o.dci[1]*100).toFixed(1)}]  ${(f.rate*100).toFixed(1).padStart(5)} %        ${fmtH(o.finMed).padEnd(11)}   ${o.race.toFixed(2)} h (${Number.isFinite(o.dRace)?`${sg(o.dRace*60,0)} 分 [${sg(o.dRaceCi[0]*60,0)}, ${sg(o.dRaceCi[1]*60,0)}]`:"―"})  ${top}`); }
+ console.log("\n惜しさ (締め切り・ゴールに遅れて失敗した本の遅れ [分]、評価の条件。「〜分以内」は、その分だけ早ければ完走できた本の割合の目安 (電池は考えない))");
+ for(const L of levels){ const m=L.opt.miss; if(!m) continue; const at=Object.entries(m.at).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,c])=>`${k} ${(c/M2*100).toFixed(0)}%`).join("・");
+  console.log(`×${L.lv.toFixed(3)}  遅れの中央値 ${m.q50.toFixed(0)} 分 (25〜75 %: ${m.q25.toFixed(0)}〜${m.q75.toFixed(0)})  10 分以内 ${(m.le10*100).toFixed(1)} %・30 分以内 ${(m.le30*100).toFixed(1)} %・60 分以内 ${(m.le60*100).toFixed(1)} %・120 分以内 ${(m.le120*100).toFixed(1)} %  どこで: ${at}`); }
  const out=A.out||path.join(ROOT,"analysis","out",`eff-sens-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
  fs.writeFileSync(out,JSON.stringify({kind:"eff-sens",ts:Date.now(),src:S.src,cellEff:ce,pvA:ctx.pvA,Wh:ctx.Wh,years,cfg:{K,M1,TOP,M1B,M2,seed,levels:LEVELS},R:R0,POL,basePol,time,runs:doneRuns,
   levels:levels.map(({okA,okB,rA,...L})=>L)},null,1));
