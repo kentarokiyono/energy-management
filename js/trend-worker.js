@@ -97,7 +97,7 @@ function run(cd,pl,trace){
    if(csRem>0){ charge(abs,abs+csRem,!C.csFlat); abs+=csRem; csRem=0; }   /* 前の日に 17 時をまたいだ CS の残り */
    continue; }
   // 出発を待つ (例: 暴風の警報で全チームの出発が遅れた): その時刻まで傾けて充電
-  // トラブルでの停車 (選んだときだけ): その日の発生時刻を過ぎたら、平置きで充電しながら止まる
+  // トラブルでの停車・運用のロス (選んだときだけ): その日の発生時刻を過ぎたら、平置きで充電しながら止まる
   if(cd.trb){ const t=cd.trb.find((t,j)=>!(tbDone&(1<<j))&&abs>=t.start&&Math.floor(t.start/24)===day); if(t){ tbDone|=1<<cd.trb.indexOf(t); charge(abs,abs+t.dur,false); stormStop+=t.dur; abs+=t.dur; nextPlan=0; continue; } }
   if(pl.holdUntil&&abs<pl.holdUntil&&pl.holdUntil-abs<12){ charge(abs,pl.holdUntil,true); abs=pl.holdUntil; nextPlan=0; continue; }
   // 暴風雨: 前縁の pl.stormLead 分前に止まる (0 = 止まらない)
@@ -143,8 +143,11 @@ function sampleCond(r,R,years){ const u=(k)=>{ const x=R[k]; return x.fix!=null?
  const Wh=C.Wh*u("batK"), gustK=R.gustK? u("gustK") : 1;
  /* トラブルでの停車 (C.trouble、選んだときだけ): 日ごとに確率 p で 1 回、走行中の 8:30〜16:30 のどこかで、mins から選んだ長さだけ止まる。
   条件ごとに乱数の種が別で、ここは最後に引くので、ほかの条件の値は入れる・入れないで変わらない (同じ条件の並びで比べられる) */
- let trb=null; if(C.trouble){ const T=C.trouble, q=r; trb=[];
-  for(let d=0;d<6;d++) if(q()<T.p) trb.push({start:d*24+8.5+q()*8,dur:T.mins[Math.floor(q()*T.mins.length)]/60}); }
+ let trb=[]; { const T=C.trouble||{p:0,mins:[0]}, q=r;   /* 入れないときも同じ数だけ引く: 運用のロスの値が、トラブルを入れる・入れないで変わらない */
+  for(let d=0;d<6;d++) if(q()<T.p) { const t={start:d*24+8.5+q()*8,dur:T.mins[Math.floor(q()*T.mins.length)]/60}; if(C.trouble) trb.push(t); } }
+ /* 運用のロス (C.opsLoss、選んだときだけ): 町の信号・交通・ドライバー交代などの停車・徐行。日ごとに mins から 1 つ選び、n 回に分けて 8:30〜16:30 のどこかで止まる */
+ { const O=C.opsLoss||{mins:[0],n:1}, q=r; for(let d=0;d<6;d++){ const m=O.mins[Math.floor(q()*O.mins.length)]/60/O.n; for(let j=0;j<O.n;j++){ const t={start:d*24+8.5+q()*8,dur:m}; if(C.opsLoss&&m>0) trb.push(t); } } }
+ trb.sort((x,y)=>x.start-y.start); if(!trb.length) trb=null;
  return {trb,year,daySd,fcLv,dayK,fcDayK,fcM,late,stormP:stP,storm,stormMax:storm?storm.max:0,solarK:u("solarK"),windK:u("windK"),tOff:u("tOff"),effK:u("effK"),lossK:u("lossK"),cdaK:u("cdaK"),batK:Wh/C.Wh,Wh,auxD:u("auxD"),auxW:C.auxW+u("auxD"),gustK,grid:Math.round(u("grid")),csWait:u("csWait")}; }
 /* 結果の 1 行: [方針, 完走, ゴール, 電池の最低, km, 平均速度, 使った電力量, 発電量, 理由, ...条件] */
 function row(out,o,pi,res,cd){ out[o]=pi; out[o+1]=res.ok?1:0; out[o+2]=res.ok?res.fin:NaN; out[o+3]=res.minSoc; out[o+4]=res.km; out[o+5]=res.avgV; out[o+6]=res.eUse; out[o+7]=res.eSun; out[o+8]=WHY.indexOf(res.why);

@@ -677,5 +677,8 @@ I18N.pat([
  [/^([+-]?\d+) ポイント$/,"$1 pts"],
  [/^セル効率を変えて比べています: ([\d.]+) %$/,"Comparing cell efficiency: $1 %"],
 ]);
-I18N.add({"トラブルでの停車を入れる":"Include stops for trouble","トラブル停車:":"Trouble stops:","入れる":"included","入れない":"not included","傾向 (完走率) にトラブルでの停車を入れる":"Include stops for trouble in Trends (finish rate)",
+I18N.add({"運用のロス (町・交通・交代) を入れる":"Include operational losses (towns, traffic, driver changes)","運用のロス:":"Operational losses:","傾向 (完走率) に運用のロス (町・交通・交代) を入れる":"Include operational losses (towns, traffic, driver changes) in Trends (finish rate)",
+ "町の信号・交通・ドライバー交代などの停車・徐行。1 日に 9〜49 分 (平均 24 分) を 2 回に分けて止まる (2025 年の実車で、30 km/h 未満の時間がモデルより長かった分から、トラブル停車を引いたもの)。トラブル停車とは別で、両方入れると 2025 年の実績に近い。":"Stops and slow running for town traffic lights, traffic and driver changes: 9–49 min a day (24 min on average), in 2 stops (from the 2025 car: time below 30 km/h beyond the model, minus trouble stops). Separate from trouble stops; with both, it is close to the 2025 record.",
+ "町の信号・交通・ドライバー交代などで、1 日に 9〜49 分 (平均 24 分) を 2 回に分けて止まる (2025 年の実車の記録から)":"Stops 9–49 min a day (24 min on average) in 2 stops for town traffic lights, traffic and driver changes (from the 2025 car's record)",
+ "トラブルでの停車を入れる":"Include stops for trouble","トラブル停車:":"Trouble stops:","入れる":"included","入れない":"not included","傾向 (完走率) にトラブルでの停車を入れる":"Include stops for trouble in Trends (finish rate)",
  "1 日に約 3 分の 2 の確率で 1 回、10〜70 分止まる (2025 年の実車の記録: ハッチの脱落・異音の点検・パンク・電装の不具合。平均すると 1 日約 18 分)。":"About a 2-in-3 chance each day of one stop of 10–70 min (from the 2025 car: a lost hatch, checking a noise, a puncture, an electrical fault; about 18 min a day on average)."});

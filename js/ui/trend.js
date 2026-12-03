@@ -51,6 +51,9 @@ const Trend={
   2025 年の実車 (6 日): D1 20 分 (ハッチの脱落・バラスト・CS のトイレ待ち)・D3 10 分 (異音の点検)・D4 10 分 (パンク)・D6 70 分 (電装の不具合)。
   D5 の 30 分 (電池が足りず追加の充電) は走り方で決まる停車なので入れない */
  TROUBLE:{p:4/6,mins:[20,10,10,70]},
+ /* 運用のロス (P.opsLoss で入れる): 町の信号・交通・ドライバー交代などの停車・徐行。1 日に mins [分] のどれかを、n 回に分けて止まる。
+  2025 年の実車の 30 km/h 未満の時間 (8〜17 時) − モデル − トラブル停車 (D5 は追加の充電 30 分も引く): D1 23・D2 9・D3 10・D4 49・D5 31 分 (平均 24 分) */
+ OPSLOSS:{mins:[23,9,10,49,31],n:2},
  /* ---------- 事前計算 (裏のスレッドへ 1 回だけ渡す) ---------- */
  ctx(){
   const seg=[], step=this.segKm||2; for(let k=0;k<TOTAL_KM-1e-6;k+=step){ const len=Math.min(step,TOTAL_KM-k), p0=profileAt(k), p1=profileAt(k+len), pm=profileAt(k+len/2); let vl=200; for(let x=k;x<=k+len;x+=0.25) vl=Math.min(vl,speedLimitAt(Math.min(TOTAL_KM,x)));
@@ -61,7 +64,7 @@ const Trend={
   const curve=[...Array(9)].map((_,i)=>PVLoss.k(i*10*Math.PI/180,false));
   return {seg,pTab,vN,g0,gStep,gN,roll,rollC,rollV,pvCurve:curve,tiltK:PVLoss.k(0.5,true),pvA:P.arrayArea*P.cellEff*P.mpptEff*PRO.solarScale,cellEff:P.cellEff,gamma:PANEL_TYPES[P.panel].gamma,tilt:40,albedo:PRO.albedo,
    yawTab:[...Array(46)].map((_,i)=>cdYawFactor(i*2*Math.PI/180)),rhoFix:PRO.airRho||0,Wh:P.batteryWh,soc0:Math.max(0,Math.min(1,PRO.startSoc)),auxW:P.auxW,vTop:Strategy.topSpeed(true),CdA:P.Cd*P.frontal,total:TOTAL_KM,dc:RP_RULES.driverChange.km,dcMin:RP_RULES.driverChange.minutes||5,cs:RP_CS.map(c=>({km:c.km,close:Route.absHour(c.close)})),
-   doy0:PRO.dayOfYear,dayOff:2,hours:WEATHER_HIST.hours,loc:WEATHER_HIST.loc,locW:WEATHER_HIST.locW||null,gustCal:WEATHER_HIST.gustCal||1,years:{},cal:this.calActive?this.calActive():null,csFlat:P.csTilt===false,trouble:P.troubleStops?this.TROUBLE:null}; },   /* csFlat: CS で傾けて充電しない (できない) */   /* cal: エンジンとの合わせ込みの倍率 (js/ui/trend-cal.js) */
+   doy0:PRO.dayOfYear,dayOff:2,hours:WEATHER_HIST.hours,loc:WEATHER_HIST.loc,locW:WEATHER_HIST.locW||null,gustCal:WEATHER_HIST.gustCal||1,years:{},cal:this.calActive?this.calActive():null,csFlat:P.csTilt===false,trouble:P.troubleStops?this.TROUBLE:null,opsLoss:P.opsLoss?this.OPSLOSS:null}; },   /* csFlat: CS で傾けて充電しない (できない) */   /* cal: エンジンとの合わせ込みの倍率 (js/ui/trend-cal.js) */
  /* 車両・チームの設定の「実車との比」(P.realK) を、発電の効率・走行の消費の範囲の中心に (± 3 %)。比が無ければ既定の範囲 */
  /* 車両のばらつきの範囲: 「両方向」(既定。劣化とモデルの誤差の両方) / 「実戦用」(劣化側だけ: 発電は下がる・消費と空気抵抗は増えるだけ)。
   実車との比があれば、それを中心 (実戦用は上端・下端) にする */
@@ -166,6 +169,7 @@ Object.assign(Trend,{
   L.innerHTML=`<div class="hv-card"><div class="hv-h">${ic("play")}実行</div>
    <div class="tr-f"><label class="chk" style="padding:2px 0;border:0;background:none" title="外すと、CS (30 分の停車) では平置きのまま充電 (朝・夕方は傾ける)"><input type="checkbox" ${P.csTilt!==false?"checked":""} onchange="P.csTilt=this.checked;Settings.save();Strategy.last=null"><i></i>CS で傾けて充電する</label> <span class="dim">(車両・チームの設定と共通)</span></div>
    <div class="tr-f"><label class="chk" style="padding:2px 0;border:0;background:none" title="1 日に約 3 分の 2 の確率で 1 回、10〜70 分止まる (2025 年の実車の記録: 平均すると 1 日約 18 分)"><input type="checkbox" ${P.troubleStops?"checked":""} onchange="P.troubleStops=this.checked;Settings.save();Strategy.last=null"><i></i>トラブルでの停車を入れる</label></div>
+   <div class="tr-f"><label class="chk" style="padding:2px 0;border:0;background:none" title="町の信号・交通・ドライバー交代などで、1 日に 9〜49 分 (平均 24 分) を 2 回に分けて止まる (2025 年の実車の記録から)"><input type="checkbox" ${P.opsLoss?"checked":""} onchange="P.opsLoss=this.checked;Settings.save();Strategy.last=null"><i></i>運用のロス (町・交通・交代) を入れる</label></div>
    <div class="tr-f"><label>探索<select onchange="Trend.cfg.mode=this.value;Trend.left()"><option value="search" ${c.mode!=="grid"?"selected":""}>二段階 (広域 → 最適化)</option><option value="grid" ${c.mode==="grid"?"selected":""}>総当たり</option></select></label></div>
    ${c.mode!=="grid"? `   <div class="tr-f tr-pre">予算${[[2000,5000,"標準 (約 10 秒)"],[10000,40000,"多め (約 1〜2 分)"],[40000,200000,"最大 (約 5〜8 分)"]].map(([a,b,l])=>`<button class="${c.s1===a&&c.s2===b?"on":""}" onclick="Trend.cfg.s1=${a};Trend.cfg.s2=${b};Trend.left()">${l}</button>`).join("")}</div>
    <div class="tr-f"><label>広域<input type="number" min="400" max="100000" step="100" value="${c.s1}" onchange="Trend.cfg.s1=clamp(+this.value||2000,400,100000);Trend.left()"> 本</label><label>最適化<input type="number" min="1000" max="1000000" step="500" value="${c.s2}" onchange="Trend.cfg.s2=clamp(+this.value||5000,1000,1000000);Trend.left()"> 本</label></div>
