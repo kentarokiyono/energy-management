@@ -72,6 +72,8 @@ const Team={
  /* ---- 運用 ---- */
  ops(){ setTimeout(()=>this.aiState(),0); return `<label class="chk team-chk"><input type="checkbox" ${P.csTilt!==false?"checked":""} onchange="P.csTilt=this.checked;Team.saved();if(typeof Trend!=='undefined'&&Trend.left)Trend.left()"><i></i>CS (30 分の停車) で傾けて充電する</label>
    <div class="dim team-note">外すと、ゲーム本戦の CS では平置きのまま充電し、戦略・速度の指示・傾向もそれを前提に計算します (朝・夕方は傾ける)。</div>
+   <label class="chk team-chk"><input type="checkbox" ${P.troubleStops?"checked":""} onchange="P.troubleStops=this.checked;Team.saved();if(typeof Trend!=='undefined'&&Trend.left)Trend.left()"><i></i>傾向 (完走率) にトラブルでの停車を入れる</label>
+   <div class="dim team-note">1 日に約 3 分の 2 の確率で 1 回、10〜70 分止まる (2025 年の実車の記録: ハッチの脱落・異音の点検・パンク・電装の不具合。平均すると 1 日約 18 分)。</div>
    <label class="chk team-chk"><input type="checkbox" ${P.crewProc!==false?"checked":""} onchange="P.crewProc=this.checked;const c=document.getElementById('crew-proc');if(c)c.checked=this.checked;Team.saved()"><i></i>乗降手順を実践 (CS・17 時・朝)</label>
    <div class="team-sec">AI (Google Gemini)</div>
    <label class="chk team-chk"><input type="checkbox" ${P.aiOn===true?"checked":""} onchange="P.aiOn=this.checked;Team.saved();Team.aiState()"><i></i>AI を使う (この端末だけ)</label>

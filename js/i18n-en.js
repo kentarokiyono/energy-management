@@ -677,3 +677,5 @@ I18N.pat([
  [/^([+-]?\d+) ポイント$/,"$1 pts"],
  [/^セル効率を変えて比べています: ([\d.]+) %$/,"Comparing cell efficiency: $1 %"],
 ]);
+I18N.add({"トラブルでの停車を入れる":"Include stops for trouble","トラブル停車:":"Trouble stops:","入れる":"included","入れない":"not included","傾向 (完走率) にトラブルでの停車を入れる":"Include stops for trouble in Trends (finish rate)",
+ "1 日に約 3 分の 2 の確率で 1 回、10〜70 分止まる (2025 年の実車の記録: ハッチの脱落・異音の点検・パンク・電装の不具合。平均すると 1 日約 18 分)。":"About a 2-in-3 chance each day of one stop of 10–70 min (from the 2025 car: a lost hatch, checking a noise, a puncture, an electrical fault; about 18 min a day on average)."});

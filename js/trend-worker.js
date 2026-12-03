@@ -83,7 +83,7 @@ function run(cd,pl,trace){
  const FX=pl.sp||null, NR=!!pl.noRules;   /* NR: 締め切りを見ないで最後まで (合わせ込み用) */   /* 決まった速度 (pl.spStep km ごと、既定 2 km。区間の長さとは別) でなぞる: エンジンとの合わせ込み用 */
  const Wh=cd.Wh*CAP(), ST=pl.start;   /* ST: 途中の状態 {abs, km, soc} から始める (実車のログの続きなど) */
  let abs=ST? ST.abs : 8+(cd.grid-1)/60, km=ST? ST.km : 0, soc=ST? ST.soc : (C.soc0!=null? C.soc0 : 1), minSoc=soc, why="", vPlan=60, nextPlan=0;
- const tr=trace?[]:null, dayKm=[0,0,0,0,0,0,0]; let csI=ST? C.cs.filter(c=>c.km<=km+1e-6).length : 0, dcDone=!!ST&&km>=C.dc, moving=0, energyUse=0, energySun=0, stormStop=0, csRem=0;
+ const tr=trace?[]:null, dayKm=[0,0,0,0,0,0,0]; let csI=ST? C.cs.filter(c=>c.km<=km+1e-6).length : 0, dcDone=!!ST&&km>=C.dc, moving=0, energyUse=0, energySun=0, stormStop=0, csRem=0, tbDone=0;
  const DE=trace?{}:null, de=(a)=>{ const d=Math.floor(a/24)+1; return DE[d]||(DE[d]={mv:0,load:0,tilt:0}); };   /* 日ごとの電力量 (記録付きのときだけ) */
  const charge=(t0,t1,tilted)=>{ for(let x=t0;x<t1-1e-6;x+=0.25){ const d=Math.min(0.25,t1-x), p=actSolar(cd,W,km,x+d/2,tilted); energySun+=p*d; if(DE&&tilted) de(x).tilt+=p*d; soc=Math.min(1,soc+bat((p-(tilted?2:cd.auxW))*d)/Wh); } };
  for(let i=ST? Math.min(C.segN-1,Math.max(0,C.seg.indexOf(C.segAt(km)))) : 0;i<C.segN&&km<C.total-1e-6;){
@@ -97,6 +97,8 @@ function run(cd,pl,trace){
    if(csRem>0){ charge(abs,abs+csRem,!C.csFlat); abs+=csRem; csRem=0; }   /* 前の日に 17 時をまたいだ CS の残り */
    continue; }
   // 出発を待つ (例: 暴風の警報で全チームの出発が遅れた): その時刻まで傾けて充電
+  // トラブルでの停車 (選んだときだけ): その日の発生時刻を過ぎたら、平置きで充電しながら止まる
+  if(cd.trb){ const t=cd.trb.find((t,j)=>!(tbDone&(1<<j))&&abs>=t.start&&Math.floor(t.start/24)===day); if(t){ tbDone|=1<<cd.trb.indexOf(t); charge(abs,abs+t.dur,false); stormStop+=t.dur; abs+=t.dur; nextPlan=0; continue; } }
   if(pl.holdUntil&&abs<pl.holdUntil&&pl.holdUntil-abs<12){ charge(abs,pl.holdUntil,true); abs=pl.holdUntil; nextPlan=0; continue; }
   // 暴風雨: 前縁の pl.stormLead 分前に止まる (0 = 止まらない)
   const sm=cd.storm;
@@ -139,7 +141,11 @@ function sampleCond(r,R,years){ const u=(k)=>{ const x=R[k]; return x.fix!=null?
  const leadK=(l)=>Math.min(2,0.5+0.3*l), fcM=[...Array(7)].map((_,c)=>dayK.map((k,d)=> d<c? k : Math.max(0.5,k*(1+gauss(r)*fcLv*leadK(d-c))))), fcDayK=fcM[0];
  const late=u("late"), stP=u("stormP"); let storm=null; if(r()<stP){ const d=3+Math.floor(r()*4); storm={start:(d-1)*24+12+r()*4.5,dur:0.4+r()*0.3,max:u("stormMax")}; }
  const Wh=C.Wh*u("batK"), gustK=R.gustK? u("gustK") : 1;
- return {year,daySd,fcLv,dayK,fcDayK,fcM,late,stormP:stP,storm,stormMax:storm?storm.max:0,solarK:u("solarK"),windK:u("windK"),tOff:u("tOff"),effK:u("effK"),lossK:u("lossK"),cdaK:u("cdaK"),batK:Wh/C.Wh,Wh,auxD:u("auxD"),auxW:C.auxW+u("auxD"),gustK,grid:Math.round(u("grid")),csWait:u("csWait")}; }
+ /* トラブルでの停車 (C.trouble、選んだときだけ): 日ごとに確率 p で 1 回、走行中の 8:30〜16:30 のどこかで、mins から選んだ長さだけ止まる。
+  条件ごとに乱数の種が別で、ここは最後に引くので、ほかの条件の値は入れる・入れないで変わらない (同じ条件の並びで比べられる) */
+ let trb=null; if(C.trouble){ const T=C.trouble, q=r; trb=[];
+  for(let d=0;d<6;d++) if(q()<T.p) trb.push({start:d*24+8.5+q()*8,dur:T.mins[Math.floor(q()*T.mins.length)]/60}); }
+ return {trb,year,daySd,fcLv,dayK,fcDayK,fcM,late,stormP:stP,storm,stormMax:storm?storm.max:0,solarK:u("solarK"),windK:u("windK"),tOff:u("tOff"),effK:u("effK"),lossK:u("lossK"),cdaK:u("cdaK"),batK:Wh/C.Wh,Wh,auxD:u("auxD"),auxW:C.auxW+u("auxD"),gustK,grid:Math.round(u("grid")),csWait:u("csWait")}; }
 /* 結果の 1 行: [方針, 完走, ゴール, 電池の最低, km, 平均速度, 使った電力量, 発電量, 理由, ...条件] */
 function row(out,o,pi,res,cd){ out[o]=pi; out[o+1]=res.ok?1:0; out[o+2]=res.ok?res.fin:NaN; out[o+3]=res.minSoc; out[o+4]=res.km; out[o+5]=res.avgV; out[o+6]=res.eUse; out[o+7]=res.eSun; out[o+8]=WHY.indexOf(res.why);
  let q=9; for(const k of CKEYS) out[o+(q++)]= k==="year"? cd.year : k==="storm"? (cd.storm?1:0) : cd[k]; }
