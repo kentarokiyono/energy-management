@@ -68,21 +68,21 @@ function fcSolar(cd,W,km,abs,tilted){ const kb=Math.round(km/20), hb=Math.round(
 /* 実際の発電 (2 km × 3 分で丸めて覚えておく。同じ条件の方針どうしで使い回す) */
 function actSolar(cd,W,km,abs,tilted){ const kb=Math.round(km/2), hb=Math.round(abs*20), key=(kb*20000+hb)*2+(tilted?1:0); let v=cd._a.get(key); if(v===undefined){ v=solar(cd,W,Math.min(C.total,kb*2),hb/20,tilted,false); cd._a.set(key,v); } return v; }
 /* 方針: 今から一定速度 v で走ったときに、電池が下限を割らずに Day6 17 時までにゴールできるか (予報で、1 時間刻み) */
-function feasible(cd,pl,W,st,v){ const WhC=cd.Wh*CAP(); cd.fcIss=Math.floor(st.abs/24);   // 見積もりはその日の朝の予報で
+function feasible(cd,pl,W,st,v){ const WhC=cd.Wh*CAP(); cd.fcIss=Math.floor(st.abs/24); feasible.sp=0; const cap=(a)=>{ if(e>WhC){ if(st.tS!=null&&a<st.tS) feasible.sp+=e-WhC; e=WhC; } };   /* feasible.sp: st.tS までに満充電で捨てる見込み [Wh] */   // 見積もりはその日の朝の予報で
  let abs=st.abs, km=st.km, e=st.soc*WhC, ci=st.csI||0, rem=0; const fl=pl.floor*WhC, late=(a)=>(Math.floor(a/24)+1>=4? 1-pl.lateBias : 1);
  for(let guard=0;guard<400&&km<C.total;guard++){ const day=Math.floor(abs/24), h=abs-day*24;
   if(abs>=8*24+17) return true;   // 電池の見積もりは締め切りを気にせず最後まで (間に合わないかは走った結果で判定)
   if(h>=17||h<8){
    if(h>=17){ const s=C.segAt(km), ss=sunset(s.lat,s.lon,C.doy0+day); for(let x=abs;x<day*24+ss;x+=0.5) e+=bat(fcSolar(cd,W,km,x+0.25,true)*pl.fcBias*late(x)*0.5); }
    const m0=(h>=17?(day+1)*24:day*24)+6.25; for(let x=Math.max(abs,m0);x<m0+1.75;x+=0.5) e+=bat(fcSolar(cd,W,km,x+0.25,true)*pl.fcBias*late(x)*0.5);
-   abs=m0+1.75+rem; rem=0; e=Math.min(e,WhC); continue; }
-  const dt=Math.min(1,17-h), s=C.segAt(km), vk=Math.min(v,s.vlimAvg,C.vTop), sf=stopFrac(cd,abs,dt);   /* sf: この 1 時間のうち止まっている割合 (見込む・分かっているときだけ) */
+   cap(abs); abs=m0+1.75+rem; rem=0; continue; }
+  const dt=Math.min(1,17-h), s=C.segAt(km), vk=Math.min(st.tA!=null&&abs<st.tA? st.vA : v,s.vlimAvg,C.vTop), sf=stopFrac(cd,abs,dt);   /* sf: この 1 時間のうち止まっている割合 (見込む・分かっているときだけ) */
   { const net=(fcSolar(cd,W,km,abs+dt/2,false)*pl.fcBias*late(abs)-(pDrive(vk,0)*cd.lossK+cd.auxD)*KL(km)*(1-sf))*dt; e+=bat(PH()<2? net : batFlow(net,dt,e/WhC)[0]); }
   if(e<fl) return false;
-  km+=vk*dt*(1-sf)/KT(); abs+=dt; e=Math.min(e,WhC);
+  km+=vk*dt*(1-sf)/KT(); abs+=dt; cap(abs);
   while(ci<C.cs.length&&km>=C.cs[ci].km){ const st2=0.5+(cd.csWait+pl.csExtra)/60, dEnd=Math.floor(abs/24)*24+17;
-   if(PH()<2) e=Math.min(WhC,e+bat(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*pl.fcBias*late(abs)*st2));
-   else { const fl=Math.min(st2,5/60), su=C.csFlat? 0 : Math.min(st2-fl,C.csSetup||0), net=(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*(C.csFlat?1:C.csTiltK||1)*(st2-fl-su)+fcSolar(cd,W,km,abs+st2/2,false)*(fl+su))*pl.fcBias*late(abs)-(C.csAuxW!=null? C.csAuxW : 2)*st2; e=Math.min(WhC,e+bat(batFlow(net,st2,e/WhC)[0])); }
+   if(PH()<2){ e+=bat(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*pl.fcBias*late(abs)*st2); cap(abs); }
+   else { const fl=Math.min(st2,5/60), su=C.csFlat? 0 : Math.min(st2-fl,C.csSetup||0), net=(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*(C.csFlat?1:C.csTiltK||1)*(st2-fl-su)+fcSolar(cd,W,km,abs+st2/2,false)*(fl+su))*pl.fcBias*late(abs)-(C.csAuxW!=null? C.csAuxW : 2)*st2; e+=bat(batFlow(net,st2,e/WhC)[0]); cap(abs); }
    if(abs+st2>dEnd){ rem=abs+st2-Math.max(abs,dEnd); abs=Math.max(abs,dEnd); } else abs+=st2; ci++; } }   /* 17 時をまたぐ CS は残りを翌朝に */
  return true; }
 /* 先の停車を見込む: C.budget [分/日] (平均の停車を 8〜17 時に均す) / C.oracle (実際の停車が分かっている)。[t, t+dt) のうち止まっている割合 */
@@ -137,7 +137,14 @@ function run(cd,pl,trace){
   if(sm&&pl.stormLead>0&&abs>=sm.start-pl.stormLead/60&&abs<sm.start+sm.dur){ const t1=sm.start+sm.dur+0.08; if(PH()<2) charge(abs,t1,true); else charge(abs,t1,false,cd.auxW); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
   if(!FX&&abs>=nextPlan){ vPlan=planSpeed(cd,pl,W,{abs,km,soc,csI},nextPlan>0?vPlan:0); nextPlan=abs+pl.replanH;
    if(C.pace&&soc>=C.pace.gate){ const vp=vPace(cd,abs,km,csI,pl)*(C.pace.k||1); if(vp>vPlan) vPlan=Math.min(pl.vcap,C.vTop,vp); }   /* 予定の進捗より遅れていて電池に余裕があれば、予定に追いつく速度まで上げる (選んだときだけ) */
-   if(C.dlChase){ vNeed.cd=cd; const vm=vNeed(abs,km,csI,pl)*1.05; if(vm>vPlan) vPlan=Math.min(pl.vcap,C.vTop,vm); } }   /* 締め切りに合わせる (選んだときだけ): 電池の見積もりより速くても、次の締め切りに間に合う速度まで上げる */
+   if(C.dlChase){ vNeed.cd=cd; const vm=vNeed(abs,km,csI,pl)*1.05; if(vm>vPlan) vPlan=Math.min(pl.vcap,C.vTop,vm); }
+   if(C.spill&&!FX){ /* 満充電の予測 (選んだときだけ): 今の計画の速度で明日の朝 8 時までに満充電で捨てる見込み S を出し、
+      今日 17 時までの消費の増え (≒ (P(vA) − P(v))×今日走る時間) が k×S 以下になる一番速い vA にする (予報が外れても足りなくなるのは k×S まで)。
+      その後は今の計画の速度で最後まで電池の下限を割らないことも確かめる。上限は 巡航の上限 + C.spill.dv・vTop・制限速度 */
+    const tA=Math.floor(abs/24)*24+17, tS=tA+15, base=vPlan, topS=Math.min(C.vTop,pl.vcap+(C.spill.dv||15)), hrs=Math.max(0,tA-abs)*(1-stopFrac(cd,abs,Math.max(0.01,tA-abs)));
+    feasible(cd,pl,W,{abs,km,soc,csI,tS},base); const S=feasible.sp*(C.spill.k||0.85);
+    if(S>20&&hrs>0.2&&topS>base){ const ok=(m)=>(pDrive(m,0)-pDrive(base,0))*cd.lossK*hrs<=S&&feasible(cd,pl,W,{abs,km,soc,csI,tA,vA:m},base);
+     let lo=base, hi=topS; if(ok(hi)) lo=hi; else for(let k=0;k<7;k++){ const m=(lo+hi)/2; if(ok(m)) lo=m; else hi=m; } vPlan=lo; } } }   /* 締め切りに合わせる (選んだときだけ): 電池の見積もりより速くても、次の締め切りに間に合う速度まで上げる */
   const s=C.seg[i], g=s.g;
   let v= FX? FX[Math.min(FX.length-1,Math.floor((s.k0+s.len/2)/(pl.spStep||2)))] : Math.max(0.6*vPlan,Math.min(1.25*vPlan,vPlan-pl.gradeKmh*g*100));   // 登りは遅く・下りは速く (FX: 決まった速度でなぞる)
   cd.fcIss=Math.floor(abs/24); const pNow=actSolar(cd,W,km,abs,false), pFc=fcSolar(cd,W,km,abs,false);
