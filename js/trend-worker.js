@@ -82,7 +82,7 @@ function feasible(cd,pl,W,st,v){ const WhC=cd.Wh*CAP(); cd.fcIss=Math.floor(st.a
   km+=vk*dt*(1-sf)/KT(); abs+=dt; e=Math.min(e,WhC);
   while(ci<C.cs.length&&km>=C.cs[ci].km){ const st2=0.5+(cd.csWait+pl.csExtra)/60, dEnd=Math.floor(abs/24)*24+17;
    if(PH()<2) e=Math.min(WhC,e+bat(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*pl.fcBias*late(abs)*st2));
-   else { const fl=Math.min(st2,5/60), net=(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*(st2-fl)+fcSolar(cd,W,km,abs+st2/2,false)*fl)*pl.fcBias*late(abs)-(C.csAuxW!=null? C.csAuxW : 2)*st2; e=Math.min(WhC,e+bat(batFlow(net,st2,e/WhC)[0])); }
+   else { const fl=Math.min(st2,5/60), su=C.csFlat? 0 : Math.min(st2-fl,C.csSetup||0), net=(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*(C.csFlat?1:C.csTiltK||1)*(st2-fl-su)+fcSolar(cd,W,km,abs+st2/2,false)*(fl+su))*pl.fcBias*late(abs)-(C.csAuxW!=null? C.csAuxW : 2)*st2; e=Math.min(WhC,e+bat(batFlow(net,st2,e/WhC)[0])); }
    if(abs+st2>dEnd){ rem=abs+st2-Math.max(abs,dEnd); abs=Math.max(abs,dEnd); } else abs+=st2; ci++; } }   /* 17 時をまたぐ CS は残りを翌朝に */
  return true; }
 /* 先の停車を見込む: C.budget [分/日] (平均の停車を 8〜17 時に均す) / C.oracle (実際の停車が分かっている)。[t, t+dt) のうち止まっている割合 */
@@ -110,9 +110,11 @@ function run(cd,pl,trace){
  const LG={gen:0,load:0,loss:0,spill:0,batIn:0,soc0:soc};   /* エネルギーの帳簿 [Wh]: 発電・消費 (駆動+補機)・電池の損失・あふれ・電池に入った正味 */
  const put=(net,gen,load,dtH)=>{ let d, loss=0; if(PH()<2) d=bat(net); else { const f=batFlow(net,dtH,soc); d=bat(f[0]); loss=f[1]; }
   const pre=soc+d/Wh; LG.gen+=gen; LG.load+=load; LG.loss+=loss; LG.batIn+=d; if(pre>1){ LG.spill+=(pre-1)*Wh; soc=1; } else soc=pre; };
- const charge=(t0,t1,tilted,aux)=>{ const a= PH()<2||aux==null? (tilted?2:cd.auxW) : aux; for(let x=t0;x<t1-1e-6;x+=0.25){ const d=Math.min(0.25,t1-x), p=actSolar(cd,W,km,x+d/2,tilted); energySun+=p*d; if(DE&&tilted) de(x).tilt+=p*d; put((p-a)*d,p*d,a*d,d); } };
+ const charge=(t0,t1,tilted,aux,k)=>{ const a= PH()<2||aux==null? (tilted?2:cd.auxW) : aux; for(let x=t0;x<t1-1e-6;x+=0.25){ const d=Math.min(0.25,t1-x), p=actSolar(cd,W,km,x+d/2,tilted)*(k||1); energySun+=p*d; if(DE&&tilted) de(x).tilt+=p*d; put((p-a)*d,p*d,a*d,d); } };
  /* CS の充電 (phys 2): 傾けられるなら最後の 5 分以外を傾け、補機は通常どおり */
- const csCharge=(t0,t1,last)=>{ if(PH()<2){ charge(t0,t1,!C.csFlat); return; } const fl=last? Math.min(t1-t0,5/60) : 0; const a=C.csAuxW!=null? C.csAuxW : 2; if(t1-fl>t0) charge(t0,t1-fl,!C.csFlat,a); if(fl>0) charge(t1-fl,t1,false,a); };
+ /* C.csSetup [時間]: CS で傾けるまでの段取り (その間は平置き)。C.csTiltK: CS で傾けたときの発電の倍率 (朝夕の傾けに対して。アッパーの分け方・角度の違い)。どちらも無ければ 0・1 */
+ const csCharge=(t0,t1,last)=>{ if(PH()<2){ charge(t0,t1,!C.csFlat); return; } const fl=last? Math.min(t1-t0,5/60) : 0, a=C.csAuxW!=null? C.csAuxW : 2, su=C.csFlat? 0 : Math.min(Math.max(0,t1-fl-t0),C.csSetup||0), k=C.csTiltK||1;
+  if(su>0) charge(t0,t0+su,false,a); if(t1-fl>t0+su) charge(t0+su,t1-fl,!C.csFlat,a,C.csFlat?1:k); if(fl>0) charge(t1-fl,t1,false,a); };
  const UK=pl.untilKm;   /* 途中で止める (戦略 F の区切り): この km に着いたら、続きに必要な状態を返す (ST に渡せば続きから走れる) */
  for(let i=ST? (ST.i!=null? ST.i : Math.min(C.segN-1,Math.max(0,C.seg.indexOf(C.segAt(km))))) : 0;i<C.segN&&km<C.total-1e-6;){
   if(UK!=null&&km>=UK-1e-6) return {part:true,ok:false,why:"",km,minSoc,state:{abs,km,soc,i,csI,dcDone,csRem,tbDone},eUse:energyUse/1000,eSun:energySun/1000,stormStop,trace:tr,dayKm};
