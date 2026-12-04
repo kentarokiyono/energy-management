@@ -22,7 +22,7 @@ function buildSet(A,over){ const C=calib(A), allow=String(A["allow-override"]||"
  const bad=[]; for(const k of Object.keys(over||{})) if(k in C.set&&!same(C.set[k],over[k])&&!allow.includes(k)) bad.push(`${k}: --set ${JSON.stringify(over[k])} / 校正 ${JSON.stringify(C.set[k])}`);
  if(bad.length) throw new Error("--set が校正の値と違います (意図した変更なら --allow-override "+bad.map(x=>x.split(":")[0]).join(",")+"):\n  "+bad.join("\n  "));
  return {set:{...C.set,...(over||{})},sources:C.sources,legacy:false,overrides:Object.keys(over||{}),allowed:allow}; }
-function git(){ try{ const c=execFileSync("git",["rev-parse","HEAD"],{cwd:ROOT,encoding:"utf8"}).trim(), d=execFileSync("git",["status","--porcelain","--untracked-files=no"],{cwd:ROOT,encoding:"utf8"}).trim(); return {commit:c,dirty:!!d}; }catch(e){ return {commit:null,dirty:null}; } }
+function git(){ try{ const c=execFileSync("git",["rev-parse","HEAD"],{cwd:ROOT,encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim(), d=execFileSync("git",["status","--porcelain","--untracked-files=no"],{cwd:ROOT,encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim(); return {commit:c,dirty:!!d}; }catch(e){ return {commit:null,dirty:null}; } }
 /* ctx の中身のハッシュ (meta と、実行時に入れる天気を除く) */
 function ctxHash(ctx){ const {meta,loc,locW,years,hours,gustCal,...rest}=ctx; return sha(JSON.stringify(rest)); }
 function weatherHash(){ const p=path.join(ROOT,"js/data/weather-hist-fine.bin"); return fs.existsSync(p)? sha(fs.readFileSync(p)).slice(0,16) : null; }
