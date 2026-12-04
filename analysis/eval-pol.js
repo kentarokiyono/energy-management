@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 "use strict";
 /* 決めた方針 1 つを、評価の条件 (eff-sens.js と同じ並び) で走らせる (解析用。方針を選び直さない)
- 使い方: node analysis/eval-pol.js --ctx ctx.json --pol res.json|'{"vcap":..}' [--n 4000] [--threads T] [--seed S (既定 20261202。別の値 = 独立した条件の組)] [--out FILE]
+ 使い方: node analysis/eval-pol.js --ctx ctx.json --pol res.json|'{"vcap":..}' [--n 4000] [--threads T] [--seed S (既定 20261202。別の値 = 独立した条件の組)] [--cexpr "JS" (感度分析用: 読み込み後に計算エンジンの中で実行。例 "C.roll=C.roll.map(x=>x/1.2)" = 横転・警告の閾値を 1.2 倍)] [--out FILE]
   --pol に eff-sens.js の結果を渡すと、その levels[0] の方針を使う
  出力: 完走率と、eff-sens.js と同じ形の条件ごとの結果 (per) → analysis/paired.py で対応のある比較ができる */
 const fs=require("fs"), os=require("os"), path=require("path"), { Worker, isMainThread, parentPort, workerData }=require("worker_threads");
 const E=require("./engine");
-if(!isMainThread){ const e=E.load({ctx:workerData.ctx,seed:workerData.seed}); const out=[]; for(const ci of workerData.cis){ const r=e.run(e.cond(ci),workerData.pol,false); out.push([ci,r.ok?1:0,r.ok?r.fin:null,["","電池切れ","Day6 17 時までにゴールできない","突風で横転・コースアウト","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"].indexOf(r.why),+(r.missMin||0).toFixed(1),r.missAt!=null?r.missAt:-2,+r.km.toFixed(1)]); } parentPort.postMessage(out); return; }
+if(!isMainThread){ const e=E.load({ctx:workerData.ctx,seed:workerData.seed}); if(workerData.cexpr) e.ev(workerData.cexpr); const out=[]; for(const ci of workerData.cis){ const r=e.run(e.cond(ci),workerData.pol,false); out.push([ci,r.ok?1:0,r.ok?r.fin:null,["","電池切れ","Day6 17 時までにゴールできない","突風で横転・コースアウト","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"].indexOf(r.why),+(r.missMin||0).toFixed(1),r.missAt!=null?r.missAt:-2,+r.km.toFixed(1)]); } parentPort.postMessage(out); return; }
 const A={}; for(let i=2;i<process.argv.length;i++){ const a=process.argv[i]; if(a.startsWith("--")){ A[a.slice(2)]=process.argv[i+1]; i++; } }
 const N=+A.n||4000, T=+A.threads||os.cpus().length;
 let pol=A.pol.trim().startsWith("{")? JSON.parse(A.pol) : JSON.parse(fs.readFileSync(A.pol,"utf8")).levels[0].pol;
 const raceH=(a)=>{ const d=Math.floor(a/24), h=a-d*24; return d*9+Math.min(9,Math.max(0,h-8)); };
 (async()=>{ const t0=Date.now(), cis=[...Array(N).keys()], parts=[...Array(T)].map((_,k)=>cis.filter(c=>c%T===k));
- const res=(await Promise.all(parts.map(p=>new Promise((ok,ng)=>{ const w=new Worker(__filename,{workerData:{ctx:A.ctx,pol,cis:p,seed:+A.seed||0}}); w.on("message",ok); w.on("error",ng); })))).flat().sort((a,b)=>a[0]-b[0]);
+ const res=(await Promise.all(parts.map(p=>new Promise((ok,ng)=>{ const w=new Worker(__filename,{workerData:{ctx:A.ctx,pol,cis:p,seed:+A.seed||0,cexpr:A.cexpr||""}}); w.on("message",ok); w.on("error",ng); })))).flat().sort((a,b)=>a[0]-b[0]);
  const per={ok:res.map(r=>r[1]).join(""),race:res.map(r=>r[2]!=null?+raceH(r[2]).toFixed(3):null),why:res.map(r=>r[3]),miss:res.map(r=>r[4]),at:res.map(r=>r[5]),km:res.map(r=>r[6])};
  const ok=res.filter(r=>r[1]).length; console.log(`完走率 ${(ok/N*100).toFixed(1)} % (${ok}/${N})・${((Date.now()-t0)/1000).toFixed(0)} 秒`);
- if(A.out) fs.writeFileSync(A.out,JSON.stringify({kind:"eval-pol",ctx:A.ctx,seed:+A.seed||20261202,levels:[{lv:1,pol,per,opt:{rate:ok/N}}]}));
+ if(A.out) fs.writeFileSync(A.out,JSON.stringify({kind:"eval-pol",ctx:A.ctx,seed:+A.seed||20261202,cexpr:A.cexpr||null,levels:[{lv:1,pol,per,opt:{rate:ok/N}}]}));
 })();
