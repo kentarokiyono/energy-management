@@ -64,7 +64,8 @@ const Trend={
   const curve=[...Array(9)].map((_,i)=>PVLoss.k(i*10*Math.PI/180,false));
   return {seg,pTab,vN,g0,gStep,gN,roll,rollC,rollV,pvCurve:curve,tiltK:PVLoss.k(0.5,true),pvA:P.arrayArea*P.cellEff*P.mpptEff*PRO.solarScale,cellEff:P.cellEff,gamma:PANEL_TYPES[P.panel].gamma,tilt:40,albedo:PRO.albedo,
    yawTab:[...Array(46)].map((_,i)=>cdYawFactor(i*2*Math.PI/180)),rhoFix:PRO.airRho||0,Wh:P.batteryWh,soc0:Math.max(0,Math.min(1,PRO.startSoc)),auxW:P.auxW,vTop:Strategy.topSpeed(true),CdA:P.Cd*P.frontal,total:TOTAL_KM,dc:RP_RULES.driverChange.km,dcMin:RP_RULES.driverChange.minutes||5,cs:RP_CS.map(c=>({km:c.km,close:Route.absHour(c.close)})),
-   doy0:PRO.dayOfYear,dayOff:2,hours:WEATHER_HIST.hours,loc:WEATHER_HIST.loc,locW:WEATHER_HIST.locW||null,gustCal:WEATHER_HIST.gustCal||1,years:{},cal:this.calActive?this.calActive():null,csFlat:P.csTilt===false,trouble:P.troubleStops?this.TROUBLE:null,opsLoss:P.opsLoss?(typeof P.opsLoss==="number"?{mins:[P.opsLoss],n:2}:this.OPSLOSS):null,dlChase:!!P.dlChase,gustSlow:!!P.gustSlow,pace:P.paceEnd?{end:+P.paceEnd,gate:P.paceGate!=null?+P.paceGate:0.3,k:+P.paceK||1}:null,oracle:!!P.oracle,budget:+P.stopBudget||0}; },   /* csFlat: CS で傾けて充電しない (できない) */   /* cal: エンジンとの合わせ込みの倍率 (js/ui/trend-cal.js) */
+   doy0:PRO.dayOfYear,dayOff:2,hours:WEATHER_HIST.hours,loc:WEATHER_HIST.loc,locW:WEATHER_HIST.locW||null,gustCal:WEATHER_HIST.gustCal||1,years:{},cal:this.calActive?this.calActive():null,csFlat:P.csTilt===false,trouble:P.troubleStops?this.TROUBLE:null,opsLoss:P.opsLoss?(typeof P.opsLoss==="number"?{mins:[P.opsLoss],n:2}:this.OPSLOSS):null,dlChase:!!P.dlChase,gustSlow:!!P.gustSlow,pace:P.paceEnd?{end:+P.paceEnd,gate:P.paceGate!=null?+P.paceGate:0.3,k:+P.paceK||1}:null,oracle:!!P.oracle,budget:+P.stopBudget||0,
+   phys:2,vocTab:[...Array(21)].map((_,i)=>VOC(i/20)),rInt:PRO.rInternal,csAuxW:2}; },   /* phys 2 (2026-12 の監査): 電池の内部抵抗・CS の補機 (モーターコントローラーを切って充電: 2 W) など。js/trend-worker.js の PH() */   /* csFlat: CS で傾けて充電しない (できない) */   /* cal: エンジンとの合わせ込みの倍率 (js/ui/trend-cal.js) */
  /* 車両・チームの設定の「実車との比」(P.realK) を、発電の効率・走行の消費の範囲の中心に (± 3 %)。比が無ければ既定の範囲 */
  /* 車両のばらつきの範囲: 「両方向」(既定。劣化とモデルの誤差の両方) / 「実戦用」(劣化側だけ: 発電は下がる・消費と空気抵抗は増えるだけ)。
   実車との比があれば、それを中心 (実戦用は上端・下端) にする */
@@ -288,7 +289,7 @@ Object.assign(Trend,{
   c.fillStyle="#8b9097"; c.fillText(`方針 #${pi+1}`,L+4,14); },
  /* コマンド (analysis/trend-cli.js) との受け渡し */
  async exportCtx(){ try{ await this.loadHist(); }catch(e){ toast(e.message,"#ef4444"); return; } const c=this.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; c.years={};
-  const o={kind:"trend-ctx",ts:Date.now(),ctx:c,R:this.ranges(),POL:this.POL,cfg:this.cfg}, a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"})); a.download="trend-ctx.json"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
+  c.meta={kind:"cfg",ver:1,src:"browser",phys:2,created:new Date().toISOString()}; const o={kind:"trend-ctx",ts:Date.now(),ctx:c,R:this.ranges(),POL:this.POL,cfg:this.cfg}, a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"})); a.download="trend-ctx.json"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
   toast("コマンド用の設定を書き出しました (この端末の車両の値を含みます。共有しないでください)","#34d399"); },
  importFile(){ const inp=document.createElement("input"); inp.type="file"; inp.accept=".json,application/json";
   inp.onchange=async()=>{ const f=inp.files&&inp.files[0]; if(!f) return; try{ const o=JSON.parse(await f.text()); if(o.kind!=="trend"||!o.buf||!o.pols) throw new Error("傾向の結果ファイルではありません");

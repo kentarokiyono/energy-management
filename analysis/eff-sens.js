@@ -15,6 +15,10 @@
   --levels 0.80:1.20:0.02  効率の倍率の段階 (始め:終わり:刻み)   --pols 120  広域の方針の数
   --m1 400  広域の条件の数   --top 8  選び直す方針の数   --m1b 1500  選び直しの条件の数   --m2 4000  評価の条件の数
   --set '{"frontal":0.78,"pvAltS":"[...]","_gamma":0.0029}' または --set @file.json  ゲームの設定 (P、_gamma = パネルの温度係数、_startV = スタート電圧 V か _startSoc = 初期 SOC) を変えてから車両の値を取る (--ctx が無いとき)
+              校正 (private/vehicle/pv-geometry.json → log-calibration.json) の上に重ねる。校正と違う値にするときは --allow-override キー,キー (古い値を写す事故を止める)
+  --legacy-set  監査前の動き (--set の値だけ使い、校正のファイルを読まない。過去の結果の再現用)
+  --legacy      --ctx に監査前の設定ファイル (meta なし)・校正が変わった・書き換えた設定ファイルを使う (過去の結果の再現用。物理も旧い版)
+  --skip-preflight  計算の前の確かめ (analysis/lib/preflight.js) を飛ばす
               analysis/pv_geometry.py (車体の STL から発電の倍率・面積) が書き出す set ファイルをそのまま渡せる
  出力: 完走率、基準との差、完走した本のゴール時刻の中央値と走行時間 (8〜17 時だけ数える。夜をまたぐ時刻の平均は比べられないため)
   --seg 0.1  区間の長さ [km] (既定 0.1。ゲームの傾向タブは 0.25。2 → 0.5 km で走行時間 −20 分、0.5 → 0.25 km で −6 分)
@@ -23,7 +27,7 @@
   --no-logcal   実車のログで合わせた値 (private/vehicle/log-calibration.json) だけ使わない
   --dump-ctx FILE  車両の値とルートの区間だけ書き出して終わる (analysis/pv_geometry.py が使う)
   --years 2010-2025 / 2015,2020,2025   --threads T   --seed S   --out FILE (既定 analysis/out/eff-sens-日時.json) */
-const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm"), { Worker }=require("worker_threads");
+const fs=require("fs"), path=require("path"), os=require("os"), vm=require("vm"), { Worker }=require("worker_threads"), CFG=require("./lib/cfg"), PF=require("./lib/preflight"), ENG=require("./engine");
 const ROOT=path.dirname(__dirname);
 const A={}; for(let i=2;i<process.argv.length;i++){ const a=process.argv[i]; if(a.startsWith("--")){ const k=a.slice(2), v=process.argv[i+1]; if(v==null||v.startsWith("--")) A[k]=true; else { A[k]=v; i++; } } }
 if(A.help||A.h){ console.log(fs.readFileSync(__filename,"utf8").split("*/")[0].replace(/^[\s\S]*?\/\*/,"")); process.exit(0); }
@@ -48,22 +52,25 @@ function policies(POL,K,seed){ const keys=Object.keys(POL), perm={}; let x=seed|
  return [...Array(K)].map((_,i)=>{ const o={}; for(const k of keys){ const d=POL[k], u=(perm[k][i]+r())/K; let v=d.fix!=null? d.fix : d.min+(d.max-d.min)*u; const st={replanH:1,stormLead:5,csExtra:5}[k]; if(st) v=Math.round(v/st)*st; o[k]=v;   /* 運用できる刻み (js/ui/trend.js の OP_STEP と同じ) */ } return o; }); }
 /* 車両の値: --ctx か、ゲーム (trend-cli.js と同じ取り方) */
 async function getCtx(){
- if(A.ctx){ const S=JSON.parse(fs.readFileSync(A.ctx,"utf8")); if(S.kind!=="trend-ctx") throw new Error("--ctx は傾向タブの「コマンド用の設定を書き出す」のファイルです"); S.src=path.basename(A.ctx); return S; }
+ if(A.ctx){ const S=JSON.parse(fs.readFileSync(A.ctx,"utf8")); if(S.kind!=="trend-ctx") throw new Error("--ctx は傾向タブの「コマンド用の設定を書き出す」のファイルです"); CFG.check(S,A,path.basename(A.ctx)); S.src=path.basename(A.ctx); return S; }
  const src=fs.readFileSync(path.join(ROOT,"analysis/trend-cli.js"),"utf8"), box={require,process,console,Buffer,setTimeout,__filename:path.join(ROOT,"analysis/trend-cli.js"),__dirname:path.join(ROOT,"analysis")};
  vm.runInNewContext(src.slice(src.indexOf("\n")+1,src.lastIndexOf("(async()=>{"))+";this.ctxFromGame=ctxFromGame;this.openGame=openGame;",box);
- process.stderr.write("ゲームから車両の値を取得中…\n"); let set=A.set? JSON.parse(String(A.set).startsWith("@")? fs.readFileSync(String(A.set).slice(1),"utf8") : A.set) : null;
- if(set&&set.kind==="pv-geometry") set=set.set;   /* pv_geometry.py の出力: その中の set だけ使う */
- const PG=path.join(ROOT,"private","vehicle","pv-geometry.json");   /* 取り込んだ実車のデータ (analysis/import_private.py): --set が無ければ使う。諸元 (vehicle-private.js) に同じ値があればそちらが先 */
- if(!set&&!A["no-private"]&&fs.existsSync(PG)){ set={...JSON.parse(fs.readFileSync(PG,"utf8")).set,_soft:1}; process.stderr.write("実車のデータ: private/vehicle/pv-geometry.json\n"); }
- const LC=path.join(ROOT,"private","vehicle","log-calibration.json");   /* 実車のログで合わせた値 (analysis/zp_compare.py): 質量・転がり抵抗・太陽の高さ別の発電。外形の値より先 */
- if(!A.set&&!A["no-private"]&&!A["no-logcal"]&&fs.existsSync(LC)){ set={...(set||{}),...JSON.parse(fs.readFileSync(LC,"utf8")).set,_soft:1}; process.stderr.write("実車のログで合わせた値: private/vehicle/log-calibration.json\n"); }
- set={...(set||{})}; if(set._seg==null) set._seg=+A.seg||0.1;   /* 区間の長さ [km] (勾配・制限速度・天気を見る細かさ) */
+ process.stderr.write("ゲームから車両の値を取得中…\n"); let over=A.set? JSON.parse(String(A.set).startsWith("@")? fs.readFileSync(String(A.set).slice(1),"utf8") : A.set) : null;
+ if(over&&over.kind==="pv-geometry") over=over.set;   /* pv_geometry.py の出力: その中の set だけ使う */
+ /* 車両の値の元は 1 か所 (analysis/lib/cfg.js): 外形 (pv-geometry.json) → 実車のログ (log-calibration.json) → --set の上書き (校正と違う値は --allow-override が要る) */
+ const INFO=CFG.buildSet(A,over); let set=INFO.set; for(const s of INFO.sources) process.stderr.write(`校正: ${s.file} (${s.sha256.slice(0,8)})\n`); if(INFO.overrides.length) process.stderr.write(`上書き: ${INFO.overrides.join(", ")}${INFO.legacy?" (--legacy-set: 校正を読まない)":""}\n`);
+ set={...(set||{})}; if(set._seg==null) set._seg=+A.seg||0.1; INFO.set=set;   /* 区間の長さ [km] (勾配・制限速度・天気を見る細かさ) */
  const g=await box.openGame(); try{ const S=await g.p.evaluate((set)=>{ const {_gamma,_seg,_soft,_startV,_startSoc,...ps}=set;
    if(_soft&&VEH.active){ const S=VEH.spec, so=S.solar||{}, ae=S.aero||{}; const has={pvAltS:so.altLoss,pvTiltK:so.tiltK,frontal:ae.frontal,arrayArea:so.area,cellEff:so.cellEff}; for(const k in has) if(has[k]!=null) delete ps[k]; }
-   Object.assign(P,ps); if(_startSoc!=null) PRO.startSoc=_startSoc; if(_startV!=null) PRO.startSoc=socFromVoc(_startV); if(_gamma!=null) PANEL_TYPES[P.panel].gamma=_gamma; if(_seg) Trend.segKm=_seg; const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; return {ctx:c,R:Trend.ranges(),POL:Trend.POL}; },set); S.src="game+"+JSON.stringify(set); return S; } finally{ await g.close(); } }
+   Object.assign(P,ps); if(_startSoc!=null) PRO.startSoc=_startSoc; if(_startV!=null) PRO.startSoc=socFromVoc(_startV); if(_gamma!=null) PANEL_TYPES[P.panel].gamma=_gamma; if(_seg) Trend.segKm=_seg; const c=Trend.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null;
+   const m=massTotal(), v=69/3.6, r=Model.resist(v,{m,grade:0,rho:1.17});   /* 確かめ用 (preflight): ゲーム側の値 */
+   const derived={mass:m,Cd:P.Cd,frontal:P.frontal,Crr:P.Crr,arrayArea:P.arrayArea,cellEff:P.cellEff,mpptEff:P.mpptEff,solarScale:PRO.solarScale,pvTiltK:P.pvTiltK!=null?P.pvTiltK:null,auxW:P.auxW,batteryWh:P.batteryWh,csTilt:P.csTilt!==false,rInternal:PRO.rInternal,resist69:r,vehActive:!!(typeof VEH!=="undefined"&&VEH.active)};
+   return {ctx:c,R:Trend.ranges(),POL:Trend.POL,derived}; },set); S.src="game+"+JSON.stringify(set); INFO.derived=S.derived; delete S.derived; CFG.stamp(S.ctx,INFO); return S; } finally{ await g.close(); } }
 
 (async()=>{
  const t0=Date.now(), H=loadHist(), S=await getCtx(), ctx=S.ctx;
+ { const mid={}; for(const k of Object.keys(S.POL)){ const d={...S.POL[k],...((S.R||{})[k]||{})}; mid[k]=d.fix!=null? d.fix : (d.min+d.max)/2; }   /* 計算の前の確かめ (中ほどの方針で) */
+  PF.runOrDie(ENG.load({S,hist:H,legacy:!!A.legacy}),mid,A); }
  if(A["dump-ctx"]){ fs.writeFileSync(A["dump-ctx"],JSON.stringify({kind:"trend-ctx",ctx:{...ctx,loc:null,years:{}},R:S.R,POL:S.POL})); console.log("書き出し: "+A["dump-ctx"]); return; } ctx.loc=H.loc; ctx.locW=H.locW||null; ctx.gustCal=H.gustCal||1; ctx.hours=H.hours; ctx.years={};
  const all=Object.keys(H.years).map(Number); let years=all;
  if(A.years){ const y=String(A.years); years= /^\d{4}-\d{4}$/.test(y)? all.filter(x=>x>=+y.slice(0,4)&&x<=+y.slice(5)) : y.split(",").map(Number).filter(x=>all.includes(x)); }
@@ -125,7 +132,7 @@ async function getCtx(){
  for(const L of levels){ const m=L.opt.miss; if(!m) continue; const at=Object.entries(m.at).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,c])=>`${k} ${(c/M2*100).toFixed(0)}%`).join("・");
   console.log(`×${L.lv.toFixed(3)}  遅れの中央値 ${m.q50.toFixed(0)} 分 (25〜75 %: ${m.q25.toFixed(0)}〜${m.q75.toFixed(0)})  10 分以内 ${(m.le10*100).toFixed(1)} %・30 分以内 ${(m.le30*100).toFixed(1)} %・60 分以内 ${(m.le60*100).toFixed(1)} %・120 分以内 ${(m.le120*100).toFixed(1)} %  どこで: ${at}`); }
  const out=A.out||path.join(ROOT,"analysis","out",`eff-sens-${new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)}.json`); fs.mkdirSync(path.dirname(out),{recursive:true});
- fs.writeFileSync(out,JSON.stringify({kind:"eff-sens",ts:Date.now(),src:S.src,cellEff:ce,pvA:ctx.pvA,Wh:ctx.Wh,years,cfg:{K,M1,TOP,M1B,M2,seed,levels:LEVELS},R:R0,POL,basePol,time,runs:doneRuns,
+ fs.writeFileSync(out,JSON.stringify({kind:"eff-sens",ts:Date.now(),src:S.src,cfgRec:CFG.record(S,{seed,argv:process.argv.slice(2)}),cellEff:ce,pvA:ctx.pvA,Wh:ctx.Wh,years,cfg:{K,M1,TOP,M1B,M2,seed,levels:LEVELS},R:R0,POL,basePol,time,runs:doneRuns,
   levels:levels.map(({okA,okB,rA,...L})=>L)},null,1));
  console.log(`\n結果のファイル: ${out}`);
 })().catch(e=>{ console.error("\nエラー: "+(e.stack||e.message)); process.exit(1); });

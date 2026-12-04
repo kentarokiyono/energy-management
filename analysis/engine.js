@@ -2,11 +2,13 @@
 /* 速い計算 (js/trend-worker.js) を、このプロセスの中で直接呼ぶための読み込み口 (解析用)
  使い方: const E=require("./engine").load({ctx:"ctx.json"});  E.cond(ci,lv) → 条件、E.run(cd,pol,true) → 走行の結果 (記録つき)
  条件の並びは analysis/eff-sens.js の評価と同じ (--seed が同じなら同じ ci で同じ条件) */
-const fs=require("fs"), path=require("path"), vm=require("vm");
+const fs=require("fs"), path=require("path"), vm=require("vm"), CFG=require("./lib/cfg");
 const ROOT=path.dirname(__dirname);
 function loadHist(){ const WxFine=require(path.join(ROOT,"js/wx-fine.js")), b=fs.readFileSync(path.join(ROOT,"js/data/weather-hist-fine.bin")); return WxFine.decode(b.buffer.slice(b.byteOffset,b.byteOffset+b.length)); }
 function load(o){
- const S=JSON.parse(fs.readFileSync(o.ctx,"utf8")); if(S.kind!=="trend-ctx") throw new Error("--ctx は trend-ctx のファイル (eff-sens.js --dump-ctx)");
+ const S0=o.S||JSON.parse(fs.readFileSync(o.ctx,"utf8")), S={...S0,ctx:{...S0.ctx}};   /* o.S: 読み込み済みの設定 (元は書き換えない) */ if(!o.S&&S.kind!=="trend-ctx") throw new Error("--ctx は trend-ctx のファイル (eff-sens.js --dump-ctx)");
+ /* 設定の確かめ (analysis/lib/cfg.js): 監査前・校正が変わった・書き換えた設定ファイルは --legacy のときだけ */
+ CFG.check(S,{legacy:o.legacy!=null? o.legacy : process.argv.includes("--legacy")},o.ctx?path.basename(o.ctx):"設定");
  const H=o.hist||loadHist(), ctx=S.ctx; ctx.loc=H.loc; ctx.locW=H.locW||null; ctx.gustCal=H.gustCal||1; ctx.hours=H.hours; ctx.years={};
  const years=Object.keys(H.years).map(Number);
  const box={self:{postMessage:()=>{}},console,Math,Float32Array,Int32Array,Uint8Array,Array,Map,Object,JSON,Number,isFinite,NaN,Infinity};

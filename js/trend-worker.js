@@ -20,6 +20,16 @@ function sunPos(lat,lon,doy,clockH){ const B=2*Math.PI*(doy-81)/364, eot=9.87*Ma
 function sunset(lat,lon,doy){ const B=2*Math.PI*(doy-81)/364, eot=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B), g=2*Math.PI/365*(doy-1);
  const dl=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g), la=lat*D2R;
  const c=(Math.sin(-0.833*D2R)-Math.sin(la)*Math.sin(dl))/(Math.cos(la)*Math.cos(dl)); return 12+Math.acos(Math.max(-1,Math.min(1,c)))/D2R/15-(4*(lon-142.5)+eot)/60; }
+/* 物理の版 (C.phys): 1 = 2026-12-04 までの計算 (旧い設定ファイルの再現用)、2 = 監査で直した計算
+ 2 で変わること: CS の補機は C.csAuxW (既定 2 W: モーターコントローラーを切り、パネルから電池へ充電するだけ。チームの運用) で傾け・平置きとも同じ・CS の最後の 5 分は平置き (規則 3.27.10-11)・ドライバー交代と暴風雨の待ちは平置き・朝は発進 5 分前に寝かせる・
+ 電池の内部抵抗の損失 (ゲームと同じ 0.18 Ω、25 °C) と充電の効率 0.995 */
+const PH=()=>C.phys||1;
+function vocAt(soc){ const T=C.vocTab; if(!T) return 100; const x=Math.max(0,Math.min(1,soc))*(T.length-1), i=Math.min(T.length-2,Math.floor(x)); return T[i]+(T[i+1]-T[i])*(x-i); }
+/* 電池の出入り: 電池の外 (端子) の正味の電力量 netWh [Wh] を dtH [h] で → 電池の中の変化 [Wh] と損失 [Wh] */
+function batFlow(netWh,dtH,soc){ if(PH()<2||!(dtH>0)||netWh===0) return [netWh,0];
+ const P=Math.abs(netWh)/dtH, V=vocAt(soc), R=(C.rInt||0)*(1+1.5*Math.max(0,0.15-soc)), I=P/Math.max(1,V), lossJ=I*I*R*dtH;
+ if(netWh<0) return [netWh-lossJ,lossJ];
+ const inn=Math.max(0,netWh-lossJ); return [inn*0.995,netWh-inn*0.995]; }
 const iam=(c)=>c<=0?0:(1-Math.exp(-c/0.16))/(1-Math.exp(-1/0.16));
 function rnd(seed){ let x=(seed>>>0)||1; return ()=>((x=Math.imul(x^(x>>>15),2246822507)^Math.imul(x^(x>>>13),3266489909),(x^=x>>>16)>>>0)/4294967296); }
 function gauss(r){ let u=0; while(u===0) u=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r()); }
@@ -67,10 +77,12 @@ function feasible(cd,pl,W,st,v){ const WhC=cd.Wh*CAP(); cd.fcIss=Math.floor(st.a
    const m0=(h>=17?(day+1)*24:day*24)+6.25; for(let x=Math.max(abs,m0);x<m0+1.75;x+=0.5) e+=bat(fcSolar(cd,W,km,x+0.25,true)*pl.fcBias*late(x)*0.5);
    abs=m0+1.75+rem; rem=0; e=Math.min(e,WhC); continue; }
   const dt=Math.min(1,17-h), s=C.segAt(km), vk=Math.min(v,s.vlimAvg,C.vTop), sf=stopFrac(cd,abs,dt);   /* sf: この 1 時間のうち止まっている割合 (見込む・分かっているときだけ) */
-  e+=bat((fcSolar(cd,W,km,abs+dt/2,false)*pl.fcBias*late(abs)-(pDrive(vk,0)*cd.lossK+cd.auxD)*KL(km)*(1-sf))*dt);
+  { const net=(fcSolar(cd,W,km,abs+dt/2,false)*pl.fcBias*late(abs)-(pDrive(vk,0)*cd.lossK+cd.auxD)*KL(km)*(1-sf))*dt; e+=bat(PH()<2? net : batFlow(net,dt,e/WhC)[0]); }
   if(e<fl) return false;
   km+=vk*dt*(1-sf)/KT(); abs+=dt; e=Math.min(e,WhC);
-  while(ci<C.cs.length&&km>=C.cs[ci].km){ const st2=0.5+(cd.csWait+pl.csExtra)/60, dEnd=Math.floor(abs/24)*24+17; e=Math.min(WhC,e+bat(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*pl.fcBias*late(abs)*st2));
+  while(ci<C.cs.length&&km>=C.cs[ci].km){ const st2=0.5+(cd.csWait+pl.csExtra)/60, dEnd=Math.floor(abs/24)*24+17;
+   if(PH()<2) e=Math.min(WhC,e+bat(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*pl.fcBias*late(abs)*st2));
+   else { const fl=Math.min(st2,5/60), net=(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*(st2-fl)+fcSolar(cd,W,km,abs+st2/2,false)*fl)*pl.fcBias*late(abs)-(C.csAuxW!=null? C.csAuxW : 2)*st2; e=Math.min(WhC,e+bat(batFlow(net,st2,e/WhC)[0])); }
    if(abs+st2>dEnd){ rem=abs+st2-Math.max(abs,dEnd); abs=Math.max(abs,dEnd); } else abs+=st2; ci++; } }   /* 17 時をまたぐ CS は残りを翌朝に */
  return true; }
 /* 先の停車を見込む: C.budget [分/日] (平均の停車を 8〜17 時に均す) / C.oracle (実際の停車が分かっている)。[t, t+dt) のうち止まっている割合 */
@@ -95,7 +107,12 @@ function run(cd,pl,trace){
  let abs=ST? ST.abs : 8+(cd.grid-1)/60, km=ST? ST.km : 0, soc=ST? ST.soc : (C.soc0!=null? C.soc0 : 1), minSoc=soc, why="", vPlan=60, nextPlan=0;
  const tr=trace?[]:null, dayKm=[0,0,0,0,0,0,0]; let gCap=0, gCapI=-1, csI=ST? (ST.csI!=null? ST.csI : C.cs.filter(c=>c.km<=km+1e-6).length) : 0, dcDone=ST? (ST.dcDone!=null? ST.dcDone : km>=C.dc) : false, moving=0, energyUse=0, energySun=0, stormStop=0, csRem=ST&&ST.csRem||0, tbDone=ST&&ST.tbDone||0, missMin=0, missAt=-2;
  const DE=trace?{}:null, de=(a)=>{ const d=Math.floor(a/24)+1; return DE[d]||(DE[d]={mv:0,load:0,tilt:0}); };   /* 日ごとの電力量 (記録付きのときだけ) */
- const charge=(t0,t1,tilted)=>{ for(let x=t0;x<t1-1e-6;x+=0.25){ const d=Math.min(0.25,t1-x), p=actSolar(cd,W,km,x+d/2,tilted); energySun+=p*d; if(DE&&tilted) de(x).tilt+=p*d; soc=Math.min(1,soc+bat((p-(tilted?2:cd.auxW))*d)/Wh); } };
+ const LG={gen:0,load:0,loss:0,spill:0,batIn:0,soc0:soc};   /* エネルギーの帳簿 [Wh]: 発電・消費 (駆動+補機)・電池の損失・あふれ・電池に入った正味 */
+ const put=(net,gen,load,dtH)=>{ let d, loss=0; if(PH()<2) d=bat(net); else { const f=batFlow(net,dtH,soc); d=bat(f[0]); loss=f[1]; }
+  const pre=soc+d/Wh; LG.gen+=gen; LG.load+=load; LG.loss+=loss; LG.batIn+=d; if(pre>1){ LG.spill+=(pre-1)*Wh; soc=1; } else soc=pre; };
+ const charge=(t0,t1,tilted,aux)=>{ const a= PH()<2||aux==null? (tilted?2:cd.auxW) : aux; for(let x=t0;x<t1-1e-6;x+=0.25){ const d=Math.min(0.25,t1-x), p=actSolar(cd,W,km,x+d/2,tilted); energySun+=p*d; if(DE&&tilted) de(x).tilt+=p*d; put((p-a)*d,p*d,a*d,d); } };
+ /* CS の充電 (phys 2): 傾けられるなら最後の 5 分以外を傾け、補機は通常どおり */
+ const csCharge=(t0,t1,last)=>{ if(PH()<2){ charge(t0,t1,!C.csFlat); return; } const fl=last? Math.min(t1-t0,5/60) : 0; const a=C.csAuxW!=null? C.csAuxW : 2; if(t1-fl>t0) charge(t0,t1-fl,!C.csFlat,a); if(fl>0) charge(t1-fl,t1,false,a); };
  const UK=pl.untilKm;   /* 途中で止める (戦略 F の区切り): この km に着いたら、続きに必要な状態を返す (ST に渡せば続きから走れる) */
  for(let i=ST? (ST.i!=null? ST.i : Math.min(C.segN-1,Math.max(0,C.seg.indexOf(C.segAt(km))))) : 0;i<C.segN&&km<C.total-1e-6;){
   if(UK!=null&&km>=UK-1e-6) return {part:true,ok:false,why:"",km,minSoc,state:{abs,km,soc,i,csI,dcDone,csRem,tbDone},eUse:energyUse/1000,eSun:energySun/1000,stormStop,trace:tr,dayKm};
@@ -105,8 +122,9 @@ function run(cd,pl,trace){
   if(h>=hEnd||h<8){   // 夜: 日没まで・朝 6:15 から 8:00 まで傾けて充電
    dayKm[Math.min(6,day)]=km; const s=C.segAt(km), ss=sunset(s.lat,s.lon,C.doy0+day);
    if(h>=hEnd){ if(h<ss) charge(abs,day*24+ss,true); abs=(day+1)*24+6.25; } else if(h<6.25) abs=day*24+6.25;
-   charge(abs,Math.floor(abs/24)*24+8,true); abs=Math.floor(abs/24)*24+8; nextPlan=0;
-   if(csRem>0){ charge(abs,abs+csRem,!C.csFlat); abs+=csRem; csRem=0; }   /* 前の日に 17 時をまたいだ CS の残り */
+   if(PH()<2) charge(abs,Math.floor(abs/24)*24+8,true); else { const t8=Math.floor(abs/24)*24+8; charge(abs,Math.max(abs,t8-5/60),true,2); charge(Math.max(abs,t8-5/60),t8,false,2); }
+   abs=Math.floor(abs/24)*24+8; nextPlan=0;
+   if(csRem>0){ csCharge(abs,abs+csRem,true); abs+=csRem; csRem=0; }   /* 前の日に 17 時をまたいだ CS の残り */
    continue; }
   // 出発を待つ (例: 暴風の警報で全チームの出発が遅れた): その時刻まで傾けて充電
   // トラブルでの停車・運用のロス (選んだときだけ): その日の発生時刻を過ぎたら、平置きで充電しながら止まる
@@ -114,7 +132,7 @@ function run(cd,pl,trace){
   if(pl.holdUntil&&abs<pl.holdUntil&&pl.holdUntil-abs<12){ charge(abs,pl.holdUntil,true); abs=pl.holdUntil; nextPlan=0; continue; }
   // 暴風雨: 前縁の pl.stormLead 分前に止まる (0 = 止まらない)
   const sm=cd.storm;
-  if(sm&&pl.stormLead>0&&abs>=sm.start-pl.stormLead/60&&abs<sm.start+sm.dur){ const t1=sm.start+sm.dur+0.08; charge(abs,t1,true); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
+  if(sm&&pl.stormLead>0&&abs>=sm.start-pl.stormLead/60&&abs<sm.start+sm.dur){ const t1=sm.start+sm.dur+0.08; if(PH()<2) charge(abs,t1,true); else charge(abs,t1,false,cd.auxW); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
   if(!FX&&abs>=nextPlan){ vPlan=planSpeed(cd,pl,W,{abs,km,soc,csI},nextPlan>0?vPlan:0); nextPlan=abs+pl.replanH;
    if(C.pace&&soc>=C.pace.gate){ const vp=vPace(cd,abs,km,csI,pl)*(C.pace.k||1); if(vp>vPlan) vPlan=Math.min(pl.vcap,C.vTop,vp); }   /* 予定の進捗より遅れていて電池に余裕があれば、予定に追いつく速度まで上げる (選んだときだけ) */
    if(C.dlChase){ vNeed.cd=cd; const vm=vNeed(abs,km,csI,pl)*1.05; if(vm>vPlan) vPlan=Math.min(pl.vcap,C.vTop,vm); } }   /* 締め切りに合わせる (選んだときだけ): 電池の見積もりより速くても、次の締め切りに間に合う速度まで上げる */
@@ -135,20 +153,21 @@ function run(cd,pl,trace){
    if(pl.stormLead>0&&rk>=ROLL_HIST*0.8&&(!FX||pl.fxGustStop)){ const t1=Math.floor(abs)+1; charge(abs,t1,false); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
    if(rk>=ROLL_HIST){ why="突風で横転・コースアウト"; break; } }
   const dtT=dt*KT();   /* 加減速・減速の手前などで実際にかかる時間 (エンジンとの合わせ込み)。その間も発電する */
-  soc+=bat(pNow*dtT-pD*dt)/Wh; energyUse+=pD*dt; energySun+=pNow*dtT; soc=Math.min(1,soc); if(DE){ const q=de(abs); q.mv+=pNow*dtT; q.load+=pD*dt; }
+  put(pNow*dtT-pD*dt,pNow*dtT,pD*dt,dtT); energyUse+=pD*dt; energySun+=pNow*dtT; if(DE){ const q=de(abs); q.mv+=pNow*dtT; q.load+=pD*dt; }
   if(soc<minSoc) minSoc=soc;
   if(soc<=0){ why="電池切れ"; break; }
   abs+=dtT; km+=s.len; moving+=dtT; i++;
   if(trace) tr.push([+km.toFixed(1),+abs.toFixed(3),+(soc*100).toFixed(1),Math.round(v),Math.round(pNow),Math.round(pD)]);
   // ルール: Katherine に Day1 の日没まで、CS の締め切り
-  if(!dcDone&&km>=C.dc){ dcDone=true; charge(abs,abs+C.dcMin/60,true); abs+=C.dcMin/60; }
+  if(!dcDone&&km>=C.dc){ dcDone=true; if(PH()<2) charge(abs,abs+C.dcMin/60,true); else charge(abs,abs+C.dcMin/60,false,cd.auxW); abs+=C.dcMin/60; }
   while(csI<C.cs.length&&km>=C.cs[csI].km){ const c=C.cs[csI]; if(!NR&&abs>c.close){ why="CS の締め切りに遅れた"; missMin=(abs-c.close)*60; missAt=csI; break; }
    if(!NR&&csI===0&&abs>sunset(s.lat,s.lon,C.doy0)){ why="Day1 の日没までに Katherine に着けない"; missMin=(abs-sunset(s.lat,s.lon,C.doy0))*60; missAt=0; break; }
    const stay=0.5+(cd.csWait+(pl.csExtraArr? (pl.csExtraArr[csI]||0) : pl.csExtra))/60, dEnd=Math.floor(abs/24)*24+((pl.endH&&pl.endH[Math.floor(abs/24)+1])||17);   /* 17 時に CS の計時は止まり、残りは翌朝 8 時から */
-   if(abs+stay>dEnd){ const pre=Math.max(0,dEnd-abs); if(pre>0) charge(abs,dEnd,!C.csFlat); abs=Math.max(abs,dEnd); csRem=stay-pre; } else { charge(abs,abs+stay,!C.csFlat); abs+=stay; } csI++; }   /* C.csFlat: CS では傾けられない (平置きのまま) */
+   if(abs+stay>dEnd){ const pre=Math.max(0,dEnd-abs); if(pre>0) csCharge(abs,dEnd,false); abs=Math.max(abs,dEnd); csRem=stay-pre; } else { csCharge(abs,abs+stay,true); abs+=stay; } csI++; }   /* C.csFlat: CS では傾けられない (平置きのまま) */
   if(why) break; }
  const ok=!why&&km>=C.total-1e-6&&abs<=5*24+((pl.endH&&pl.endH[6])||17)+1e-6; if(!ok&&!why) why="Day6 17 時までにゴールできない";
- return {ok,why,fin:ok?abs:NaN,km,minSoc,dayKm,avgV:moving>0?km/moving:0,eUse:energyUse/1000,eSun:energySun/1000,stormStop,missMin,missAt,trace:tr,dayE:DE}; }
+ LG.socEnd=soc; LG.Wh=Wh; LG.resid=(soc-LG.soc0)*Wh-(LG.batIn-LG.spill);
+ return {E:LG,ok,why,fin:ok?abs:NaN,km,minSoc,dayKm,avgV:moving>0?km/moving:0,eUse:energyUse/1000,eSun:energySun/1000,stormStop,missMin,missAt,trace:tr,dayE:DE}; }
 /* 条件・方針の乱数 (傾向タブで決めた範囲から) */
 function sampleCond(r,R,years){ const u=(k)=>{ const x=R[k]; return x.fix!=null? x.fix : x.min+(x.max-x.min)*r(); };
  const year=years[Math.floor(r()*years.length)], fcLv=u("fcErr"), daySd=u("daySd");
