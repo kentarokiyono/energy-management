@@ -56,7 +56,7 @@ function solar(cd,W,km,abs,tilted,fc){
  const Ta=wx(W,"t",km,th)+cd.tOff, Tc=Ta+G*(0.92-C.cellEff)/(tilted?25:20+2*15);
  return Math.max(0,C.pvA*cd.effK*G*Math.max(0.6,1-C.gamma*Math.max(0,Tc-25)))*(C.cal? (tilted? C.cal.tilt : C.cal.solar) : 1); }   /* エンジンとの合わせ込み */
 /* 空気抵抗の上乗せ [W]: 走行電力の表 (空気密度 1.17・無風) との差。ゲームのエンジンと同じく、空気密度 (標高・気温)、向かい風、横風による偏揺れ角の抵抗増を入れる */
-function airExtra(cd,W,km,abs,s,vk){ const th=abs+C.dayOff*24, vm=vk/3.6, ws=wx(W,"ws",km,th)*0.6*cd.windK, to=(wx(W,"wd",km,th)+180)*D2R, ph=to-s.b+Math.PI, head=ws*Math.cos(ph), cross=ws*Math.sin(ph);
+function airExtra(cd,W,km,abs,s,vk){ const th=abs+C.dayOff*24, vm=vk/3.6, ws=wx(W,"ws",km,th)*0.6*(C.windScale||1)*cd.windK, to=(wx(W,"wd",km,th)+180)*D2R, ph=to-s.b+Math.PI, head=ws*Math.cos(ph), cross=ws*Math.sin(ph);
  const vApp=Math.max(0,vm+head), yaw=Math.atan2(Math.abs(cross),Math.max(vm,1)), yd=yaw/D2R, Y=C.yawTab, yi=Math.min(Y.length-2,Math.floor(yd/2)), yk=Y[yi]+(Y[yi+1]-Y[yi])*(yd/2-yi);
  const rho=C.rhoFix>0? C.rhoFix : 101325*Math.pow(1-2.25577e-5*Math.max(0,s.elev||0),5.25588)/(287.05*(wx(W,"t",km,th)+cd.tOff+273.15));
  return (0.5*rho*C.CdA*cd.cdaK*yk*vApp*vApp-0.5*1.17*C.CdA*vm*vm)*vm*1.05; }   /* 1.05: 力が増えた分のモーターの損失 */

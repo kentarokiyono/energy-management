@@ -30,7 +30,7 @@ function preflight(E,pol,o){ const R=[], ok=(name,c,info)=>R.push({name,ok:!!c,i
   const k0=C.tiltK, g0=C.gamma; E.ev("C.gamma=0"); const t1=E.ev("solar(__p[0],__p[1],1500,2*24+12,true,false)"); E.ev("C.tiltK=1"); const t0=E.ev("solar(__p[0],__p[1],1500,2*24+12,true,false)"); E.ev(`C.tiltK=${k0};C.gamma=${g0}`);
   ok("発電: 傾けの倍率がそのまま掛かる (温度の損失を除いて)",t0>0&&near(t1/t0,k0,1e-9),`${t1.toFixed(1)} / ${t0.toFixed(1)} W = ${(t1/t0).toFixed(4)} (倍率 ${k0})`); }
  // 4. 風 (天気の値を一時的に置き換えて: 北向きの道・風速 10 m/s・25 °C・標高 0)
- { const v=69, vm=v/3.6, ws=10*0.6, rho=101325/(287.05*298.15);
+ { const v=69, vm=v/3.6, ws=10*0.6*(C.windScale||1), rho=101325/(287.05*298.15);
   const f=(wd)=>E.ev(`(()=>{ const o=wx; wx=(W,k)=>k==="ws"?10:k==="wd"?${wd}:k==="t"?25:0; try{ return airExtra({windK:1,tOff:0,cdaK:1},{},0,0,{b:0,elev:0},${v}); } finally{ wx=o; } })()`);
   const head=f(0), tail=f(180), hand=(0.5*rho*C.CdA*(vm+ws)**2-0.5*1.17*C.CdA*vm*vm)*vm*1.05;
   ok("風: 向かい風で増え・追い風で減る",head>0&&tail<head,`向かい ${head.toFixed(0)} W・追い ${tail.toFixed(0)} W`);
