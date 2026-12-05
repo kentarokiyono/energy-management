@@ -90,7 +90,7 @@ chart.data.datasets[0].data.push(es.soc*100);
 chart.data.datasets[1].data.push(es.lastSolar);
 chart.data.datasets[2].data.push(es.v*3.6);
 chart.data.datasets[3].data.push(es.lastAmp);
-chart.data.datasets[4].data.push(es.lastMotorW+(es.disconnected?0:P.auxW));
+chart.data.datasets[4].data.push(es.lastMotorW+(es.disconnected?0:((es.camp||(es.stopKind==="cp"&&es.stopTimer>0))?Engine.CS_AUX_W:P.auxW)));
 if(chart.data.labels.length>400){ chart.data.labels.shift(); chart.data.datasets.forEach(d=>d.data.shift()); }
 chart.update("none");
 }

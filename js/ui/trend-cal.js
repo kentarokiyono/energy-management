@@ -12,7 +12,7 @@ Object.assign(Trend,{
  /* 合わせ込みが効く条件の印: 車両の値・発電の補正 (太陽の高さ別・傾けて)・CS で傾けるか・区間の長さ・データ (標高・2025 年の天気・過去の天気) の版。どれかが変わったら合わせ直しが要る */
  calSig(){ const D=this._dsig||(this._dsig=JSON.stringify([typeof ROUTE_GEO!=="undefined"? [ROUTE_GEO.stepElev,ROUTE_GEO.elev.length,ROUTE_GEO.elev.reduce((a,x,i)=>(a+x*(i%97+1))%1e9,0)] : 0,
    typeof WEATHER_2025!=="undefined"? [WEATHER_2025.loc.length,(WEATHER_2025.locW||[]).length,WEATHER_2025.dni.reduce((a,r,i)=>(a+(r[60]||0)*(i%89+1))%1e9,0)] : 0]));   /* データの版 (標高・2025 年の天気。過去の天気の 2025 年も同じ取得で作る) */
-  const t=JSON.stringify([P.batteryWh,P.arrayArea,P.cellEff,P.mpptEff,P.Cd,P.frontal,P.Crr,massTotal(),P.auxW,P.panel,P.regenStrength,PRO.solarScale,PRO.airRho,LossK.k(),P.pvAltS||"",P.pvTiltK||1,P.csTilt!==false,this.segKm||2,D]); let h=2166136261; for(let i=0;i<t.length;i++){ h^=t.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); },
+  const t=JSON.stringify([P.batteryWh,P.arrayArea,P.cellEff,P.mpptEff,P.Cd,P.frontal,P.Crr,massTotal(),P.auxW,P.panel,P.regenStrength,PRO.solarScale,PRO.airRho,LossK.k(),P.pvAltS||"",P.pvTiltK||1,P.csTilt!==false,this.segKm||2,D,"phys2"]); let h=2166136261; for(let i=0;i<t.length;i++){ h^=t.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); },
  calGet(){ try{ const o=JSON.parse(localStorage.getItem(this.CAL_KEY)||"null"); if(!o||!o.k) return null; o.stale=o.sig!==this.calSig(); return o; }catch(e){ return null; } },
  calActive(){ const o=this.calGet(); return o&&!o.stale&&this.cfg.useCal!==false? o.k : null; },
  /* 速い計算のスレッド (2025 年の天気だけ・倍率を指定) */
