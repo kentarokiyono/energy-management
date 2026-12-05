@@ -80,7 +80,7 @@ function feasible(cd,pl,W,st,v){ const WhC=cd.Wh*CAP(); cd.fcIss=Math.floor(st.a
   { const net=(fcSolar(cd,W,km,abs+dt/2,false)*pl.fcBias*late(abs)-(pDrive(vk,0)*cd.lossK+cd.auxD)*KL(km)*(1-sf))*dt; e+=bat(PH()<2? net : batFlow(net,dt,e/WhC)[0]); }
   if(e<fl) return false;
   km+=vk*dt*(1-sf)/KT(); abs+=dt; cap(abs);
-  while(ci<C.cs.length&&km>=C.cs[ci].km){ const st2=0.5+(cd.csWait+pl.csExtra)/60, dEnd=Math.floor(abs/24)*24+17;
+  while(ci<C.cs.length&&km>=C.cs[ci].km){ const st2=0.5+(cd.csWait+pl.csExtra)/60+(C.csPre&&!C.csFlat? C.csPre : 0), dEnd=Math.floor(abs/24)*24+17;
    if(PH()<2){ e+=bat(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*pl.fcBias*late(abs)*st2); cap(abs); }
    else { const fl=Math.min(st2,5/60), su=C.csFlat? 0 : Math.min(st2-fl,C.csSetup||0), net=(fcSolar(cd,W,km,abs+st2/2,!C.csFlat)*(C.csFlat?1:C.csTiltK||1)*(st2-fl-su)+fcSolar(cd,W,km,abs+st2/2,false)*(fl+su))*pl.fcBias*late(abs)-(C.csAuxW!=null? C.csAuxW : 2)*st2; e+=bat(batFlow(net,st2,e/WhC)[0]); cap(abs); }
    if(abs+st2>dEnd){ rem=abs+st2-Math.max(abs,dEnd); abs=Math.max(abs,dEnd); } else abs+=st2; ci++; } }   /* 17 時をまたぐ CS は残りを翌朝に */
@@ -112,6 +112,7 @@ function run(cd,pl,trace){
   const pre=soc+d/Wh; LG.gen+=gen; LG.load+=load; LG.loss+=loss; LG.batIn+=d; if(pre>1){ const sp=(pre-1)*Wh; LG.spill+=sp; if(t!=null) LG.spillD[Math.min(6,Math.max(0,Math.floor(t/24)-2))]+=sp; if(mv) LG.spillMv+=sp; soc=1; } else soc=pre; };
  const charge=(t0,t1,tilted,aux,k)=>{ const a= PH()<2||aux==null? (tilted?2:cd.auxW) : aux; for(let x=t0;x<t1-1e-6;x+=0.25){ const d=Math.min(0.25,t1-x), p=actSolar(cd,W,km,x+d/2,tilted)*(k||1); energySun+=p*d; if(DE&&tilted) de(x).tilt+=p*d; put((p-a)*d,p*d,a*d,d,x); } };
  /* CS の充電 (phys 2): 傾けられるなら最後の 5 分以外を傾け、補機は通常どおり */
+ /* C.csPre [時間]: 規則 3.27.6 の計時前の段取り (到着ドライバー単独)。停車がその分延び、csSetup と同じ長さを平置きで充電。 */
  /* C.csSetup [時間]: CS で傾けるまでの段取り (その間は平置き)。C.csTiltK: CS で傾けたときの発電の倍率 (朝夕の傾けに対して。アッパーの分け方・角度の違い)。どちらも無ければ 0・1 */
  const csCharge=(t0,t1,last)=>{ if(PH()<2){ charge(t0,t1,!C.csFlat); return; } const fl=last? Math.min(t1-t0,5/60) : 0, a=C.csAuxW!=null? C.csAuxW : 2, su=C.csFlat? 0 : Math.min(Math.max(0,t1-fl-t0),C.csSetup||0), k=C.csTiltK||1;
   if(su>0) charge(t0,t0+su,false,a); if(t1-fl>t0+su) charge(t0+su,t1-fl,!C.csFlat,a,C.csFlat?1:k); if(fl>0) charge(t1-fl,t1,false,a); };
@@ -171,7 +172,7 @@ function run(cd,pl,trace){
   if(!dcDone&&km>=C.dc){ dcDone=true; if(PH()<2) charge(abs,abs+C.dcMin/60,true); else charge(abs,abs+C.dcMin/60,false,cd.auxW); abs+=C.dcMin/60; }
   while(csI<C.cs.length&&km>=C.cs[csI].km){ const c=C.cs[csI]; if(!NR&&abs>c.close){ why="CS の締め切りに遅れた"; missMin=(abs-c.close)*60; missAt=csI; break; }
    if(!NR&&csI===0&&abs>sunset(s.lat,s.lon,C.doy0)){ why="Day1 の日没までに Katherine に着けない"; missMin=(abs-sunset(s.lat,s.lon,C.doy0))*60; missAt=0; break; }
-   const stay=0.5+(cd.csWait+(pl.csExtraArr? (pl.csExtraArr[csI]||0) : pl.csExtra))/60, dEnd=Math.floor(abs/24)*24+((pl.endH&&pl.endH[Math.floor(abs/24)+1])||17);   /* 17 時に CS の計時は止まり、残りは翌朝 8 時から */
+   const stay=0.5+(cd.csWait+(pl.csExtraArr? (pl.csExtraArr[csI]||0) : pl.csExtra))/60+(C.csPre&&!C.csFlat? C.csPre : 0), dEnd=Math.floor(abs/24)*24+((pl.endH&&pl.endH[Math.floor(abs/24)+1])||17);   /* 17 時に CS の計時は止まり、残りは翌朝 8 時から */
    if(abs+stay>dEnd){ const pre=Math.max(0,dEnd-abs); if(pre>0) csCharge(abs,dEnd,false); abs=Math.max(abs,dEnd); csRem=stay-pre; } else { csCharge(abs,abs+stay,true); abs+=stay; } csI++; }   /* C.csFlat: CS では傾けられない (平置きのまま) */
   if(why) break; }
  const ok=!why&&km>=C.total-1e-6&&abs<=5*24+((pl.endH&&pl.endH[6])||17)+1e-6; if(!ok&&!why) why="Day6 17 時までにゴールできない";
