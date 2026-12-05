@@ -8,7 +8,7 @@
 <title>BWSC 3D Racing Simulator</title>
 <link rel="stylesheet" href="css/fonts.css?v=20261203-s187">
 <link rel="stylesheet" href="css/style.css?v=20261203-s187">
-<link rel="stylesheet" href="css/theme.css?v=20261203-s187">
+<link rel="stylesheet" href="css/theme.css?v=20261205-g2">
 <link rel="icon" href="assets/img/logo.svg">
 <link rel="stylesheet" href="css/tailwind.css?v=20261203-s187">
 <script src="js/lib/three.min.js"></script>
@@ -216,10 +216,10 @@
 </div>
 <div id="hud-top" class="pn">
 <div class="lg"><img src="assets/img/logo.svg" class="logo" width="54" alt=""></div>
-<div class="c"><span class="lb">Race clock</span><span class="v"><span data-ic="clock"></span><span id="hud-clock">DAY 1 08:00</span></span></div>
-<div class="c"><span class="lb">Distance</span><span class="v" id="hud-dist">0.0</span></div>
-<div class="c"><span class="lb">Next control stop</span><span class="v"><span data-ic="flag"></span><span id="hud-nextcp">Katherine</span></span><span id="hud-csclose"></span></div>
-<div class="c"><span class="lb">Position</span><span class="v" id="hud-pos">―</span></div>
+<div class="c c-clock"><span class="lb">Race clock</span><span class="v"><span data-ic="clock"></span><span id="hud-clock">DAY 1 08:00</span></span></div>
+<div class="c c-dist"><span class="lb">Distance</span><span class="v" id="hud-dist">0.0</span></div>
+<div class="c c-cs"><span class="lb">Next control stop</span><span class="v"><span data-ic="flag"></span><span id="hud-nextcp">Katherine</span></span><span id="hud-csclose"></span></div>
+<div class="c c-pos"><span class="lb">Position</span><span class="v" id="hud-pos">―</span></div>
 </div>
 <div id="hud-limit-wrap"><div class="limit-sign" id="hud-limit">60</div></div>
 <div id="hud-map" class="pn" onclick="MapUI.toggle(true)" title="クリックで他チームの位置と速度">
@@ -263,12 +263,15 @@
 <div><div class="row"><span>BRK</span><span id="hud-brake-kind" style="color:var(--warn)"></span></div><div class="bar"><i id="hud-brake" style="width:0%"></i></div></div>
 </div>
 </div>
+<div id="hud-brand"><img src="assets/img/logo-team.png" alt="Wakayama Univ. Solar Car Team"></div>
 <div id="hud-gauge"></div>
+<div id="hud-gaps"></div>
 <div id="hud-tools">
 <button id="bms-btn" class="btn" onclick="toggleBMS()">BMS ON</button>
 <button id="power-btn" class="btn" onclick="togglePower()">ECO (P)</button>
 <button class="btn" onclick="StopMenu.open(true)"><span data-ic="wrench"></span>停車 (M)</button>
 <button class="btn" onclick="document.getElementById('ask-panel').classList.toggle('hidden')"><span data-ic="radio"></span>質問 (Q)</button>
+<button class="btn" onclick="toggleDetail(true)"><span data-ic="sliders"></span>DETAIL (TAB)</button>
 </div>
 <div id="hud-netp" class="pn">
 <div class="lb">Net power</div>
@@ -495,7 +498,7 @@
 <script src="js/rng.js?v=20261203-s187"></script>
 <script src="js/setup-ui.js?v=20261203-s187"></script>
 <script src="js/audio.js?v=20261203-s187"></script>
-<script src="js/audio-radio.js?v=20261203-s187"></script>
+<script src="js/audio-radio.js?v=20261205-g2"></script>
 <script src="js/engine.js?v=20261203-s187"></script>
 <script src="js/controls.js?v=20261203-s187"></script>
 <script src="js/ffb.js?v=20261203-s187"></script>
@@ -547,8 +550,8 @@
 <script src="js/crew.js?v=20261203-s187"></script>
 <script src="js/strategy.js?v=20261203-s187"></script>
 <script src="js/runlog.js?v=20261203-s187"></script>
-<script src="js/hud.js?v=20261205-g1"></script>
-<script src="js/ui/gauge.js?v=20261205-g1"></script>
+<script src="js/hud.js?v=20261205-g2"></script>
+<script src="js/ui/gauge.js?v=20261205-g2"></script>
 <script src="js/test-mode.js?v=20261203-s187"></script>
 <script src="js/lib/qrcode.js?v=20261203-s187"></script>
 <script src="js/event-game.js?v=20261203-s187"></script>
