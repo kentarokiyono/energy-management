@@ -98,7 +98,7 @@ const Strategy={
    if(guard%this.YIELD_SEG===this.YIELD_SEG-1) yield;
    const day=Math.floor(abs/24), h=abs-day*24;
    if(stopH>0){ const end=day*24+17;   // CS: 傾けない運用なら平置き。最後の 5 分は寝かせる。17 時に計時が止まり、残りは翌朝 8 時から
-    const csCharge=(left,dur)=>{ const tl=Math.max(0,Math.min(dur,left-Engine.CS_FLAT)); charge(tl,P.csTilt!==false,P.auxW); charge(dur-tl,false,P.auxW); };
+    const csCharge=(left,dur)=>{ const tl=Math.max(0,Math.min(dur,left-Engine.CS_FLAT)); charge(tl,P.csTilt!==false,Engine.CS_AUX_W); charge(dur-tl,false,Engine.CS_AUX_W); };
     if(h>=17||h<8){ stopRem+=stopH; stopH=0; }
     else if(abs+stopH>end){ const pre=end-abs; csCharge(stopH,pre); stopRem+=stopH-pre; stopH=0; continue; }
     else { csCharge(stopH,stopH); stopH=0; continue; } }

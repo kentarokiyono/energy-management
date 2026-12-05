@@ -12,7 +12,7 @@ Object.assign(Trend,{
  /* 合わせ込みが効く条件の印: 車両の値・発電の補正 (太陽の高さ別・傾けて)・CS で傾けるか・区間の長さ・データ (標高・2025 年の天気・過去の天気) の版。どれかが変わったら合わせ直しが要る */
  calSig(){ const D=this._dsig||(this._dsig=JSON.stringify([typeof ROUTE_GEO!=="undefined"? [ROUTE_GEO.stepElev,ROUTE_GEO.elev.length,ROUTE_GEO.elev.reduce((a,x,i)=>(a+x*(i%97+1))%1e9,0)] : 0,
    typeof WEATHER_2025!=="undefined"? [WEATHER_2025.loc.length,(WEATHER_2025.locW||[]).length,WEATHER_2025.dni.reduce((a,r,i)=>(a+(r[60]||0)*(i%89+1))%1e9,0)] : 0]));   /* データの版 (標高・2025 年の天気。過去の天気の 2025 年も同じ取得で作る) */
-  const t=JSON.stringify([P.batteryWh,P.arrayArea,P.cellEff,P.mpptEff,P.Cd,P.frontal,P.Crr,massTotal(),P.auxW,P.panel,P.regenStrength,PRO.solarScale,PRO.airRho,LossK.k(),P.pvAltS||"",P.pvTiltK||1,P.csTilt!==false,this.segKm||2,D]); let h=2166136261; for(let i=0;i<t.length;i++){ h^=t.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); },
+  const t=JSON.stringify([P.batteryWh,P.arrayArea,P.cellEff,P.mpptEff,P.Cd,P.frontal,P.Crr,massTotal(),P.auxW,P.panel,P.regenStrength,PRO.solarScale,PRO.airRho,LossK.k(),P.pvAltS||"",P.pvTiltK||1,P.csTilt!==false,this.segKm||2,D,"phys2"]); let h=2166136261; for(let i=0;i<t.length;i++){ h^=t.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); },
  calGet(){ try{ const o=JSON.parse(localStorage.getItem(this.CAL_KEY)||"null"); if(!o||!o.k) return null; o.stale=o.sig!==this.calSig(); return o; }catch(e){ return null; } },
  calActive(){ const o=this.calGet(); return o&&!o.stale&&this.cfg.useCal!==false? o.k : null; },
  /* 速い計算のスレッド (2025 年の天気だけ・倍率を指定) */
@@ -72,7 +72,7 @@ Object.assign(Trend,{
   const head=`<div class="hv-card" id="tr-cal"><div class="hv-h">${ic("sliders")}ゲームのエンジンに合わせ込む</div>`;
   if(st) return head+`<div class="tr-prog"><i style="width:${(st.p*100).toFixed(0)}%"></i></div><div class="dim tr-note">${escHtml(st.msg)} (${(st.p*100).toFixed(0)} %)。約 1 分かかります。</div></div>`;
   const btn=`<div class="tr-run"><button class="btn ana-sm" ${this.busy?"disabled":""} onclick="Trend.calibrate()">${ic("play")}${o?"合わせ直す":"エンジンで合わせ込む"} (約 1 分)</button>${o?`<label class="chk" style="padding:4px 8px"><input type="checkbox" ${this.cfg.useCal!==false?"checked":""} onchange="Trend.cfg.useCal=this.checked;Trend.left()"><i></i>使う</label>`:""}</div>`;
-  if(!o) return head+`<div class="dim tr-note">速い計算 (2 km ごと) を、ゲームのエンジン (1 秒ごとの走り) に合わせます。見えない枠でゲームを開いて本戦を 1 回走らせ、発電・消費・電池の出入りの倍率を出します。</div>${btn}</div>`;
+  if(!o) return head+`<div class="dim tr-note">速い計算 (0.25 km ごと) を、ゲームのエンジン (1 秒ごとの走り) に合わせます。見えない枠でゲームを開いて本戦を 1 回走らせ、発電・消費・電池の出入りの倍率を出します。</div>${btn}</div>`;
   const C=o.cmp;
   return head+`<div class="dim tr-note">${new Date(o.ts).toLocaleString("ja-JP")}・${escHtml(o.src)}で比較${o.stale?` <b class="bad">車両の値が変わったので合わせ直しが必要 (いまは使っていません)</b>`:""}</div>
    <div class="tr-calk"><span>走行中の発電</span><b>${kf(o.k.solar)}</b><span>傾けての充電</span><b>${kf(o.k.tilt)}</b><span>消費 (モーター + 補機)</span><b>${kf(o.k.load)}</b><span>時間 (同じ距離にかかる)</span><b>${kf(o.k.time||1)}</b><span>電池: 容量 / 放電 / 充電</span><b>${kf(o.k.cap||1)} / ${kf(o.k.batD)} / ${kf(o.k.batC)}</b><span>CS に着く手前の電池のずれ (合わせ込み後)</span><b>${Number.isFinite(o.k.rms)?o.k.rms.toFixed(1)+" 点":"―"}</b></div>

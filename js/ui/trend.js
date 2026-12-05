@@ -20,7 +20,7 @@ const Trend={
   gustK:{label:"その年の突風の強さ (再解析比)",min:0.9,max:1.3,unit:"×",g:"天気"},
   windK:{label:"風の強さ",min:0.7,max:1.3,unit:"×",g:"天気"},
   tOff:{label:"気温のずれ",min:-3,max:3,unit:"°C",g:"天気"},
-  fcErr:{label:"予報のずれ (日ごとの日射)",min:0,max:0.25,unit:"σ",g:"予報"},
+  fcErr:{label:"予報のずれ (日ごとの日射)",min:0.08,max:0.16,unit:"σ",g:"予報"},   /* 2 日先の大きさ。NOAA GFS の過去の予報 2021〜2025 年 (analysis/fc_err_gfs.py): 1 日に走る 500 km の平均で 2 日先 11 % → 発電の倍率では約 0.12 */
   effK:{label:"発電の効率 (セル効率に換算)",min:0.93,max:1.04,unit:"×",ab:{u:"%",base:()=>P.cellEff*100,dp:1},g:"車両"},
   lossK:{label:"走行の消費 (80 km/h・平地・無風)",min:0.96,max:1.10,unit:"×",ab:{u:"W",base:()=>Strategy.drivePower(80/3.6,0),dp:0},g:"車両"},
   cdaK:{label:"空気抵抗 (CdA)",min:0.94,max:1.06,unit:"×",ab:{u:"m²",base:()=>P.Cd*P.frontal,dp:3},g:"車両"},
@@ -51,6 +51,10 @@ const Trend={
   2025 年の実車 (6 日): D1 20 分 (ハッチの脱落・バラスト・CS のトイレ待ち)・D3 10 分 (異音の点検)・D4 10 分 (パンク)・D6 70 分 (電装の不具合)。
   D5 の 30 分 (電池が足りず追加の充電) は走り方で決まる停車なので入れない */
  TROUBLE:{p:4/6,mins:[20,10,10,70]},
+ /* 運用のロス (P.opsLoss で入れる): 町の信号・交通・ドライバー交代などの停車・徐行。1 日に mins [分] のどれかを、n 回に分けて止まる。
+  2025 年の実車の 30 km/h 未満の時間 (8〜17 時) − モデル − トラブル停車 (D5 は追加の充電 30 分も引く): D1 23・D2 9・D3 10・D4 49・D5 31 分 (平均 24 分) */
+ OPSLOSS:{mins:[23,9,10,49,31],n:2},
+ /* 解析用 (コマンドの --set): P.troubleK = トラブルの確率の倍率、P.opsK = 運用のロスの時間の倍率、P.troubleSet = {p, mins} で置き換え、P.csTiltK = CS で傾けたときの発電の倍率、P.csSetupMin = CS で傾けるまでの段取り [分] (30 分の中から差し引く)、P.csPreMin = 計時前の段取り [分] (規則 3.27.6、停車が延びる)、P.spillAware = 満充電の予測で今日の速度を上げる (P.spillDv = 巡航の上限から上げてよい幅 km/h、既定 15・P.spillK = 確かめるときの予報の倍率、既定 0.85) (どれも無ければ今のまま) */
  /* ---------- 事前計算 (裏のスレッドへ 1 回だけ渡す) ---------- */
  ctx(){
   const seg=[], step=this.segKm||2; for(let k=0;k<TOTAL_KM-1e-6;k+=step){ const len=Math.min(step,TOTAL_KM-k), p0=profileAt(k), p1=profileAt(k+len), pm=profileAt(k+len/2); let vl=200; for(let x=k;x<=k+len;x+=0.25) vl=Math.min(vl,speedLimitAt(Math.min(TOTAL_KM,x)));
@@ -61,7 +65,8 @@ const Trend={
   const curve=[...Array(9)].map((_,i)=>PVLoss.k(i*10*Math.PI/180,false));
   return {seg,pTab,vN,g0,gStep,gN,roll,rollC,rollV,pvCurve:curve,tiltK:PVLoss.k(0.5,true),pvA:P.arrayArea*P.cellEff*P.mpptEff*PRO.solarScale,cellEff:P.cellEff,gamma:PANEL_TYPES[P.panel].gamma,tilt:40,albedo:PRO.albedo,
    yawTab:[...Array(46)].map((_,i)=>cdYawFactor(i*2*Math.PI/180)),rhoFix:PRO.airRho||0,Wh:P.batteryWh,soc0:Math.max(0,Math.min(1,PRO.startSoc)),auxW:P.auxW,vTop:Strategy.topSpeed(true),CdA:P.Cd*P.frontal,total:TOTAL_KM,dc:RP_RULES.driverChange.km,dcMin:RP_RULES.driverChange.minutes||5,cs:RP_CS.map(c=>({km:c.km,close:Route.absHour(c.close)})),
-   doy0:PRO.dayOfYear,dayOff:2,hours:WEATHER_HIST.hours,loc:WEATHER_HIST.loc,locW:WEATHER_HIST.locW||null,gustCal:WEATHER_HIST.gustCal||1,years:{},cal:this.calActive?this.calActive():null,csFlat:P.csTilt===false,trouble:P.troubleStops?this.TROUBLE:null}; },   /* csFlat: CS で傾けて充電しない (できない) */   /* cal: エンジンとの合わせ込みの倍率 (js/ui/trend-cal.js) */
+   doy0:PRO.dayOfYear,dayOff:2,hours:WEATHER_HIST.hours,loc:WEATHER_HIST.loc,locW:WEATHER_HIST.locW||null,gustCal:WEATHER_HIST.gustCal||1,years:{},cal:this.calActive?this.calActive():null,csFlat:P.csTilt===false,...(P.csTiltK!=null?{csTiltK:+P.csTiltK}:{}),...(P.csPreMin!=null?{csPre:P.csPreMin/60,csSetup:P.csPreMin/60}:P.csSetupMin!=null?{csSetup:P.csSetupMin/60}:{}),trouble:P.troubleStops?(P.troubleSet?{...this.TROUBLE,...P.troubleSet}:P.troubleK!=null?{...this.TROUBLE,p:this.TROUBLE.p*P.troubleK}:this.TROUBLE):null,opsLoss:P.opsLoss?(typeof P.opsLoss==="number"?{mins:[P.opsLoss],n:2}:P.opsK!=null?{...this.OPSLOSS,mins:this.OPSLOSS.mins.map(m=>m*P.opsK)}:this.OPSLOSS):null,dlChase:!!P.dlChase,...(P.spillAware?{spill:{dv:+P.spillDv||15,k:+P.spillK||0.85}}:{}),gustSlow:!!P.gustSlow,pace:P.paceEnd?{end:+P.paceEnd,gate:P.paceGate!=null?+P.paceGate:0.3,k:+P.paceK||1}:null,oracle:!!P.oracle,budget:+P.stopBudget||0,
+   phys:2,vocTab:[...Array(21)].map((_,i)=>VOC(i/20)),rInt:PRO.rInternal,csAuxW:2}; },   /* phys 2 (2026-12 の監査): 電池の内部抵抗・CS の補機 (モーターコントローラーを切って充電: 2 W) など。js/trend-worker.js の PH() */   /* csFlat: CS で傾けて充電しない (できない) */   /* cal: エンジンとの合わせ込みの倍率 (js/ui/trend-cal.js) */
  /* 車両・チームの設定の「実車との比」(P.realK) を、発電の効率・走行の消費の範囲の中心に (± 3 %)。比が無ければ既定の範囲 */
  /* 車両のばらつきの範囲: 「両方向」(既定。劣化とモデルの誤差の両方) / 「実戦用」(劣化側だけ: 発電は下がる・消費と空気抵抗は増えるだけ)。
   実車との比があれば、それを中心 (実戦用は上端・下端) にする */
@@ -166,6 +171,7 @@ Object.assign(Trend,{
   L.innerHTML=`<div class="hv-card"><div class="hv-h">${ic("play")}実行</div>
    <div class="tr-f"><label class="chk" style="padding:2px 0;border:0;background:none" title="外すと、CS (30 分の停車) では平置きのまま充電 (朝・夕方は傾ける)"><input type="checkbox" ${P.csTilt!==false?"checked":""} onchange="P.csTilt=this.checked;Settings.save();Strategy.last=null"><i></i>CS で傾けて充電する</label> <span class="dim">(車両・チームの設定と共通)</span></div>
    <div class="tr-f"><label class="chk" style="padding:2px 0;border:0;background:none" title="1 日に約 3 分の 2 の確率で 1 回、10〜70 分止まる (2025 年の実車の記録: 平均すると 1 日約 18 分)"><input type="checkbox" ${P.troubleStops?"checked":""} onchange="P.troubleStops=this.checked;Settings.save();Strategy.last=null"><i></i>トラブルでの停車を入れる</label></div>
+   <div class="tr-f"><label class="chk" style="padding:2px 0;border:0;background:none" title="町の信号・交通・ドライバー交代などで、1 日に 9〜49 分 (平均 24 分) を 2 回に分けて止まる (2025 年の実車の記録から)"><input type="checkbox" ${P.opsLoss?"checked":""} onchange="P.opsLoss=this.checked;Settings.save();Strategy.last=null"><i></i>運用のロス (町・交通・交代) を入れる</label></div>
    <div class="tr-f"><label>探索<select onchange="Trend.cfg.mode=this.value;Trend.left()"><option value="search" ${c.mode!=="grid"?"selected":""}>二段階 (広域 → 最適化)</option><option value="grid" ${c.mode==="grid"?"selected":""}>総当たり</option></select></label></div>
    ${c.mode!=="grid"? `   <div class="tr-f tr-pre">予算${[[2000,5000,"標準 (約 10 秒)"],[10000,40000,"多め (約 1〜2 分)"],[40000,200000,"最大 (約 5〜8 分)"]].map(([a,b,l])=>`<button class="${c.s1===a&&c.s2===b?"on":""}" onclick="Trend.cfg.s1=${a};Trend.cfg.s2=${b};Trend.left()">${l}</button>`).join("")}</div>
    <div class="tr-f"><label>広域<input type="number" min="400" max="100000" step="100" value="${c.s1}" onchange="Trend.cfg.s1=clamp(+this.value||2000,400,100000);Trend.left()"> 本</label><label>最適化<input type="number" min="1000" max="1000000" step="500" value="${c.s2}" onchange="Trend.cfg.s2=clamp(+this.value||5000,1000,1000000);Trend.left()"> 本</label></div>
@@ -284,7 +290,7 @@ Object.assign(Trend,{
   c.fillStyle="#8b9097"; c.fillText(`方針 #${pi+1}`,L+4,14); },
  /* コマンド (analysis/trend-cli.js) との受け渡し */
  async exportCtx(){ try{ await this.loadHist(); }catch(e){ toast(e.message,"#ef4444"); return; } const c=this.ctx(); c.pTab=[...c.pTab]; c.roll=[...c.roll]; c.loc=null; c.years={};
-  const o={kind:"trend-ctx",ts:Date.now(),ctx:c,R:this.ranges(),POL:this.POL,cfg:this.cfg}, a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"})); a.download="trend-ctx.json"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
+  c.meta={kind:"cfg",ver:1,src:"browser",phys:2,created:new Date().toISOString()}; const o={kind:"trend-ctx",ts:Date.now(),ctx:c,R:this.ranges(),POL:this.POL,cfg:this.cfg}, a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"})); a.download="trend-ctx.json"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000);
   toast("コマンド用の設定を書き出しました (この端末の車両の値を含みます。共有しないでください)","#34d399"); },
  importFile(){ const inp=document.createElement("input"); inp.type="file"; inp.accept=".json,application/json";
   inp.onchange=async()=>{ const f=inp.files&&inp.files[0]; if(!f) return; try{ const o=JSON.parse(await f.text()); if(o.kind!=="trend"||!o.buf||!o.pols) throw new Error("傾向の結果ファイルではありません");
@@ -322,7 +328,7 @@ Object.assign(Trend,{
    <h2>完走できなかった理由 (全部の方針)</h2><table>${Object.entries(why).sort((a,b)=>b[1]-a[1]).map(([w,c])=>`<tr><td>${escHtml(w)}</td><td>${c.toLocaleString()} 本</td></tr>`).join("")||"<tr><td>なし</td></tr>"}</table>
    <h2>変えた要素の範囲</h2><table>${cond}</table>
    ${T? `<h2>ドライバーの目標 (推奨の方針、CS 間)</h2><table><tr><th>区間</th><th>目標速度</th><th>幅 (25〜75 %)</th><th>目標電流</th></tr>${T.cs.map(x=>`<tr><td>${escHtml(x.name)}</td><td>${x.v.toFixed(0)} km/h</td><td>${x.vlo.toFixed(0)}〜${x.vhi.toFixed(0)}</td><td>${x.I.toFixed(1)} A</td></tr>`).join("")}</table>` : ""}
-   <p class="sub">速い計算 (2 km ごとの区間) による見込み。ハンドル操作・交通・ドライバーの疲れは入らない。車両の値は、この端末の設定 (走行ログでの合わせ込みを含む) を使う。</p></body></html>`;
+   <p class="sub">速い計算 (0.25 km ごとの区間) による見込み。ハンドル操作・交通・ドライバーの疲れは入らない。車両の値は、この端末の設定 (走行ログでの合わせ込みを含む) を使う。</p></body></html>`;
   const blob=new Blob([html],{type:"text/html"}), url=URL.createObjectURL(blob), w=window.open(url,"_blank");
   if(!w){ const a=document.createElement("a"); a.href=url; a.download=`trend_report_${Date.now()}.html`; document.body.appendChild(a); a.click(); a.remove(); } setTimeout(()=>URL.revokeObjectURL(url),60000); },
  csv(){ const r=this.res; if(!r||!r.P) return; const keys=Object.keys(this.POL), H=["方針","完走率","ゴール平均(経過h)","ゴール早い1割","ゴール遅い1割","本数",...keys.map(k=>this.POL[k].label)];

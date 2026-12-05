@@ -28,7 +28,7 @@ window.CalDrive={
     const v0=es.v, np=es.passedCP.size; Engine.step(DT,DT); Orders.frame(es,DT);
     const abs=(es.day-1)*24+es.hour; if(es.passedCP.size>np) csAt.push([es.km,abs,es.soc]);
     if(steps%6===0){ const mv=es.v>1, tl=!mv&&(es.camp||es.stopTimer>0);
-     S.push(es.km,abs,es.v*3.6,tl?1:0,es.lastSolar,es.lastMotorW+(es.disconnected?0:(es.camp?2:P.auxW)),es.lastNet,es.soc,es.disconnected?1:0,es.brakePhys||0,(es.v-v0)/DT); }
+     S.push(es.km,abs,es.v*3.6,tl?1:0,es.lastSolar,es.lastMotorW+(es.disconnected?0:((es.camp||(es.stopKind==="cp"&&es.stopTimer>0))?Engine.CS_AUX_W:P.auxW)),es.lastNet,es.soc,es.disconnected?1:0,es.brakePhys||0,(es.v-v0)/DT); }
     if(steps%20000===0){ onP(es.km/TOTAL_KM); await new Promise(r=>setTimeout(r,0)); } }
   } finally{ PRO.faultScale=keep.fs; }
   const efTab=[0]; let acc=0; for(let i=1;i<=100;i++){ acc+=(VOC((i-0.5)/100))/100; efTab.push(acc); } const E1=CAP_AH()*acc; for(let i=0;i<=100;i++) efTab[i]/=acc;   // SOC → 電力量の割合 (電圧の変わり方から)

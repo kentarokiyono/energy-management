@@ -122,6 +122,7 @@ setupGrid(){
  s.grid=g; s.gridStartH=8+(g-1)*gap; s.qualiLap=best>0?best:null;
 },
 gridWait(){ const s=this.st; return P.mode==="race"&&!P.event&&!s.chapter&&s.day===1&&s.gridStartH>8&&s.hour<s.gridStartH; },
+CS_AUX_W:2,   // [W] CS の停車中の補機 (モーターコントローラーを切って充電。チームの回答 2026-12。ドライバー交代では切らないので P.auxW のまま)
 CS_FLAT:5/60,   // [h] CS の最後の何時間はパネルを寝かせる (規則 3.27.10-11: 終了 5 分前からドライバーが走る形に戻す)
 /* CS の最後の 5 分 (計時が進んでいる間) */
 csFlatEnd(){ const s=this.st; return s.stopKind==="cp"&&s.stopTimer>0&&s.stopTimer<=this.CS_FLAT*3600&&!s.stopHold&&!(s.hour>=17||s.hour<8); },
@@ -455,7 +456,7 @@ Snd.alarm(); toast("🚨 赤信号を通過しました!","#ef4444"); View.redSi
 }
 } else { this.brakeHeat(s,0,0,0,dtS,Tamb); s.Tmot+=(-3*(s.Tmot-Tamb))*Math.min(dtS,600)/2500; const v0=s.v; s.v=Math.max(0,s.v-3*dtR); if(dtR>0){ s.gLong=(s.v-v0)/dtR/GRAV; s.gPitch=s.gLong; } I_cmd=0; Pmotor=0; }
 s.lastAmp=I_cmd; s.lastMotorW=Math.max(0,s.lastMotorNow!=null?s.lastMotorNow:Pmotor); s.lastMotorNow=null;
-let Paux = s.disconnected ? 0 : (s.camp?2:P.auxW);
+let Paux = s.disconnected ? 0 : ((s.camp||(s.stopKind==="cp"&&s.stopTimer>0))? Engine.CS_AUX_W : P.auxW);
 if(s.fault&&s.fault.type==="aux") Paux+=150;
 const Pnet = s.disconnected ? 0 : (Pmotor+Paux-Psolar);
 const bs=Model.battStep(s.soc,s.Tbat,Pnet,dtS), Voc=bs.Voc, R=bs.R, Ibat=bs.I;

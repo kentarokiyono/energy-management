@@ -90,7 +90,7 @@ chart.data.datasets[0].data.push(es.soc*100);
 chart.data.datasets[1].data.push(es.lastSolar);
 chart.data.datasets[2].data.push(es.v*3.6);
 chart.data.datasets[3].data.push(es.lastAmp);
-chart.data.datasets[4].data.push(es.lastMotorW+(es.disconnected?0:P.auxW));
+chart.data.datasets[4].data.push(es.lastMotorW+(es.disconnected?0:((es.camp||(es.stopKind==="cp"&&es.stopTimer>0))?Engine.CS_AUX_W:P.auxW)));
 if(chart.data.labels.length>400){ chart.data.labels.shift(); chart.data.datasets.forEach(d=>d.data.shift()); }
 chart.update("none");
 }
@@ -102,6 +102,7 @@ function updateHUD(){
 const es=Engine.st; if(!es) return;
 const bh=document.getElementById("bottom-hud");
 if(bh) bh.style.display=(View.cam===2)?"none":"";
+{ const gh=document.getElementById("hud-gauge"); if(gh) gh.style.display=(View.cam===2)?"none":""; if(typeof Gauge!=="undefined") Gauge.update(es); }
 const h=Math.floor(es.hour), m=Math.floor(es.hour%1*60);
 document.getElementById("hud-clock").textContent=`DAY ${es.day} ${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
 document.getElementById("hud-dist").innerHTML=`${es.km.toFixed(1)}<span class="u">/ ${TOTAL_KM.toFixed(1)} km</span>`;
@@ -149,6 +150,8 @@ document.getElementById("hud-amp").textContent=telem?es.lastAmp.toFixed(1)+" A":
 document.getElementById("hud-motorw").textContent=telem?(es.lastMotorW||0).toFixed(0)+" W":dash;
 document.getElementById("hud-ibat").textContent=telem?es.lastIbat.toFixed(1)+" A":dash;
 document.getElementById("hud-ah").textContent=telem?es.ahUsed.toFixed(2)+" Ah":dash;
+setT("hud-d-batt",(es.lastVterm!=null?es.lastVterm:VOC(es.soc)).toFixed(1)+" V / "+(P.infiniteBattery?"∞":(es.soc*P.batteryWh).toFixed(0))+" Wh");
+setT("hud-d-net",telem?(es.lastNet>0?"−":"+")+Math.abs(es.lastNet).toFixed(0)+" W":dash); setT("hud-d-solar",telem?es.lastSolar.toFixed(0)+" W":dash); setT("hud-d-motor",telem?(es.lastMotorW||0).toFixed(0)+" W":dash);
 const net=document.getElementById("hud-net");
 net.innerHTML=telem?((es.lastNet>0?"−":"+")+Math.abs(es.lastNet).toFixed(0)+'<span class="u">W</span>'):dash;
 net.style.color=es.lastNet>0?"#d23a2e":"#5cb85c";
@@ -173,8 +176,15 @@ if(P.mode==="race"&&!P.event&&!document.body.classList.contains("detail-off")){ 
  setT("hud-plan", pl.ok? pl.v+" km/h" : "⚠ 電池不足"); setT("hud-plan-eta", pl.ok? fmtAbsH(pl.r.finishAbs) : `${pl.r.minKm.toFixed(0)} km で 5 %`); }
 if(P.mode==="race"&&es.teams){
 const rank= Engine.gridWait&&Engine.gridWait()? es.grid : 1+es.teams.filter(tm=>tm.km>es.km||(tm.km===es.km&&tm.status!=="pre"&&es.v<0.5)).length;   // 発進前はグリッド順
-setT("hud-pos",`P${rank}<span class="u">/ ${es.teams.length+1}</span>`,true);
-} else setT("hud-pos","―");
+setT("hud-pos",`<span class="pn1">${rank}</span><span class="u">/ ${es.teams.length+1}</span>`,true);
+{ /* 左: 前後 2 チームずつとの差 [km] と時間 (前の車の巡航速度で差の距離を走る時間) */
+ const t=es.teams.filter(tm=>tm.status!=="dnf"), up=t.filter(tm=>tm.km>es.km).sort((a,b)=>a.km-b.km).slice(0,2).reverse(), dn=t.filter(tm=>tm.km<=es.km).sort((a,b)=>b.km-a.km).slice(0,2);
+ const tg=(dkm,kmh)=>{ const m=dkm/Math.max(20,kmh||70)*60; return m>=60? `${Math.floor(m/60)}h${String(Math.floor(m%60)).padStart(2,"0")}'` : `${Math.floor(m)}'${String(Math.floor(m%1*60)).padStart(2,"0")}"`; };
+ const gap=(sg,dkm,kmh)=>`${sg}${dkm.toFixed(1)} km<i>${sg}${tg(dkm,kmh)}</i>`;
+ const row=(p,nm,d,c)=>`<div class="gp ${c}"><b>${p}</b><span class="nm">${nm}</span>${d?`<span class="d">${d}</span>`:""}</div>`;
+ const u0=up[up.length-1], g=u0? gap("+",u0.km-es.km,u0.spd) : "";
+ setT("hud-gaps",up.map((tm,i)=>row(rank-up.length+i,tm.name,gap("+",tm.km-es.km,tm.spd),"up")).join("")+row(rank,"YOU",g,"me")+dn.map((tm,i)=>row(rank+1+i,tm.name,gap("−",es.km-tm.km,Math.abs(es.v)*3.6>20?Math.abs(es.v)*3.6:70),"dn")).join(""),true); }
+} else { setT("hud-pos","―"); setT("hud-gaps",""); }
 setT("hud-weather", es.weather? (es.weather.type==="squall"?"🌧 スコール":"☁ 曇天") : "☀ 快晴");
 document.getElementById("hud-thr-pct").textContent=Math.round(es.throttleSet*100)+"%";
 document.getElementById("hud-throttle").style.width=(es.throttleSet*100)+"%";

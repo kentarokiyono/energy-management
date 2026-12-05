@@ -223,8 +223,8 @@ function themeColor(c){ c=String(c||"").toLowerCase();
  if(/#(fb923c|f97316|ea580c)/.test(c)) return "#f5b51c";
  return "#f5b51c"; }
 /* 詳細パネル (TAB) の表示切替。状態はブラウザに保存 */
-function toggleDetail(on){ const off=on==null?!document.body.classList.contains("detail-off"):!on; document.body.classList.toggle("detail-off",off); try{ localStorage.setItem("bwsc_detailOff",off?"1":"0"); }catch(e){} }
-try{ if(localStorage.getItem("bwsc_detailOff")==="1") document.body.classList.add("detail-off"); }catch(e){}
+function toggleDetail(on){ const off=on==null?!document.body.classList.contains("detail-off"):!on; document.body.classList.toggle("detail-off",off); try{ localStorage.setItem("bwsc_detailOff2",off?"1":"0"); }catch(e){} }
+{ let on=false; try{ on=localStorage.getItem("bwsc_detailOff2")==="0"; }catch(e){} if(!on) document.body.classList.add("detail-off"); }   /* 詳細パネルは既定で隠す (Tab で開く) */
 function toast(msg,color="#22d3ee"){
 const t=document.getElementById("toast");
 t.innerHTML=msg; t.style.borderLeftColor=themeColor(color); t.style.opacity=1;
