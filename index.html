@@ -234,12 +234,6 @@
 <div class="bar"><i id="hud-socbar" style="width:100%"></i></div>
 <div class="row"><span><span data-ic="zap"></span><span id="hud-volt"></span></span><span id="hud-wh">3027 Wh</span></div>
 <div class="row"><span id="hud-bms" style="color:var(--bad)"></span></div>
-<div class="tools">
-<button id="bms-btn" class="btn" onclick="toggleBMS()">BMS ON</button>
-<button id="power-btn" class="btn" onclick="togglePower()">ECO (P)</button>
-<button class="btn" onclick="StopMenu.open(true)"><span data-ic="wrench"></span>停車 (M)</button>
-<button class="btn" onclick="document.getElementById('ask-panel').classList.toggle('hidden')"><span data-ic="radio"></span>質問 (Q)</button>
-</div>
 </div>
 <div id="hud-order" class="pn" style="display:none"></div>
 <div id="hud-roll" class="pn" style="display:none"><span class="lb">横転</span><i class="bar"><i></i></i><b>0</b><span class="u">%</span><span class="w"></span></div>
@@ -269,6 +263,13 @@
 <div><div class="row"><span>BRK</span><span id="hud-brake-kind" style="color:var(--warn)"></span></div><div class="bar"><i id="hud-brake" style="width:0%"></i></div></div>
 </div>
 </div>
+<div id="hud-gauge"></div>
+<div id="hud-tools">
+<button id="bms-btn" class="btn" onclick="toggleBMS()">BMS ON</button>
+<button id="power-btn" class="btn" onclick="togglePower()">ECO (P)</button>
+<button class="btn" onclick="StopMenu.open(true)"><span data-ic="wrench"></span>停車 (M)</button>
+<button class="btn" onclick="document.getElementById('ask-panel').classList.toggle('hidden')"><span data-ic="radio"></span>質問 (Q)</button>
+</div>
 <div id="hud-netp" class="pn">
 <div class="lb">Net power</div>
 <div class="big" id="hud-net">0<span class="u">W</span></div>
@@ -284,6 +285,10 @@
 <canvas id="g-canvas" width="84" height="84" style="margin-left:auto"></canvas>
 </div>
 <div class="grid2">
+<div class="kv"><span><span data-ic="battery"></span>電池</span><span id="hud-d-batt">―</span></div>
+<div class="kv"><span>正味電力</span><span id="hud-d-net">―</span></div>
+<div class="kv"><span><span data-ic="sun"></span>発電</span><span id="hud-d-solar">―</span></div>
+<div class="kv"><span><span data-ic="settings"></span>モーター</span><span id="hud-d-motor">―</span></div>
 <div class="kv"><span><span data-ic="zap"></span>指令電流</span><span id="hud-amp">0.0 A</span></div>
 <div class="kv"><span><span data-ic="battery"></span>電池電流</span><span id="hud-ibat">0.0 A</span></div>
 <div class="kv"><span>積算消費</span><span id="hud-ah">0.00 Ah</span></div>
@@ -542,7 +547,8 @@
 <script src="js/crew.js?v=20261203-s187"></script>
 <script src="js/strategy.js?v=20261203-s187"></script>
 <script src="js/runlog.js?v=20261203-s187"></script>
-<script src="js/hud.js?v=20261203-s187"></script>
+<script src="js/hud.js?v=20261205-g1"></script>
+<script src="js/ui/gauge.js?v=20261205-g1"></script>
 <script src="js/test-mode.js?v=20261203-s187"></script>
 <script src="js/lib/qrcode.js?v=20261203-s187"></script>
 <script src="js/event-game.js?v=20261203-s187"></script>

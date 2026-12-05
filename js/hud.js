@@ -102,6 +102,7 @@ function updateHUD(){
 const es=Engine.st; if(!es) return;
 const bh=document.getElementById("bottom-hud");
 if(bh) bh.style.display=(View.cam===2)?"none":"";
+{ const gh=document.getElementById("hud-gauge"); if(gh) gh.style.display=(View.cam===2)?"none":""; if(typeof Gauge!=="undefined") Gauge.update(es); }
 const h=Math.floor(es.hour), m=Math.floor(es.hour%1*60);
 document.getElementById("hud-clock").textContent=`DAY ${es.day} ${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
 document.getElementById("hud-dist").innerHTML=`${es.km.toFixed(1)}<span class="u">/ ${TOTAL_KM.toFixed(1)} km</span>`;
@@ -149,6 +150,8 @@ document.getElementById("hud-amp").textContent=telem?es.lastAmp.toFixed(1)+" A":
 document.getElementById("hud-motorw").textContent=telem?(es.lastMotorW||0).toFixed(0)+" W":dash;
 document.getElementById("hud-ibat").textContent=telem?es.lastIbat.toFixed(1)+" A":dash;
 document.getElementById("hud-ah").textContent=telem?es.ahUsed.toFixed(2)+" Ah":dash;
+setT("hud-d-batt",(es.lastVterm!=null?es.lastVterm:VOC(es.soc)).toFixed(1)+" V / "+(P.infiniteBattery?"∞":(es.soc*P.batteryWh).toFixed(0))+" Wh");
+setT("hud-d-net",telem?(es.lastNet>0?"−":"+")+Math.abs(es.lastNet).toFixed(0)+" W":dash); setT("hud-d-solar",telem?es.lastSolar.toFixed(0)+" W":dash); setT("hud-d-motor",telem?(es.lastMotorW||0).toFixed(0)+" W":dash);
 const net=document.getElementById("hud-net");
 net.innerHTML=telem?((es.lastNet>0?"−":"+")+Math.abs(es.lastNet).toFixed(0)+'<span class="u">W</span>'):dash;
 net.style.color=es.lastNet>0?"#d23a2e":"#5cb85c";
