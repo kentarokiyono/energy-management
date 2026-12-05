@@ -285,7 +285,8 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   const ov=await p.evaluate(()=>document.querySelectorAll("#map-ov-rows tr").length);
   check("レース: 他チーム一覧",ov===26,"rows="+ov);
   await shot(p,"race"); await p.evaluate(()=>MapUI.toggle(false));
-  const st=await p.evaluate(()=>{ const pl=Strategy.plan(true); return {ok:pl.ok,v:pl.v,fin:pl.r.finishAbs,txt:document.getElementById("hud-plan").textContent}; });
+  const st=await p.evaluate(()=>{ document.body.classList.remove("detail-off"); updateHUD();   // 推奨速度は詳細パネル (既定でたたむ) にだけ出る
+   const pl=Strategy.plan(true); return {ok:pl.ok,v:pl.v,fin:pl.r.finishAbs,txt:document.getElementById("hud-plan").textContent}; });
   const ai=await p.evaluate(()=>{ const s=Engine.st, keep={h:s.hour,d:s.day,doy:s.dayOfYear,km:s.km,teams:s.teams,v:s.v}; s.v=0;   // 自車は止めておく (走っている自車には後ろから付いて走るため)
    s.teams=Engine.initTeams(); Engine.setupGrid(); for(const t of s.teams) t.retireKm=null; s.hour=8; s.day=1;
    for(let k=0;k<24*60;k++){ s.hour+=1/60; if(s.hour>=24){ s.hour-=24; s.day++; s.dayOfYear++; } Engine.updateTeams(60); }
