@@ -51,6 +51,7 @@ this.scene.background=null;
 setupRenderQuality(this.renderer,this.scene); EnvLight.reset();
 this.skyDome=makeSkyDome(GFX.cur().far*0.95); this.skyDome.frustumCulled=false; this.scene.add(this.skyDome);
 this.farRidge=makeFarRidge(GFX.cur().far*0.9); this.scene.add(this.farRidge);
+if(typeof Atmos!=="undefined"){ Atmos.build(this); Spray.reset(); WetTrk.dispose(); CarWet.reset(); }   // 物理の空・雲・雲の影・しぶき (js/render/atmos.js)
 this.camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,GFX.cur().far);
 this.hemiLight=new THREE.HemisphereLight(0xbfe6ff,0x8a5a33,0.9);
 this.scene.add(this.hemiLight);
@@ -891,7 +892,7 @@ resetRoad(){
  for(const [,e] of this.lmMap) this.scene.remove(e.mesh); this.lmMap.clear();
  this.ensureRoad(this.s+1500); Horizon.lastKm=-1e9;
  const p=this.roadPoint(this.s);
- this.cx=p.x+Math.cos(p.h)*this.lateral; this.cz=p.z+Math.sin(p.h)*this.lateral; this.ch=p.h; this.tire=null; this.susp=null; this._gt=null; if(typeof Skid!=="undefined"){ Skid.clear(); Ruts.clear(); } this.sink=0; this.pushOn=false; this.stuckT=0; this.soilA=0; this.tipA=0; this.tipW=0; this.iProj=Math.floor(this.s/this.SEG);
+ this.cx=p.x+Math.cos(p.h)*this.lateral; this.cz=p.z+Math.sin(p.h)*this.lateral; this.ch=p.h; this.tire=null; this.susp=null; this._gt=null; if(typeof Skid!=="undefined"){ Skid.clear(); Ruts.clear(); } if(typeof WetTrk!=="undefined") WetTrk.clear(); this.sink=0; this.pushOn=false; this.stuckT=0; this.soilA=0; this.tipA=0; this.tipW=0; this.iProj=Math.floor(this.s/this.SEG);
  this.onBranch=null;
 },
 /* 本線への射影 (直前インデックス近傍のみ探索: 折り返しで反対側に飛ばない) */
@@ -1091,7 +1092,8 @@ if(!Number.isFinite(carY)) carY=pHere.y;   // 高さが壊れても画面全体�
 carY-=(this.sink||0)*0.8;   // 柔らかい土に沈む
 if(typeof Skid!=="undefined"){ const gy=carY+(this.sink||0)*0.8, slid=es.v>2||Math.abs(this.tire&&this.tire.vy||0)>1;   // タイヤ痕 (舗装の上で滑る)・轍 (道の外の土・砂を転がる)
  Skid.frame(this.scene,this.cx,gy,this.cz,this.ch,slid&&!es.offroad&&!br? es.tireW : null,Skid.kOf);
- Ruts.frame(this.scene,this.cx,gy,this.cz,this.ch,es.offroad? (es.tireW||Tire.params().wh) : null,Ruts.kOfSink(this.sink)); }
+ Ruts.frame(this.scene,this.cx,gy,this.cz,this.ch,es.offroad? (es.tireW||Tire.params().wh) : null,Ruts.kOfSink(this.sink));
+ if(typeof WetTrk!=="undefined") WetTrk.frame(this.scene,this.cx,gy,this.cz,this.ch,!es.offroad&&Math.abs(es.v||0)>1? es.tireW : null,typeof Rain!=="undefined"? Rain.wet||0 : 0); }
 if(typeof PushCrew!=="undefined"&&(this.pushOn||PushCrew.g)) PushCrew.update(this.scene,!!this.pushOn,this.cx,carY+(this.sink||0)*0.8,this.cz,this.ch,es.v,carDims()[0],dtR);   // 砂に埋まったとき、押し出すクルー
 const nx=Math.cos(pHere.h), nz=Math.sin(pHere.h);
 const hCar=this.ch;
@@ -1230,6 +1232,7 @@ const nigTop=new THREE.Color(0x040914),nigHor=new THREE.Color(0x0a1226);
 const t1=clamp((alt+0.1)/0.13,0,1),t2=clamp((alt-0.02)/0.2,0,1);   /* 夜 → 薄明 (太陽が地平線の下 6° から) → 昼 (太陽が約 12° で昼の空) */
 const hor=nigHor.clone().lerp(setHor,t1).lerp(dayHor,t2);
 const top=nigTop.clone().lerp(setTop,t1).lerp(dayTop,t2);
+if(typeof Atmos!=="undefined") Atmos.frame(this,es,dtR,top,hor);   // 昼の空の色を物理モデルの空に合わせる
 if(WX>0){hor.lerp(new THREE.Color(0x8a94a0),0.5*WX);top.lerp(new THREE.Color(0x5c6672),0.5*WX);}
 if(this.scene.fog)this.scene.fog.color.copy(hor).convertSRGBToLinear();
 if(this.skyDome){
@@ -1256,6 +1259,7 @@ EnvLight.update(this.renderer,this.scene,top,hor,new THREE.Color(biomeAt(es.km).
 this.updateEnvironment(es,pHere,alt,hor);
 if(typeof Grass!=="undefined") Grass.update(this,es,dtR);   // 近くの草 (js/render/grass.js)
 if(typeof Rain!=="undefined") Rain.update(this,es,dtR);   // 雨 (雨筋・しぶき・濡れた路面・視界・音・雷)
+if(typeof Atmos!=="undefined"){ Atmos.post(this,es,dtR); Spray.update(this,es,dtR); CarWet.update(this,es,dtR); }   // 雲・雲の影・霧の色、水しぶき・砂ぼこり、濡れた車体
 this.updateLandmarks(es);
 this.updateRoadTrains(es,dtR);
 // 前方誘導車: 通常は150m前。信号で先に抜けて赤で分断されたら、その場でハザードを点けて停車し待機

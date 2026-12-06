@@ -26,12 +26,15 @@ const EnvLight={
   const T=new THREE.Color().copy(top).convertSRGBToLinear(), Hc=new THREE.Color().copy(hor).convertSRGBToLinear(), G=new THREE.Color().copy(gnd).convertSRGBToLinear().multiplyScalar(0.6);
   const ok=sunDir&&Number.isFinite(sunDir.x+sunDir.y+sunDir.z)&&sunDir.lengthSq()>1e-8, I=Number.isFinite(sunI)? clamp(sunI,0,1) : 0;   // 長さ 0・壊れた値は使わない
   const d=ok? sunDir.clone().normalize() : new THREE.Vector3(0,1,0), S=new THREE.Color().copy(sunCol||new THREE.Color(1,1,1)).convertSRGBToLinear();
-  const pos=this.sky.geometry.attributes.position, col=this.sky.geometry.attributes.color, c=new THREE.Color(), v=new THREE.Vector3();
+  const pos=this.sky.geometry.attributes.position, col=this.sky.geometry.attributes.color, c=new THREE.Color(), v=new THREE.Vector3(), AS=typeof Atmos!=="undefined"&&Atmos.on, AC=new THREE.Color();   // AS: 物理の空 (js/render/atmos.js)
   for(let i=0;i<pos.count;i++){ v.fromBufferAttribute(pos,i).normalize(); const y=v.y;
-   if(y>0) c.copy(Hc).lerp(T,Math.pow(Math.min(1,y),0.55)); else c.copy(Hc).lerp(G,Math.min(1,-y/0.12));
+   if(y>0){ c.copy(Hc).lerp(T,Math.pow(Math.min(1,y),0.55)); if(AS&&Atmos.envSky(v,AC)) c.lerp(AC,Atmos.dayA); } else c.copy(Hc).lerp(G,Math.min(1,-y/0.12));
    const k=I*Math.pow(Math.max(0,v.dot(d)),6)*0.7; c.r=Math.min(1,c.r+S.r*k); c.g=Math.min(1,c.g+S.g*k); c.b=Math.min(1,c.b+S.b*k);
    col.setXYZ(i,c.r,c.g,c.b); }
   col.needsUpdate=true;
+  // 物理の空と雲 (js/render/atmos.js) を使うときは、同じ空と雲を映り込みにも入れる (地面より下は上の色の球のまま)
+  if(typeof Atmos!=="undefined"&&this.atmSu!==(Atmos.on? Atmos.su : null)){ for(const m of this.atm||[]){ this.es.remove(m); m.geometry.dispose(); m.material.dispose(); }
+   this.atm=Atmos.envMeshes(); for(const m of this.atm) this.es.add(m); this.atmSu=Atmos.on? Atmos.su : null; }
   const rt=this.pm.fromScene(this.es,0.02);
   if(this.rt) this.rt.dispose(); this.rt=rt; scene.environment=rt.texture;
  },
