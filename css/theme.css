@@ -923,28 +923,28 @@ body.mon-x #mon-mode button[data-m="auto"], body.mon-x #mon-plan{ display:none!i
 #hud-detail{ right:auto; left:16px; bottom:100px; }
 #detail-tog{ right:auto; left:16px; bottom:96px; }
 body:not(.touch-on):not(.cam-drv) #hud-order{ bottom:118px; width:250px; } body:not(.touch-on) #hud-roll{ bottom:330px; }
-body.touch-on #hud-gauge, body.touch-on #hud-tools, body.touch-on #hud-gaps{ display:none; }
+body.touch-on #hud-tools{ display:none; }
 #hud-gaps{ display:none; }
 /* 上と左の文字: 枠なし・影付き・斜体なし */
-body:not(.touch-on) #hud-top{ position:static; background:none!important; border:0!important; box-shadow:none!important; backdrop-filter:none!important; }
-body:not(.touch-on) #hud-top .lg{ display:none; }
-body:not(.touch-on) #hud-top .c{ position:absolute; border:0; padding:0; text-shadow:0 1px 3px rgba(0,0,0,.8); }
-body:not(.touch-on) #hud-top .v{ font-weight:500; }
-body:not(.touch-on) #hud-top .ic{ display:none; }
-body:not(.touch-on) #hud-top .c-pos{ left:auto; top:auto; right:calc(50% + 40px); bottom:238px; flex-direction:row; align-items:center; gap:10px; }
-body:not(.touch-on) #hud-top .c-pos .lb{ position:absolute; left:44px; top:-2px; font-size:10px; letter-spacing:.12em; color:#e6e9ed; }
-body:not(.touch-on) #hud-top .c-pos .v{ order:1; font-size:0; }
-body:not(.touch-on) #hud-pos .pn1{ display:inline-flex; align-items:center; justify-content:center; min-width:34px; height:34px; padding:0 5px; background:rgba(40,43,48,.88); font-size:22px; text-shadow:none; }
-body:not(.touch-on) #hud-pos .u{ font-size:15px; margin:14px 0 0 10px; color:#f2f4f6; }
-body:not(.touch-on) #hud-top .c-cs{ left:auto; top:auto; right:calc(50% + 6px); bottom:280px; align-items:flex-end; }
-body:not(.touch-on) #hud-top .c-cs .lb{ display:none; } body:not(.touch-on) #hud-top .c-cs .v{ font-size:12px; font-weight:700; background:#c8102e; padding:0 10px; letter-spacing:.04em; text-shadow:none; }
-body:not(.touch-on) #hud-top .c-cs .v .num{ margin-left:6px; }
-body:not(.touch-on) #hud-top .c-clock{ left:calc(50% + 6px); top:auto; bottom:278px; align-items:flex-start; }
-body:not(.touch-on) #hud-top .c-clock .lb{ display:none; } body:not(.touch-on) #hud-top .c-clock .v{ font-size:16px; background:rgba(60,64,70,.82); padding:0 12px; text-shadow:none; }
-body:not(.touch-on) #hud-csclose{ position:absolute; top:-17px; right:0; white-space:nowrap; font-size:11px; font-weight:500; }
-body:not(.touch-on) #hud-top .c-dist{ left:calc(50% + 40px); bottom:238px; }
-body:not(.touch-on) #hud-top .c-dist .lb{ font-size:10px; letter-spacing:.12em; color:#e6e9ed; } body:not(.touch-on) #hud-top .c-dist .v{ font-size:20px; line-height:1.1; } body:not(.touch-on) #hud-top .c-dist .v .u{ font-size:12px; margin-left:4px; color:#d9dde2; }
-body:not(.touch-on) #hud-gaps{ display:flex; flex-direction:column; gap:2px; position:absolute; right:16px; top:324px; width:300px; z-index:10; font-family:var(--fn); font-variant-numeric:tabular-nums; pointer-events:none; }
+body #hud-top{ position:static; background:none!important; border:0!important; box-shadow:none!important; backdrop-filter:none!important; }
+body #hud-top .lg{ display:none; }
+body #hud-top .c{ position:absolute; border:0; padding:0; text-shadow:0 1px 3px rgba(0,0,0,.8); }
+body #hud-top .v{ font-weight:500; }
+body #hud-top .ic{ display:none; }
+body #hud-top .c-pos{ left:auto; top:auto; right:calc(50% + 40px); bottom:238px; flex-direction:row; align-items:center; gap:10px; }
+body #hud-top .c-pos .lb{ position:absolute; left:44px; top:-2px; font-size:10px; letter-spacing:.12em; color:#e6e9ed; }
+body #hud-top .c-pos .v{ order:1; font-size:0; }
+body #hud-pos .pn1{ display:inline-flex; align-items:center; justify-content:center; min-width:34px; height:34px; padding:0 5px; background:rgba(40,43,48,.88); font-size:22px; text-shadow:none; }
+body #hud-pos .u{ font-size:15px; margin:14px 0 0 10px; color:#f2f4f6; }
+body #hud-top .c-cs{ left:auto; top:auto; right:calc(50% + 6px); bottom:280px; align-items:flex-end; }
+body #hud-top .c-cs .lb{ display:none; } body #hud-top .c-cs .v{ font-size:12px; font-weight:700; background:#c8102e; padding:0 10px; letter-spacing:.04em; text-shadow:none; }
+body #hud-top .c-cs .v .num{ margin-left:6px; }
+body #hud-top .c-clock{ left:calc(50% + 6px); top:auto; bottom:278px; align-items:flex-start; }
+body #hud-top .c-clock .lb{ display:none; } body #hud-top .c-clock .v{ font-size:16px; background:rgba(60,64,70,.82); padding:0 12px; text-shadow:none; }
+body #hud-csclose{ position:absolute; top:-17px; right:0; white-space:nowrap; font-size:11px; font-weight:500; }
+body #hud-top .c-dist{ left:calc(50% + 40px); bottom:238px; }
+body #hud-top .c-dist .lb{ font-size:10px; letter-spacing:.12em; color:#e6e9ed; } body #hud-top .c-dist .v{ font-size:20px; line-height:1.1; } body #hud-top .c-dist .v .u{ font-size:12px; margin-left:4px; color:#d9dde2; }
+body #hud-gaps{ display:flex; flex-direction:column; gap:2px; position:absolute; right:16px; top:324px; width:300px; z-index:10; font-family:var(--fn); font-variant-numeric:tabular-nums; pointer-events:none; }
 #hud-gaps .gp{ display:flex; align-items:stretch; height:24px; font-size:13px; }
 #hud-gaps .gp b{ width:24px; display:flex; align-items:center; justify-content:center; background:rgba(40,43,48,.9); color:#fff; font-weight:500; }
 #hud-gaps .gp .nm{ flex:1; min-width:0; display:flex; align-items:center; padding:0 8px; background:rgba(30,33,38,.62); color:#f2f4f6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -952,30 +952,67 @@ body:not(.touch-on) #hud-gaps{ display:flex; flex-direction:column; gap:2px; pos
 #hud-gaps .gp.me b{ background:#fff; color:#111; } #hud-gaps .gp.me .nm{ background:rgba(240,242,245,.92); color:#111; font-weight:700; }
 #hud-gaps .gp.me .d{ background:#c8102e; color:#fff; text-shadow:none; }
 /* 無線 (PC): 枠をやめ、新しい無線だけ流して数秒で消す (js/audio-radio.js) */
-body:not(.touch-on) #hud-radio{ background:none!important; border:none!important; box-shadow:none!important; backdrop-filter:none!important; padding:0!important; width:380px; top:auto; left:auto; right:16px; bottom:16px; }
-body:not(.touch-on) #hud-radio .ph{ display:none; }
-body:not(.touch-on) #radio-log .msg{ font-size:12px; line-height:1.5; background:rgba(8,10,14,.74); border-left:3px solid var(--acc); padding:4px 10px; margin:4px 0 0; opacity:1; animation:rflow var(--life,8s) linear forwards; }
-body:not(.touch-on) #radio-log .msg.warn{ border-left-color:var(--warn); }
-body:not(.touch-on) #radio-log .msg:not(:first-child){ opacity:1; }
+body #hud-radio{ background:none!important; border:none!important; box-shadow:none!important; backdrop-filter:none!important; padding:0!important; width:380px; top:auto; left:auto; right:16px; bottom:16px; }
+body #hud-radio .ph{ display:none; }
+body #radio-log .msg{ font-size:12px; line-height:1.5; background:rgba(8,10,14,.74); border-left:3px solid var(--acc); padding:4px 10px; margin:4px 0 0; opacity:1; animation:rflow var(--life,8s) linear forwards; }
+body #radio-log .msg.warn{ border-left-color:var(--warn); }
+body #radio-log .msg:not(:first-child){ opacity:1; }
 @keyframes rflow{ 0%{ opacity:0; transform:translateX(-10px); } 4%{ opacity:1; transform:none; } 85%{ opacity:1; } 100%{ opacity:0; } }
 body:not(.touch-on) #sb-reload{ left:auto!important; right:2px!important; margin-left:0!important; top:auto!important; bottom:2px!important; }
-body:not(.touch-on) #hud-csclose{ text-shadow:0 1px 4px #000; font-weight:700; }
-body.touch-on #hud-pos .pn1::before{ content:"P"; }
+body #hud-csclose{ text-shadow:0 1px 4px #000; font-weight:700; }
 #hud-gaps .gp .d i{ font-style:normal; opacity:.8; }
 body:not(.touch-on) #hud-limit-wrap{ top:auto; right:auto; left:50%; bottom:236px; transform:translateX(-50%) scale(.62); transform-origin:bottom center; }
-body:not(.touch-on) #radio-log{ display:flex; flex-direction:column-reverse; }
-body:not(.touch-on) #radio-log .msg .lb{ font-size:10px; }
+body #radio-log{ display:flex; flex-direction:column-reverse; }
+body #radio-log .msg .lb{ font-size:10px; }
 body:not(.touch-on) #detail-tog{ display:none!important; }
-body:not(.touch-on) #hud-top .c-cs .v{ font-size:11px; }
-body:not(.touch-on) #hud-gaps .gp .d{ background:rgba(30,33,38,.62); min-width:118px; justify-content:flex-end; } body:not(.touch-on) #hud-gaps .gp.me .d{ background:#c8102e; }
+body #hud-top .c-cs .v{ font-size:11px; }
+body #hud-gaps .gp .d{ background:rgba(30,33,38,.62); min-width:118px; justify-content:flex-end; } body #hud-gaps .gp.me .d{ background:#c8102e; }
 /* 左下にまとめる: 上から 前後チーム・次の CS と時計・無線 */
-body:not(.touch-on) #hud-gaps{ right:auto; left:16px; top:auto; bottom:246px; width:330px; }
-body:not(.touch-on) #hud-top .c-cs{ right:auto; left:16px; bottom:214px; align-items:flex-start; }
-body:not(.touch-on) #hud-csclose{ top:1px; right:auto; left:calc(100% + 8px); }
-body:not(.touch-on) #hud-top .c-clock{ left:16px; bottom:184px; }
-body:not(.touch-on) #hud-radio{ right:auto!important; left:16px!important; bottom:16px!important; width:390px!important; }
+body #hud-gaps{ right:auto; left:16px; top:auto; bottom:246px; width:330px; }
+body #hud-top .c-cs{ right:auto; left:16px; bottom:214px; align-items:flex-start; }
+body #hud-csclose{ top:1px; right:auto; left:calc(100% + 8px); }
+body #hud-top .c-clock{ left:16px; bottom:184px; }
+body #hud-radio{ right:auto!important; left:16px!important; bottom:16px!important; width:390px!important; }
 body:not(.touch-on) #hud-map{ top:auto; bottom:16px; right:16px; }
 #hud-brand{ display:none; }
-body:not(.touch-on) #hud-brand{ display:block; position:absolute; top:14px; left:50%; transform:translateX(-50%); z-index:10; pointer-events:none; }
+body #hud-brand{ display:block; position:absolute; top:14px; left:50%; transform:translateX(-50%); z-index:10; pointer-events:none; }
 #hud-brand img{ display:block; height:40px; width:auto; filter:drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
 body.xt-on #hud-brand{ display:none!important; }
+
+/* ===== スマホ (タッチ操作): PC と同じ GT 風の部品を小さくして、操作ボタンを避けて置く =====
+ 左下 = ハンドル、右下 = ペダル、右上 = 機能ボタン。下中央 = メーター (縮小)、その上に順位・制限速度・距離、速度指示。
+ 左 (ハンドルの上) = 前後チーム・次の CS と時計・流れる無線。右 (ペダルの上) = 地図。上中央 = ロゴ */
+body.touch-on #hud-gauge{ transform:translateX(-50%) scale(.52); transform-origin:bottom center; bottom:2px; }
+body.touch-on #t-spd{ display:none!important; }
+body.touch-on #hud-top{ position:static!important; transform:none!important; max-width:none!important; }
+body.touch-on #hud-top .c{ padding:0!important; }
+body.touch-on #hud-top .lb{ display:none!important; }
+body.touch-on #hud-top .c-pos{ right:calc(50% + 18px); bottom:134px; }
+body.touch-on #hud-pos .pn1{ min-width:24px; height:24px; padding:0 4px; font-size:16px; } body.touch-on #hud-pos .u{ font-size:11px; margin:8px 0 0 6px; }
+body.touch-on #hud-top .c-dist{ left:calc(50% + 18px); bottom:136px; } body.touch-on #hud-top .c-dist .v{ font-size:14px; } body.touch-on #hud-top .c-dist .v .u{ font-size:9px; }
+body.touch-on #hud-limit-wrap{ top:auto!important; right:auto!important; left:50%; bottom:134px; transform:translateX(-50%) scale(.42)!important; transform-origin:bottom center; }
+body.touch-on #hud-order, body.touch-on.cam-drv #hud-order{ top:auto!important; bottom:166px!important; left:50%!important; transform:translateX(-50%)!important; width:240px; }
+body.touch-on #hud-roll{ top:auto; bottom:198px; }
+body.touch-on #hud-gaps{ left:8px; right:auto; top:auto; bottom:218px; width:230px; }
+body.touch-on #hud-gaps .gp{ height:18px; font-size:11px; } body.touch-on #hud-gaps .gp b{ width:20px; } body.touch-on #hud-gaps .gp .d{ font-size:10px; min-width:96px; gap:5px; padding:0 5px; }
+body.touch-on #hud-top .c-cs{ left:8px; right:auto; bottom:194px; align-items:flex-start; } body.touch-on #hud-top .c-cs .v{ font-size:10px!important; line-height:1.5; }
+body.touch-on #hud-csclose{ top:1px; right:auto; left:calc(100% + 6px); font-size:9px; }
+body.touch-on #hud-top .c-clock{ left:8px; bottom:170px; } body.touch-on #hud-top .c-clock .v{ font-size:13px!important; padding:0 8px; }
+body.touch-on:not(.m-radio):not(.walking) #hud-radio{ display:block!important; transform:none!important; top:auto!important; right:auto!important; left:8px!important; bottom:84px!important; width:min(250px,calc(50vw - 125px))!important; max-height:none; overflow:visible; }
+body.touch-on:not(.m-radio) #radio-log .msg{ font-size:10.5px; line-height:1.4; padding:3px 8px; display:block!important; } body.touch-on:not(.m-radio) #radio-log .msg .lb{ font-size:9px; display:inline; margin-right:6px; }
+body.touch-on.m-radio #hud-radio{ background:rgba(8,10,14,.86)!important; padding:6px 8px!important; top:44px!important; bottom:auto!important; flex-direction:column; }
+body.touch-on.m-radio #radio-log{ flex-direction:column; }
+body.touch-on #hud-map{ top:auto!important; bottom:108px!important; right:8px!important; transform:scale(.42)!important; transform-origin:bottom right!important; }
+body.touch-on #t-fn{ top:8px!important; }
+body.touch-on #m-bar{ top:8px; left:8px; }
+body.touch-on:not(.em-on) #m-chip{ display:none; }
+body.touch-on #hud-brand{ top:6px; } body.touch-on #hud-brand img{ height:22px; }
+@media (max-width:760px){
+ body.touch-on #hud-gauge{ transform:translateX(-50%) scale(.42); }
+ body.touch-on #hud-top .c-pos{ bottom:110px; } body.touch-on #hud-top .c-dist{ bottom:112px; } body.touch-on #hud-limit-wrap{ bottom:110px; }
+ body.touch-on #hud-order, body.touch-on.cam-drv #hud-order{ bottom:142px!important; } body.touch-on #hud-roll{ bottom:174px; }
+ body.touch-on:not(.m-radio):not(.walking) #hud-radio{ bottom:100px!important; }
+ body.touch-on #hud-top .c-clock{ bottom:186px; } body.touch-on #hud-top .c-cs{ bottom:210px; } body.touch-on #hud-gaps{ bottom:234px; }
+ body.touch-on #hud-brand img{ height:16px; }
+}
+body.touch-on:not(.m-radio) #radio-log .msg{ display:-webkit-box!important; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }   /* 長い無線は 2 行で切る (履歴は無線の欄で) */
