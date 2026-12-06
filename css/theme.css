@@ -247,7 +247,6 @@ body.touch-on.em-on #em-panel{ left:8px!important; top:auto!important; bottom:8p
 body.touch-on.em-on #em-data{ left:auto; right:8px; top:auto; bottom:8px; transform:none; width:min(50vw,440px); }
 body.touch-on.em-on #em-graph{ height:96px; }
 body.touch-on.em-on #em-num{ max-height:112px; }
-#rain-glass{ position:absolute; inset:0; width:100%; height:100%; pointer-events:none; display:none; }   /* 画面 (3D) のすぐ上、情報パネルより下 */
 body.touch-on #crew-ui{ right:auto!important; left:8px; top:150px!important; max-width:300px!important; font-size:11px!important; line-height:1.55!important; padding:8px 12px!important; }
 #game-container, #game-container *{ touch-action:none; }
 #map-ov .tb, #map-ov .tb *{ touch-action:pan-y; }
@@ -709,7 +708,7 @@ body.mon-meter #mon{ max-width:none; }
 /* ============ デモ映像 (待機中に流す): 計器などを隠し、ロゴと文言だけ ============ */
 #demo{ display:none; position:fixed; inset:0; z-index:150; pointer-events:none; color:#fff; font-family:var(--fj); }
 #demo.on{ display:block; }
-body.demo-on #game-container>*:not(#three-canvas):not(#rain-glass){ visibility:hidden!important; }
+body.demo-on #game-container>*:not(#three-canvas){ visibility:hidden!important; }
 body.demo-on #toast{ visibility:hidden!important; }
 body.demo-on{ cursor:none; }
 #demo .dm-bar{ position:absolute; left:0; right:0; height:9vh; background:#000; }

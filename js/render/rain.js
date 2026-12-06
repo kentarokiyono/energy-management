@@ -5,7 +5,6 @@
  ・水しぶき: 足もとの地面に小さな輪が広がっては消える
  ・路面: 濡れて暗くなり、浅い角度で空が映る (水たまりはまだら)。雨が上がっても少しずつ乾く
  ・視界: 霧を近くし、灰色に寄せる
- ・ガラスの雨粒: 画面の手前 (フロントガラス・カメラ) に粒がつき、大きくなると流れ落ちる
  ・音: 雨音 (高い音 = 粒、低い音 = 路面のザー)。暴風雨では稲光と雷鳴 */
 const Rain={
  I:0, wet:0, flash:0, nextBolt:0, lines:null, splash:null, off:new THREE.Vector3(), goff:new THREE.Vector2(), BOX:new THREE.Vector3(40,22,40),
@@ -75,53 +74,9 @@ const Rain={
   if(this.flash>0){ view.hemiLight.intensity+=this.flash*2.2; this.flash=Math.max(0,this.flash-dtR*(this.flash>0.5?6:2.5)); }
   // 音
   if(typeof Snd!=="undefined"&&Snd.started&&Snd.rainHi){ const cab= view.cam===2? 1.4 : 1; Snd.set(Snd.rainHi.g.gain,I*0.09*cab,0.4); Snd.set(Snd.rainLo.g.gain,I*(0.12+0.1*this.wet),0.6); }
-  Glass.update(I,es,dtR,this.flash,view);
   StormFx.update(view,es,dtR);
  },
- reset(){ this.I=0; this.wet=0; this.flash=0; Glass.clear(); StormFx.reset(); },
-};
-/* フロントガラス・カメラの雨粒 (画面の手前の 2D の層) */
-const Glass={
- cv:null, c:null, drops:[],
- ensure(){ if(this.cv) return true; const cv=document.getElementById("rain-glass"); if(!cv) return false; this.cv=cv; this.c=cv.getContext("2d"); return true; },
- clear(){ this.drops.length=0; if(this.ensure()){ this.c.clearRect(0,0,this.cv.width,this.cv.height); this.cv.style.display="none"; } if(this.plane) this.plane.visible=false; },
- /* 運転席の視点: 雨粒をカメラの前 0.75 m (キャノピーのガラスのあたり) の板に貼る。奥行きを見るので、手前の計器・スイッチ箱・枠の上には付かない */
- plane:null, tex:null, _f:null,
- place(view){ const cam=view.camera; if(!cam||!view.scene) return;
-  if(!this.plane){ this.tex=new THREE.CanvasTexture(this.cv); this.tex.encoding=THREE.sRGBEncoding;
-   this.plane=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:this.tex,transparent:true,depthWrite:false,fog:false,toneMapped:false}));
-   this.plane.renderOrder=9; this.plane.frustumCulled=false; this.plane.raycast=()=>{}; view.scene.add(this.plane); this._f=new THREE.Vector3(); }
-  const d=0.75, h=2*d*Math.tan(cam.fov*Math.PI/360), w=h*cam.aspect;
-  this.plane.scale.set(w,h,1); this.plane.quaternion.copy(cam.quaternion);
-  this.plane.position.copy(cam.position).add(this._f.set(0,0,-d).applyQuaternion(cam.quaternion));
-  this.tex.needsUpdate=true; this.plane.visible=true; },
- update(I,es,dtR,flash,view){
-  if(!this.ensure()) return;
-  const cab=!!(view&&view.cam===2);   // 運転席の視点
-  if(I<=0.01&&!this.drops.length&&!(flash>0)){ if(this.cv.style.display!=="none") this.cv.style.display="none"; if(this.plane) this.plane.visible=false; return; }
-  const cv=this.cv, W=Math.round(innerWidth*0.75), H=Math.round(innerHeight*0.75); if(cv.width!==W||cv.height!==H){ cv.width=W; cv.height=H; }
-  cv.style.display="block"; const c=this.c, v=es&&es.v||0, side=-(es&&es.lastCross||0)*0.6;
-  // 新しい粒: 雨が強いほど多い。速く走ると風圧で上・横へ流れる
-  for(let n=I*dtR*70*(1+v/25);n>0;n--) if(n>=1||Math.random()<n){ if(this.drops.length<260) this.drops.push({x:Math.random()*W,y:Math.random()*H,r:1.2+Math.random()*3.2*I,vy:0,life:0}); }
-  c.clearRect(0,0,W,H);
-  // 情報パネルの所には描かない (パネルは半透明なので、下に描くと透けてパネルに雨粒がついて見える)
-  const now=performance.now(); if(!this.rects||now-this.rt>500){ this.rt=now; const k=W/innerWidth; this.rects=[];
-   for(const el of document.querySelectorAll(".pn, #bottom-hud, #hud-roll, #hud-order")){ if(!el.offsetParent&&getComputedStyle(el).position!=="fixed") continue; const r=el.getBoundingClientRect(); if(r.width>4&&r.height>4&&getComputedStyle(el).display!=="none") this.rects.push([r.left*k,r.top*k,r.width*k,r.height*k]); } }
-  c.save(); c.beginPath(); c.rect(0,0,W,H); for(const [x,y,w,h] of this.rects) c.rect(x-2,y-2,w+4,h+4); c.clip("evenodd");
-  if(flash>0){ c.fillStyle=`rgba(235,240,255,${(flash*0.35).toFixed(3)})`; c.fillRect(0,0,W,H); }
-  for(let i=this.drops.length-1;i>=0;i--){ const d=this.drops[i]; d.life+=dtR; d.r+=dtR*0.25*I;
-   const big=d.r>3.4; d.vy= big? Math.min(220,d.vy+dtR*260) : d.vy*0.9; d.y+= (big? d.vy : 0)*dtR - (v>12? (v-12)*1.2*dtR : 0); d.x+=side*dtR*(big?6:2);
-   if(big&&Math.random()<dtR*3) d.r*=0.9;
-   const fade= I>0.01? 1 : Math.max(0,1-d.life/6+0.3);
-   if(d.y>H+10||d.y<-10||d.x<-10||d.x>W+10||fade<=0||d.life>(big?4:14)){ this.drops.splice(i,1); continue; }
-   const a=(cab?0.9:0.55)*fade; c.beginPath(); c.arc(d.x,d.y,d.r,0,6.283); c.fillStyle=`rgba(190,200,212,${(a*0.35).toFixed(3)})`; c.fill();
-   c.lineWidth=1; c.strokeStyle=`rgba(30,36,44,${(a*0.45).toFixed(3)})`; c.stroke();
-   c.beginPath(); c.arc(d.x-d.r*0.3,d.y-d.r*0.35,d.r*0.35,0,6.283); c.fillStyle=`rgba(255,255,255,${(a*0.6).toFixed(3)})`; c.fill();
-   if(big&&d.vy>40){ c.strokeStyle=`rgba(200,210,222,${(a*0.25).toFixed(3)})`; c.lineWidth=d.r*0.8; c.beginPath(); c.moveTo(d.x,d.y-d.r); c.lineTo(d.x,d.y-d.r-Math.min(60,d.vy*0.25)); c.stroke(); } }
-  c.restore();
-  // 運転席では画面に重ねず、ガラスの位置の板に貼る。ほかの視点は画面に重ねる (カメラのレンズに付いた雨粒)
-  if(cab){ this.cv.style.visibility="hidden"; this.place(view); } else { this.cv.style.visibility=""; if(this.plane) this.plane.visible=false; }
- },
+ reset(){ this.I=0; this.wet=0; this.flash=0; StormFx.reset(); },
 };
 /* 嵐の前ぶれ (目で見て分かるもの): 近づいてくる暗い雲の壁・遠くの雨のカーテン (近づくほど手前に)・雲の中の稲光・突風で飛ぶゴミや葉
  スコール (天気の予定) と練習シナリオの暴風雨で、前縁が来る 40 分前から。来る方向 = 風上 (暴風雨は右前から) */
