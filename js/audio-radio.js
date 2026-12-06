@@ -12,11 +12,10 @@ const warn=/⚠|🚨|超過|警告|危険|失格|ペナルティ|故障|事故/.
 this.log.unshift(`<div class="msg${warn?" warn":""}"><span class="lb">${t} ${who}</span>${msg}</div>`);
 if(this.log.length>6) this.log.pop();
 { const lg=document.getElementById("radio-log");
- const touch=document.body.classList.contains("touch-on");
- if(touch&&document.body.classList.contains("m-radio")) lg.innerHTML=this.log.join("");   // スマホで無線の欄を開いているとき: 履歴
- else { /* 流れる表示。新しい無線を足し、数秒で消す (警告は長め)。並ぶのは PC 3 件・スマホ 2 件まで */
+ if(document.body.classList.contains("touch-on")) lg.innerHTML=this.log.slice(0,2).join("");
+ else { /* PC: 流れる表示。新しい無線を上に出し、数秒で消す (警告は長め)。並ぶのは 3 件まで */
   const life=warn? 14 : 8, d=document.createElement("div"); d.innerHTML=this.log[0]; const el=d.firstElementChild; el.style.setProperty("--life",life+"s");
-  lg.prepend(el); while(lg.children.length>(touch?2:3)) lg.lastElementChild.remove(); setTimeout(()=>el.remove(),life*1000); } }
+  lg.prepend(el); while(lg.children.length>3) lg.lastElementChild.remove(); setTimeout(()=>el.remove(),life*1000); } }
 const box=document.getElementById("hud-radio");
 if(box){ box.classList.add("flash"); clearTimeout(this.popTimer); this.popTimer=setTimeout(()=>box.classList.remove("flash"),5000); }
 document.getElementById("radio-pop-text").textContent=`${who}: ${msg}`;
