@@ -1154,8 +1154,8 @@ this.smokes.forEach((sm,i)=>{ sm.position.y=1.2+((t*0.8+i*0.5)%2.5); sm.material
 let camPos,lookAt;
 if(this.cam===0){
 const cx=this.car.position.x, cy=this.car.position.y, cz=this.car.position.z;
-const cd=11+clamp(vv,0,36)*0.07;   // 速いほど少し離れる (速度感)
-camPos=new THREE.Vector3(cx-Math.sin(hCar)*cd, cy+4.2-clamp(vv,0,36)*0.012, cz+Math.cos(hCar)*cd);
+const cd=7+clamp(vv,0,36)*0.05;   // 速いほど少し離れる (速度感)
+camPos=new THREE.Vector3(cx-Math.sin(hCar)*cd, cy+2.9-clamp(vv,0,36)*0.01, cz+Math.cos(hCar)*cd);
 const shk=clamp((vv-26)/45,0,1)*0.06;camPos.x+=(Math.random()-.5)*shk;camPos.y+=(Math.random()-.5)*shk;
 lookAt=new THREE.Vector3(cx+Math.sin(hCar)*20, cy+1.1, cz-Math.cos(hCar)*20);
 } else if(this.cam===1){
@@ -1255,7 +1255,7 @@ this.hemiLight.color.copy(top).lerp(hor,0.35).lerp(_WHITE,0.45);
 EnvLight.update(this.renderer,this.scene,top,hor,new THREE.Color(biomeAt(es.km).soil),this.sun.position.clone().sub(this.car.position).normalize(),clamp(Math.sin(alt)*1.3,0,1)*(1-0.8*WX),this.sunLight.color);
 this.updateEnvironment(es,pHere,alt,hor);
 if(typeof Grass!=="undefined") Grass.update(this,es,dtR);   // 近くの草 (js/render/grass.js)
-if(typeof Rain!=="undefined") Rain.update(this,es,dtR);   // 雨 (雨筋・しぶき・濡れた路面・視界・ガラスの雨粒・音・雷)
+if(typeof Rain!=="undefined") Rain.update(this,es,dtR);   // 雨 (雨筋・しぶき・濡れた路面・視界・音・雷)
 this.updateLandmarks(es);
 this.updateRoadTrains(es,dtR);
 // 前方誘導車: 通常は150m前。信号で先に抜けて赤で分断されたら、その場でハザードを点けて停車し待機
