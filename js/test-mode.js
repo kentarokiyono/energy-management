@@ -164,7 +164,7 @@ const S=this.susp||(this.susp=Susp.init());
 if(this.v>0.05||Math.abs(T.vy)>0.05||T.ub){
  T.ax=(es.gLong||0)*GRAV;
  const wet=typeof Rain!=="undefined"? (Rain.wet||0) : 0, mu= offTrack? Tire.SURF.dirt : 1-Tire.SURF.wetK*wet;
- const R=Tire.step(T,{u,delta:Tire.steerAngle(Input.steer,this.v,Input.steerMode),drive:T.ub?0:Ftrac,brake:FbFric,regen:T.ub?0:Fr},{mu,Fz:S.Fz,camber:S.camber,...this.slideAir(T,u)},dtR);
+ const dl=this.delta=Tire.steerAngle(Input.steer,this.v,Input.steerMode), R=Tire.step(T,{u,delta:dl,drive:T.ub?0:Ftrac,brake:FbFric,regen:T.ub?0:Fr},{mu,Fz:S.Fz,camber:S.camber,...this.slideAir(T,u)},dtR);
  this.v=Tire.long(T,this.v,gearDir(),R,dtR); es.v=this.v;   // スピン: 前へ進む速さが横の滑りに移る・後ろ向きに滑る (レースと同じ)
  this.lastFyT=R.fy; this.lastFxR=R.fxR;
  this.tireFx=R.fx; this.tireFxReq=R.fxReq; es.tireW=R.wheels; es.tireUse=T.use; es.tireSlide=T.slide; es.tireLock=T.lockAny; es.tireSat=T.sat;
@@ -201,6 +201,9 @@ this.car.rotation.order="YXZ";   // 向きを決めてから、車体の前後�
 this.car.rotation.y=-this.heading;
 this.car.rotation.x=slopeA+S.th;
 this.car.rotation.z=-S.ph;
+if(this.car.userData.wheels){ const tp=Tire.params(); this.car.userData.wheels.forEach((w,i)=>{   // 車輪の回転と前輪の舵角 (本戦と同じ)
+ w.spin=((w.spin||0)+this.v*dtR/w.r)%(Math.PI*2); w.g.rotation.order="YZX"; const tw=tp.wh[i];
+ w.g.rotation.y= w.front? -(tw? Tire.steerOf(tp,tw,this.delta||0,Tire.align()) : (this.delta||0)) : 0; w.g.rotation.x=-w.spin; }); }
 if(typeof SuspMesh!=="undefined") SuspMesh.pose(this.car,S.th,S.ph,S.z,S.zu); if(typeof ChassisMesh!=="undefined") ChassisMesh.sync(this.car);   // 車輪は路面に着いたまま (傾くのは車体だけ)
 if(this.car.userData.brakeMat)
 this.car.userData.brakeMat.color.setHex((es.brakePhys>0.05||es.brakeRegen>0.05)?0xff2222:0x4a0505);
