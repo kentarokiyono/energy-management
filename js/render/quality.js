@@ -38,23 +38,27 @@ const GFX={
 };
 /* ============ ③ 品質監視 ============ */
 /* 描画の重さに合わせて解像度を自動調整。下げるのは平均 fps が 28 未満が続いたとき、上げるのは 55 以上が続いたとき。
- 解像度は端末の画素密度の範囲で 2.0 → 1.5 → 1.25 → 1.0 まで (1.0 未満には下げない)。影は 2 段階下げたら切る */
+ 解像度は端末の画素密度の範囲で 2.0 → 1.5 → 1.25 → 1.0 まで (1.0 未満には下げない)。影は 2 段階下げたら切る。
+ 解像度を下げる前に、空と雲 (js/render/atmos.js) の細かさ・しぶきの粒の数を 1 段ずつ下げる (見た目の変化が小さい順) */
 const Perf={acc:0,fr:0,lv:0,good:0,bad:0,mAcc:0,mFr:0,fps:0,
   steps(){ const d=Math.min(devicePixelRatio||1,GFX.cur().pr,typeof Demo!=="undefined"&&Demo.on?Demo.MAX_PR:9);   /* デモ映像中は細かさを控えめに */ return [d,1.5,1.25,1.0].filter((x,i,a)=>x<=d&&a.indexOf(x)===i); },
   apply(){ const r=View.renderer; if(!r) return; const st=this.steps(), pr=st[Math.min(this.lv,st.length-1)];
     if(Math.abs(r.getPixelRatio()-pr)>0.01){ r.setPixelRatio(pr); r.setSize(innerWidth,innerHeight); }
     r.shadowMap.enabled= GFX.cur().shadow>0&&this.lv<2; },
-  reset(){ this.acc=0; this.fr=0; this.lv=0; this.good=0; this.bad=0; GFX.down=0; this.apply(); },
+  reset(){ this.acc=0; this.fr=0; this.lv=0; this.good=0; this.bad=0; GFX.down=0; if(typeof Atmos!=="undefined") Atmos.cut=0; this.apply(); },
   /* fps の表示 (OPTIONS の「fps を表示」) */
   meter(){ const now=performance.now(); if(!this.mT) this.mT=now; this.mFr++; const el0=(now-this.mT)/1000; if(el0<0.5) return; this.fps=this.mFr/el0; this.mT=now; this.mFr=0;
     const el=document.getElementById("fps-meter"); if(!el) return; el.style.display=P.showFps?"block":"none"; if(!P.showFps) return;
-    const r=View.renderer; el.textContent=`${this.fps.toFixed(this.fps<10?1:0)} fps ・ 画質 ${GFX.ultra()?"最高":({high:"高",mid:"標準",low:"低"})[GFX.key()]}${GFX.down?" (自動で下げた)":""} ・ 解像度 ${r?r.getPixelRatio().toFixed(2):"-"}${r&&r.shadowMap.enabled?"":" ・ 影なし"}`; },
+    const r=View.renderer; el.textContent=`${this.fps.toFixed(this.fps<10?1:0)} fps ・ 画質 ${GFX.ultra()?"最高":({high:"高",mid:"標準",low:"低"})[GFX.key()]}${GFX.down?" (自動で下げた)":""}${typeof Atmos!=="undefined"&&Atmos.cut?` ・ 空と雲を${Atmos.cut}段軽く`:""} ・ 解像度 ${r?r.getPixelRatio().toFixed(2):"-"}${r&&r.shadowMap.enabled?"":" ・ 影なし"}`; },
   tick(dt){ this.meter(); if(!GFX.auto()) return; this.acc+=dt; this.fr++;
     if(this.acc<3) return; const fps=this.fr/this.acc; this.acc=0; this.fr=0;
     const n=this.steps().length;
     // 解像度と影を下げ切っても重いとき: 画質を 1 段ずつ下げる (高 → 標準: ポストプロセスなし / 標準 → 低: 材質を軽く)
     if(fps<24&&this.lv>=n-1&&GFX.down<2&&GFX.key()!=="low"){ if(++this.bad>=2){ this.bad=0; GFX.down++; if(GFX.key()==="low") View.lighten(); toast("描画が重いため画質を自動で下げました","#f59e0b"); } return; }
     this.bad=0;
+    const A=typeof Atmos!=="undefined"? Atmos : null;
+    if(fps<28&&A&&A.canCut()&&this.lv===0){ A.setCut(A.cut+1); this.good=0; return; }   // 解像度より先に、雲の細かさ・粒の数を下げる
     if(fps<28&&this.lv<n-1){ this.lv++; this.good=0; this.apply(); }
     else if(fps>55&&this.lv>0){ if(++this.good>=2){ this.lv--; this.good=0; this.apply(); } }
+    else if(fps>55&&A&&A.cut>0){ if(++this.good>=3){ A.setCut(A.cut-1); this.good=0; } }   // 解像度が戻った後で、雲などを戻す
     else this.good=0; }};

@@ -8,6 +8,10 @@
  ・水しぶき・砂ぼこり: 自車・一般車両・ロードトレインのタイヤから。濡れた路面はしぶき、乾いた道の外・大型車は砂ぼこり。大型車の真後ろは見えにくくなる
  ・濡れた路面のタイヤの跡: 通った跡だけ水がよけられて暗く、数秒で戻る
  ・濡れた車体: 雨で光沢が増し、走る風と日差しで乾く
+ ・遠くの雨柱: 雲が多い日は、地平線の先 (5〜25 km) に雨の降っている柱が見える (場所は地面に固定、風で流れる)
+ ・光の筋: 太陽が雲に隠れると、雲の切れ間から放射状の光の筋が出る
+ ・濡れた路面の映り込み: 空と雲・太陽のぎらつき・前の車 (路面に縦に伸びる像)。乾くときはまだらに、車輪の通り道から乾く。晴れ間の湯気
+ ・重さ: 自動の画質では、重いとき解像度を下げる前に雲の細かさ・粒の数を下げる (Atmos.cut)
  画質: 「低」は空・雲・雲の影を使わない (従来の空)。粒の数・雲の細かさは画質で変える
  Preetham の空の式は three.js examples/js/objects/Sky.js (MIT License, (c) three.js authors) から */
 const ATM_GLSL=`
@@ -17,6 +21,7 @@ float atmN(vec2 p){ vec2 i=floor(p), f=fract(p), u=f*f*(3.0-2.0*f); return mix(m
 float atmF(vec2 p,int o){ float v=0.0, a=0.5, t=0.0; for(int i=0;i<6;i++){ if(i>=o) break; v+=a*atmN(p); t+=a; p=p*2.03+vec2(1.7,9.2); a*=0.5; } return v/max(t,0.01)*0.98; }
 float atmBase(vec2 p,int o){ return atmF(p*0.35,o); }
 float atmCov(float c,float cov){ float t0=0.75-0.5*cov; return smoothstep(t0-0.04,t0+0.12,c)*step(0.005,cov); }   /* cov: 雲量 (0〜1)。模様の値 c は平均 0.49 前後なので、cov 0.5 で約半分を覆う */
+float atmCloud(vec2 p,int o,float cov){ float b=atmBase(p,o); return atmCov(b*0.77+atmF(p*1.3+b*1.5,o)*0.35-0.06,cov); }   /* 雲の層の形 (雲の模様の座標 p) */
 /* rel: カメラから見た位置 [m]。雲の影 (1 = 日なた、0 に近いほど影) */
 float atmShRel(vec3 rel){
  if(atmA.w<0.5) return 1.0;
@@ -47,9 +52,10 @@ const Atmos={
  on:false, view:null, sky:null, clouds:null, kS:0, cover:0, ovc:0, rainI:0, q:{x:0,y:0}, last:null, ccT:0, cc:0,
  SKYK:{turbidity:2.0,rayleigh:1.6,mie:0.004,mieG:0.82},
  /* 画質の段: 0 = 使わない (低)、1 = 標準、2 = 高、3 = 最高 */
- lv(){ const k=GFX.key(); return k==="low"? 0 : GFX.ultra()? 3 : k==="high"? 2 : 1; },
+ lv(){ const L=this.base(); return L? Math.max(1,L-(this.cut||0)) : 0; },
  skyUniforms(){ return {sunPosition:{value:new THREE.Vector3(0,1,0)},up:{value:new THREE.Vector3(0,1,0)},turbidity:{value:this.SKYK.turbidity},rayleigh:{value:this.SKYK.rayleigh},
-  mieCoefficient:{value:this.SKYK.mie},mieDirectionalG:{value:this.SKYK.mieG},uSkyK:{value:0.7},uOvc:{value:0},uRain:{value:0},uAlpha:{value:1},uFog:{value:new THREE.Color(0.6,0.65,0.7)}}; },
+  mieCoefficient:{value:this.SKYK.mie},mieDirectionalG:{value:this.SKYK.mieG},uSkyK:{value:0.7},uOvc:{value:0},uRain:{value:0},uAlpha:{value:1},uFog:{value:new THREE.Color(0.6,0.65,0.7)},
+  uRay:{value:0},uRayCol:{value:new THREE.Color()},atmA:{value:ATM_U.atmA},atmB:{value:ATM_U.atmB},atmC:{value:ATM_U.atmC}}; },
  SKY_V:`uniform vec3 sunPosition; uniform float rayleigh; uniform float turbidity; uniform float mieCoefficient; uniform vec3 up;
  varying vec3 vDir; varying vec3 vSunDirection; varying float vSunfade; varying vec3 vBetaR; varying vec3 vBetaM; varying float vSunE;
  const float e=2.718281828459045; const float pi=3.141592653589793;
@@ -63,7 +69,7 @@ const Atmos={
   vSunfade=1.0-clamp(1.0-exp(sunPosition.y/450000.0),0.0,1.0);
   vBetaR=totalRayleigh*(rayleigh-(1.0-vSunfade)); vBetaM=totalMie(turbidity)*mieCoefficient; }`,
  SKY_F:`varying vec3 vDir; varying vec3 vSunDirection; varying float vSunfade; varying vec3 vBetaR; varying vec3 vBetaM; varying float vSunE;
- uniform float mieDirectionalG; uniform vec3 up; uniform float uSkyK; uniform float uOvc; uniform float uRain; uniform float uAlpha; uniform vec3 uFog;
+ uniform float mieDirectionalG; uniform vec3 up; uniform float uSkyK; uniform float uOvc; uniform float uRain; uniform float uAlpha; uniform vec3 uFog; uniform float uRay; uniform vec3 uRayCol;
  const float pi=3.141592653589793; const float rayleighZenithLength=8.4E3; const float mieZenithLength=1.25E3;
  const float sunAngularDiameterCos=0.9999566769464484; const float THREE_OVER_SIXTEENPI=0.05968310365946075; const float ONE_OVER_FOURPI=0.07957747154594767;
  float rayleighPhase(float c){ return THREE_OVER_SIXTEENPI*(1.0+c*c); }
@@ -82,6 +88,15 @@ const Atmos={
   float lm=dot(rc,vec3(0.3,0.59,0.11));
   rc=mix(rc,vec3(lm)*vec3(0.95,1.0,1.05)*0.75,uOvc)*(1.0-0.55*uRain);
   rc=mix(rc,uFog,(1.0-smoothstep(0.0,0.16,direction.y))*max(uOvc*0.8,uRain));
+  if(uRay>0.001){   /* 光の筋: 太陽の近くの雲の切れ間を通った光が放射状に伸びる。太陽から見た向きごとに、太陽のそばの雲の量を拾う (同じ向きは同じ値 = 放射状の筋) */
+   float ct=dot(direction,vSunDirection);
+   if(ct>0.6&&direction.y>-0.01){ vec3 sd=vSunDirection;
+    vec2 ps=sd.xz/(max(sd.y,0.02)+0.03)*2.7+atmB.xy, pd=direction.xz/(max(direction.y,0.004)+0.03)*2.7+atmB.xy, r=pd-ps; vec2 u=r/max(length(r),1e-4);
+    float cv=atmA.x*0.97, g=0.0;
+    for(int i=1;i<=3;i++) g+=1.0-atmCloud(ps+u*(0.3*float(i)),3,cv);
+    float hid=atmCloud(ps,3,cv), th=acos(min(ct,1.0));
+    float gg=g/3.0; rc*=1.0-0.6*uRay*hid*exp(-th/0.3);   /* 太陽が雲に隠れると周りのまぶしさが減る (筋が見える) */
+    rc+=uRayCol*(uRay*(0.35+0.65*hid)*gg*gg*exp(-th/0.22)*smoothstep(0.02,0.08,th)*(0.6+0.4*sin(atan(u.y,u.x)*23.0))); } }
   gl_FragColor=vec4(min(rc,vec3(6.0)),uAlpha*smoothstep(-0.03,0.0,direction.y)); }`,   /* 太陽の円盤は値が非常に大きい。映り込みの作成 (半精度) であふれて黒くならないよう上限を付ける */
  CLOUD_F:`uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uCover; uniform float uRain; uniform vec3 uFog; varying vec3 vD;
  void main(){ vec3 d=normalize(vD); if(d.y<0.004&&uCover<0.5) discard; d.y=max(d.y,0.004);
@@ -103,12 +118,13 @@ const Atmos={
   col*=1.0-0.45*uRain; col=mix(col,uFog*0.85,(1.0-smoothstep(0.0,0.18,d.y))*max(uRain,uCover*uCover*0.6)*0.5);
   float a=mix(c*hz,max(c,smoothstep(0.55,0.9,uCover)),smoothstep(0.5,0.9,uCover))*mix(0.95,1.0,uCover);
   gl_FragColor=vec4(col,a); }`,
- skyMat(u){ return new THREE.ShaderMaterial({uniforms:u,vertexShader:this.SKY_V,fragmentShader:this.SKY_F,side:THREE.BackSide,transparent:true,depthWrite:false,fog:false}); },
+ skyMat(u){ return new THREE.ShaderMaterial({uniforms:u,vertexShader:this.SKY_V,fragmentShader:ATM_GLSL+this.SKY_F,side:THREE.BackSide,transparent:true,depthWrite:false,fog:false}); },
  cloudMat(u,oct,shs){ return new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,side:THREE.BackSide,fog:false,defines:{OCT:oct,SHS:shs},
   vertexShader:"varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
   fragmentShader:ATM_GLSL+this.CLOUD_F}); },
  build(view){
-  this.dispose(); this.view=view; const L=this.lv(); this.on=L>0; this.kS=0; this.cover=0; this.ovc=0; this.rainI=0; this.q={x:Math.random()*50,y:Math.random()*50}; this.ccT=0; this.cc=0;
+  const keep=this.view===view&&this.sky; this.dispose(); const L=this.lv(); this.on=L>0; this.builtL=L;
+  if(!keep){ this.view=view; this.kS=0; this.cover=0; this.ovc=0; this.rainI=0; this.q={x:Math.random()*50,y:Math.random()*50}; this.ccT=0; this.cc=0; this.cut=0; this.ft=0; }
   ATM_U.atmA.w=0; ATM_U.atmB.w=0;
   if(view.skyDome&&view.skyDome.material.uniforms.uPhys) view.skyDome.material.uniforms.uPhys.value=this.on?1:0;
   if(!this.on) return;
@@ -119,8 +135,14 @@ const Atmos={
    atmA:{value:ATM_U.atmA},atmB:{value:ATM_U.atmB},atmC:{value:ATM_U.atmC}};
   const oct=[0,4,5,6][L], shs=L>=2?2:1;
   this.clouds=new THREE.Mesh(new THREE.SphereGeometry(R*0.91,48,24),this.cloudMat(this.cu,oct,shs)); this.clouds.frustumCulled=false; this.clouds.renderOrder=-2; view.scene.add(this.clouds);
+  Shafts.build(view,R*0.905);
  },
- dispose(){ for(const m of [this.sky,this.clouds]) if(m){ if(m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }
+ /* 重いときに下げる段 (自動の画質のときだけ、quality.js の Perf から)。0〜2 */
+ cut:0,
+ canCut(){ return this.on&&this.lv()>1; },
+ base(){ const k=GFX.key(); return k==="low"? 0 : GFX.ultra()? 3 : k==="high"? 2 : 1; },
+ setCut(n){ n=Math.max(0,Math.min(2,n)); if(n===this.cut) return false; this.cut=n; if(this.view) this.build(this.view); Spray.reset(); Steam.dispose(); return true; },
+ dispose(){ Shafts.dispose(); for(const m of [this.sky,this.clouds]) if(m){ if(m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }
   this.sky=this.clouds=null; this.on=false; ATM_U.atmA.w=0; ATM_U.atmB.w=0; },
  /* 映り込み (EnvLight) の空は envSky で頂点の色に入れる (空・雲のシェーダーを半精度の映り込みに描くと、値があふれて車体・路面が黒くなるため)。雲の量は灰色の度合いで入れる */
  envMeshes(){ return []; },
@@ -128,7 +150,20 @@ const Atmos={
  envSky(v,out){ if(!this.on||!(this.dayA>0)||!this.sunDir) return null;
   this.skyRGB(v,this.sunDir,out); const k=this.su.uSkyK.value; out.setRGB(Math.min(6,Math.pow(out.r,2.2)*k),Math.min(6,Math.pow(out.g,2.2)*k),Math.min(6,Math.pow(out.b,2.2)*k));
   const lm=out.r*0.3+out.g*0.59+out.b*0.11, o=this.ovc, r=this.rainI; out.setRGB((out.r+(lm*0.71-out.r)*o)*(1-0.55*r),(out.g+(lm*0.75-out.g)*o)*(1-0.55*r),(out.b+(lm*0.79-out.b)*o)*(1-0.55*r));
+  const c=this.cloudAt(v); if(c>0.01){ const cc=this.cloudCol(this._cc||(this._cc=new THREE.Color())); out.lerp(cc,c*Math.min(1,Math.max(0,(v.y-0.004)/0.1))*0.9); }   // 雲 (映り込みにも雲の形)
   return out; },
+ /* 雲の色 (映り込み・濡れた路面用、線形)。雲の層の明るい面と暗い面の中間 */
+ cloudCol(out){ const cu=this.cu; if(!cu) return out.setRGB(0.6,0.6,0.62); const a=cu.uAmb.value, s=cu.uSunCol.value, k=(1-0.45*this.rainI)*(1-0.25*this.ovc);
+  return out.setRGB((a.r*0.6+s.r*0.75)*k,(a.g*0.6+s.g*0.75)*k,(a.b*0.6+s.b*0.75)*k); },
+ /* 雲の量 (JS 版、方向 dir)。シェーダーと同じ式 (乱数の精度の違いで形は少し違う)。映り込みの頂点の色に使う */
+ jh(x,y){ const s=Math.sin(x*127.1+y*311.7)*43758.5453; return s-Math.floor(s); },
+ jn(x,y){ const ix=Math.floor(x), iy=Math.floor(y), fx=x-ix, fy=y-iy, ux=fx*fx*(3-2*fx), uy=fy*fy*(3-2*fy), a=this.jh(ix,iy), b=this.jh(ix+1,iy), c=this.jh(ix,iy+1), d=this.jh(ix+1,iy+1);
+  return a+(b-a)*ux+(c-a)*uy+(a-b-c+d)*ux*uy; },
+ jf(x,y,o){ let v=0, a=0.5, t=0; for(let i=0;i<o;i++){ v+=a*this.jn(x,y); t+=a; x=x*2.03+1.7; y=y*2.03+9.2; a*=0.5; } return v/Math.max(t,0.01)*0.98; },
+ jcov(c,cov){ if(cov<0.005) return 0; const t0=0.75-0.5*cov, x=Math.min(1,Math.max(0,(c-t0+0.04)/0.16)); return x*x*(3-2*x); },
+ cloudAt(dir){ const cv=this.kS||0; if(cv<0.01||!this.on) return 0; const y=Math.max(dir.y,0.004), k=2.7/(y+0.03), px=dir.x*k+ATM_U.atmB.x, py=dir.z*k+ATM_U.atmB.y;
+  const b=this.jf(px*0.35,py*0.35,3), c=this.jcov(b*0.77+this.jf(px*1.3+b*1.5,py*1.3+b*1.5,3)*0.35-0.06,cv*0.97), f=Math.min(1,Math.max(0,(cv-0.55)/0.35));
+  return Math.max(c,f*f*(3-2*f)); },
  /* Preetham の空の色 (JS 版、sRGB に近い値)。霧・遠景・空からの光の色に使う */
  skyRGB(dir,sun,out){
   const S=this.SKYK, up=1, e=Math.E, pi=Math.PI, sy=sun.y, ex=Math.exp;
@@ -164,7 +199,8 @@ const Atmos={
   return k; },
  /* 毎コマ (雨の処理の後): 雲の量・雲の影・霧の色・雲の光 */
  post(view,es,dtR){
-  if(!this.on||!this.sky) return;
+  if(this.view===view&&(this.base()?Math.max(1,this.base()-this.cut):0)!==(this.on?this.builtL:0)){ this.build(view); Spray.reset(); Steam.dispose(); }   // 画質が変わった (自動で下げた)
+  if(!this.on||!this.sky){ this.roads(view,null); return; }
   const k=this.coverRaw(view,es); this.kS= this.kS+(k-this.kS)*Math.min(1,dtR/4);
   const rI=typeof Rain!=="undefined"? (Rain.I||0) : 0; this.rainI=rI; this.cover=this.kS; this.ovc=Math.max(0,Math.min(1,(this.kS-0.5)/0.5));
   const su=this.su, cu=this.cu, s=this.sunDir||new THREE.Vector3(0,1,0);
@@ -182,7 +218,17 @@ const Atmos={
   ATM_U.atmA.x=this.kS; ATM_U.atmA.y=0.9*day; ATM_U.atmA.z=1500; ATM_U.atmA.w= day>0&&this.kS>0.01? [0,2,3,4][this.lv()] : 0;
   let cx=s.x/sy, cz=s.z/sy; const cl=Math.hypot(cx,cz); if(cl>6){ cx*=6/cl; cz*=6/cl; } ATM_U.atmC.x=cx; ATM_U.atmC.y=cz;
   ATM_U.atmB.w= es.weather? (view.wxMix||0) : 0;
+  // 光の筋: 雲がまばら〜多め (全面の曇りでは出ない)、日中
+  su.uRay.value=day*Math.min(1,Math.max(0,(this.kS-0.12)/0.25))*(1-Math.min(1,Math.max(0,(this.kS-0.65)/0.2)))*(1-rI)*(1-0.7*ATM_U.atmB.w);
+  su.uRayCol.value.setRGB(lc.r*0.5,lc.g*0.47,lc.b*0.4);
+  this.roads(view,s);
+  Shafts.update(view,es,dtR); Steam.update(view,es,dtR); WetRefl.update(view,es,dtR);
  },
+ /* 濡れた路面に映る空 (天頂・地平線の色)・雲の色、乾きかけ (まだら) */
+ roads(view,s){ if(typeof SceneMats==="undefined") return; const sd=view.skyDome&&view.skyDome.material.uniforms, on=!!(s&&this.on), cc=on? this.cloudCol(new THREE.Color()).convertLinearToSRGB() : null;
+  const dry=typeof Rain!=="undefined"&&Rain.I<0.03? 1 : 0;
+  SceneMats.eachRoad(u=>{ if(!u.uAtm) return; u.uAtm.value=on?1:0; u.uDry.value+=(dry-u.uDry.value)*0.02; if(on&&sd){ u.uSkyTop.value.copy(sd.uTop.value); u.uSkyHor.value.copy(sd.uHor.value); u.uCldCol.value.copy(cc); } });
+  const g=SceneMats.get("ground"); if(g&&g.mat.userData.uniforms.uGDry){ const u=g.mat.userData.uniforms.uGDry; u.value+=(dry-u.value)*0.02; } },
  /* 太陽のまぶしさ (レンズのにじみ) を雲で弱める係数 */
  glareK(){ return this.on? 1-0.9*Math.max(this.ovc,ATM_U.atmB.w) : 1; },
 };
@@ -249,14 +295,17 @@ const Spray={
    u.uT.value=t; u.uV.value=v; u.uPx.value=px;
    if(!dry){ u.uDust.value=0; u.uI.value=Math.min(1,wet*1.2)*Math.min(1,v/6); u.uCol.value.copy(colW); }
    else { u.uDust.value=1; u.uI.value= off? Math.min(1,v/8)*0.9 : 0; u.uCol.value.copy(colD); } }
-  // ほかの車: 近い順に 4 台まで (画質「低」はなし)
+  // ほかの車 (一般車・ロードトレイン・他チーム・自チームの前後の車): 近い順に 4〜8 台 (画質による。「低」はなし)
   const cand=[];
   if(Atmos.lv()>0){
    for(const r of view.roadTrains||[]) if(r.mesh&&r.mesh.parent) cand.push({obj:r.mesh,L:53,W:2.5});
    if(typeof Traffic!=="undefined") for(const c of Traffic.cars) if(c.mesh&&c.mesh.parent) cand.push({obj:c.mesh,L:c.L||4.8,W:c.W||1.9});
+   for(const sl of view.aiPool||[]){ if(sl.mesh&&sl.mesh.visible&&sl.mesh.parent) cand.push({obj:sl.mesh,L:4.6,W:1.8}); for(const m of [sl.lead,sl.chase]) if(m&&m.visible&&m.parent) cand.push({obj:m,L:5.2,W:2.0}); }   // 他チーム (ソーラーカーと前後の車)
+   for(const m of [view.escortLead,view.escortChase]) if(m&&m.visible&&m.parent) cand.push({obj:m,L:5.2,W:2.0});   // 自チームの前後の車
   }
+  this.cand=cand;
   const cp=view.car.position; cand.forEach(c=>c.d=c.obj.position.distanceToSquared(cp)); cand.sort((a,b)=>a.d-b.d);
-  const keep=new Set(cand.slice(0,4).filter(c=>c.d<350*350).map(c=>c.obj));
+  const keep=new Set(cand.slice(0,[0,4,6,8][Atmos.lv()]).filter(c=>c.d<350*350).map(c=>c.obj));
   for(let i=this.list.length-1;i>=0;i--){ const e=this.list[i]; if(!keep.has(e.obj)){ this.drop(e); this.list.splice(i,1); } }
   for(const c of cand) if(keep.has(c.obj)&&!this.list.some(e=>e.obj===c.obj)) this.attach(c.obj,c.L,c.W);
   this.near=null;
@@ -328,4 +377,135 @@ const CarWet={
    if(s.cc!=null){ s.m.clearcoat=Math.max(s.cc,0.85*w); s.m.clearcoatRoughness=s.ccr*(1-w)+0.06*w; } }
  },
  reset(){ this.w=0; this.lastW=0; if(this.mats) for(const s of this.mats){ s.m.roughness=s.r; s.m.envMapIntensity=s.e; if(s.cc!=null){ s.m.clearcoat=s.cc; s.m.clearcoatRoughness=s.ccr; } } this.car=null; this.mats=[]; },
+};
+
+/* ============ 遠くの雨柱 ============
+ 雲の多い日に、地平線の先 (5〜25 km) で雨が降っている柱。場所は 7 km 四方ごとに乱数で決めて地面に固定 (風で流れる)。雲が多いほど本数が増える。
+ 実際の距離には置けない (描画距離の外) ので、空の球のすぐ内側に、見える角度 (高さ 1.5 km の雲底・幅 1.5〜4 km) を合わせて置く */
+const Shafts={
+ list:[], R:0, M:8,
+ mat(){ return new THREE.ShaderMaterial({transparent:true,depthWrite:false,fog:false,side:THREE.DoubleSide,
+  uniforms:{uA:{value:0},uT:{value:0},uSeed:{value:0},uCol:{value:new THREE.Color()},uHaze:{value:new THREE.Color()},uHz:{value:0}},
+  vertexShader:"varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
+  fragmentShader:ATM_GLSL+`uniform float uA,uT,uSeed,uHz; uniform vec3 uCol,uHaze; varying vec2 vUv;
+   void main(){ float x=vUv.x, y=vUv.y;
+    float w=0.5+0.25*atmN(vec2(y*3.0+uSeed,uSeed*1.7));   /* 幅は高さで少し変わる (下ほど風で流れて広がる) */
+    float sx=(x-0.5+0.12*(1.0-y)*sin(uSeed*3.0))/w;
+    float body=1.0-smoothstep(0.35,1.0,abs(sx)*2.0);
+    float st=atmN(vec2(x*28.0+uSeed*9.0,y*2.0-uT*0.25))*0.55+atmN(vec2(x*7.0+uSeed,y*0.8-uT*0.08))*0.45;
+    float a=uA*body*(0.6+0.4*st)*smoothstep(1.0,0.7,y)*(0.75+0.25*(1.0-y))*smoothstep(0.0,0.04,y);
+    if(a<0.004) discard;
+    gl_FragColor=vec4(mix(uCol*(0.85+0.2*st),uHaze,uHz),min(1.0,a)*(1.0-0.45*uHz)); }`}); },
+ build(view,R){ this.dispose(); this.R=R; this.scene=view.scene;
+  for(let i=0;i<this.M;i++){ const g=new THREE.PlaneGeometry(1,1); g.translate(0,0.5,0); const m=new THREE.Mesh(g,this.mat()); m.visible=false; m.frustumCulled=false; m.renderOrder=-1; view.scene.add(m); this.list.push(m); } },
+ dispose(){ for(const m of this.list){ if(m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); } this.list=[]; },
+ h(i,j,k){ const s=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453; return s-Math.floor(s); },
+ update(view,es,dtR){
+  if(!this.list.length) return;
+  const A=Atmos, kS=A.kS||0, day=A.dayA||0, p=0.1+0.45*Math.min(1,Math.max(0,(kS-0.45)/0.45));   // 1 区画に雨柱がある確率
+  const vis=day*Math.min(1,Math.max(0,(kS-0.4)/0.15));
+  for(const m of this.list) m.visible=false;
+  if(vis<0.01) return;
+  const cam=view.camera.position, C=7000, wx=A.q.x/0.0018, wz=A.q.y/0.0018, gx=cam.x-wx, gz=cam.z-wz, ci=Math.floor(gx/C), cj=Math.floor(gz/C), out=[];
+  for(let i=ci-4;i<=ci+4;i++) for(let j=cj-4;j<=cj+4;j++){ const h=this.h(i,j,1), a=Math.min(1,Math.max(0,(p-h)/0.06)); if(a<=0) continue;
+   const x=(i+0.2+0.6*this.h(i,j,2))*C+wx, z=(j+0.2+0.6*this.h(i,j,3))*C+wz, dx=x-cam.x, dz=z-cam.z, D=Math.hypot(dx,dz);
+   if(D<5000||D>26000) continue; out.push({dx,dz,D,a:a*Math.min(1,(D-5000)/2500)*Math.min(1,(26000-D)/4000),seed:this.h(i,j,4)*10,w:2500+4500*this.h(i,j,5)}); }
+  out.sort((a,b)=>a.D-b.D);
+  const fog=A.su.uFog.value, gy=view.car? view.car.position.y : cam.y, t=performance.now()/1000, base=new THREE.Color(0.15,0.17,0.2).multiplyScalar(0.6+0.5*(view.hemiLight.intensity||0.5));
+  out.slice(0,this.M).forEach((o,i)=>{ const m=this.list[i], u=m.material.uniforms, R=this.R, el=Math.atan2(1500,o.D), ang=o.w/o.D;
+   m.visible=true; m.position.set(cam.x+o.dx/o.D*R,gy-20,cam.z+o.dz/o.D*R); m.lookAt(cam.x,gy-20,cam.z);
+   m.scale.set(R*ang,R*Math.tan(el)+20,1);
+   u.uA.value=o.a*vis*1.15*(1-0.6*(A.rainI||0)); u.uT.value=t; u.uSeed.value=o.seed; u.uCol.value.copy(base); u.uHaze.value.copy(fog); u.uHz.value=0.55*(1-Math.exp(-o.D/16000)); });
+ },
+};
+
+/* ============ 雨上がりの湯気 ============
+ 濡れた路面に日が差すと、路面から薄い湯気が立つ (雨が止んで、まだ濡れているうち)。粒は地面に固定 (車が進むと後ろへ流れる) */
+const Steam={
+ pts:null, scene:null, k:0, trav:0,
+ build(scene){ this.dispose(); const n=[0,160,260,380][Atmos.lv()]; if(!n) return;
+  const P3=new Float32Array(n*3); for(let i=0;i<n;i++) P3.set([Math.random(),Math.random(),Math.random()],i*3);
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(P3,3));
+  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,fog:true,
+   uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uC:{value:new THREE.Vector3()},uF:{value:new THREE.Vector2(0,-1)},uTr:{value:0},uT:{value:0},uI:{value:0},uPx:{value:500},uCol:{value:new THREE.Color(0.9,0.9,0.9)}}]),
+   vertexShader:`uniform vec3 uC; uniform vec2 uF; uniform float uTr,uT,uI,uPx; varying float vA;
+    #include <fog_pars_vertex>
+    void main(){ float s=mod(position.x*60.0-uTr,60.0)-8.0, l=(position.y-0.5)*9.0, ph=fract(uT/5.0+position.z);
+     vec3 p=uC+vec3(uF.x*s-uF.y*l,0.05+ph*1.3,uF.y*s+uF.x*l);
+     vec4 mvPosition=viewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mvPosition;
+     gl_PointSize=(0.7+1.8*ph)*uPx/max(0.5,-mvPosition.z);
+     vA=uI*sin(ph*3.14159)*smoothstep(-8.0,-4.0,s)*(1.0-smoothstep(40.0,52.0,s));
+     #include <fog_vertex>
+    }`,
+   fragmentShader:`uniform vec3 uCol; varying float vA;
+    #include <fog_pars_fragment>
+    void main(){ vec2 q=gl_PointCoord-0.5; float d=dot(q,q)*4.0; if(d>1.0) discard; gl_FragColor=vec4(uCol,vA*0.045*(1.0-d)*(1.0-d));
+    #include <fog_fragment>
+    }`});
+  this.pts=new THREE.Points(g,m); this.pts.frustumCulled=false; this.pts.renderOrder=4; scene.add(this.pts); this.scene=scene; },
+ dispose(){ if(this.pts){ if(this.pts.parent) this.pts.parent.remove(this.pts); this.pts.geometry.dispose(); this.pts.material.dispose(); } this.pts=null; this.scene=null; },
+ update(view,es,dtR){
+  const R=typeof Rain!=="undefined"? Rain : {I:0,wet:0}, sun=view.sunLight? view.sunLight.intensity : 0;
+  const tgt=R.I<0.03&&!es.offroad? Math.min(1,Math.max(0,(R.wet-0.08)*2.5))*Math.min(1,Math.max(0,(sun-0.35)*2))*(Atmos.dayA||0)*(1-ATM_U.atmB.w*0.8) : 0;
+  this.k+=(tgt-this.k)*Math.min(1,dtR/3);
+  if(this.k<0.01){ if(this.pts) this.pts.visible=false; return; }
+  if(!this.pts||this.scene!==view.scene) this.build(view.scene); if(!this.pts) return;
+  const h=view.ch, fx=Math.sin(h), fz=-Math.cos(h), v=(es.v||0)*(typeof gearDir==="function"? gearDir() : 1);
+  this.trav=(this.trav+v*dtR)%6000;
+  const u=this.pts.material.uniforms; this.pts.visible=true; u.uC.value.set(view.cx,view.car.position.y,view.cz); u.uF.value.set(fx,fz); u.uTr.value=this.trav; u.uT.value=performance.now()/1000; u.uI.value=this.k;
+  u.uPx.value=innerHeight*0.5/Math.tan(view.camera.fov*Math.PI/360);
+  const hl=view.hemiLight.intensity; u.uCol.value.setRGB(0.55+0.25*hl,0.56+0.25*hl,0.58+0.25*hl); },
+};
+
+/* ============ 濡れた路面に映る車 ============
+ 濡れた路面には、車の像がカメラ側へ縦に伸びて映る (さざ波で筋状に乱れる)。車ごとに路面に 1 枚の帯を置く。
+ 長さ = 鏡像の上端が路面と交わる所まで: d × H / (カメラの高さ + H)。色は車の色の平均 (下は暗く) */
+const WetRefl={
+ pool:[], scene:null, info:new WeakMap(),
+ mat(){ return new THREE.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,fog:true,
+  uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uA:{value:0},uLo:{value:new THREE.Color()},uHi:{value:new THREE.Color()},uT:{value:0}}]),
+  vertexShader:`varying vec2 vUv; varying vec3 vW;
+   #include <fog_pars_vertex>
+   void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;
+   #include <fog_vertex>
+   }`,
+  fragmentShader:GLSL_NOISE+`uniform float uA,uT; uniform vec3 uLo,uHi; varying vec2 vUv; varying vec3 vW;
+   #include <fog_pars_fragment>
+   void main(){ float x=abs(vUv.x-0.5)*2.0, y=vUv.y;   /* y: 0 = 車の足もと、1 = 映った車の上端 (カメラ側) */
+    float pud=smoothstep(0.45,0.78,gVn(vW.xz*0.09));
+    float rip=gVn(vec2(vUv.x*26.0,y*2.5+uT*1.6))*0.6+gVn(vW.xz*1.7+vec2(uT*0.6,0.0))*0.4;
+    float a=uA*(1.0-smoothstep(0.5,1.0,x+0.3*(rip-0.5)))*smoothstep(0.0,0.05,y)*(1.0-smoothstep(0.55,1.0,y))*(0.5+0.5*pud)*(0.6+0.4*rip);
+    if(a<0.004) discard; gl_FragColor=vec4(mix(uLo,uHi,smoothstep(0.0,0.7,y)),a);
+    #include <fog_fragment>
+   }`}); },
+ get(i,scene){ if(this.scene!==scene){ this.dispose(); this.scene=scene; }
+  while(this.pool.length<=i){ const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute([-0.5,0,0, 0.5,0,0, -0.5,0,1, 0.5,0,1],3)); g.setAttribute("uv",new THREE.Float32BufferAttribute([0,0,1,0,0,1,1,1],2)); g.setIndex([0,2,1,1,2,3]);
+   const m=new THREE.Mesh(g,this.mat()); m.frustumCulled=false; m.renderOrder=1; scene.add(m); this.pool.push(m); }
+  return this.pool[i]; },
+ dispose(){ for(const m of this.pool){ if(m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); } this.pool=[]; },
+ /* 車の高さ・色の平均 (1 回だけ数える) */
+ about(obj){ let r=this.info.get(obj); if(r) return r;
+  const rot=obj.rotation.y; obj.rotation.y=0; obj.updateMatrixWorld(true); const b=new THREE.Box3().setFromObject(obj); obj.rotation.y=rot; obj.updateMatrixWorld(true);
+  const c=new THREE.Color(0,0,0); let w=0;
+  obj.traverse(o=>{ if(!o.isMesh||o.isPoints||!o.visible) return; const m=Array.isArray(o.material)? o.material[0] : o.material; if(!m||!m.color||m.transparent) return;
+   if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const s=o.geometry.boundingSphere.radius*Math.max(o.scale.x,o.scale.y,o.scale.z), k=s*s; c.r+=m.color.r*k; c.g+=m.color.g*k; c.b+=m.color.b*k; w+=k; });
+  if(w>0) c.multiplyScalar(1/w); else c.setRGB(0.5,0.5,0.5);
+  r={H:Math.max(0.6,Math.min(6,b.max.y-b.min.y)),col:c}; this.info.set(obj,r); return r; },
+ update(view,es,dtR){
+  const wet=typeof Rain!=="undefined"? Rain.wet||0 : 0, on=Atmos.lv()>0&&wet>0.05&&!es.offroad;
+  let n=0;
+  if(on){ const cam=view.camera.position, t=performance.now()/1000, hl=view.hemiLight.intensity, sl=view.sunLight.intensity, lt=0.35+0.4*hl+0.25*sl;
+   const list=[{obj:view.car,L:4.6,W:1.8}].concat((Spray.cand||[]).filter(c=>c.d<300*300).slice(0,[0,4,6,8][Atmos.lv()]));
+   for(const c of list){ const o=c.obj; if(!o||!o.parent||!o.visible) continue;
+    const p=new THREE.Vector3(); o.getWorldPosition(p); const dx=cam.x-p.x, dz=cam.z-p.z, d=Math.hypot(dx,dz); if(d<5) continue;
+    const ux=dx/d, uz=dz/d, hh=-(o.rotation.y||0), hx=Math.sin(-hh), hz=Math.cos(-hh), cs=Math.abs(ux*hx+uz*hz), sn=Math.sqrt(Math.max(0,1-cs*cs));
+    const depth=c.L*cs+c.W*sn, wid=Math.min(c.W*cs+c.L*sn,c.L), ab=this.about(o), hc=Math.max(0.3,cam.y-p.y), d0=Math.max(1,d-depth/2);
+    const len=Math.min(d0*0.9,60,d0*ab.H/(hc+ab.H)); if(len<0.3) continue;
+    const graze=1-Math.min(1,Math.max(0,(hc/d0-0.08)/0.4));
+    const m=this.get(n++,view.scene), u=m.material.uniforms;
+    m.visible=true; m.position.set(p.x+ux*depth/2,p.y+0.02,p.z+uz*depth/2); m.rotation.set(0,Math.atan2(ux,uz),0); m.scale.set(wid,1,len);
+    u.uA.value=Math.min(1,wet*1.3)*0.5*graze*(1-Math.min(1,Math.max(0,(d-200)/100))); u.uT.value=t;
+    u.uHi.value.copy(ab.col).multiplyScalar(lt*0.75); u.uLo.value.copy(ab.col).multiplyScalar(lt*0.2); } }
+  for(let i=n;i<this.pool.length;i++) this.pool[i].visible=false;
+ },
 };

@@ -50,7 +50,8 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
  // ---- 朝の打ち合わせ (7:00〜7:50): 場面・議題・走り方・ドライバー交代 ----
  { const p=await newPage(b,base);
   await p.evaluate(()=>{ P.coffee=true; P.coffeeSpeed=2; P.mode="race"; P.event=false; P.crewProc=false; DRIVER_NAMES=["A1","B2","C3","D4"]; startGame(); });
-  await p.waitForFunction(()=>Coffee.active&&Coffee.scene&&Coffee.est&&Coffee.est.def&&!Coffee.job,null,{timeout:120000}).catch(()=>{});
+  // 見込みの計算 (走り方 5 通り) が終わるまで待つ。CPU が混んでいると 2 分を超えることがあり、途中で調べると予報が 1 日分しか出ない
+  await p.waitForFunction(()=>Coffee.active&&Coffee.scene&&Coffee.est&&Coffee.est.def&&!Coffee.job,null,{timeout:360000}).catch(()=>{});
   const r=await p.evaluate(async()=>{ const es=Engine.st, o={h:+es.hour.toFixed(3),act:Coffee.active,ui:!!document.querySelector("#coffee .cf-panel"),hud:getComputedStyle(document.getElementById("hud-top")).visibility,
     drv:Crew.drivers.length,est:Coffee.est&&Object.values(Coffee.est).every(e=>e.kmDay>es.km),wx:Coffee.forecast().length};
    for(let i=0;i<4;i++){ Coffee.step=i; Coffee.draw(); } o.steps=document.querySelectorAll("#coffee .cf-steps button").length;

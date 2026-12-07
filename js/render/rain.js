@@ -1,7 +1,7 @@
 "use strict";
 /* ============ 雨 ============
  スコール・暴風雨のとき (Engine.st.weather.type === "squall")。強さ I (0〜1) は日射の落ち方から決め、約 10 秒 (実時間) かけて変わる (降り始め・上がり)。
- ・雨筋: カメラのまわりの箱の中を、落下 + 風 − 車の速度 (相対速度) で流れる線。速いほど斜めで長い
+ ・雨筋: カメラのまわりの箱の中を、落下 + 風 − 車の速度 (相対速度) で流れる。線の向きは縦を主に、速さ・風で斜めに (横の流れをそのまま線にすると放射状に見える)。カメラのすぐ近くの筋は出さない
  ・水しぶき: 足もとの地面に小さな輪が広がっては消える
  ・路面: 濡れて暗くなり、浅い角度で空が映る (水たまりはまだら)。雨が上がっても少しずつ乾く
  ・視界: 霧を近くし、灰色に寄せる
@@ -19,7 +19,7 @@ const Rain={
    uniforms:{uCam:{value:new THREE.Vector3()},uOff:{value:this.off},uBox:{value:this.BOX},uStreak:{value:new THREE.Vector3()},uI:{value:0},uCol:{value:new THREE.Color(0.78,0.82,0.88)}},
    vertexShader:`attribute float aE; attribute float aR; uniform vec3 uCam,uOff,uBox,uStreak; uniform float uI; varying float vA;
     void main(){ vec3 p=mod(position*uBox+uOff,uBox)-uBox*0.5; p.y+=uBox.y*0.18; float d=length(p);
-     vA=step(aR,uI)*smoothstep(0.8,3.0,d)*(1.0-smoothstep(13.0,19.0,d))*(1.0-0.75*aE);
+     vA=step(aR,uI)*smoothstep(1.8,4.5,d)*(1.0-smoothstep(13.0,19.0,d))*(1.0-0.75*aE);
      gl_Position=projectionMatrix*viewMatrix*vec4(uCam+p+uStreak*aE,1.0); }`,
    fragmentShader:`uniform vec3 uCol; varying float vA; void main(){ if(vA<0.01) discard; gl_FragColor=vec4(uCol,vA*0.55); }`});
   this.lines=new THREE.LineSegments(lg,lm); this.lines.frustumCulled=false; this.lines.renderOrder=5; this.lines.visible=false; scene.add(this.lines);
@@ -57,7 +57,7 @@ const Rain={
    const head=es&&es.lastHead||0, crossR=-(es&&es.lastCross||0), fall=8.5;
    const vx=fx*(-head-v)+rx*crossR, vz=fz*(-head-v)+rz*crossR;   // 雨粒の速度 (車から見た)
    this.off.x=(this.off.x+vx*dtR)%this.BOX.x; this.off.y=(this.off.y-fall*dtR)%this.BOX.y; this.off.z=(this.off.z+vz*dtR)%this.BOX.z;
-   const u=this.lines.material.uniforms; u.uCam.value.copy(view.camera.position); u.uI.value=I; u.uStreak.value.set(-vx*0.035,fall*0.035,-vz*0.035);
+   const u=this.lines.material.uniforms; u.uCam.value.copy(view.camera.position); u.uI.value=I; u.uStreak.value.set(-vx*0.012,fall*0.05+Math.hypot(vx,vz)*0.004,-vz*0.012);   // 筋の向き: 横の流れを控えめに (速く走っても放射状にならず、斜めに降る)
    const su=this.splash.material.uniforms; su.uC.value.copy(view.car.position); this.goff.x-=fx*v*dtR; this.goff.y-=fz*v*dtR; this.goff.x%=24; this.goff.y%=24;
    su.uT.value=performance.now()/1000; su.uI.value=I*this.wet; su.uPx.value=innerHeight*0.5/Math.tan(view.camera.fov*Math.PI/360)*0.012;
   }
