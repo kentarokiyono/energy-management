@@ -67,6 +67,8 @@ flatAreas(){ // [along0,along1,lat0,lat1] (ストレート座標) — 舗装・�
   [-300,-200,-120,-50], // 観客駐車場(コース内)
  ];
 },
+onStrip(x,z,m=0){ const T=this.track(), [a0,a1]=this.stripRange(), al=x*T.sd[0]+z*T.sd[1], lt=x*T.sr[0]+z*T.sr[1];
+ return al>a0-m&&al<a1+m&&Math.abs(lt-this.STRIP_OFF)<this.STRIP_HALF+m; },
 inFlat(x,z,m=0){
  const T=this.track();
  const al=x*T.sd[0]+z*T.sd[1], lt=x*T.sr[0]+z*T.sr[1];
@@ -78,6 +80,13 @@ nearestTrack(x,z){
  for(let i=0;i<T.n;i+=2){ const p=T.pts[i], d=(p.x-x)**2+(p.z-z)**2; if(d<bd){bd=d;bi=i;} }
  for(let i=Math.max(0,bi-3);i<=bi+3;i++){ const k=(i+T.n)%T.n, p=T.pts[k], d=(p.x-x)**2+(p.z-z)**2; if(d<bd){bd=d;bi=k;} }
  return {i:bi,d:Math.sqrt(bd)};
+},
+/* ピットレーンの幅 [内端, 外端] (ピット中心から、+ = ガレージ側)。出口側はコース端から広く取り、ピットウォールの終わり (al 200) から合流点まで斜めに絞る (実写: 出口は 2 車線幅のまま本線へ) */
+laneW(al,sep){
+ let w0=-3.0, w1=lerp(3.0,9.0,clamp((sep-3)/8,0,1));
+ if(al>60){ const T=this.track(), A=HV_DATA.pit, q=A[A.length-1], E=q[0]*T.sd[0]+q[2]*T.sd[1], W=al<200? 12 : 12*clamp((E-al)/(E-200),0,1);
+  w0=Math.max(-3.0,-sep); w1=Math.max(w1,-sep+W,w0); }
+ return [w0,w1];
 },
 pitDist(x,z){ // ピットレーン中心線(AC)までの距離
  this.track(); const A=HV_DATA.pit; let bd=1e18;
@@ -138,7 +147,7 @@ buildTerrain(grp){
   const a2=(ca-6+T.n)%T.n, cnt=((cb+10-a2)%T.n+T.n)%T.n;
   for(let k=0;k<=cnt;k++){ const i=(a2+k)%T.n, p=T.pts[i], r=T.right[i]; for(let o=T.hw[i]+2;o<=T.hw[i]+26.5;o+=1.5) clampAt(p.x-r[0]*side*o,p.z-r[1]*side*o,p.y-0.04); } }
  { const A=HV_DATA.pit; for(let k=0;k<A.length-1;k++){ const a=A[k], c=A[k+1], fx=c[0]-a[0], fz=c[2]-a[2], L=Math.hypot(fx,fz)||1, rx=-fz/L, rz=fx/L;
-   for(let t=0;t<1;t+=0.34) for(let o=-3.5;o<=9.5;o+=1.5) clampAt(a[0]+fx*t+rx*o,a[2]+fz*t+rz*o,0.015); } }
+   for(let t=0;t<1;t+=0.34) for(let o=-3.5;o<=13.5;o+=1.5) clampAt(a[0]+fx*t+rx*o,a[2]+fz*t+rz*o,0.015); } }
  { const [a0,a1]=this.stripRange(); for(let al=a0-2;al<=a1+2;al+=2) for(let lt=-this.STRIP_HALF-1;lt<=this.STRIP_HALF+1;lt+=1.5){ const [x,z]=this.SW(al,this.STRIP_OFF+lt); clampAt(x,z,0.03); } }
  for(let j=0;j<nz-1;j++) for(let i=0;i<nx-1;i++){ const a=j*nx+i,b=a+1,c=a+nx,d=c+1; idx.push(a,c,b, b,c,d); }
  const g=new THREE.BufferGeometry();
@@ -239,17 +248,6 @@ fig8Tex(){
  const t=new THREE.CanvasTexture(cv); t.anisotropy=8; t.encoding=THREE.sRGBEncoding;
  this._f8Tex=t; return t;
 },
-/* スコアボードの表示 (架空の順位・ゼッケン・タイム) */
-scoreTex(){
- if(this._scTex) return this._scTex;
- const W=1024,H=480, cv=document.createElement("canvas"); cv.width=W; cv.height=H; const c=cv.getContext("2d");
- c.fillStyle="#07080a"; c.fillRect(0,0,W,H); c.font="bold 66px Arial,Helvetica,sans-serif"; c.textBaseline="middle";
- c.fillStyle="#f2f2f2"; c.fillText("HIDDEN VALLEY  ―  TIMING",30,40);
- const rows=[["1","07","1:58.412"],["2","21","1:59.087"],["3","88","2:00.311"],["4","3","2:01.950"],["5","45","2:03.204"]];
- rows.forEach((r,i)=>{ const y=118+i*74; c.fillStyle=i===0?"#ffd21a":"#ffb000"; c.fillText(r[0],40,y); c.fillText("#"+r[1],160,y); c.fillStyle="#7fe08a"; c.fillText(r[2],W-300,y); });
- c.globalAlpha=0.12; c.fillStyle="#000"; for(let y=0;y<H;y+=4) c.fillRect(0,y,W,1.5);   // LED の行
- const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.anisotropy=8; this._scTex=t; return t;
-},
 fenceTex(){
  if(this._fenceTex) return this._fenceTex;
  const N=128, cv=document.createElement("canvas"); cv.width=cv.height=N; const c=cv.getContext("2d");
@@ -318,18 +316,22 @@ buildBarriers(grp,bs,cs,steel,conc,fence){
  const ptsOf=(sd,i0,i1)=>{ const out=[], cnt=((i1-i0)%n+n)%n; for(let k=0;k<=cnt;k++){ const i=(i0+k)%n, p=T.pts[i], r=T.right[i]; let o=HW[i]+D[sd][i];
    const c=T.curv[i]; if(Math.abs(c)>1e-4&&Math.sign(c)===sd) o=Math.min(o,0.92/Math.abs(c));
    while(o>HW[i]+1.5){ const x=p.x+r[0]*o*sd, z=p.z+r[1]*o*sd; if(clear(x,z,i)&&(sd<0||pitClear(x,z))) break; o-=1; }
-   out.push({x:p.x+r[0]*o*sd,y:p.y,z:p.z+r[1]*o*sd}); } return out; };
+   const o0=HW[i]+D[sd][i]; out.push(sd>0&&o<o0-2&&!(Math.abs(c)>1e-4&&Math.sign(c)===sd)? null : {x:p.x+r[0]*o*sd,y:p.y,z:p.z+r[1]*o*sd}); } return out; };   // 右: ピット出口で押し込まれた所 (斜めに飛び出す) は作らない
  // 区間ごとに壁を作る (右はピット区間を除いた 1 本, 左は全周)
  const runs=(mask)=>{ const out=[]; let st=-1; const first=mask.indexOf(0); if(first<0) return [[0,n-1]];
   for(let k=0;k<=n;k++){ const i=(first+k)%n, on=k<n&&!mask[i]; if(on&&st<0) st=i; if(!on&&st>=0){ out.push([st,(i-1+n)%n]); st=-1; } } return out; };
- for(const [i0,i1] of runs(nearPit)) grp.add(this.wallLine(ptsOf(1,i0,i1),0.75,steel,0.1));
+ for(const [i0,i1] of runs(nearPit)){ let run=[], lead=!!nearPit[(i0-1+n)%n]; const P1=ptsOf(1,i0,i1);
+  for(let k=0;k<P1.length;k++){ if(lead&&D[1][(i0+k)%n]<28){ P1[k]=null; continue; } lead=false; }   // ピット出口の直後から T1 外側の砂利まで斜めに出るアームコは作らない
+  for(const q of P1.concat([null])){ if(q) run.push(q); else { if(run.length>1) grp.add(this.wallLine(run,0.75,steel,0.1)); run=[]; } } }
  { const ring=ptsOf(-1,0,n-1); ring.push(ring[0]);
    // 北側: ストリップ横はコンクリ壁+フェンス、それ以外はアームコ
    const seg=[]; let cur=null, kind=null;
-   for(let i=0;i<=n;i++){ const k=i%n, kd=nearStrip[k]?"c":"s"; if(kd!==kind){ if(cur) seg.push([kind,cur]); cur=cur?[cur[cur.length-1]]:[]; kind=kd; } cur.push(ring[i]); }
+   // ストリップの端からコーナーへ斜めに出ていくアームコ (ストリップとコースの間を横切る部分) は作らない
+   const cut=(q)=>{ const al=alOf(q.x,q.z), lt=ltOf(q.x,q.z); return al>sa0-40&&al<sa1+260&&lt>this.STRIP_OFF-this.STRIP_HALF-3&&lt<60; };
+   for(let i=0;i<=n;i++){ const k=i%n, kd=nearStrip[k]?"c":cut(ring[i])?"x":"s"; if(kd!==kind){ if(cur) seg.push([kind,cur]); cur=(cur&&kd!=="x"&&kind!=="x")?[cur[cur.length-1]]:[]; kind=kd; } cur.push(ring[i]); }
    if(cur) seg.push([kind,cur]);
    for(const [kd,pts] of seg){ if(pts.length<2) continue;
-    if(kd==="c"){ grp.add(this.wallLine(pts,1.1,conc)); grp.add(this.wallLine(pts,3.0,fence,1.1)); } else grp.add(this.wallLine(pts,0.75,steel,0.1)); } }
+    if(kd==="c"){ grp.add(this.wallLine(pts,1.1,conc)); grp.add(this.wallLine(pts,3.0,fence,1.1)); } else if(kd==="s") grp.add(this.wallLine(pts,0.75,steel,0.1)); } }
  // ピットウォール (実写準拠): コース側 = 厚いアームコ壁 (面 0.1–1.0 m, 厚さ 0.45 m, 天端コンクリ) + 支柱付きの高い金網 (〜4.2 m, 上端はコース側へ折り返し)
  //   ピット側 = 短い支柱の低いアームコ + ピットレーン端の黄線 / 間は暗い舗装の通路。間が狭い所はコース側の 1 本だけ
  const edgeS=(q)=>{ const nt=this.nearestTrack(q.x,q.z); const tp=T.pts[nt.i], r=T.right[nt.i]; return {sep:(q.x-tp.x)*r[0]+(q.z-tp.z)*r[1]-HW[nt.i], r}; };
@@ -349,8 +351,8 @@ buildBarriers(grp,bs,cs,steel,conc,fence){
    walkA.push(dT-0.45>3.05? P(q,rx,rz,-(dT-0.45)) : null); walkB.push(dT-0.45>3.05? P(q,rx,rz,two? -3.35 : -3.0) : null);
    apA.push(P(q,rx,rz,-dT)); apB.push(P(q,rx,rz,-sep));
    ylA.push(P(q,rx,rz,-ye)); ylB.push(P(q,rx,rz,-(ye-0.15))); }
-  const w1=lerp(3.0,9.0,clamp((sep-3)/8,0,1)), al=alOf(q.x,q.z);
-  outer.push(al<-218||al>218? {x:q.x+rx*(w1+0.8),y:q.y,z:q.z+rz*(w1+0.8)} : null); }
+  const al=alOf(q.x,q.z), w1=this.laneW(al,sep)[1];
+  outer.push(al<-218? {x:q.x+rx*(w1+0.8),y:q.y,z:q.z+rz*(w1+0.8)} : null); }
  const runsOf=(arr,f)=>{ let r=[]; for(const p of arr){ if(p) r.push(p); else { if(r.length>1) f(r); r=[]; } } if(r.length>1) f(r); };
  const pair=(A2,B2,f)=>{ let a=[],b=[]; for(let i=0;i<A2.length;i++){ if(A2[i]&&B2[i]){ a.push(A2[i]); b.push(B2[i]); } else { if(a.length>1) f(a,b); a=[]; b=[]; } } if(a.length>1) f(a,b); };
  const hasCol=typeof Collide!=="undefined"&&Collide.owner==="hv";
@@ -535,21 +537,25 @@ buildPits(grp,bs){
  const P=HV_DATA.pit.filter(p=>latOf(p)>6.5).map(p=>new THREE.Vector3(p[0],p[1],p[2]));
  // ピットレーン全区間 (入口=T14立ち上がりのストレート上 → 出口=T1手前で合流)。合流部は1車線幅に絞る
  const A=HV_DATA.pit.map(p=>new THREE.Vector3(p[0],p[1],p[2]));
+ const alOf=(p)=>p.x*T.sd[0]+p.z*T.sd[1];
  const edgeS=(p)=>{ const nt=this.nearestTrack(p.x,p.z); const tp=T.pts[nt.i], r=T.right[nt.i]; return (p.x-tp.x)*r[0]+(p.z-tp.z)*r[1]-T.hw[nt.i]; };
  const pos=[],uv=[],idx=[]; let vsum=0;
+ const yA=[],yB=[];
  for(let i=0;i<A.length;i++){
   const a=A[Math.max(0,i-1)], b=A[Math.min(A.length-1,i+1)];
   const fx=b.x-a.x, fz=b.z-a.z, L=Math.hypot(fx,fz)||1, rx=-fz/L, rz=fx/L;
   const sep=edgeS(A[i]);                         // コース南端からの離れ [m]
-  const w0=-3.0, w1=lerp(3.0,9.0,clamp((sep-3)/8,0,1));
+  const [w0,w1]=this.laneW(alOf(A[i]),sep);
   const y=sep<1.5? 0.02 : 0.015;
   pos.push(A[i].x+rx*w0,y,A[i].z+rz*w0, A[i].x+rx*w1,y,A[i].z+rz*w1);
+  if(alOf(A[i])>195&&w1-w0>0.6){ yA.push({x:A[i].x+rx*(w0+0.1),y:0,z:A[i].z+rz*(w0+0.1)}); yB.push({x:A[i].x+rx*(w0+0.25),y:0,z:A[i].z+rz*(w0+0.25)}); }   // 出口: 内端の黄線 (本線との境) を合流まで
   if(i>0) vsum+=A[i].distanceTo(A[i-1]);
   uv.push(0,vsum/8, 1,vsum/8);
   if(i>0){ const q=(i-1)*2; idx.push(q,q+1,q+2, q+1,q+3,q+2); }
  }
  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
  const m=new THREE.Mesh(g,this.asphMat({polygonOffset:true,polygonOffsetFactor:-1})); m.receiveShadow=true; grp.add(m);
+ if(yA.length>1) grp.add(this.strip(yA,0.04,yB,0.04,new THREE.MeshLambertMaterial({color:new THREE.Color(0xf2c200).convertSRGBToLinear(),side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3}),false,true));
  this.pitPts=A;
  this.buildGarages(grp,bs);
  this.buildPitMarkings(grp,bs,P);
@@ -945,17 +951,13 @@ buildSurroundings(grp,bs){
      pos.push(...P(t0),...P(t1)); } } }
   const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
   grp.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x2b2d30}))); }
- // スコアボード (ドラッグストリップの北側、ピットに向けて): 順位・タイムの電光表示
- { const AL=40, LT=-44, [x,z]=this.SW(AL,LT), y=this.heightAt(x,z), fy=Math.atan2(T.sr[0],T.sr[1]), [ax,az]=this.SW(1,0);
-  for(const d of [-6,6]){ const px=x+ax*d, pz=z+az*d; bs.get("solid").add(tpl("box"),M4(px,y,pz,0.5,11.5,0.5,fy),linCol(0x55595e)); this.colC(AL+d,LT,0.4); }
-  bs.get("solid").add(tpl("box"),M4(x,y+4.3,z,15,7.4,0.8,fy),linCol(0x1a1c1f));
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(14,6.6),new THREE.MeshBasicMaterial({map:this.scoreTex(),toneMapped:false})); m.position.set(x+T.sr[0]*0.6,y+7.95,z+T.sr[1]*0.6); m.rotation.y=fy; grp.add(m); }
  // コース内側の施設 (T6-T7 付近の倉庫群)
  for(const [x,z] of [[-310,-250],[-260,-275],[-205,-255]]) PR.shed(bs,x,this.heightAt(x,z),z,ry);
  // 照明柱・マーシャルポスト
  for(const [a,b,side,mx] of this.corners()){
   const i=(a+((b-a+T.n)%T.n>>1))%T.n, p=T.pts[i], r=T.right[i], o=-side*(T.hw[i]+(mx<1/45?33:18));
   const x=p.x+r[0]*o, z=p.z+r[1]*o;
+  if(this.onStrip(x,z,6)||this.pitDist(x,z)<16||this.inFlat(x,z,4)) continue;   // ドラッグストリップ・ピット・舗装の上には置かない
   bs.get("solid").add(tpl("box"),M4(x,this.heightAt(x,z),z,2.2,2.4,2.2,ry),linCol(0xf97316));
   bs.get("solid").add(tpl("box"),M4(x,this.heightAt(x,z)+2.4,z,2.6,0.2,2.6,ry),linCol(0xe8e6e0));
  }
