@@ -183,7 +183,7 @@ const Atmos={
   const s=view.sun.position.clone().sub(view.car.position).normalize();
   const dayA=Math.max(0,Math.min(1,(s.y+0.1)/0.14)); this.dayA=dayA; this.sunDir=s;
   const su=this.su; su.sunPosition.value.copy(s).multiplyScalar(450000); su.uAlpha.value=dayA;
-  su.uSkyK.value=0.7-0.5*Math.max(0,Math.min(1,(s.y-0.15)/0.5));   // 昼は 0.2 まで下げる (0.38 では地平線から仰角 30° 付近まで白く飛んだ)
+  su.uSkyK.value=0.55-0.4*Math.max(0,Math.min(1,(s.y-0.15)/0.5));   // 昼は 0.15 (0.38 では地平線から仰角 30° 付近まで白く飛んだ。0.2 でもまだ明るい)
   this.sky.position.copy(view.camera.position); this.clouds.position.copy(view.camera.position);
   // 空の色 (天頂・地平線を 8 方向の平均) で top/hor を置き換え (sRGB の目安: 出力 ≒ 計算値 × k^(1/2.2))
   if(dayA>0){ const k=Math.pow(su.uSkyK.value,1/2.2), c=new THREE.Color(), d=new THREE.Vector3(), H=new THREE.Color(0,0,0);
