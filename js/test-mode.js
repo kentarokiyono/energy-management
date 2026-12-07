@@ -1,6 +1,7 @@
 "use strict";
 const _TM_TOP=new THREE.Color(), _TM_HOR=new THREE.Color(), _TM_W=new THREE.Color(1,1,1);
 const Test={
+PIT_KMH:20,   // ピットレーンの制限速度 (km/h)
 active:false, kind:"circuit", state:"ready",
 scene:null, camera:null, car:null, carBody:null, canopy:null,
 x:0,z:0,heading:0,v:0, t:0, tSide:0,
@@ -72,7 +73,7 @@ retry(){
 show("test-result",false);
 const es=Engine.st;
 es.throttleSet=0; es.brakePhys=0; es.brakeRegen=0;
-this.v=0; this.tire=null; this.susp=null; this.tireFx=null; this.t=0; this.tSide=0; this.dmgAero=0; this.state="ready"; this.progress=0; this.prevLapIdx=undefined; this.lapPit=false; this.lapStartPit=false; this.inPit=false;
+this.v=0; this.tire=null; this.susp=null; this.tireFx=null; this.t=0; this.tSide=0; this.dmgAero=0; this.state="ready"; this.progress=0; this.prevLapIdx=undefined; this.lapPit=false; this.lapStartPit=false; this.inPit=false; this.pitViol=0; this.pitOver=false;
 this.coneHit=false; this.brakeEntry=null; this.brakeDist=null; this.slalomT=null; this.slalomOK=null;
 this.cones.forEach(c=>{c.userData.hit=false;c.userData.vel=null;c.rotation.set(0,0,0);c.position.y=0.38; if(c.userData.x0!==undefined){ c.position.x=c.userData.x0; c.position.z=c.userData.z0; } }); this.coneN=0;
 this.f8={accA:0,accB:0,prevA:null,prevB:null,moved:0,sides:[],done:[],count:0,best8:null};
@@ -242,7 +243,7 @@ updateHUD();
 document.getElementById("hud-clock").textContent={circuit:"HOT LAP",slalom:"SLALOM",brake:"BRAKE",combo:"SLALOM+BRAKE",fig8:"FIGURE-8"}[this.kind];
 document.getElementById("hud-dist").textContent=(this.v*3.6).toFixed(0)+" km/h";
 setT("hud-nextcp",{circuit:"目標 2:20台",slalom:"目標 <11.5s",brake:"40km/h→14m",combo:"<11.5s → 14m",fig8:"9s / 18s"}[this.kind]);
-document.getElementById("hud-limit").textContent="―";
+{ const L=document.getElementById("hud-limit"); L.textContent=this.inPit? String(this.PIT_KMH) : "―"; L.style.color=this.pitOver? "#dc2626" : ""; }   // ピットレーンでは制限速度
 this.updateTestHud(); drawG();
 Snd.update(this.v, es.lastAmp/Math.max(motorMaxA(es.powerMode),1), false);
 FFB.update(Object.assign({v:this.v,steer:Input.gamepadOK?Input.gpSteer:Input.steer,offroad:!!this.offTrack,shoulder:false,rough:0.3,cross:0,trainRel:null,brake:es.brakePhys||0,gLat:es.gLat||0,dt:dtR},FFB.tireIn(es)));   // サーキット: 旋回の横 G・コース外
@@ -280,7 +281,9 @@ const i=this.lastIdx, n=this.trackN;
   const lat=(this.x-p.x)*r[0]+(this.z-p.z)*r[1];
   // ピットウォールより外側 = 分離後のピットレーン
   this.inPit = lat>T.hw[i]+4 && HV.pitDist(this.x,this.z)<7;
-  if(this.inPit){ if(!this.lapPit) toast("🅿 ピットレーン ― この周はタイム対象外","#fbbf24"); this.lapPit=true; } }
+  if(this.inPit){ if(!this.lapPit) toast("🅿 ピットレーン ― この周はタイム対象外 (制限 20 km/h)","#fbbf24"); this.lapPit=true; }
+  // ピットレーンの速度制限 20 km/h (超えたら 1 回ごとに警告。20 以下に落とすまで次は数えない)
+  const kmh=this.v*3.6; if(this.inPit&&kmh>this.PIT_KMH+0.5){ if(!this.pitOver){ this.pitOver=true; this.pitViol++; toast(`⚠ ピットレーン速度超過 ${kmh.toFixed(0)} km/h (制限 ${this.PIT_KMH} km/h)`,"#f87171"); } } else if(!this.inPit||kmh<=this.PIT_KMH) this.pitOver=false; }
 if(this.prevLapIdx!==undefined){
 let diff=i-this.prevLapIdx;
 if(diff<-n/2) diff+=n; if(diff>n/2) diff-=n;
@@ -444,7 +447,7 @@ updateTestHud(){
 const tm=document.getElementById("test-timer"), sub=document.getElementById("test-sub");
 if(this.kind==="circuit"){
 tm.textContent=this.state==="run"?fmtLap(this.t):"READY";
-sub.textContent=`LAP ${this.laps.length+1}${this.lapPit?(this.lapStartPit?" (OUT LAP)":" (IN LAP)"):""} ― BEST ${this.best?fmtLap(this.best):"―"}${this.best?` / 推定グリッド P${clamp(Math.round(1+(this.best-141)/3),1,40)}`:""}`;
+sub.textContent=`LAP ${this.laps.length+1}${this.lapPit?(this.lapStartPit?" (OUT LAP)":" (IN LAP)"):""} ― BEST ${this.best?fmtLap(this.best):"―"}${this.best?` / 推定グリッド P${clamp(Math.round(1+(this.best-141)/3),1,40)}`:""}${this.pitViol?` / ピット速度超過 ${this.pitViol} 回`:""}`;
 } else if(this.kind==="fig8"){
 const f=this.f8;
 tm.textContent=this.tSide.toFixed(2);
