@@ -1,4 +1,5 @@
 "use strict";
+const _TM_TOP=new THREE.Color(), _TM_HOR=new THREE.Color(), _TM_W=new THREE.Color(1,1,1);
 const Test={
 active:false, kind:"circuit", state:"ready",
 scene:null, camera:null, car:null, carBody:null, canopy:null,
@@ -43,9 +44,9 @@ const rotInv=new THREE.Matrix4().extractRotation(this.frameInv);
 this.sunDir=dW.applyMatrix4(rotInv).normalize();
 const u=this.sky.material.uniforms;
 u.uTop.value.setHex(0x2f7fc4); u.uHor.value.setHex(0xc4dbea); u.uSunDir.value.copy(this.sunDir);
-u.uCover.value=0.18; u.uNight.value=0; u.uDust.value.setHex(0xd9c3a0).convertSRGBToLinear();
+u.uCover.value=0.30; u.uNight.value=0; u.uDust.value.setHex(0xd9c3a0).convertSRGBToLinear();
 this.scene.fog.color.setHex(0xc4dbea).convertSRGBToLinear(); this.scene.fog.near=400; this.scene.fog.far=2600;
-this.scene.add(new THREE.HemisphereLight(0xbfe0ff,new THREE.Color(0x7a5a3c).convertSRGBToLinear(),0.75));
+this.hemi=new THREE.HemisphereLight(0xbfe0ff,new THREE.Color(0x7a5a3c).convertSRGBToLinear(),0.75); this.scene.add(this.hemi);
 const sun=new THREE.DirectionalLight(0xfff1dc,1.2*clamp(Math.sin(sp.alt)*1.4,0.2,1));
 sun.castShadow=GFX.cur().shadow>0; { const sz=GFX.cur().shadow||1024; sun.shadow.mapSize.set(sz,sz); } sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.02;
 Object.assign(sun.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:900});
@@ -54,10 +55,16 @@ const m=View.buildCarModelImpl();
 this.car=m.group; this.carBody=m.body; this.canopy=m.canopy;
 this.car.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
 this.scene.add(this.car);
+// 本戦と同じ物理の空・雲・雲の影・光の筋 (js/render/atmos.js)。Atmos は View と同じ形の入れ物を受け取る
+this.atm=null;
+if(typeof Atmos!=="undefined"){ this.atm={scene:this.scene,camera:this.camera,sun:{position:new THREE.Vector3()},car:this.car,sunLight:sun,hemiLight:this.hemi,skyDome:this.sky,wxMix:0,ch:0,cx:0,cz:0};
+ Atmos.build(this.atm); if(typeof Steam!=="undefined") Steam.dispose(); if(typeof WetRefl!=="undefined") WetRefl.dispose();
+ if(Atmos.on){ this.camera.far=Math.max(4000,GFX.cur().far); this.camera.updateProjectionMatrix(); this.sky.scale.setScalar(GFX.cur().far*0.95/2200); } }   // 空の半球は物理の空の外側に (本戦と同じ並び)
 this.laps=[]; this.best=null; this.prevLapIdx=undefined;
 const T=HV.track();
 this.trackPts=T.pts; this.trackN=T.n;
 this.startHeading=Math.atan2(T.fwd[0][0],-T.fwd[0][1]);
+this.buildGates();
 this.retry();
 if(typeof HVRec!=="undefined") HVRec.begin(kind);   // 分析画面用の記録 (自動)
 },
@@ -67,7 +74,7 @@ const es=Engine.st;
 es.throttleSet=0; es.brakePhys=0; es.brakeRegen=0;
 this.v=0; this.tire=null; this.susp=null; this.tireFx=null; this.t=0; this.tSide=0; this.dmgAero=0; this.state="ready"; this.progress=0; this.prevLapIdx=undefined; this.lapPit=false; this.lapStartPit=false; this.inPit=false;
 this.coneHit=false; this.brakeEntry=null; this.brakeDist=null; this.slalomT=null; this.slalomOK=null;
-this.cones.forEach(c=>{c.userData.hit=false;c.rotation.set(0,0,0);c.position.y=0.38;});
+this.cones.forEach(c=>{c.userData.hit=false;c.userData.vel=null;c.rotation.set(0,0,0);c.position.y=0.38; if(c.userData.x0!==undefined){ c.position.x=c.userData.x0; c.position.z=c.userData.z0; } }); this.coneN=0;
 this.f8={accA:0,accB:0,prevA:null,prevB:null,moved:0,sides:[],done:[],count:0,best8:null};
 if(this.kind==="circuit"){
 const p=this.trackPts[0];
@@ -172,6 +179,11 @@ if(this.kind==="circuit"&&this.trackPts){ const n=this.trackN, a=this.trackPts[t
  const L2=(b.x-a.x)**2+(b.z-a.z)**2||1, t=clamp(((this.x-a.x)*(b.x-a.x)+(this.z-a.z)*(b.z-a.z))/L2,-1,2); carY=a.y+(b.y-a.y)*t; }
 if(this.sun){ this.sun.target.position.set(this.x,carY,this.z); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir,400); }
 if(this.sky) this.sky.position.copy(this.camera.position);
+if(this.atm&&Atmos.view===this.atm){ const A=this.atm, es2=Engine.st, u=this.sky.material.uniforms, top=_TM_TOP.setHex(0x2f7fc4), hor=_TM_HOR.setHex(0xc4dbea);
+ A.sun.position.copy(this.car.position).addScaledVector(this.sunDir,1000); A.ch=this.heading; A.cx=this.x; A.cz=this.z;
+ Atmos.frame(A,es2,dtR,top,hor); u.uTop.value.copy(top); u.uHor.value.copy(hor); u.uSunDir.value.copy(this.sunDir);
+ this.scene.fog.color.copy(hor).convertSRGBToLinear(); this.hemi.color.copy(top).lerp(hor,0.35).lerp(_TM_W,0.45);
+ Atmos.post(A,es2,dtR); }
 // 坂: 前輪と後輪の真下のコースの高さから車体の傾きと高さを決める (両方の車輪が路面に着く)。加減速で前後に沈む (ブレーキで前のめり)
 let slopeA=Math.atan(grade||0);
 if(this.kind==="circuit"&&this.trackPts){ const n=this.trackN, P=this.trackPts, i0=this.lastIdx;
@@ -210,6 +222,10 @@ const E0=View.cockE0||(VEH.active&&VEH.spec.eye)||[0,.84,-.45];   // 本戦と�
 camPos=new THREE.Vector3(E0[0],E0[1]-View.EYE_DROP,E0[2]).applyMatrix4(this.car.matrixWorld);
 lookAt=new THREE.Vector3(0,.76,-30).applyMatrix4(this.car.matrixWorld);
 this.camera.position.copy(camPos);
+} else if(View.cam===4&&!(typeof Demo!=="undefined"&&Demo.on)&&this.kind!=="circuit"){   // 試験の俯瞰 (8の字は全体、スラローム・制動は車を追って斜め上から)
+if(this.kind==="fig8"){ camPos=new THREE.Vector3(0,30,24); lookAt=new THREE.Vector3(0,0,0); }
+else { camPos=new THREE.Vector3(cx-6,20,cz+16); lookAt=new THREE.Vector3(cx+10,0,cz); }
+this.camera.position.lerp(camPos,clamp(dtR*3,0,1));
 } else if(View.cam===4&&typeof Demo!=="undefined"&&Demo.on){ const R=Demo.hvCam(this,dtR); camPos=R.pos; lookAt=R.look; this.camera.position.copy(camPos);
  if(Math.abs(this.camera.fov-R.fov)>0.1){ this.camera.fov=R.fov; this.camera.updateProjectionMatrix(); } Post.dof={focus:R.focus,k:R.k};
 } else {
@@ -220,6 +236,7 @@ this.camera.position.copy(camPos);
 if(this.canopy){ const cm=this.canopy; if(cm.userData.inMat){ cm.material= View.cam===2? cm.userData.inMat : cm.userData.extMat; cm.visible=true; } else cm.visible=(View.cam!==2); }   // 運転席からは窓越しに (黒い屋根は内側から見える)
 this.camera.lookAt(lookAt);
 Post.blur= View.cam===2||View.cam===0? clamp((this.v-14)/36,0,1) : 0; if(!(typeof Demo!=="undefined"&&Demo.on&&View.cam===4)) Post.dof=null;
+this.animCones(dtR); this.gateDraw();
 Post.render(View.renderer,this.scene,this.camera);
 updateHUD();
 document.getElementById("hud-clock").textContent={circuit:"HOT LAP",slalom:"SLALOM",brake:"BRAKE",combo:"SLALOM+BRAKE",fig8:"FIGURE-8"}[this.kind];
@@ -231,6 +248,26 @@ Snd.update(this.v, es.lastAmp/Math.max(motorMaxA(es.powerMode),1), false);
 FFB.update(Object.assign({v:this.v,steer:Input.gamepadOK?Input.gpSteer:Input.steer,offroad:!!this.offTrack,shoulder:false,rough:0.3,cross:0,trainRel:null,brake:es.brakePhys||0,gLat:es.gLat||0,dt:dtR},FFB.tireIn(es)));   // サーキット: 旋回の横 G・コース外
 if(typeof HVRec!=="undefined") HVRec.frame(dtR);
 },
+/* パイロンに当たった: 車の進む向きへはね飛ばし、転がって倒れる (frame の animCones で動かす) */
+kickCone(c){ const u=c.userData; if(u.x0===undefined){ u.x0=c.position.x; u.z0=c.position.z; }
+ u.hit=true; this.coneN=(this.coneN||0)+1; const h=this.heading, v=Math.max(2,this.v), side=(Math.random()-0.5)*0.8;
+ u.vel=new THREE.Vector3((Math.sin(h)+Math.cos(h)*side)*v*0.65,1.2+v*0.12,(-Math.cos(h)+Math.sin(h)*side)*v*0.65); u.spin=(Math.random()-0.5)*14; u.tip=0; },
+animCones(dt){ for(const c of this.cones){ const u=c.userData; if(!u.vel) continue;
+ c.position.addScaledVector(u.vel,dt); u.vel.y-=9.8*dt; c.rotation.y+=u.spin*dt; u.tip=Math.min(1,u.tip+dt*4); c.rotation.z=1.3*u.tip;
+ if(c.position.y<=0.15&&u.vel.y<0){ c.position.y=0.15; u.vel.y*=-0.25; u.vel.x*=0.55; u.vel.z*=0.55; u.spin*=0.5; if(Math.hypot(u.vel.x,u.vel.z)<0.3&&Math.abs(u.vel.y)<0.6){ u.vel=null; } } } },
+/* 計測ゲート (スラローム): 白線とオレンジ線の両脇にポール、スタート側に経過時間の表示 */
+buildGates(){
+ this.gate=null; if(!(this.kind==="slalom"||this.kind==="combo")) return;
+ const W=HV.STRIP_HALF+0.9, post=new THREE.MeshLambertMaterial({color:0x2a2d31}), band=new THREE.MeshLambertMaterial({color:0xf2c200});
+ for(const x of [0,126]) for(const sd of [-1,1]){ const p=new THREE.Mesh(new THREE.BoxGeometry(0.16,2.4,0.16),post); p.position.set(x,1.2+0.06,sd*W); this.scene.add(p);
+  const b=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.25,0.18),band); b.position.set(x,2.2,sd*W); this.scene.add(b); }
+ const cv=document.createElement("canvas"); cv.width=256; cv.height=96; const tx=new THREE.CanvasTexture(cv); tx.encoding=THREE.sRGBEncoding;
+ const disp=new THREE.Mesh(new THREE.PlaneGeometry(1.6,0.6),new THREE.MeshBasicMaterial({map:tx})); disp.position.set(-0.2,2.75,-W); disp.rotation.y=-Math.PI/2; this.scene.add(disp);
+ const box=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.72,1.72),post); box.position.set(0,2.75,-W); this.scene.add(box);
+ this.gate={cv,tx,last:""}; },
+gateDraw(){ const G=this.gate; if(!G) return; const t=this.state==="run"? (this.slalomT!=null? this.slalomT : this.t) : 0, txt=t.toFixed(2);
+ const col=this.slalomT!=null? (this.slalomOK?"#3cf06a":"#ff4040") : this.coneHit? "#ff8a20" : "#ffcf20", key=txt+col; if(key===G.last) return; G.last=key;
+ const c=G.cv.getContext("2d"); c.fillStyle="#07080a"; c.fillRect(0,0,256,96); c.fillStyle=col; c.font="bold 72px monospace"; c.textAlign="center"; c.textBaseline="middle"; c.fillText(txt,128,52); G.tx.needsUpdate=true; },
 judge(dtR){
 const k=this.kind;
 if(k==="circuit"){
@@ -273,9 +310,8 @@ if(this.state==="run"){
 this.t+=dtR;
 for(const c of this.cones){
 if(!c.userData.hit&&Math.hypot(c.position.x-this.x,c.position.z-this.z)<1.5){
-c.userData.hit=true; this.coneHit=true;
-c.rotation.z=1.3; c.position.y=0.15; Snd.bang();
-toast("💥 パイロン接触!","#ef4444");
+this.kickCone(c); this.coneHit=true; Snd.bang();
+toast("💥 パイロン接触! ("+this.coneN+" 本)","#ef4444");
 }
 }
 if(Math.abs(this.z)>HV.STRIP_HALF-0.2&&this.x<126) this.coneHit=true;
@@ -284,7 +320,7 @@ this.state="done";
 const pass=this.t<11.5&&!this.coneHit;
 this.finish(pass?"✅ 合格":"❌ 不合格",[
 ["タイム",this.t.toFixed(2)+" 秒 (規定 11.5秒未満)"],
-["パイロン",this.coneHit?"接触あり/コース逸脱":"クリーン"],
+["パイロン",this.coneHit?(this.coneN?"接触 "+this.coneN+" 本":"コース逸脱"):"クリーン"],
 ["判定",pass?"車検通過!":"要再試験"]],pass);
 }
 }
@@ -295,7 +331,7 @@ if(this.state==="run"){
  if(this.slalomT===null){
   for(const c of this.cones){
    if(!c.userData.hit&&Math.hypot(c.position.x-this.x,c.position.z-this.z)<1.5){
-    c.userData.hit=true; this.coneHit=true; c.rotation.z=1.3; c.position.y=0.15; Snd.bang(); toast("💥 パイロン接触!","#ef4444"); }
+    this.kickCone(c); this.coneHit=true; Snd.bang(); toast("💥 パイロン接触! ("+this.coneN+" 本)","#ef4444"); }
   }
   if(Math.abs(this.z)>HV.STRIP_HALF-0.2) this.coneHit=true;
   if(this.x>=126){ this.slalomT=this.t; this.slalomOK=this.t<11.5&&!this.coneHit;
@@ -416,13 +452,13 @@ const recent=f.sides.slice(-2).map(s=>s.toFixed(2)+"s").join(" / ");
 sub.textContent=`現在の円 ${this.tSide.toFixed(2)}s ― 8の字${f.count||0}本 / ベスト計${f.best8?f.best8.toFixed(2)+"s":"―"} ${recent?"("+recent+")":"| 発進で計測開始"}`;
 } else if(this.kind==="combo"){
 tm.textContent=this.state!=="run"?"READY": this.slalomT===null? this.t.toFixed(2) : this.brakeEntry===null? (this.v*3.6).toFixed(0)+" km/h" : (this.x-HV.BRAKE_X).toFixed(1)+" m";
-sub.textContent=this.slalomT===null? (this.coneHit?"⚠ パイロン接触":"スラローム ― 白線通過で計測開始") : this.brakeEntry===null? `制動ラインまで ${(HV.BRAKE_X-this.x).toFixed(0)} m (40km/h以上で進入)` : "制動距離";
+sub.textContent=this.slalomT===null? (this.coneHit?(this.coneN?"⚠ パイロン接触 "+this.coneN+" 本":"⚠ コース逸脱"):"スラローム ― 白線通過で計測開始") : this.brakeEntry===null? `制動ラインまで ${(HV.BRAKE_X-this.x).toFixed(0)} m (40km/h以上で進入)` : "制動距離";
 } else if(this.kind==="brake"){
 tm.textContent=this.state==="run"?this.x.toFixed(1)+" m":(this.v*3.6).toFixed(0)+" km/h";
 sub.textContent=this.state==="run"?"制動距離":"進入速度(40km/h以上で白線へ)";
 } else {
 tm.textContent=this.state==="run"?this.t.toFixed(2):"READY";
-sub.textContent=this.coneHit?"⚠ パイロン接触":"白線通過で計測開始";
+sub.textContent=this.coneHit?(this.coneN?"⚠ パイロン接触 "+this.coneN+" 本":"⚠ コース逸脱"):"白線通過で計測開始";
 }
 },
 };

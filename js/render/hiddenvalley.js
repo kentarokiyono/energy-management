@@ -80,7 +80,7 @@ nearestTrack(x,z){
  return {i:bi,d:Math.sqrt(bd)};
 },
 pitDist(x,z){ // ピットレーン中心線(AC)までの距離
- const A=HV_DATA.pit; let bd=1e18;
+ this.track(); const A=HV_DATA.pit; let bd=1e18;
  for(let i=0;i<A.length-1;i++){ const ax=A[i][0],az=A[i][2],bx=A[i+1][0],bz=A[i+1][2];
   const dx=bx-ax,dz=bz-az,L2=dx*dx+dz*dz||1, t=clamp(((x-ax)*dx+(z-az)*dz)/L2,0,1);
   const d=(ax+dx*t-x)**2+(az+dz*t-z)**2; if(d<bd) bd=d; }
@@ -203,6 +203,53 @@ raceTex(){
  const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=16; t.encoding=THREE.sRGBEncoding;
  this._raceTex=t; return t;
 },
+/* コース・ピットレーンの舗装: 画質「標準」以上は骨材の凹凸 (法線) と粗さ (走行ラインは磨かれる) を入れた物理ベース */
+asphMat(o={}){
+ const pbr=typeof GFX!=="undefined"&&GFX.key()!=="low"&&typeof roadDetail==="function";
+ if(!pbr) return new THREE.MeshLambertMaterial(Object.assign({map:this.raceTex()},o));
+ const D=roadDetail("rural");   // 粗さのマップ (轍の筋) はレーシングラインと合わないので使わない
+ return new THREE.MeshStandardMaterial(Object.assign({map:this.raceTex(),normalMap:D.normal,normalScale:new THREE.Vector2(0.3,0.3),roughness:0.93,metalness:0,envMapIntensity:0.25},o));
+},
+/* 舗装パッド (パドック・駐車場): アスファルトの粒 + 油じみ + タイヤ痕 (円弧・直線) */
+padTex(){
+ if(this._padTex) return this._padTex;
+ const N=512, cv=document.createElement("canvas"); cv.width=cv.height=N; const c=cv.getContext("2d");
+ let sd=771; const R=()=>((sd=(sd*1664525+1013904223)>>>0)/4294967296);
+ c.fillStyle="#5b5c5f"; c.fillRect(0,0,N,N);
+ for(let i=0;i<26000;i++){ const l=60+R()*70|0; c.fillStyle=`rgba(${l},${l},${l+2},${0.25+R()*0.35})`; c.fillRect(R()*N,R()*N,1+R()*1.5,1+R()*1.5); }
+ for(let i=0;i<5;i++){ c.fillStyle=`rgba(40,40,42,${0.05+R()*0.06})`; c.fillRect(0,R()*N,N,8+R()*40); }          // 舗装の継ぎ目
+ for(let i=0;i<14;i++){ const x=R()*N, y=R()*N, r=6+R()*26, g=c.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0,"rgba(18,18,20,0.45)"); g.addColorStop(1,"rgba(18,18,20,0)"); c.fillStyle=g; c.beginPath(); c.ellipse(x,y,r,r*(0.5+R()*0.5),R()*3,0,7); c.fill(); }   // 油じみ
+ c.lineCap="round";
+ for(let i=0;i<10;i++){ const x=R()*N, y=R()*N, r=60+R()*260, a0=R()*6.28, a1=a0+0.4+R()*1.6, w=5+R()*4;   // タイヤ痕 (2 本並びの円弧)
+  c.strokeStyle=`rgba(20,20,22,${0.05+R()*0.08})`; c.lineWidth=w; for(const dr of [0,w*2.6]){ c.beginPath(); c.arc(x,y,r+dr,a0,a1); c.stroke(); } }
+ for(let i=0;i<5;i++){ const x=R()*N, y=R()*N, a=R()*6.28, L=80+R()*200; c.strokeStyle=`rgba(20,20,22,${0.05+R()*0.07})`; c.lineWidth=5;
+  for(const d of [-7,7]){ c.beginPath(); c.moveTo(x+Math.sin(a)*d,y-Math.cos(a)*d); c.lineTo(x+Math.cos(a)*L+Math.sin(a)*d,y+Math.sin(a)*L-Math.cos(a)*d); c.stroke(); } }
+ const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; t.encoding=THREE.sRGBEncoding;
+ this._padTex=t; return t;
+},
+/* 8の字の走路 (輪): 円周方向のタイヤ痕が何重にも付いた舗装 (RingGeometry の UV は外径の正方形に対応) */
+fig8Tex(){
+ if(this._f8Tex) return this._f8Tex;
+ const N=512, cv=document.createElement("canvas"); cv.width=cv.height=N; const c=cv.getContext("2d"), C=N/2, K=N/22;   // 外径 11 m → 半幅 256 px
+ let sd=4242; const R=()=>((sd=(sd*1664525+1013904223)>>>0)/4294967296);
+ c.fillStyle="#6c6e71"; c.fillRect(0,0,N,N);
+ for(let i=0;i<22000;i++){ const l=70+R()*70|0; c.fillStyle=`rgba(${l},${l},${l+2},${0.3+R()*0.3})`; c.fillRect(R()*N,R()*N,1.3,1.3); }
+ for(let i=0;i<60;i++){ const r=(7.2+R()*3.0)*K, a0=R()*6.28; c.strokeStyle=`rgba(16,16,18,${0.06+R()*0.12})`; c.lineWidth=(0.12+R()*0.1)*K; c.beginPath(); c.arc(C,C,r,a0,a0+1+R()*5); c.stroke(); }
+ for(let i=0;i<5;i++){ const x=C+(R()-0.5)*N*0.8, y=C+(R()-0.5)*N*0.8, r=8+R()*18, g=c.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0,"rgba(18,18,20,0.4)"); g.addColorStop(1,"rgba(18,18,20,0)"); c.fillStyle=g; c.fillRect(x-r,y-r,r*2,r*2); }
+ const t=new THREE.CanvasTexture(cv); t.anisotropy=8; t.encoding=THREE.sRGBEncoding;
+ this._f8Tex=t; return t;
+},
+/* スコアボードの表示 (架空の順位・ゼッケン・タイム) */
+scoreTex(){
+ if(this._scTex) return this._scTex;
+ const W=1024,H=480, cv=document.createElement("canvas"); cv.width=W; cv.height=H; const c=cv.getContext("2d");
+ c.fillStyle="#07080a"; c.fillRect(0,0,W,H); c.font="bold 66px Arial,Helvetica,sans-serif"; c.textBaseline="middle";
+ c.fillStyle="#f2f2f2"; c.fillText("HIDDEN VALLEY  ―  TIMING",30,40);
+ const rows=[["1","07","1:58.412"],["2","21","1:59.087"],["3","88","2:00.311"],["4","3","2:01.950"],["5","45","2:03.204"]];
+ rows.forEach((r,i)=>{ const y=118+i*74; c.fillStyle=i===0?"#ffd21a":"#ffb000"; c.fillText(r[0],40,y); c.fillText("#"+r[1],160,y); c.fillStyle="#7fe08a"; c.fillText(r[2],W-300,y); });
+ c.globalAlpha=0.12; c.fillStyle="#000"; for(let y=0;y<H;y+=4) c.fillRect(0,y,W,1.5);   // LED の行
+ const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.anisotropy=8; this._scTex=t; return t;
+},
 fenceTex(){
  if(this._fenceTex) return this._fenceTex;
  const N=128, cv=document.createElement("canvas"); cv.width=cv.height=N; const c=cv.getContext("2d");
@@ -283,23 +330,106 @@ buildBarriers(grp,bs,cs,steel,conc,fence){
    if(cur) seg.push([kind,cur]);
    for(const [kd,pts] of seg){ if(pts.length<2) continue;
     if(kd==="c"){ grp.add(this.wallLine(pts,1.1,conc)); grp.add(this.wallLine(pts,3.0,fence,1.1)); } else grp.add(this.wallLine(pts,0.75,steel,0.1)); } }
- // ピットウォール: ピットレーンとコースの間、入口の分岐から出口の合流まで連続 (コース端とピットレーン内側の中間)
+ // ピットウォール (実写準拠): コース側 = 厚いアームコ壁 (面 0.1–1.0 m, 厚さ 0.45 m, 天端コンクリ) + 支柱付きの高い金網 (〜4.2 m, 上端はコース側へ折り返し)
+ //   ピット側 = 短い支柱の低いアームコ + ピットレーン端の黄線 / 間は暗い舗装の通路。間が狭い所はコース側の 1 本だけ
  const edgeS=(q)=>{ const nt=this.nearestTrack(q.x,q.z); const tp=T.pts[nt.i], r=T.right[nt.i]; return {sep:(q.x-tp.x)*r[0]+(q.z-tp.z)*r[1]-HW[nt.i], r}; };
- const pw=[], outer=[];
- for(let k=0;k<A.length;k++){ const q=A[k], {sep,r}=edgeS(q);
+ const P=(q,rx,rz,d)=>({x:q.x+rx*d,y:q.y,z:q.z+rz*d}), C=(hex)=>new THREE.Color(hex).convertSRGBToLinear();
+ const armco=new THREE.MeshLambertMaterial({map:this.armcoTex(),side:THREE.DoubleSide});
+ const tw=[],tb=[],tf=[],tc=[],ins=[],walkA=[],walkB=[],ylA=[],ylB=[],apA=[],apB=[],outer=[], meta=[];
+ let kS=-1,kE=-1;
+ for(let k=0;k<A.length;k++){ const q=A[k], {sep}=edgeS(q);
   const a=A[Math.max(0,k-1)], b=A[Math.min(A.length-1,k+1)], fx=b.x-a.x, fz=b.z-a.z, L=Math.hypot(fx,fz)||1, rx=-fz/L, rz=fx/L;   // ピットレーンの右 = 外側 (ガレージ側)
   const gap=sep-3.0;                                   // コース端とピットレーン内側の間の幅
-  if(gap>0.9) pw.push({x:q.x-rx*(3.0+gap/2),y:q.y,z:q.z-rz*(3.0+gap/2)}); else if(pw.length&&!pw._end) pw._end=true;
+  meta.push({q,rx,rz,sep,gap,fx:fx/L,fz:fz/L});
+  if(gap>0.9||(kS>=0&&sep>0.15&&alOf(q.x,q.z)>0)){ if(kS<0) kS=k; kE=k;   // 出口側はピットレーンがコースに寄って合流するところ (コース端と重なる手前) まで
+   const two=gap>2.6, dT=two? sep-0.6 : gap>0.9? 3.0+gap/2+0.22 : sep-0.3;   // コース側の面の位置 (ピット中心からコース側へ)
+   tw.push(P(q,rx,rz,-dT)); tb.push(P(q,rx,rz,-(dT-0.45))); tf.push(P(q,rx,rz,-(dT-0.25))); tc.push(P(q,rx,rz,-(dT-0.25+0.8)));
+   ins.push(two? P(q,rx,rz,-3.35) : null);
+   const ye=Math.min(3.0,dT-0.45);
+   walkA.push(dT-0.45>3.05? P(q,rx,rz,-(dT-0.45)) : null); walkB.push(dT-0.45>3.05? P(q,rx,rz,two? -3.35 : -3.0) : null);
+   apA.push(P(q,rx,rz,-dT)); apB.push(P(q,rx,rz,-sep));
+   ylA.push(P(q,rx,rz,-ye)); ylB.push(P(q,rx,rz,-(ye-0.15))); }
   const w1=lerp(3.0,9.0,clamp((sep-3)/8,0,1)), al=alOf(q.x,q.z);
   outer.push(al<-218||al>218? {x:q.x+rx*(w1+0.8),y:q.y,z:q.z+rz*(w1+0.8)} : null); }
- if(pw.length>2){ grp.add(this.wallLine(pw,1.1,conc)); grp.add(this.wallLine(pw,3.5,fence,1.1));
-  // 分岐/合流の先端: 黄色の衝撃吸収材
-  for(const e of [pw[0],pw[pw.length-1]]){ const nb=e===pw[0]?pw[1]:pw[pw.length-2], ry=-Math.atan2(nb.x-e.x,-(nb.z-e.z));
-   for(let k=0;k<3;k++) bs.get("solid").add(tpl("box"),M4(e.x-Math.sin(-ry)*k*0.01,e.y,e.z,1.2,1.0,0.9,ry),linCol(k%2?0x111111:0xf2c200));
-   bs.get("solid").add(tpl("box"),M4(e.x,e.y,e.z,1.25,1.02,2.6,ry),linCol(0xf2c200)); if(typeof Collide!=="undefined"&&Collide.owner==="hv") Collide.circle(e.x,e.z,1.0,"wall"); } }
+ const runsOf=(arr,f)=>{ let r=[]; for(const p of arr){ if(p) r.push(p); else { if(r.length>1) f(r); r=[]; } } if(r.length>1) f(r); };
+ const pair=(A2,B2,f)=>{ let a=[],b=[]; for(let i=0;i<A2.length;i++){ if(A2[i]&&B2[i]){ a.push(A2[i]); b.push(B2[i]); } else { if(a.length>1) f(a,b); a=[]; b=[]; } } if(a.length>1) f(a,b); };
+ const hasCol=typeof Collide!=="undefined"&&Collide.owner==="hv";
+ if(tw.length>2){
+  const capM=conc, postC=0x8c9094; this.pwEnds=[tw[0],tw[tw.length-1]];
+  grp.add(this.strip(tw,0,tw,0.1,conc,false));                  // 足元のコンクリ
+  grp.add(this.strip(tw,0.1,tw,1.0,armco,true));                // コース側のアームコ面
+  grp.add(this.strip(tb,0,tb,1.0,armco,true));                  // 裏面 (通路側)
+  grp.add(this.strip(tw,1.0,tb,1.0,capM,false));                // 天端
+  grp.add(this.strip(tf,1.0,tf,4.2,fence,false));               // 金網
+  grp.add(this.strip(tf,4.2,tc,4.9,fence,false));               // 上端の折り返し (コース側へ)
+  grp.add(this.strip(tc,4.86,tc,4.92,steel,false));             // 上端のワイヤー
+  grp.add(this.strip(tf,4.17,tf,4.23,steel,false)); grp.add(this.strip(tf,2.58,tf,2.62,steel,false));
+  if(hasCol) Collide.polyline(tw,0.2,"wall");
+  // 支柱 (3 m ごと) + 折り返しのアーム
+  let acc=1.5;
+  for(let k=1;k<tf.length;k++){ const p0=tf[k-1], p1=tf[k], L=Math.hypot(p1.x-p0.x,p1.z-p0.z); acc+=L; if(acc<3) continue; acc=0;
+   const y=Math.max(this.heightAt(p1.x,p1.z),p1.y-0.6), dx=tc[k].x-p1.x, dz=tc[k].z-p1.z, ry=Math.atan2(dx,dz);
+   bs.get("solid").add(tpl("box"),M4(p1.x,y+1.0,p1.z,0.09,3.95,0.09,ry),linCol(postC));
+   bs.get("solid").add(tpl("boxC"),M4((p1.x+tc[k].x)/2,y+4.55,(p1.z+tc[k].z)/2,0.07,0.07,1.07,ry,-Math.atan2(0.7,0.8)),linCol(postC));
+   bs.get("solid").add(tpl("boxC"),M4(tb[k].x,y+0.55,tb[k].z,0.14,1.1,0.14,ry),linCol(0x6e7175)); }
+  // ピット側の低いアームコ (短い支柱)
+  runsOf(ins,(run)=>{ grp.add(this.strip(run,0.3,run,0.72,armco,true)); if(hasCol) Collide.polyline(run,0.2,"wall");
+   let a2=0; for(let k=1;k<run.length;k++){ const p0=run[k-1], p1=run[k]; a2+=Math.hypot(p1.x-p0.x,p1.z-p0.z); if(a2<2.5) continue; a2=0;
+    const y=Math.max(this.heightAt(p1.x,p1.z),p1.y-0.6); bs.get("solid").add(tpl("box"),M4(p1.x,y,p1.z,0.12,0.7,0.12,Math.atan2(p1.x-p0.x,p1.z-p0.z)),linCol(0x55585c)); } });
+  // 通路 (暗い舗装) / ピットレーン端の黄線
+  const walkM=new THREE.MeshLambertMaterial({color:C(0x3a3b3d),map:detailTex(),side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
+  pair(walkA,walkB,(a,b)=>grp.add(this.strip(a,0.03,b,0.03,walkM,false,true)));
+  const apM=new THREE.MeshLambertMaterial({color:C(0x9d9a93),map:detailTex(),side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
+  pair(apA,apB,(a,b)=>grp.add(this.strip(a,0.03,b,0.03,apM,false,true)));   // 壁の足元〜コース端のコンクリ
+  const yel=new THREE.MeshLambertMaterial({color:C(0xf2c200),side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3});
+  grp.add(this.strip(ylA,0.045,ylB,0.045,yel,false,true));
+  // 分岐/合流の先端: 青白の積みタイヤでアームコの先端を包む
+  for(const [kk,sgn] of [[kS,-1],[kE,1]]){ const m=meta[kk], e=sgn<0?0:tw.length-1, cx=(tw[e].x+tb[e].x)/2, cz=(tw[e].z+tb[e].z)/2;
+   const ux=m.fx*sgn, uz=m.fz*sgn, vx=m.rx, vz=m.rz, y0=this.heightAt(cx,cz);
+   const ring=[]; for(let t=-2;t<=2;t++){ const a=t*Math.PI/5; ring.push([Math.cos(a)*0.75,Math.sin(a)*0.75]); }
+   for(const s of [1,-1]) for(let b=1;b<=3;b++) ring.push([-b*0.62,s*0.62]);
+   ring.forEach(([u,v],j)=>{ const x=cx+ux*u+vx*v, z=cz+uz*u+vz*v;
+    for(let l=0;l<4;l++) bs.get("solid").add(tpl("cyl12"),M4(x,y0+l*0.25,z,0.31,0.24,0.31),linCol(j%2? 0xf2f2ee : 0x1f56b3)); });
+   if(hasCol) Collide.circle(cx+ux*0.4,cz+uz*0.4,1.0,"wall"); }
+  // 入口: 分岐の手前 45 m にゼブラ (シェブロン) 
+  { let d=0; for(let k=kS-1;k>0&&d<45;k--){ const m=meta[k]; d+=Math.hypot(A[k+1].x-A[k].x,A[k+1].z-A[k].z);
+    if(m.gap<0.5||(kS-k)%2) continue; const w=Math.min(m.gap,6), dm=3.0+m.gap/2, x=m.q.x-m.rx*dm, z=m.q.z-m.rz*dm, ry=Math.atan2(m.fx,m.fz);
+    for(const s of [1,-1]) bs.get("solid").add(tpl("box"),M4(x-m.rx*s*w/4+m.fx*w*0.18,0.025,z-m.rz*s*w/4+m.fz*w*0.18,0.35,0.012,Math.max(0.6,w*0.62),ry+s*0.85),linCol(0xf0eee6)); } }
+  // 出口: ピット出口の信号 (通路の支柱からレーンの上へアーム)
+  { const kk=Math.max(kS,kE-6), m=meta[kk], i=kk-kS, px=(tw[i].x+tb[i].x)/2, pz=(tw[i].z+tb[i].z)/2, y=this.heightAt(px,pz);
+   const dT=Math.hypot(px-m.q.x,pz-m.q.z), ry=Math.atan2(m.rx,m.rz);
+   bs.get("solid").add(tpl("cyl8"),M4(px,y,pz,0.11,5.4,0.11),linCol(0x8c9094));
+   bs.get("solid").add(tpl("boxC"),M4(px+m.rx*dT/2,y+5.2,pz+m.rz*dT/2,0.12,0.12,dT+0.2,ry),linCol(0x8c9094));
+   const lx=m.q.x, lz=m.q.z; bs.get("solid").add(tpl("boxC"),M4(lx,y+4.75,lz,0.32,0.95,0.5,ry),linCol(0x16171a));
+   for(const [h,c,lit] of [[0.22,0xff2a1a,false],[-0.22,0x20e060,true]]) bs.get(lit?"emis":"solid").add(tpl("boxC"),M4(lx-m.fx*0.19,y+4.75+h,lz-m.fz*0.19,0.04,0.3,0.3,ry),linCol(lit?c:0x3a1512));
+   if(hasCol) Collide.circle(px,pz,0.2,"solid"); }
+ }
  // ピットレーンの外側 (ガレージ前以外) の低いコンクリ壁
  let run=[]; const flush=()=>{ if(run.length>1) grp.add(this.wallLine(run,0.9,conc)); run=[]; };
  for(const q of outer){ if(q) run.push(q); else flush(); } flush();
+},
+/* 2 本の折れ線の間の帯 (ya/yb: 地面からの高さ, vFull: v を 0-1 に / lane: ピットレーン面の高さ基準) */
+strip(A,ya,B,yb,mat,vFull=false,lane=false){
+ const pos=[],uv=[],idx=[]; let acc=0;
+ const gy=(q)=>lane? Math.max(0,this.heightAt(q.x,q.z)) : (this.heightAt? Math.max(this.heightAt(q.x,q.z),q.y-0.6) : q.y);
+ for(let k=0;k<A.length;k++){ const a=A[k], b=B[k]; if(k>0) acc+=Math.hypot(a.x-A[k-1].x,a.z-A[k-1].z);
+  const v1=vFull?1:(Math.abs(yb-ya)+Math.hypot(b.x-a.x,b.z-a.z))/2;
+  pos.push(a.x,gy(a)+ya,a.z, b.x,gy(b)+yb,b.z); uv.push(acc/4,0, acc/4,v1);
+  if(k>0){ const r=(k-1)*2; idx.push(r,r+2,r+1, r+1,r+2,r+3); } }
+ const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
+ const nn=g.attributes.normal; for(let i=0;i<nn.count;i++) if(nn.getY(i)<-0.5) nn.setXYZ(i,-nn.getX(i),-nn.getY(i),-nn.getZ(i));
+ const m=new THREE.Mesh(g,mat); m.castShadow=!mat.transparent&&!lane; m.receiveShadow=true; return m;
+},
+armcoTex(){
+ if(this._armcoTex) return this._armcoTex;
+ const W=128,H=64, cv=document.createElement("canvas"); cv.width=W; cv.height=H; const c=cv.getContext("2d");
+ c.fillStyle="#8d9195"; c.fillRect(0,0,W,H);
+ const band=(y0,h)=>{ const g=c.createLinearGradient(0,y0,0,y0+h); g.addColorStop(0,"#d6dade"); g.addColorStop(0.3,"#aeb3b7"); g.addColorStop(0.5,"#e6e9eb"); g.addColorStop(0.7,"#a5aaae"); g.addColorStop(1,"#c9cdd0"); c.fillStyle=g; c.fillRect(0,y0,W,h); };
+ band(H*0.08,H*0.36); band(H*0.52,H*0.36);
+ for(let i=0;i<900;i++){ c.fillStyle=`rgba(${90+Math.random()*60|0},${80+Math.random()*50|0},70,${Math.random()*0.18})`; c.fillRect(Math.random()*W,Math.random()*H,1+Math.random()*2,1); }
+ c.fillStyle="#3c3f42"; for(const y of [0.26,0.7]) for(const x of [2,6]) c.fillRect(x,H*y-2,3,4);
+ const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; t.encoding=THREE.sRGBEncoding;
+ this._armcoTex=t; return t;
 },
 /* 曲率から コーナー区間 [i0,i1,side,maxCurv] */
 corners(){
@@ -322,7 +452,7 @@ build(){
  const vc=(o)=>new THREE.MeshLambertMaterial(Object.assign({vertexColors:true},o));
  const C=(hex)=>new THREE.Color(hex).convertSRGBToLinear();
  // 路面
- const asph=new THREE.MeshLambertMaterial({map:this.raceTex(),polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+ const asph=this.asphMat({polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
  grp.add(this.band(0,0,i=>-HW[i],i=>HW[i],0.0,asph,{uvL:8}));
  // ラバー(走行ライン): ACのラインを中心線へ投影してオフセット化
  const rub=new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.22,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
@@ -419,7 +549,7 @@ buildPits(grp,bs){
   if(i>0){ const q=(i-1)*2; idx.push(q,q+1,q+2, q+1,q+3,q+2); }
  }
  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
- const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:this.raceTex(),polygonOffset:true,polygonOffsetFactor:-1})); m.receiveShadow=true; grp.add(m);
+ const m=new THREE.Mesh(g,this.asphMat({polygonOffset:true,polygonOffsetFactor:-1})); m.receiveShadow=true; grp.add(m);
  this.pitPts=A;
  this.buildGarages(grp,bs);
  this.buildPitMarkings(grp,bs,P);
@@ -680,7 +810,10 @@ buildDragStrip(grp,bs){
 buildPaddock(grp,bs){
  const T=this.track(), ry=-Math.atan2(T.sd[0],-T.sd[1]);
  const pad=(al0,al1,lt0,lt1,color)=>{ const [x,z]=this.SW((al0+al1)/2,(lt0+lt1)/2);
-  bs.get("solid").add(tpl("box"),M4(x,-0.05,z,lt1-lt0,0.1,al1-al0,ry),linCol(color)); };
+  bs.get("solid").add(tpl("box"),M4(x,-0.05,z,lt1-lt0,0.1,al1-al0,ry),linCol(color));
+  const tx=this.padTex().clone(); tx.needsUpdate=true; tx.repeat.set((lt1-lt0)/40,(al1-al0)/40);
+  const top=new THREE.Mesh(new THREE.PlaneGeometry(lt1-lt0,al1-al0),new THREE.MeshLambertMaterial({map:tx,color:new THREE.Color(color).lerp(new THREE.Color(0xffffff),0.8),polygonOffset:true,polygonOffsetFactor:-1}));
+  top.rotation.order="YXZ"; top.rotation.set(-Math.PI/2,ry,0); top.position.set(x,0.052,z); top.receiveShadow=true; grp.add(top); };
  pad(-260,300,48,140,0x5a5b5e);
  pad(-120,260,140,270,0x55565a);
  const at=(al,lt,y,sx,sy,sz,col,mat="solid",tp="box",rot=0)=>{ const [x,z]=this.SW(al,lt); bs.get(mat).add(tpl(tp),M4(x,y,z,sx,sy,sz,ry+rot),linCol(col)); };
@@ -738,7 +871,6 @@ buildPaddock(grp,bs){
  for(let q=0;q<4;q++) at(-153+q*2,142.98,0,0.05,2.1,0.9,0x1f4f9c);
  bld(200,145,8,4,3.0,0xe9e7e1,"TOILETS","#1f4f9c","#ffffff");
  bld(-200,140,14,8,3.6,0xf4f4f2,"MEDICAL","#ffffff","#c8102e");
- bld(60,145,10,5,3.2,0xf2c200,"KIOSK","#1d1d1d","#f2c200"); at(60,141.6,2.6,2.2,0.12,10.4,0xc0392b);
  // 外周の金網フェンス (パドック南端・東西端)
  { const fm=new THREE.MeshLambertMaterial({map:this.fenceTex(),transparent:true,side:THREE.DoubleSide,alphaTest:0.25});
   const line=(pts)=>{ grp.add(this.wallLine(pts.map(([a,l])=>{ const [x,z]=this.SW(a,l); return {x,y:0,z}; }),2.2,fm)); for(const [a,l] of pts){} };
@@ -756,7 +888,7 @@ buildPaddock(grp,bs){
  const fr=this.frames().fig8;
  const g=new THREE.Group(); g.matrixAutoUpdate=false; g.matrix.copy(this.frameMatrix(fr)); grp.add(g);
  for(const cx of [-8.5,8.5]){
-  const ring=new THREE.Mesh(new THREE.RingGeometry(6,11,72),new THREE.MeshLambertMaterial({color:0x76787c})); ring.rotation.x=-Math.PI/2; ring.position.set(cx,0.012,0); g.add(ring);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(6,11,72),new THREE.MeshLambertMaterial({map:this.fig8Tex()})); ring.rotation.x=-Math.PI/2; ring.position.set(cx,0.012,0); g.add(ring);
   for(const r of [6,11]){ const ln=new THREE.Mesh(new THREE.RingGeometry(r-0.08,r+0.08,96),new THREE.MeshBasicMaterial({color:0xffffff})); ln.rotation.x=-Math.PI/2; ln.position.set(cx,0.02,0); g.add(ln); }
   for(let a=0;a<12;a++){ const t=a/12*Math.PI*2; const c=new THREE.Mesh(new THREE.ConeGeometry(0.2,0.5,10),new THREE.MeshLambertMaterial({color:0xff6a00})); c.position.set(cx+Math.cos(t)*5.6,0.25,Math.sin(t)*5.6); g.add(c); }
  }
@@ -769,6 +901,7 @@ buildBrakeBoards(grp,bs){ // 急コーナー手前の制動目安ボード (300/
   for(const [d,txt] of [[300,"300"],[200,"200"],[100,"100"]]){
    const i=(a-Math.round(d/3)+n)%n, p=T.pts[i], r=T.right[i], o=-side*(T.hw[i]+4);
    const x=p.x+r[0]*o, z=p.z+r[1]*o, ry=-Math.atan2(T.fwd[i][0],-T.fwd[i][1]);
+   if(this.pitDist(x,z)<6) continue;   // ピットレーン・ピットウォールの上には立てない
    const m=new THREE.Mesh(new THREE.PlaneGeometry(1.2,1.2),new THREE.MeshLambertMaterial({map:signTex("speed",txt)}));
    m.position.set(x,p.y+1.5,z); m.rotation.y=ry; grp.add(m);
    bs.get("solid").add(tpl("box"),M4(x,p.y,z-0.02,0.08,0.9,0.08),linCol(0x9a9da0)); if(typeof Collide!=="undefined"&&Collide.owner==="hv") Collide.circle(x,z,0.12,"solid");
@@ -795,6 +928,28 @@ buildSurroundings(grp,bs){
   if(nt.d<30||this.inFlat(x,z,10)) continue; PR.termite(bs,x,this.heightAt(x,z),z,rndr(0.8,1.3)); }
  for(let i=0;i<2600;i++){ const x=rndr(-700,700), z=rndr(-450,450); const nt=this.nearestTrack(x,z);
   if(nt.d<T.hw[nt.i]+30||this.inFlat(x,z,8)) continue; PR.grass(bs,x,this.heightAt(x,z),z,1); }
+ // 送電線 (北側の敷地外): 格子の鉄塔 + 電線 (たるみ付き)
+ { const LT=-560, H=30, sr=T.sr, sd=T.sd, ry=Math.atan2(-sr[1],sr[0]), co=Math.cos(ry), si=Math.sin(ry), stl=0x8d9196, tw=[];
+  const L=(x,z,lx,lz)=>[x+co*lx+si*lz, z-si*lx+co*lz];
+  for(let al=-1100;al<=960;al+=290){ const [x,z]=this.SW(al,LT), y=this.heightAt(x,z)-0.2; tw.push({x,y,z});
+   const hw=(h)=>3.2-2.4*h/H;
+   for(const [a,b] of [[1,1],[1,-1],[-1,1],[-1,-1]]){ const [px,pz]=L(x,z,a*3.2,b*3.2); bs.get("solid").add(tpl("box"),M4(px,y,pz,0.28,H+0.2,0.28,ry,-b*0.08,a*0.08),linCol(stl)); }
+   for(const h of [6,12,18,24,29]){ const w=hw(h); for(const [a,b,lx,lz] of [[1,0,2*w,0.12],[-1,0,2*w,0.12],[0,1,0.12,2*w],[0,-1,0.12,2*w]]){ const [px,pz]=L(x,z,a*w,b*w); bs.get("solid").add(tpl("boxC"),M4(px,y+h,pz,lz>1?0.12:lx,0.14,lz>1?lz:0.12,ry),linCol(stl)); } }
+   for(const h of [3,9,15,21]){ const w=hw(h+3); for(const b of [1,-1]){ const [px,pz]=L(x,z,0,b*w); bs.get("solid").add(tpl("boxC"),M4(px,y+h+3,pz,2*w*1.4,0.1,0.1,ry,0,b*0.7),linCol(stl)); } }   // 筋交い
+   for(const [h,len] of [[22,15],[27,11]]) bs.get("solid").add(tpl("boxC"),M4(x,y+h,z,len,0.35,0.5,ry),linCol(stl));
+   bs.get("solid").add(tpl("cone5"),M4(x,y+H,z,0.9,3.2,0.9,ry),linCol(stl)); }
+  const pos=[];
+  for(let i=0;i+1<tw.length;i++){ const a=tw[i], b=tw[i+1];
+   for(const [h,o] of [[22,7.2],[22,-7.2],[27,5.2],[27,-5.2],[33.2,0]]){ const N=14, sag=h>33?4:6;
+    for(let k=0;k<N;k++){ const t0=k/N, t1=(k+1)/N, P=(t)=>{ const [x,z]=[a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t]; return [x+co*o,a.y+(b.y-a.y)*t+h-0.3-sag*4*t*(1-t),z-si*o]; };
+     pos.push(...P(t0),...P(t1)); } } }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  grp.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x2b2d30}))); }
+ // スコアボード (ドラッグストリップの北側、ピットに向けて): 順位・タイムの電光表示
+ { const AL=40, LT=-44, [x,z]=this.SW(AL,LT), y=this.heightAt(x,z), fy=Math.atan2(T.sr[0],T.sr[1]), [ax,az]=this.SW(1,0);
+  for(const d of [-6,6]){ const px=x+ax*d, pz=z+az*d; bs.get("solid").add(tpl("box"),M4(px,y,pz,0.5,11.5,0.5,fy),linCol(0x55595e)); this.colC(AL+d,LT,0.4); }
+  bs.get("solid").add(tpl("box"),M4(x,y+4.3,z,15,7.4,0.8,fy),linCol(0x1a1c1f));
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(14,6.6),new THREE.MeshBasicMaterial({map:this.scoreTex(),toneMapped:false})); m.position.set(x+T.sr[0]*0.6,y+7.95,z+T.sr[1]*0.6); m.rotation.y=fy; grp.add(m); }
  // コース内側の施設 (T6-T7 付近の倉庫群)
  for(const [x,z] of [[-310,-250],[-260,-275],[-205,-255]]) PR.shed(bs,x,this.heightAt(x,z),z,ry);
  // 照明柱・マーシャルポスト
