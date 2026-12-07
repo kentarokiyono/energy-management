@@ -37,7 +37,7 @@ roadTrains:[], escortLead:null, escortChase:null,
 pitGroup:null, inPit:false, pitBlend:0,
 fireGroup:null, fireOn:false, speedLines:[],
 s:0, lateral:-2.4, cam:0, carSlope:0, upcomingGrade:0, redSignalKm:null,
-SEG:2.5, EYE_DROP:0.10, ROAD_W:5.0, SHOULDER:8.5, visOrigin:0, branches:[], junctions:[],
+SEG:2.5, EYE_DROP:0.10, eyeDrop(){ return VEH.active? this.EYE_DROP+0.02 : this.EYE_DROP; }, eyeBack(){ return VEH.active? 0.05 : 0; },   /* 実車の諸元: さらに 2 cm 低く・5 cm 後ろ (公開の車は縁が地平線にかかるので 10 cm 低くだけ) */ ROAD_W:5.0, SHOULDER:8.5, visOrigin:0, branches:[], junctions:[],
 gen:{grade:0,targetGrade:0,gradeRemain:400,curv:0,targetCurv:0,curvRemain:600},
 init(){
 // 描画エンジンは最初の 1 回だけ作って使い回す (同じ canvas に作り直すと GL の状態がずれ、2 回目以降に車体が真っ白になる)
@@ -1166,7 +1166,7 @@ camPos=new THREE.Vector3(cx-Math.sin(hCar)*1.8, cy+1.45, cz+Math.cos(hCar)*1.8);
 lookAt=new THREE.Vector3(cx+Math.sin(hCar)*40, cy+1.0, cz-Math.cos(hCar)*40);
 } else if(this.cam===2){ // ドライバー: 頭を車体に固定(勾配ピッチ・オフロード揺れを継承)
 this.car.updateMatrixWorld();
-const E0=(this.cockE0||(VEH.active&&VEH.spec.eye)||[0,.84,-.45]).slice(); E0[1]-=this.EYE_DROP;   // 目線は 10 cm 低め (窓の上の縁より下から前を見る)
+const E0=(this.cockE0||(VEH.active&&VEH.spec.eye)||[0,.84,-.45]).slice(); E0[1]-=this.eyeDrop(); E0[2]+=this.eyeBack();   // 目線は低め (窓の上の縁より下から前を見る)
 /* 頭の動き: 横 G で外へ・加減速で前後へ傾き、路面の細かい揺れ (速いほど。硬い車体なので 11〜24 Hz の小刻みな震え) を拾う。曲がる先を少し見る */
  const gl=clamp(es.gLat||0,-1,1), gg=clamp(es.gLong||0,-1,1), t=performance.now()/1000, rv=clamp(vv/28,0,1)*(es.offroad?0.004:0.0015);   // 道の外の大きな揺れはサスの計算 (土の凸凹) で車体ごと揺れる
  this.headX=lerp(this.headX||0,-gl*0.07,clamp(dtR*5,0,1)); this.headZ=lerp(this.headZ||0,gg*0.05,clamp(dtR*4,0,1)); this.lookX=lerp(this.lookX||0,clamp(this.yawR||0,-0.6,0.6)*9,clamp(dtR*3,0,1));
