@@ -220,7 +220,7 @@ this.camera.position.copy(camPos);
 } else if(View.cam===2){
 this.car.updateMatrixWorld();
 const E0=View.cockE0||(VEH.active&&VEH.spec.eye)||[0,.84,-.45];   // 本戦と同じ目の位置 (違うと座席の背もたれの後ろに入る)
-camPos=new THREE.Vector3(E0[0],E0[1]-View.eyeDrop(),E0[2]).applyMatrix4(this.car.matrixWorld);
+camPos=new THREE.Vector3(E0[0],E0[1]-View.eyeDrop(),E0[2]+View.eyeBack()).applyMatrix4(this.car.matrixWorld);
 lookAt=new THREE.Vector3(0,.76,-30).applyMatrix4(this.car.matrixWorld);
 this.camera.position.copy(camPos);
 } else if(View.cam===4&&!(typeof Demo!=="undefined"&&Demo.on)&&this.kind!=="circuit"){   // 試験の俯瞰 (8の字は全体、スラローム・制動は車を追って斜め上から)
