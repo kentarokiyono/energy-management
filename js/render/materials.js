@@ -387,8 +387,8 @@ mat.onBeforeCompile=(sh)=>{
 #endif`)
   .replace("#include <fog_fragment>",`{ // 照り返し: 太陽の方を向いて見ると路面が白っぽく光る (逆光・浅い角度で強い)。粗い路面なので広くぼやける
  vec3 V=normalize(cameraPosition-vWPos), Rf=reflect(-V,vec3(0.0,1.0,0.0));
- float sp=pow(max(dot(Rf,uSunDir),0.0),5.0), fr=pow(1.0-clamp(V.y,0.0,1.0),5.0);
- if(${PBR}==1) gl_FragColor.rgb+=uSunCol*sp*(0.05+0.55*fr)*(1.0-0.6*uWet);
+ float sp=pow(max(dot(Rf,uSunDir),0.0),10.0), fr=pow(1.0-clamp(V.y,0.0,1.0),5.0);   // 広がり・強さは控えめ (5 乗・0.55 では朝夕に道全体が白く飛んだ)
+ if(${PBR}==1) gl_FragColor.rgb+=uSunCol*sp*(0.03+0.28*fr)*(1.0-0.6*uWet);
 }
 #include <fog_fragment>
 {
