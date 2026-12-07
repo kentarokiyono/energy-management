@@ -51,7 +51,7 @@ this.scene.background=null;
 setupRenderQuality(this.renderer,this.scene); EnvLight.reset();
 this.skyDome=makeSkyDome(GFX.cur().far*0.95); this.skyDome.frustumCulled=false; this.scene.add(this.skyDome);
 this.farRidge=makeFarRidge(GFX.cur().far*0.9); this.scene.add(this.farRidge);
-if(typeof Atmos!=="undefined"){ Atmos.build(this); Spray.reset(); WetTrk.dispose(); CarWet.reset(); }   // 物理の空・雲・雲の影・しぶき (js/render/atmos.js)
+if(typeof Atmos!=="undefined"){ Atmos.build(this); Spray.reset(); WetTrk.dispose(); CarWet.reset(); Steam.dispose(); WetRefl.dispose(); }   // 物理の空・雲・雲の影・しぶき (js/render/atmos.js)
 this.camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,GFX.cur().far);
 this.hemiLight=new THREE.HemisphereLight(0xbfe6ff,0x8a5a33,0.9);
 this.scene.add(this.hemiLight);

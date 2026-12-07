@@ -241,12 +241,12 @@ float gFbm(vec2 p){float v=0.0;float a=0.5;for(int i=0;i<4;i++){v+=a*gVn(p);p=p*
 `;
 function makeGroundMaterial(){
 const mat=new THREE.MeshLambertMaterial({vertexColors:true});
-mat.userData.uniforms={uDetail:{value:detailTex()},uGWet:{value:0}};
+mat.userData.uniforms={uDetail:{value:detailTex()},uGWet:{value:0},uGDry:{value:0}};
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
  sh.vertexShader="#define ATM_FRAG\nattribute vec4 aVeg;\nattribute vec3 aMisc;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+sh.vertexShader
   .replace("#include <begin_vertex>","#include <begin_vertex>\nvVeg=aVeg; vMisc=aMisc; vWPos=(modelMatrix*vec4(transformed,1.0)).xyz; vCamD=length((modelViewMatrix*vec4(transformed,1.0)).xyz);");
- sh.fragmentShader="uniform sampler2D uDetail;\nuniform float uGWet;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+GLSL_NOISE+sh.fragmentShader
+ sh.fragmentShader="uniform sampler2D uDetail;\nuniform float uGWet;\nuniform float uGDry;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+GLSL_NOISE+sh.fragmentShader
   .replace("#include <color_fragment>",`#include <color_fragment>
 {
  vec2 q=vWPos.xz;
@@ -290,7 +290,8 @@ mat.onBeforeCompile=(sh)=>{
     float cr=1.0-smoothstep(0.0,0.05,d2-d1); c=mix(c,c*0.6,cr*pan*nf*0.8); c=mix(c,c*1.06,pan*nf*0.5); }
   } }
  c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,0.80);   /* 赤土の鮮やかさを少し抑える (乾いた土は彩度が低い) */
- c*=1.0-0.38*uGWet; c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,1.0+0.22*uGWet);   /* 濡れた土: 暗く、色が濃く */
+ { float gn=gVn(vWPos.xz*0.035)*0.7+gVn(vWPos.xz*0.27)*0.3, gw=uGWet>0.001? smoothstep(gn*0.6*uGDry,gn*0.6*uGDry+0.35,uGWet) : 0.0;   /* 乾きかけはまだら */
+  c*=1.0-0.38*gw; c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,1.0+0.22*gw); }   /* 濡れた土: 暗く、色が濃く */
  diffuseColor.rgb=c;
 }`).replace("* getShadowMask();","* getShadowMask() * atmShRel(vWPos-cameraPosition);");
 };
@@ -321,12 +322,13 @@ const pbr=typeof GFX!=="undefined"&&GFX.key()!=="low", D=pbr? roadDetail(kind) :
 const mat= pbr? new THREE.MeshStandardMaterial({map:roadTex(kind),vertexColors:true,normalMap:D.normal,normalScale:new THREE.Vector2(0.35,0.35),roughnessMap:D.rough,roughness:1,metalness:0,envMapIntensity:0.5})
  : new THREE.MeshLambertMaterial({map:roadTex(kind),vertexColors:true});
 mat.userData.gfx=pbr?"pbr":"low";
-mat.userData.uniforms={uMirage:{value:0},uSkyCol:{value:new THREE.Color(0.7,0.8,0.9)},uTime:{value:0},uWet:{value:0},uSunDir:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color(0,0,0)}};
+mat.userData.uniforms={uMirage:{value:0},uSkyCol:{value:new THREE.Color(0.7,0.8,0.9)},uTime:{value:0},uWet:{value:0},uSunDir:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color(0,0,0)},
+ uAtm:{value:0},uSkyTop:{value:new THREE.Color(0.4,0.6,0.9)},uSkyHor:{value:new THREE.Color(0.7,0.8,0.9)},uCldCol:{value:new THREE.Color(0.7,0.7,0.72)},uDry:{value:0}};   // uAtm 以下: 物理の空のとき、濡れた路面に空・雲を映す (js/render/atmos.js)
 const RURAL=kind==="rural"? 1 : 0, PBR=pbr? 1 : 0;   // 「低」(Lambert) は cameraPosition が来ないので、距離を使う粒と照り返しは入れない
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
  sh.vertexShader="varying vec3 vWPos;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;");
- sh.fragmentShader="uniform float uMirage;uniform vec3 uSkyCol;uniform float uTime;uniform float uWet;uniform vec3 uSunDir;uniform vec3 uSunCol;varying vec3 vWPos;\n"+GLSL_NOISE+sh.fragmentShader
+ sh.fragmentShader="uniform float uMirage;uniform vec3 uSkyCol;uniform float uTime;uniform float uWet;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform float uAtm;uniform vec3 uSkyTop;uniform vec3 uSkyHor;uniform vec3 uCldCol;uniform float uDry;varying vec3 vWPos;\n"+GLSL_NOISE+sh.fragmentShader
   .replace("#include <map_fragment>",`#include <map_fragment>
 #ifdef USE_MAP
 { // 路面の変化 (繰り返しの模様の上に、場所ごとに違うものを重ねる)。vUv.x = 車線の横の位置、vUv.y * 12 = 道に沿った距離 m
@@ -398,12 +400,32 @@ mat.onBeforeCompile=(sh)=>{
  float sh=0.5+0.5*sin(vWPos.x*0.21+vWPos.z*0.17+uTime*3.1);
  gl_FragColor.rgb=mix(gl_FragColor.rgb,uSkyCol,clamp(m*(0.6+0.3*sh),0.0,0.85));
  if(uWet>0.001){   // 濡れた路面: 暗くなり、浅い角度で空が映る。水たまりはまだら
-  float pud=smoothstep(0.5,0.78,gVn(vWPos.xz*0.09))*smoothstep(0.2,0.9,uWet);
+  // 乾きかけはまだら: 場所ごとに乾く順が違い、雨が止んだ後は車輪の通り道 (轍の外の盛り上がりより先) から乾く
+  float rw=0.0;
+  #ifdef USE_MAP
+  rw=max(max(1.0-smoothstep(0.02,0.07,abs(vUv.x-0.14)),1.0-smoothstep(0.02,0.07,abs(vUv.x-0.36))),max(1.0-smoothstep(0.02,0.07,abs(vUv.x-0.64)),1.0-smoothstep(0.02,0.07,abs(vUv.x-0.86))));
+  #endif
+  float dn=gVn(vWPos.xz*0.05)*0.7+gVn(vWPos.xz*0.31)*0.3+0.3*rw*uDry;
+  float wl=smoothstep(dn*0.6,dn*0.6+0.35,uWet);
+  float pud=smoothstep(0.5,0.78,gVn(vWPos.xz*0.09))*smoothstep(0.2,0.9,wl);
   float fres=pow(1.0-clamp(hgt/d*6.0,0.0,1.0),3.0), near=1.0-smoothstep(160.0,700.0,d);
-  vec3 base=gl_FragColor.rgb*(1.0-0.38*uWet-0.15*pud);
-  float k=clamp((0.12+0.6*fres)*uWet*(0.55+0.45*pud)+pud*0.25,0.0,0.75)*near;
+  vec3 base=gl_FragColor.rgb*(1.0-0.38*wl-0.15*pud);
+  float k=clamp((0.12+0.6*fres)*wl*(0.55+0.45*pud)+pud*0.25,0.0,0.75)*near;
   float rip=0.85+0.15*sin(vWPos.x*3.1+uTime*9.0)*sin(vWPos.z*2.7-uTime*7.0);
-  gl_FragColor.rgb=mix(base,uSkyCol*0.8*rip,k);
+  vec3 skyR=uSkyCol*0.8;
+  #if ${PBR}==1
+  if(uAtm>0.5){   // 映る空: 反射の向きの空の色と雲 (雲の層と同じ形)。太陽は路面に縦に伸びるぎらつき
+   vec3 Vw=normalize(cameraPosition-vWPos), Rr=reflect(-Vw,vec3(0.0,1.0,0.0)); float ry=max(Rr.y,0.0);
+   skyR=mix(uSkyHor,uSkyTop,pow(ry,0.5));
+   if(atmA.x>0.01){ vec2 cp=Rr.xz/(ry+0.03)*2.7+atmB.xy; float cc=max(atmCloud(cp,3,atmA.x*0.97),smoothstep(0.55,0.9,atmA.x)); skyR=mix(skyR,uCldCol,cc*smoothstep(0.004,0.08,ry)); }
+   skyR*=0.8;
+   vec3 sd=normalize(uSunDir); vec2 rh=normalize(Rr.xz+1e-5), shh=normalize(sd.xz+1e-5);
+   float dh=1.0-dot(rh,shh), dv=Rr.y-sd.y;
+   float gl=exp(-dh/0.0025-dv*dv/0.02)*step(0.0,sd.y)*(0.4+0.6*pud)*wl*atmShadow;   // 横に狭く縦に長い
+   gl_FragColor.rgb+=uSunCol*gl*1.6*near;
+  }
+  #endif
+  gl_FragColor.rgb=mix(base,skyR*rip,k);
  }
 }`);
 };
