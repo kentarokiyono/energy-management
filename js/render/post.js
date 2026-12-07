@@ -81,7 +81,7 @@ const Post={
   const c=new THREE.EffectComposer(r,rt);
   this.rp=new THREE.RenderPass(new THREE.Scene(),new THREE.PerspectiveCamera()); c.addPass(this.rp);
   this.dofP=new THREE.ShaderPass(this.DOF); this.dofP.enabled=false; c.addPass(this.dofP);
-  this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(w,h),0.32,0.45,0.85); c.addPass(this.bloom);
+  this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(w,h),0.32,0.45,1.1); c.addPass(this.bloom);   // しきい値 1.1: 昼の空 (0.85〜1) がにじんで地平線が白く飛ばないように。太陽・灯火はにじむ
   this.fin=new THREE.ShaderPass(this.VIG); c.addPass(this.fin);
   this.comp=c; this.renderer=r; this.w=w; this.h=h; this.pr=pr;
  },
