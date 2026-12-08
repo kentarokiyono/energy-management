@@ -1235,7 +1235,7 @@ sites(ctx){
    // 縁石 (赤白)
    for(let s=Math.ceil(a0/2)*2;s<a1;s+=2){ for(const sd of [-1,1]){ const q=this.at(view,s+1,sd*5.35); S.add(tpl("box"),M4(q.x,q.y+0.02,q.z,0.7,0.05,2,-q.h),linCol(Math.round(s/2)%2?0xc8102e:0xf4f4f0)); } }
   }
-  if(sf>=ctx.s0-80&&sf<ctx.s1+80){
+  if(sf>=ctx.s0&&sf<ctx.s1){   // ゴールの所を含む塊で 1 回だけ (前後の塊で二重に置かない)
       this.banner(ctx,sf-14,0,16,"FINISH — ADELAIDE","#111111","#ffffff",5.2);
    for(let k=0;k<16;k++){ const t=this.at(view,sf-14,-4.5+k*0.6); S.add(tpl("box"),M4(t.x,t.y+0.016,t.z,0.6,0.01,0.6,-t.h),linCol(k%2?0x111111:0xffffff));
     const u=this.at(view,sf-13.4,-4.5+k*0.6); S.add(tpl("box"),M4(u.x,u.y+0.016,u.z,0.6,0.01,0.6,-u.h),linCol(k%2?0xffffff:0x111111)); }
@@ -1245,6 +1245,21 @@ sites(ctx){
    // ゴールのボタン台 (左の路肩) と案内板
    { const p=view.roadPoint(sf+1), q=this.at(view,sf+1,-5.9); S.add(tpl("box"),M4(q.x,p.y,q.z,0.6,1.1,0.6,-q.h),linCol(0x2b2f36));   // 箱の原点は底。台の高さは路面に合わせる
     const g=this.at(view,sf+2.4,-6.5); g.y=p.y; this.signMesh(ctx,g,"green","FINISH BUTTON",1.6,0.45,1.9); }   // 案内板はボタンの先 (ボタンを隠さない)
+   // サーキットの施設: 右にピット棟 (シャッターの並ぶ 2 階建て)、左にスタンド (段の客席と屋根)。道はまっすぐなので中心の向きで置く
+   { const box=(sc,lat,w,h,len,col,y0=0)=>{ const q=this.at(view,sc,lat); S.add(tpl("box"),M4(q.x,q.y+y0,q.z,w,h,len,-q.h),linCol(col)); return q; };
+    const pc=sf-105, PL=120;
+    box(pc,26,12,7.2,PL,0xd9d9d4);                                       // ピット棟
+    box(pc,26,14,0.45,PL+3,0x50565d,7.2);                                // 屋根のひさし
+    box(pc,19.9,0.2,0.9,PL,0x1f4f9c,5.4);                                // 2 階の帯
+    for(let k=0;k<14;k++) box(pc-PL/2+4.3+k*8.5,19.95,0.12,4.4,7.2,0x8b9096);   // シャッター
+    { const q=this.at(view,pc,19.8), m=new THREE.Mesh(new THREE.PlaneGeometry(30,1.6),new THREE.MeshLambertMaterial({map:HV.textBoard("ADELAIDE  PIT BUILDING","#1f4f9c","#ffffff")}));
+     m.position.set(q.x,q.y+6.4,q.z); m.rotation.y=-q.h-Math.PI/2; ctx.grp.add(m); }
+    const gc=sf-95, GL=90;
+    for(let k=0;k<7;k++){ box(gc,-(19+k*1.7),1.7,0.7+k*0.6,GL,0xbdbab2); box(gc,-(18.6+k*1.7),0.9,0.12,GL,k%2?0x1f4f9c:0x2563b0,0.7+k*0.6); }   // 段と客席
+    for(let k=0;k<6;k++){ box(gc-GL/2+k*GL/5,-31.5,0.3,8.5,0.3,0x6d7176); box(gc-GL/2+k*GL/5,-17.8,0.25,8.5,0.25,0x6d7176); }   // 屋根の柱
+    box(gc,-24.6,15,0.3,GL+2,0xeeeeea,8.5);                               // 屋根
+    for(let i=0;i<70;i++){ const k=Math.floor(rnd()*7), q=this.at(view,gc+rndr(-GL/2+2,GL/2-2),-(18.9+k*1.7)); PR.person(bs,q.x,q.y+0.7+k*0.6+0.12,q.z,Math.PI/2-q.h+Math.PI,rndPick([0xffffff,0xc8102e,0x1f4f9c,0xf6c400,0x2e7d4f,0xf97316])); }
+   }
    // 観客 (壁の外) と撤収エリアのテント・車列
    this.crowd(ctx,sf-25,-12,40,30,[0xffffff,0xc8102e,0x1f4f9c,0xf6c400,0x2e7d4f,0xf97316]);
    this.crowd(ctx,sf-25,12,40,30,[0xffffff,0xc8102e,0x1f4f9c,0xf6c400,0x2e7d4f,0xf97316]);
@@ -1253,7 +1268,7 @@ sites(ctx){
     bs.get("solidDS").add(tpl("hiproof"),M4(t.x,t.y+2.6,t.z,6,0.9,6,-t.h),linCol(rndPick([0xffffff,0xf97316,0x1f5f9b,0xc0392b,0x2e7d4f]))); }
    for(let l=-7;l<=7;l+=2.5){ const q=this.at(view,sE-1.5,l); S.add(tpl("box"),M4(q.x,q.y,q.z,2.45,0.9,0.5,-q.h),linCol(0xd9d6cf)); }   // 道の終わりの壁
    for(let k=0;k<8;k++){ const t=this.at(view,sE-8-k*6,(k%2?1:-1)*24); PR.solarCar(bs,t.x,t.y,t.z,-t.h+Math.PI,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,0xf97316,0x1f5f9b,0xc0392b])); }
-   for(let k=0;k<24;k++){ const t=this.at(view,sf+rndr(-250,FP?FP.after-2:50),(rnd()<0.5?-1:1)*rndr(32,90)); PR.tree(bs,t.x,t.y,t.z,"redgum"); }
+   for(let k=0;k<24;k++){ const t=this.at(view,sf+rndr(-250,FP?FP.after-2:50),(rnd()<0.5?-1:1)*rndr(38,90)); PR.tree(bs,t.x,t.y,t.z,"redgum"); }
   }
  }
 },
