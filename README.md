@@ -1,88 +1,62 @@
-# BWSC 3D Racing Simulator
-
-Bridgestone World Solar Challenge (Darwin → Adelaide、2025 年ルート 3,027 km) のソーラーカー走行シミュレーターと、エネルギーマネジメントの解析ツール。和歌山大学ソーラーカーチーム。
-
-- サイト: https://kentarokiyono.github.io/energy-management/
-- ビルド不要の静的サイト (HTML + JavaScript、Three.js)。ブラウザだけで動く。オフラインでも動く (Service Worker)。
-
-## できること
-
-| 入口 | 内容 |
+BWSC 3D Racing Simulator
+A solar car driving simulator and energy-management analysis tool for the Bridgestone World Solar Challenge (Darwin → Adelaide, 2025 route, 3,027 km).
+ * Website: https://kentarokiyono.github.io/energy-management/
+ * Architecture: Zero-build static site (HTML + JavaScript, Three.js) that runs entirely in the browser, including offline support via Service Worker.
+Features
+| Mode | Description |
 |---|---|
-| 練習する | 入門・本戦 (3,027 km)・予選と車検 (Hidden Valley)・天候急変の練習シナリオ・ルートの予習。役割はドライバー / エネマネ班 |
-| 戦略を考える | 過去 21 年の天気で完走率と推奨の走り方を出す |
-| 振り返る | 走行ログの読み込みと分析・ドライバー成績 |
-| チームで見る | QR で別の端末からテレメトリを監視 |
-| イベント | 一般向けの展示。10 分の課題・その日のランキング |
-
-日本語 / English 切り替えあり。ハンドルコントローラー・VR に対応。
-
-## 起動
-
-ブラウザで直接 `index.html` を開くのではなく、ローカルのサーバーで開く。
-
-- Windows: `start.bat` をダブルクリック
-- Mac: `start.command` をダブルクリック
-- そのほか: `python3 -m http.server 8000` → http://localhost:8000/
-
-パソコン用ソフト (Electron) を作るときは `desktop/` を参照 (`npm run build`、Windows は `build-windows.bat`)。
-
-## 構成
-
-| 場所 | 中身 |
+| Practice | Beginner tutorials, full race (3,027 km), qualifying & scrutineering (Hidden Valley), sudden-weather practice scenarios, and route previews. Playable as Driver or Energy Management crew. |
+| Strategy | Calculates completion rates and recommended pacing profiles using 21 years of historical weather data. |
+| Review | Imports and analyzes driving logs along with driver performance metrics. |
+| Team View | Monitors live telemetry from separate devices via QR code. |
+| Event | Public exhibition mode featuring a 10-minute challenge and daily leaderboards. |
+Supports Japanese / English language switching, steering wheel controllers, and VR.
+Getting Started
+Open the application via a local HTTP server rather than opening index.html directly in your browser.
+ * Windows: Double-click start.bat
+ * Mac: Double-click start.command
+ * Other: Run python3 -m http.server 8000 and open http://localhost:8000/
+To build the standalone desktop application (Electron), see desktop/ (npm run build, or build-windows.bat on Windows).
+Project Structure
+| Path | Contents |
 |---|---|
-| `index.html`, `js/`, `css/`, `assets/` | サイト本体 |
-| `js/trend-worker.js` | 走行・発電・消費の計算 (ゲームと解析で共通) |
-| `js/data/` | ルート・標高・天気・建物などのデータ (`tools/` で生成) |
-| `js/render/` | 3D 表示 |
-| `analysis/` | コマンドで動かす解析 → [analysis/README.md](analysis/README.md) |
-| `tools/` | データを作り直すスクリプト (Python) |
-| `tests/` | 自動テスト |
-| `desktop/` | パソコン用ソフトのビルド |
-
-## 実車データ (非公開)
-
-実車の諸元・外形・ログは公開しない。次の場所に置き、git には入れない (`.gitignore` 済み)。
-
-- `js/data/vehicle-private.js` — 諸元 (ゲームがそのまま読む)
-- `private/` — 外形・日射計・走行ログ・校正 (`analysis/import_private.py` で取り込む)
-
-ない場合は公開用の値 (`js/data/vehicle-public.js`) で動く。
-
-## テスト
-
-```
+| index.html, js/, css/, assets/ | Core web application |
+| js/trend-worker.js | Driving, solar generation, and power consumption physics (shared by both the simulator and analysis tools) |
+| js/data/ | Route, elevation, weather, and building datasets (generated via tools/) |
+| js/render/ | 3D rendering engine |
+| analysis/ | Command-line analysis scripts → analysis/README.md |
+| tools/ | Python scripts for regenerating datasets |
+| tests/ | Automated test suites |
+| desktop/ | Desktop application build configuration |
+Private Vehicle Data
+Actual vehicle specifications, 3D geometries, and driving logs are kept private. Place them in the following locations, which are excluded from Git (.gitignore):
+ * js/data/vehicle-private.js — Vehicle specifications (loaded directly by the simulator)
+ * private/ — Outer geometry, pyranometer logs, driving logs, and calibration files (imported via analysis/import_private.py)
+If these files are absent, the simulator falls back to public baseline parameters (js/data/vehicle-public.js).
+Testing
 npm install
-npm test                 # ゲーム全体 (約 30 分)
-npm run test:model       # 計算だけ
-npm run test:analysis    # 解析だけ (約 30 秒)
-```
+npm test                 # Full end-to-end simulator suite (~30 min)
+npm run test:model       # Physics and calculation tests only
+npm run test:analysis    # Analysis pipeline tests only (~30 sec)
 
-必要なもの: Node.js 22、Playwright (`npm install` で入る)。解析とデータ生成は Python 3 と numpy。
-push と pull request で GitHub Actions (`.github/workflows/test.yml`) が走る。
-
-## データの出典
-
-| データ | 出典・ライセンス |
+Requirements: Node.js 22 and Playwright (installed via npm install). Running analysis and data generation scripts requires Python 3 and numpy.
+GitHub Actions (.github/workflows/test.yml) runs automatically on every push and pull_request.
+Data Sources & Licenses
+| Dataset | Source & License |
 |---|---|
-| 道路の形・町・道路属性・Hidden Valley の中心線 | © OpenStreetMap contributors (ODbL) |
-| 建物 | Microsoft Global ML Building Footprints (ODbL) |
-| 標高 | Copernicus DEM GLO-30 (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA) |
-| 土地被覆 | ESA WorldCover 10m 2021 v200 (© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0) |
-| 日射 (2015 年〜) | Himawari-8/9 (JMA/JAXA)、Open-Meteo Satellite Radiation API |
-| 気象・日射 (再解析) | ERA5 / ERA5-Land (Copernicus Climate Change Service)、Open-Meteo Historical Weather API (CC BY 4.0) |
-| 気象 (領域再解析、任意) | Bureau of Meteorology BARRA2 / BARRA-C2 (CC BY 4.0) |
-| エアロゾル | AERONET (NASA)。各観測点の PI とスタッフに感謝 |
-| 海岸線 | Natural Earth (public domain) |
-| 空の明るさ | Hosek-Wilkie sky model (BSD 3-Clause) |
-
-データごとの詳細は `js/data/` の各ファイルの先頭と、生成したスクリプト (`tools/`) に書いてある。
-
-## 使っているライブラリ
-
-Three.js・Chart.js・PeerJS・Tailwind CSS・Lucide・Tabler Icons・フォント (BIZ UDPGothic、Chakra Petch)。ライセンスは `assets/licenses/`。
-
-## 注意
-
-- 大会の公式ツールではない。大会名・ロゴの権利はそれぞれの権利者に帰属する。
-- 計算結果は目安。実際の走行判断はチームの責任で行う。
+| Road geometry, towns, road attributes, Hidden Valley centerline | © OpenStreetMap contributors (ODbL) |
+| Building footprints | Microsoft Global ML Building Footprints (ODbL) |
+| Elevation | Copernicus DEM GLO-30 (© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA) |
+| Land cover | ESA WorldCover 10m 2021 v200 (© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0) |
+| Solar irradiance (2015–present) | Himawari-8/9 (JMA/JAXA), Open-Meteo Satellite Radiation API |
+| Weather & irradiance (reanalysis) | ERA5 / ERA5-Land (Copernicus Climate Change Service), Open-Meteo Historical Weather API (CC BY 4.0) |
+| Weather (regional reanalysis, optional) | Bureau of Meteorology BARRA2 / BARRA-C2 (CC BY 4.0) |
+| Aerosols | AERONET (NASA) — thanks to the PIs and staff at each observation site |
+| Coastlines | Natural Earth (public domain) |
+| Sky luminance | Hosek-Wilkie sky model (BSD 3-Clause) |
+Detailed provenance for each dataset is documented in the headers of js/data/ files and their generator scripts in tools/.
+Third-Party Libraries
+Three.js, Chart.js, PeerJS, Tailwind CSS, Lucide, Tabler Icons, and fonts (BIZ UDPGothic, Chakra Petch). License texts are located in assets/licenses/.
+Disclaimer
+ * This is not an official Bridgestone World Solar Challenge tool. All event names and logos belong to their respective trademark owners.
+ * Simulation and analysis outputs are reference estimates only. Actual driving and race strategy decisions remain the sole responsibility of the team.
