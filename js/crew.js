@@ -60,6 +60,7 @@ begin(kind,cp){
  if(kind==="cs") this.timing={started:false};
  this.startEgress();
  const msg= kind==="cs"? "停止枠で停車。降車手順 → 本部テントの計測開始ボタンを押しに走ってください。"
+  : kind==="finish"? "ゴールの停止枠で停車。降車手順 → 左の路肩のゴールボタンを押してください (押した時刻がゴール)。"
   : kind==="camp"? "17:00 停車。降車手順を行ってください。" : "停車。降車手順を行ってください。";
  Radio.push(msg,"チーフ");
  return true;
@@ -93,6 +94,7 @@ update(dtR){
   if(this.permitOK()){ this.st.depart=true; Snd.chime(); Radio.push("発車許可。安全を確認して発車してください。","Event Official"); toast("🟢 発車許可","#34d399"); this.finish(); }
  }
  if(this.phase==="outside") this.walk(dtR);
+ if(typeof Confetti!=="undefined") Confetti.update(dtR);
  this.syncVisual();
  this.pick();
  this.drawUI();
@@ -159,6 +161,8 @@ act(id){
   if(id==="timing"){ if(this.timing&&!this.timing.started){ this.timing.started=true; Engine.st.stopHold=false;
     const min=(Engine.st.hour-this.ctx.t0)*60; Snd.chime(); toast(`⏱ 計測開始 (停車から ${Math.floor(min)}分${Math.round((min%1)*60)}秒)`,"#34d399");
     Radio.push("計測開始。30 分後に発車できます。乗り込みは発車 5 分前から。","Event Official"); } return; }
+  if(id==="goal"){ if(this.ctx&&this.ctx.kind==="finish"&&!Engine.st.finished){ const b=this.goalBtn; if(b){ b.position.y-=0.05; b.material.color.setHex(0x22c55e); }
+    Engine.finishNow(true); } return; }
   if(id==="swap"){ this.swapDriver(); return; }
   if(id.startsWith("chk_")){ if(this.check){ this.check[id.slice(4)]=true; Snd.blip(880,0.05); } return; }
   if(this.PREP.some(p=>p.item===id)){
@@ -172,6 +176,7 @@ act(id){
   if(id==="board"){
    const nx=this.PREP.find(p=>!this.prep[p.item]);
    if(nx){ deny("乗車前に「"+nx.t+"」"); return; }
+   if(this.ctx&&this.ctx.kind==="finish"){ deny(Engine.st.finished? "ゴールしました" : "先にゴールボタンを押す"); return; }
    if(!this.boardOK()){ deny(this.ctx&&this.ctx.kind==="cs"? (this.timing&&this.timing.started? "乗り込めるのは発車 5 分前から" : "先に本部テントで計測開始ボタンを押す") : "乗り込めるのは発車 5 分前から"); return; }
    this.startIngress(); return;
   }
@@ -256,8 +261,16 @@ buildSite(){
  const grp=new THREE.Group(); View.scene.add(grp); this.siteGrp=grp;
  const add=(id,label,mesh,pos)=>{ mesh.position.copy(pos); if(id){ mesh.userData.hot={id,label}; this.siteObjs.push(mesh); } grp.add(mesh); return mesh; };
  const M=c=>{ const m=new THREE.MeshStandardMaterial({color:c,roughness:.6,emissive:0x000000}); m.userData.hl=true; return m; };
- // チームの机 (車の左 3.5 m)
  const base=W(-3.6,0,0), y0=base.y;
+ // ゴール: 左の路肩のボタン台の上に大きな赤いボタン (押した時刻がゴール)
+ if(this.ctx&&this.ctx.kind==="finish"){
+  const sf=View.sOfKm(TOTAL_KM), p=View.roadPoint(sf), q=Scenery.at(View,sf+1,-(p.L+0.9));
+  const btn=add("goal","ゴールボタン",new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.1,24),M(0xd11a1a)),new THREE.Vector3(q.x,q.y+1.15,q.z));
+  add(null,null,new THREE.Mesh(new THREE.CylinderGeometry(.24,.24,.05,24),M(0xf6c400)),new THREE.Vector3(q.x,q.y+1.11,q.z));
+  this.goalBtn=btn; this.timingPos=q; return;
+ }
+ this.goalBtn=null;
+ // チームの机 (車の左 3.5 m)
  add(null,null,new THREE.Mesh(new THREE.BoxGeometry(1.6,.05,.8),M(0xe8e6e0)),new THREE.Vector3(base.x,y0+.75,base.z)).rotation.y=-View.ch;
  for(const [dx,dz] of [[-.7,-.35],[.7,-.35],[-.7,.35],[.7,.35]]){ const q=W(-3.6+dx,0,dz); add(null,null,new THREE.Mesh(new THREE.BoxGeometry(.04,.75,.04),M(0x777777)),new THREE.Vector3(q.x,y0+.375,q.z)); }
  add("helmet","ヘルメット",new THREE.Mesh(new THREE.SphereGeometry(.13,16,12),M(0xf6f6f6)),W(-3.6,.0,-.5).setY(y0+.9));
@@ -373,6 +386,8 @@ drawUI(){
   if(this.ctx&&this.ctx.kind==="cs") h+=`<div style="margin-top:4px">発車まで ${mm(Math.max(0,es.stopTimer))}</div>`; }
  else if(this.phase==="outside"){
   h+=`<b>車外</b> <span style="color:#8b9097">${document.body.classList.contains("touch-on")?"左下のスティックで歩く (いっぱいに倒すと走る) / ドラッグで視点 / 中央の丸を対象に合わせてタップ":"WASD 移動 / Shift 走る / ドラッグ・矢印で視点 / E・クリックで操作"}</span>`;
+  if(this.ctx&&this.ctx.kind==="finish"){ const f=Engine.st.finished; h+=li(f,"左の路肩のゴールボタンを押す (押した時刻がゴール)",!f); if(f) h+=`<div>ゴール Day${Engine.st.finAt.day} ${fmtH(Engine.st.finAt.hour)}</div>`; }
+  else {
   if(this.ctx&&this.ctx.kind==="cs"){
    const t=this.timing; h+=li(t&&t.started,"本部テントまで走って計測開始ボタンを押す",!(t&&t.started));
    if(t&&t.started) h+=`<div>発車まで ${mm(Math.max(0,es.stopTimer))} (乗り込みは残り 5:00 から)</div>`;
@@ -382,11 +397,32 @@ drawUI(){
   const nx=this.PREP.find(p=>!this.prep[p.item]);
   h+=`<div style="margin-top:4px"><b>乗車準備</b></div>`; for(const p of this.PREP) h+=li(this.prep[p.item],p.t,p===nx);
   h+=li(false,this.boardOK()?"車に乗り込む (車体を見て E)":"乗り込みは発車 5 分前から",!nx&&this.boardOK());
+  }
   if(this.ctx&&this.ctx.kind==="camp") h+=`<div style="color:#8b9097">翌朝 ${fmtH(Engine.raceStartHour())} スタート。乗り込みは 5 分前から</div>`;
  }
  if(this.ui.root._h!==h){ this.ui.root._h=h; this.ui.root.innerHTML=h; }
  this.ui.prompt.textContent= this.hover? (document.body.classList.contains("touch-on")?"タップ: ":"E: ")+this.hover.label : "";
 },
+};
+/* ゴールの紙吹雪: ボタンの上から舞い落ちる色紙 (6 秒) */
+const Confetti={
+ pts:null, v:null, t:0,
+ burst(){
+  if(typeof View==="undefined"||!View.scene) return; this.clear();
+  const c=Crew.timingPos||{x:View.car.position.x,y:View.car.position.y,z:View.car.position.z}, N=500, pos=new Float32Array(N*3), col=new Float32Array(N*3), v=new Float32Array(N*3);
+  const pal=[0xc8102e,0xf6c400,0x1f4f9c,0x2e7d4f,0xffffff,0xf97316].map(h=>new THREE.Color(h));
+  for(let i=0;i<N;i++){ const a=Math.random()*6.283, r=Math.random()*1.5; pos[i*3]=c.x+Math.cos(a)*r; pos[i*3+1]=c.y+2.5+Math.random()*1.5; pos[i*3+2]=c.z+Math.sin(a)*r;
+   v[i*3]=Math.cos(a)*(1+Math.random()*3); v[i*3+1]=4+Math.random()*5; v[i*3+2]=Math.sin(a)*(1+Math.random()*3); const k=pal[i%pal.length]; col[i*3]=k.r; col[i*3+1]=k.g; col[i*3+2]=k.b; }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(pos,3)); g.setAttribute("color",new THREE.BufferAttribute(col,3));
+  this.pts=new THREE.Points(g,new THREE.PointsMaterial({size:0.09,vertexColors:true})); this.pts.frustumCulled=false; View.scene.add(this.pts); this.v=v; this.t=0; this.y0=c.y;
+ },
+ update(dt){
+  if(!this.pts) return; this.t+=dt; const p=this.pts.geometry.attributes.position, a=p.array, v=this.v, n=a.length/3, tt=this.t;
+  for(let i=0;i<n;i++){ v[i*3+1]=Math.max(v[i*3+1]-9.8*dt,-0.9-0.5*Math.sin(i)); v[i*3]*=1-1.5*dt; v[i*3+2]*=1-1.5*dt;
+   a[i*3]+=(v[i*3]+Math.sin(tt*3+i)*0.4)*dt; a[i*3+2]+=(v[i*3+2]+Math.cos(tt*2.7+i)*0.4)*dt; a[i*3+1]=Math.max(this.y0+0.01,a[i*3+1]+v[i*3+1]*dt); }
+  p.needsUpdate=true; if(this.t>12) this.clear();
+ },
+ clear(){ if(this.pts){ View.scene.remove(this.pts); this.pts.geometry.dispose(); this.pts.material.dispose(); this.pts=null; } },
 };
 function fmtH(h){ const H=Math.floor(h), M=Math.round((h-H)*60); return `${H}:${String(M).padStart(2,"0")}`; }
 /* ---------- 入力 (視点ドラッグ・クリック操作・E/F キー) ---------- */

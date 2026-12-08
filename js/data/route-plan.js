@@ -82,6 +82,9 @@ const RP_CS=[
  {n:9, name:"Port Augusta",  km:2720.3, open:[4,14,0], close:[6,13,0],  site:"oval",      note:"Central Oval"},
 ];
 const RP_FINISH={km:3026.92, name:"Victoria Park (Adelaide)"};
+/* ゴールへの最後の道: Wakefield Rd から左折して Victoria Park (Adelaide Street Circuit) の中へ入り、ゴールのボタン (3J9C+MG, -34.9308 138.6213) まで。
+ ノート 3026.90 の左折地点 (Wakefield Rd, ラウンドアバウトの約 170 m 西) から南へ約 330 m。曲がり: 半径 R m・角度 deg (左 +)、直線 len m、ゴールの先 after m */
+const RP_FINISH_PARK={town:"Adelaide", turnNote:3026.90, R:11, deg:99, len:318, after:60};
 const RP_START={km:0, name:"State Square (Darwin)"};
 const RP_RULES={
  driverChange:{km:192.0, len:0.25, minutes:5, penaltyMin:10, side:"L", name:"Emerald Springs"},

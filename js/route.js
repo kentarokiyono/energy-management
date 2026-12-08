@@ -85,12 +85,29 @@ towns:[],
 init(){
  if(typeof OSM_TOWNS==="undefined"||!OSM_TOWNS.length) return;
  for(const t of OSM_TOWNS){
+  if(typeof RP_FINISH_PARK!=="undefined"&&t.name===RP_FINISH_PARK.town&&!t._park) this.parkTail(t,RP_FINISH_PARK);
   const D=[0], H=[0], K=[];
   for(let i=0;i<t.prog.length;i+=2){ const L=t.prog[i], k=t.prog[i+1]; K.push(k); D.push(D[D.length-1]+L); H.push(H[H.length-1]+L*k); }
   t.D=D; t.H=H; t.K=K; t.km1=t.km0+t.len/1000;
   this.towns.push(t);
  }
  this.apply();
+},
+/* ゴールの公園へ入る最後の道: 左折地点で OSM の道を切り、左へ曲がって直線でゴールへ (その先 after m まで道を伸ばす)。
+ 左折地点より先の交差道路・信号・ラウンドアバウト・橋・車線構成は捨てる (公園の中は 2 車線の構内路) */
+parkTail(t,F){
+ const dT=(F.turnNote-t.km0)*1000, out=[]; let d=0;
+ for(let i=0;i<t.prog.length;i+=2){ const L=t.prog[i], k=t.prog[i+1]; if(d>=dT) break; const l=Math.min(L,dT-d); if(l>0) out.push(+l.toFixed(3),k); d+=L; }
+ let hT=0; for(let i=0;i<out.length;i+=2) hT+=out[i]*out[i+1];
+ t.man=Object.assign({},t.man,{[String(F.turnNote)]:[F.turnNote,+hT.toFixed(4)]});   // 左折地点はノートの km のまま (ゴールの km 写像で引き伸ばされないように)
+ const arc=F.R*F.deg*Math.PI/180;
+ out.push(+arc.toFixed(3),-1/F.R, F.len,0, F.after,0);
+ const kT=F.turnNote;
+ t.prog=out; t.len=dT+arc+F.len+F.after; t.finish=+(kT+(arc+F.len)/1000).toFixed(4); t._park=true;
+ const cut=kT-0.004;
+ t.arms=(t.arms||[]).filter(a=>a[0]<cut); t.sig=(t.sig||[]).filter(k=>k<cut); t.ped=(t.ped||[]).filter(k=>k<cut); t.rab=(t.rab||[]).filter(k=>k<cut);
+ t.rabs=(t.rabs||[]).filter(r=>r.ks[0][0]<cut); t.bridges=(t.bridges||[]).filter(b=>b[0]<cut);
+ t.prof=(t.prof||[]).filter(g=>g[0]<cut).map(g=>[g[0],Math.min(g[1],cut),g[2],g[3]]);
 },
 townAt(km){ for(const t of this.towns) if(km>=t.km0&&km<=t.km1) return t; return null; },
 /* 道路断面: L=左端(自車線側, 正の値) / m1=中央分離帯の右端 (分離帯は 0..m1) / R=右端 / ow=対向車線なし

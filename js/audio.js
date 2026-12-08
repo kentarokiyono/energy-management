@@ -162,6 +162,12 @@ const Snd={
  click(){ this.burst(3200,6,0.018,0.25); this.tone(1800,0.02,0.05); },
  relay(on){ this.burst(on?2600:1900,9,on?0.012:0.009,on?0.22:0.12); this.burst(on?600:450,3,0.02,on?0.08:0.05); },
  radioBeep(){ if(!this.started) return; this.burst(1600,0.9,0.09,0.22); setTimeout(()=>this.tone(1250,0.05,0.06),95); },
+ /* ゴールの歓声: ざわめき (帯域を絞った雑音) が膨らんで消える + 拍手 */
+ cheer(){ if(!this.started) return; const c=this.ctx, t=c.currentTime, src=c.createBufferSource(); src.buffer=this.chBuf||(this.chBuf=this.noiseBuf(6));
+  const bp=c.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=950; bp.Q.value=0.6; const g=c.createGain();
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.22,t+0.7); g.gain.setValueAtTime(0.22,t+2.6); g.gain.exponentialRampToValueAtTime(0.0001,t+5.8);
+  src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t); src.stop(t+6);
+  for(let i=0;i<70;i++) setTimeout(()=>this.burst(1500+Math.random()*1800,2.5,0.025,0.06+Math.random()*0.05,this.master),Math.random()*4500); },
  chime(){ for(const [f,t] of [[784,0],[1046,0.13]]) setTimeout(()=>{ this.tone(f,0.55,0.16); this.tone(f*4,0.08,0.03); },t*1000); },
  alarm(){ for(let i=0;i<2;i++) setTimeout(()=>{ this.tone(880,0.13,0.17,"triangle"); setTimeout(()=>this.tone(660,0.16,0.17,"triangle"),150); },i*340); },
  thump(k=1){ if(!this.started) return; const c=this.ctx, o=c.createOscillator(), t=c.currentTime; o.type="sine"; o.frequency.setValueAtTime(110,t); o.frequency.exponentialRampToValueAtTime(42,t+0.12);

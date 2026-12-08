@@ -261,8 +261,8 @@ rows.push(["", "ソーラーフィニッシュの権利を失いました。"]);
 rows.push(["到達距離", es.km.toFixed(0)+" km"]);
 } else {
 title.textContent="🏆 VICTORIA PARK FINISH!";
-const h=Math.floor(es.hour), m=Math.floor(es.hour%1*60);
-rows.push(["ゴール", `Day${es.day} ${h}:${String(m).padStart(2,"0")}`]);
+const fa=es.finAt||{day:es.day,hour:es.hour}, h=Math.floor(fa.hour), m=Math.floor(fa.hour%1*60), sec=Math.floor(fa.hour*3600%60);
+rows.push(["ゴール", `Day${fa.day} ${h}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`]);
 rows.push(["実走行時間", es.drivingHours.toFixed(1)+" h"]);
 rows.push(["平均速度", (TOTAL_KM/Math.max(es.drivingHours,0.1)).toFixed(1)+" km/h"]);
 rows.push(["総消費", (es.whUsed/1000).toFixed(1)+" kWh / "+es.ahUsed.toFixed(1)+" Ah"]);

@@ -502,7 +502,12 @@ Radio.push(`Day${s.day} スタート!${s.morningPenaltyMin>0?`(延長ペナル�
 s.morningPenaltyMin=0;
 }
 }
-if(s.km>=TOTAL_KM && !s.finished){ s.finished=true; showResult(); }
+// ゴール: 乗降手順ありなら停止枠で止まって降り、ボタンを押した時刻がゴール。手順なし (試験・イベント等) は着いた時点でゴール
+if(!s.finished&&!s.finPending){
+ const crew=P.mode==="race"&&typeof Crew!=="undefined"&&Crew.on()&&!s.lesson&&!Test.active;
+ if(!crew){ if(s.km>=TOTAL_KM){ this.finishNow(); } }
+ else if(s.km>=TOTAL_KM-0.012&&s.v<0.3){ s.finPending=true; s.v=0; s.throttleSet=0; Crew.begin("finish"); }
+}
 },
 radioLogic(dtS){
 const s=this.st;
@@ -589,6 +594,17 @@ trailerTo(c,reason){
  if(target>RP_RULES.driverChange.km) s.dcDone=true;
  if(typeof View!=="undefined"&&View.scene){ View.resetRoad(); }
  setTimeout(()=>{ s.trailering=false; },50);
+},
+/* ゴールの確定 (ボタンを押した / 手順なしで着いた)。演出のあとに結果画面 */
+finishNow(byButton){
+ const s=this.st; if(s.finished) return;
+ s.finished=true; s.finAt={day:s.day,hour:s.hour}; s.v=0; s.throttleSet=0;
+ if(!byButton){ showResult(); return; }
+ Snd.chime(); if(Snd.cheer) Snd.cheer();
+ Radio.push(`ゴール!Day${s.day} ${fmtH(s.hour)}。Darwin から ${TOTAL_KM.toFixed(0)} km、おつかれさまでした!`,"Event Official");
+ toast("🏁 FINISH!","#34d399");
+ if(typeof Confetti!=="undefined") Confetti.burst();
+ setTimeout(()=>{ if(Engine.st!==s) return; if(typeof Crew!=="undefined"){ Crew.hideUI(); document.body.classList.remove("walking"); } showResult(); },6000);
 },
 beginCS(cp,missed){
 const s=this.st;

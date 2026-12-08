@@ -13,7 +13,8 @@ warpOff(p,off){ const W=5; if(off<=-W+0.01) return off-((p.L||W)-W); if(off>=W-0
 /* 橋の下の川・海 (建物・電柱を置かない範囲) */
 waterSite(view,s,lat){ const km=view.kmOfS(s); return Math.abs(lat)<190&&Route.real(km)&&[-0.015,0,0.015].some(d=>OsmRoute.waterAt(km+d)); },
 /* CS の会場のまわり (テント・駐車・ロードハウスを置く所) には町の家を建てない */
-csZone(km,lat){ for(const c of RP_CS){ const osm=OsmRoute.townAt(c.km); if(Math.abs(km-c.km)<(osm?0.07:0.2)&&Math.abs(lat)<(osm?32:62)) return true;
+csZone(km,lat){ if(typeof RP_FINISH_PARK!=="undefined"&&km>RP_FINISH_PARK.turnNote+0.01&&Math.abs(lat)<150) return true;   /* 公園 (ゴール) の中 */
+ for(const c of RP_CS){ const osm=OsmRoute.townAt(c.km); if(Math.abs(km-c.km)<(osm?0.07:0.2)&&Math.abs(lat)<(osm?32:62)) return true;
   if((c.site==="park"||c.site==="oval")&&Math.abs(km-c.km)<0.1&&lat>0&&lat<92) return true; }   /* 芝のオーバルの上にも建てない */
  return false; },
 pavedSite(view,s,lat){
@@ -1215,21 +1216,41 @@ sites(ctx){
   for(let k=0;k<10;k++){ const t=this.at(view,s0-20-k*14,(k%2?1:-1)*4); PR.solarCar(bs,t.x,t.y,t.z,-t.h+Math.PI,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,0xf97316,0x1f5f9b,0xc0392b])); }
   for(let k=0;k<8;k++){ const t=this.at(view,s0-180+k*22,(k%2?1:-1)*20); PR.palm(bs,t.x,t.y,t.z,0.9); }
  }
- // ゴール: Victoria Park (Adelaide) のステージングエリア
- const fk=RP_FINISH.km;
- if(fk>=kmA-0.15&&fk<kmB){
-  const sf=sAt(fk);
-  if(sf>=ctx.s0-200&&sf<ctx.s1){
-   this.padRibbon(ctx,sf-120,sf+160,-40,40,0x7f9348,0.006);
-   this.padRibbon(ctx,sf-10,sf+120,-14,14,0x8d8b85);
-   this.banner(ctx,sf,0,18,"FINISH — VICTORIA PARK","#111111","#ffffff",5.6);
-   for(let k=0;k<12;k++){ const t=this.at(view,sf+12,-7+k*1.3); bs.get("solid").add(tpl("box"),M4(t.x,t.y+0.016,t.z,1.3,0.01,0.6,-t.h),linCol(k%2?0x111111:0xffffff)); }
-   this.crowd(ctx,sf+30,-18,50,80,[0xffffff,0xc8102e,0x1f4f9c,0xf6c400,0x2e7d4f,0xf97316]);
-   this.crowd(ctx,sf+30,18,50,80,[0xffffff,0xc8102e,0x1f4f9c,0xf6c400,0x2e7d4f,0xf97316]);
-   for(let k=0;k<14;k++){ const t=this.at(view,sf+40+(k>>1)*18,(k%2?1:-1)*26);
-    for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]) bs.get("solid").add(tpl("cyl5"),M4(t.x+u*2.9,t.y,t.z+v*2.9,0.05,2.6,0.05),linCol(0x8a8d90));
+ // ゴール: Victoria Park (Adelaide Street Circuit) の構内。左折後の構内路の両側にコンクリート壁と金網、
+ // ゴールのアーチ・チェッカーの線・停止枠、左の路肩にゴールのボタン台 (降りて押す)、その先は撤収エリア (テント・車列) で道が終わる
+ const fk=RP_FINISH.km, FP=typeof RP_FINISH_PARK!=="undefined"? RP_FINISH_PARK : null;
+ if(fk>=kmA-0.5&&fk<kmB+0.5){
+  const sf=sAt(fk), sT=FP? sAt(FP.turnNote)+FP.R*FP.deg*Math.PI/180+6 : sf-200, sE=sf+(FP?FP.after:60), S=bs.get("solid");
+  if(sE>=ctx.s0-10&&sT<ctx.s1){
+   const a0=Math.max(sT,ctx.s0), a1=Math.min(sE,ctx.s1);
+   // 壁 (2.5 m ごと) と金網の柱・網
+   for(let s=Math.ceil(a0/2.5)*2.5;s<a1;s+=2.5){ for(const sd of [-1,1]){ const p=this.at(view,s,0), lat=sd*((sd>0?p.R:p.L)+1.2), q=this.at(view,s+1.25,lat);
+     S.add(tpl("box"),M4(q.x,q.y,q.z,0.5,0.9,2.45,-q.h),linCol(0xd9d6cf));
+     if(Math.round(s/2.5)%2===0) S.add(tpl("box"),M4(q.x+q.nx*sd*0.3,q.y+0.9,q.z+q.nz*sd*0.3,0.06,2.6,0.06,-q.h),linCol(0x6d7176));
+     S.add(tpl("box"),M4(q.x+q.nx*sd*0.3,q.y+2.2,q.z+q.nz*sd*0.3,0.02,2.4,2.5,-q.h),linCol(0x9aa0a6)); } }
+   // 縁石 (赤白)
+   for(let s=Math.ceil(a0/2)*2;s<a1;s+=2){ for(const sd of [-1,1]){ const p=this.at(view,s,0), q=this.at(view,s+1,sd*((sd>0?p.R:p.L)+0.35)); S.add(tpl("box"),M4(q.x,q.y+0.02,q.z,0.7,0.05,2,-q.h),linCol(Math.round(s/2)%2?0xc8102e:0xf4f4f0)); } }
+  }
+  if(sf>=ctx.s0-80&&sf<ctx.s1+80){
+   this.padRibbon(ctx,sf-60,sE-0.5,-70,70,0x6f8f45,0.004);
+   this.banner(ctx,sf-14,0,16,"FINISH — ADELAIDE","#111111","#ffffff",5.2);
+   for(let k=0;k<16;k++){ const t=this.at(view,sf-14,-4.5+k*0.6); S.add(tpl("box"),M4(t.x,t.y+0.016,t.z,0.6,0.01,0.6,-t.h),linCol(k%2?0x111111:0xffffff));
+    const u=this.at(view,sf-13.4,-4.5+k*0.6); S.add(tpl("box"),M4(u.x,u.y+0.016,u.z,0.6,0.01,0.6,-u.h),linCol(k%2?0xffffff:0x111111)); }
+   // 停止枠 (左車線, ゴールのボタンの横)
+   { const p=this.at(view,sf,0), w=p.L-0.6, c=-p.L/2;
+    for(const [ds,lt,len,wd] of [[-4,c,0.15,w],[4,c,0.15,w],[0,c-w/2,8,0.15],[0,c+w/2,8,0.15]]){ const q=this.at(view,sf+ds,lt); S.add(tpl("box"),M4(q.x,q.y+0.018,q.z,wd,0.01,len,-q.h),linCol(0xf6c400)); } }
+   // ゴールのボタン台 (左の路肩) と案内板
+   { const p=this.at(view,sf,0), q=this.at(view,sf+1,-(p.L+0.9)); S.add(tpl("box"),M4(q.x,q.y+0.55,q.z,0.6,1.1,0.6,-q.h),linCol(0x2b2f36));
+    this.signMesh(ctx,{x:q.x+q.nx*-0.8,z:q.z+q.nz*-0.8,y:q.y,h:q.h,nx:q.nx,nz:q.nz},"green","FINISH BUTTON",1.6,0.45,1.9); }
+   // 観客 (壁の外) と撤収エリアのテント・車列
+   this.crowd(ctx,sf-25,-12,40,30,[0xffffff,0xc8102e,0x1f4f9c,0xf6c400,0x2e7d4f,0xf97316]);
+   this.crowd(ctx,sf-25,12,40,30,[0xffffff,0xc8102e,0x1f4f9c,0xf6c400,0x2e7d4f,0xf97316]);
+   for(let k=0;k<12;k++){ const t=this.at(view,sf+18+(k>>1)*6,(k&1?1:-1)*(16+(k>>2)*0));
+    for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]) S.add(tpl("cyl5"),M4(t.x+u*2.9,t.y,t.z+v*2.9,0.05,2.6,0.05),linCol(0x8a8d90));
     bs.get("solidDS").add(tpl("hiproof"),M4(t.x,t.y+2.6,t.z,6,0.9,6,-t.h),linCol(rndPick([0xffffff,0xf97316,0x1f5f9b,0xc0392b,0x2e7d4f]))); }
-   for(let k=0;k<20;k++){ const t=this.at(view,sf+rndr(-100,150),(rnd()<0.5?-1:1)*rndr(45,90)); PR.tree(bs,t.x,t.y,t.z,"redgum"); }
+   for(let l=-7;l<=7;l+=2.5){ const q=this.at(view,sE-1.5,l); S.add(tpl("box"),M4(q.x,q.y,q.z,2.45,0.9,0.5,-q.h),linCol(0xd9d6cf)); }   // 道の終わりの壁
+   for(let k=0;k<8;k++){ const t=this.at(view,sE-8-k*6,(k%2?1:-1)*24); PR.solarCar(bs,t.x,t.y,t.z,-t.h+Math.PI,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,0xf97316,0x1f5f9b,0xc0392b])); }
+   for(let k=0;k<24;k++){ const t=this.at(view,sf+rndr(-250,FP?FP.after-2:50),(rnd()<0.5?-1:1)*rndr(32,90)); PR.tree(bs,t.x,t.y,t.z,"redgum"); }
   }
  }
 },
