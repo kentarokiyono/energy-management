@@ -189,7 +189,7 @@ const Ana={
  build(){
   if(this.built) return; this.built=true;
   const el=document.createElement("div"); el.id="ana"; el.innerHTML=`
-  <div class="ana-top"><img src="assets/img/logo.svg" class="logo" width="54" alt=""><span class="ana-ttl">RUN ANALYSIS</span><div class="seg ana-cat" id="ana-cat"><button data-c="race">本戦</button><button data-c="hv">ヒドゥンバレー</button><button data-c="trend">傾向</button></div>
+  <div class="ana-top"><img src="assets/img/logo.svg" class="logo" width="54" alt=""><span class="ana-ttl">RUN ANALYSIS</span><div class="seg ana-cat" id="ana-cat"><button data-c="race">本戦</button><button data-c="hv">ヒドゥンバレー</button><button data-c="trend">傾向</button><button data-c="mpc">MPC</button></div>
    <span class="lb">走行</span><select id="ana-run"></select><button class="btn ana-sm ana-ico" id="ana-edit" title="名前・日付を編集">${ic("edit")}</button><button class="btn ana-sm ana-ico" id="ana-del" title="この走行を削除">${ic("trash")}</button>
    <span class="lb">比較</span><select id="ana-cmp"></select>
    <button class="btn ana-sm" id="ana-demo" title="お試し用のデモ走行を追加">${ic("play")}デモ</button><button class="btn ana-sm" id="ana-ai" title="この走行について AI に質問 (設定で ON にした端末だけ)" onclick="Ana.aiOpen()">${ic("chat")}AI に聞く</button>
@@ -274,8 +274,8 @@ const Ana={
   if(!this.runs.length&&!this.emptied&&!off) this.addDemo();
   if(this.cur>=this.runs.length) this.cur=0;
   // 開いたときの分類: 予選・車検モードから開いたらヒドゥンバレー、それ以外は前回の分類
-  let c=null; try{ c=localStorage.getItem("bwsc_ana_cat"); }catch(e){} if(P.mode==="test"&&!P.event) c="hv"; else if(live) c="race"; if(want==="race"||want==="hv"||want==="trend") c=want;
-  this.cat= c==="hv"||c==="trend"? c : "race";
+  let c=null; try{ c=localStorage.getItem("bwsc_ana_cat"); }catch(e){} if(P.mode==="test"&&!P.event) c="hv"; else if(live) c="race"; if(want==="race"||want==="hv"||want==="trend"||want==="mpc") c=want;
+  this.cat= c==="hv"||c==="trend"||c==="mpc"? c : "race";
   if(this.cat==="hv"&&!this.inCat("hv").length){ let off=false; try{ off=localStorage.getItem("bwsc_ana_nodemo_hv")==="1"; }catch(e){} if(!off&&typeof HVA!=="undefined") this.runs.push(HVA.demo()); }
   const L=this.inCat(); if(!L.some(([,i])=>i===this.cur)) this.cur= L.length? L[L.length-1][1] : -1;
   if(live&&this.cat==="race"){ const i=this.runs.findIndex(r=>r.id===live.id); if(i>=0) this.cur=i; }
@@ -334,10 +334,12 @@ const Ana={
  },
  /* データの分類: 本戦 (レースの走行ログ・CSV・デモ) / ヒドゥンバレー (予選・車検モード) */
  catOf(r){ return r&&r.kind==="hv"? "hv" : "race"; },
+ loadMPC(){ if(typeof MPCV!=="undefined") return Promise.resolve(); if(this._mpcP) return this._mpcP;
+  return this._mpcP=new Promise((res,rej)=>{ const s=document.createElement("script"); s.src="js/ui/mpc-view.js?v="+TrendLoad.ver(); s.onload=()=>res(); s.onerror=()=>{ this._mpcP=null; rej(new Error("MPC の画面を読み込めません")); }; document.head.appendChild(s); }); },
  inCat(c){ return this.runs.map((r,i)=>[r,i]).filter(([r])=>this.catOf(r)===(c||this.cat)); },
  /* ヒドゥンバレーのデモ (10 周) */
  addHVDemo(){ if(typeof HVA==="undefined") return; let i=this.runs.findIndex(r=>r.id==="hv-demo"); if(i<0){ this.runs.push(HVA.demo()); i=this.runs.length-1; } this.cur=i; this.cat="hv"; this.render(); toast("デモ走行 (10 周) を追加しました","#34d399"); },
- setCat(c){ if(c!=="race"&&c!=="hv"&&c!=="trend") return; if(this.runs[this.cur]&&this.catOf(this.runs[this.cur])===this.cat) this.curBy[this.cat]=this.runs[this.cur].id;
+ setCat(c){ if(c!=="race"&&c!=="hv"&&c!=="trend"&&c!=="mpc") return; if(this.runs[this.cur]&&this.catOf(this.runs[this.cur])===this.cat) this.curBy[this.cat]=this.runs[this.cur].id;
   this.cat=c; try{ localStorage.setItem("bwsc_ana_cat",c); }catch(e){}
   if(c==="hv"&&!this.inCat("hv").length){ let off=false; try{ off=localStorage.getItem("bwsc_ana_nodemo_hv")==="1"; }catch(e){} if(!off&&typeof HVA!=="undefined") this.runs.push(HVA.demo()); }   // 走行が無いときはデモを出す
   const L=this.inCat(c), keep=L.find(([r])=>r.id===this.curBy[c]); this.cur= keep? keep[1] : L.length? L[L.length-1][1] : -1;
@@ -379,6 +381,10 @@ const Ana={
   document.getElementById("ana-empty").textContent= this.cat==="hv"? "ヒドゥンバレーの走行がありません。予選・車検モードで走ると、自動で記録されます。" : "本戦の走行ログがありません。レースモードで走るか、CSV を読み込むか、デモを追加してください。";
   for(const id of ["ana-edit","ana-del"]) document.getElementById(id).disabled=!run;
   this.playUI();
+  document.getElementById("ana").classList.toggle("cat-mpc",this.cat==="mpc");
+  if(this.cat==="mpc"){ this.stopPlay(); if(typeof HVA!=="undefined") HVA.hide(); if(typeof Trend!=="undefined") Trend.hide(); document.getElementById("ana").classList.remove("cat-trend");
+   this.loadMPC().then(()=>{ if(this.cat==="mpc") MPCV.render(); }).catch(e=>toast(e.message,"#ef4444")); return; }   // MPC の判断を見る画面 (開いたときに読み込む)
+  if(typeof MPCV!=="undefined") MPCV.hide();
   if(this.cat==="trend"){ this.stopPlay(); if(typeof HVA!=="undefined") HVA.hide(); document.getElementById("ana").classList.add("cat-trend");
    if(typeof Trend==="undefined"||!Trend.calibrate){ TrendLoad.load().then(()=>{ if(this.cat==="trend") Trend.render(); }).catch(e=>toast(e.message,"#ef4444")); } else Trend.render(); return; }   // 傾向の画面は開いたときに読み込む
   document.getElementById("ana").classList.remove("cat-trend"); if(typeof Trend!=="undefined") Trend.hide();

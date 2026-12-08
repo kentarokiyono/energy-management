@@ -5,41 +5,67 @@
   戦略 F (analysis/strat-f.js: 完全予知) と同じ解き方を、予報の天気で使う。実戦で使える情報だけで決める
  使い方: node analysis/strat-mpc.js --ctx ctx.json --pol st.json --cis 12,40,... [--every 250] [--block 20] [--k 20]
          [--speeds 35:105:10] [--extra 0,15,30] [--floor 0.03] [--refine 0] [--known-stops 0] [--threads T] [--out FILE]
-         [--step 25 --soc-dev 0.03 --t-dev 15] [--day 1] [--fc-k 0.95]
+         [--step 25 --soc-dev 0.03 --t-dev 15] [--day 1] [--fc-k 0.95] [--trace FILE]
   計画に使う天気: その朝の予報 (条件の fcM[その日]: 傾向タブと同じ予報のずれ)。分からないもの (トラブル停車・運用のロス・暴風雨・後半の悪化) は計画では無し
    (風・突風は天気データのまま。予報のずれは日射だけ: 既存の走り方の先読みと同じ前提)
   計画が立たない (どの速度でも完走できない見込み) ときは、既存の走り方 (--pol) で次の地点まで走る
   --floor: 計画で守る電池の下限 (予報のずれへの余裕)
   決め直しのきっかけ: --every km ごと・--day 1 で毎朝 (その日の予報)・--step km ごとに計画の見込みと比べ、電池が --soc-dev (割合) 以上か時刻が --t-dev 分以上遅れたら
   --fc-k: 計画の日射を予報 × この倍率にする (予報のずれへの保守的な見込み)
-  --known-stops 1: トラブル停車・運用のロスを計画でも知っている (上限の目安。実戦では分からない) */
+  --known-stops 1: トラブル停車・運用のロスを計画でも知っている (上限の目安。実戦では分からない)
+  --trace FILE: --cis の最初の 1 条件だけを解き、判断の記録 (決め直しごとの計画・見込み・理由、MPC・既存・F の走行、予報と実際の天気) を FILE へ (分析画面の MPC タブで読む)
+   記録には解き直し用に計算の設定 (車両の値を含む ctx) と条件を入れる。公開しないこと (--trace-ctx 0 で入れない: 解き直しはできない) */
 const fs=require("fs"), os=require("os"), { Worker, isMainThread, parentPort, workerData }=require("worker_threads"), E=require("./engine"), F=require("./strat-f");
 const A={}; for(let i=2;i<process.argv.length;i++){ const a=process.argv[i]; if(a.startsWith("--")){ A[a.slice(2)]=process.argv[i+1]; i++; } }
 const rng=(s)=>{ const o=new Set(); for(const q of s.split(",")){ const [a,b,c]=q.split(":").map(Number); if(b==null) o.add(a); else for(let x=a;x<=b+1e-9;x+=c) o.add(+x.toFixed(3)); } return [...o].sort((x,y)=>x-y); };   /* "50:80:5,90,100" */
 /* 計画用の条件: 実際の天気の倍率の代わりに、その朝 (iss 日目) の予報 */
 function planCond(cd,iss,known,fk){ const f=cd.fcM[Math.min(6,iss)], dk=cd.dayK.map((k,d)=> d<iss? k : f[d]*(fk||1));
  return {...cd,dayK:dk,fcM:cd.fcM.map(()=>dk.slice()),fcDayK:dk.slice(),trb:known? cd.trb : null,storm:null,late:0,_c:undefined,_a:undefined}; }
+/* 記録を間引く: [km, 時刻 (h), 電池 %, 速度] を 2 km か 15 分ごと (停車の前後は残す) */
+function thin(tr){ const o=[]; let L=null; for(let i=0;i<(tr||[]).length;i++){ const p=tr[i], last=i===tr.length-1;
+  if(!L||last||p[0]-L[0]>=2||p[1]-L[1]>=0.25||(p[3]===0)!==(L[3]===0)){ L=[p[0],p[1],p[2],p[3]]; o.push(L); } } return o; }
 /* 決め直し: 定期 (--every km)・その日の朝の予報 (--day 1)・計画からのずれ (--soc-dev 電池の割合, --t-dev 分。--step km ごとに確かめる) */
-function mpc(e,cd,base,pol,o){ const C=e.C, B=o.block, S=o.step||o.every; let st=null, km=0, nPlan=0, nFall=0, nTrig=0, t0=Date.now(), last=null, plan=null, kmPlan=-1e9, trig=false;
+function mpc(e,cd,base,pol,o,T){ const C=e.C, B=o.block, S=o.step||o.every; let st=null, km=0, nPlan=0, nFall=0, nTrig=0, t0=Date.now(), last=null, plan=null, kmPlan=-1e9, trig=false, why="出発";
  while(true){ const iss=st? Math.floor(st.abs/24) : 0;
+  if(plan&&!trig) why= o.day&&plan.iss!==iss? "朝の予報" : km-kmPlan>=o.every-1e-6? "定期" : why;
   const due=!plan||trig||km-kmPlan>=o.every-1e-6||(o.day&&plan.iss!==iss);
-  if(due){ const cp=planCond(cd,iss,o.known,o.fk), p=F.solve(e,cp,base,{...o,seeds:[],start:st,j0:Math.floor((km+1e-6)/B)}); nPlan++; if(!p.ok) nFall++;
-   plan={p,cp,st0:st,iss}; kmPlan=km; trig=false; }
+  if(due){ const cp=planCond(cd,iss,o.known,o.fk), j0=Math.floor((km+1e-6)/B), p=F.solve(e,cp,base,{...o,seeds:[],start:st,j0}); nPlan++; if(!p.ok) nFall++;
+   plan={p,cp,st0:st,iss}; kmPlan=km; trig=false;
+   if(T){ const d={abs:st?st.abs:null,km,soc:st?st.soc:null,why,ok:!!p.ok,iss,fc:cp.dayK.map(x=>+x.toFixed(3)),st:st?{...st}:null};
+    if(p.ok){ const ex=[]; for(const k in p.extra) ex[k]=p.extra[k]; const q=e.run(cp,{...base,sp:p.spFull,spStep:B,csExtraArr:ex,start:st},true);
+     Object.assign(d,{fin:p.fin,j0,sp:p.spFull.slice(j0,Math.ceil(C.total/B)),extra:p.extra,pred:thin(q.trace)}); }
+    T.dec.push(d); } }
   const kmNext=Math.floor((km+1e-6)/S+1)*S, uk=kmNext>=C.total-1e-6? null : kmNext, p=plan.p;
-  let r; if(p.ok){ const ex=[]; for(const k in p.extra) ex[k]=p.extra[k]; r=e.run(cd,{...base,sp:p.spFull,spStep:B,csExtraArr:ex,start:st,untilKm:uk},false);
+  let r; if(p.ok){ const ex=[]; for(const k in p.extra) ex[k]=p.extra[k]; r=e.run(cd,{...base,sp:p.spFull,spStep:B,csExtraArr:ex,start:st,untilKm:uk},!!T);
    if(r.part&&(o.socDev||o.tDev)){ const q=e.run(plan.cp,{...base,sp:p.spFull,spStep:B,csExtraArr:ex,start:plan.st0,untilKm:uk},false);
-    if(!q.part|| (o.socDev&&Math.abs(r.state.soc-q.state.soc)>o.socDev) || (o.tDev&&(r.state.abs-q.state.abs)*60>o.tDev)){ trig=true; nTrig++; } } }
-  else r=e.run(cd,{...pol,start:st,untilKm:uk},false);
+    if(!q.part|| (o.socDev&&Math.abs(r.state.soc-q.state.soc)>o.socDev) || (o.tDev&&(r.state.abs-q.state.abs)*60>o.tDev)){ trig=true; nTrig++;
+     const dS=(r.state.soc-q.state.soc)*100, dT=(r.state.abs-q.state.abs)*60; why= !q.part? "見込みでは止まる" : o.socDev&&Math.abs(dS)>o.socDev*100? `電池のずれ ${dS>0?"+":""}${dS.toFixed(1)} %` : `遅れ ${dT.toFixed(0)} 分`; } } }
+  else r=e.run(cd,{...pol,start:st,untilKm:uk},!!T);
+  if(T&&r.trace) T.mpc.push(...r.trace);
   last=r; if(!r.part) break; st=r.state; km=st.km; }
  return {ok:last.ok,fin:last.ok?last.fin:null,km:last.km,why:last.why||"",minSoc:last.minSoc,nPlan,nFall,nTrig,sec:(Date.now()-t0)/1000}; }
 if(!isMainThread){ const w=workerData, e=E.load({ctx:w.ctx}), res=[];
  for(const ci of w.cis){ const cd=e.cond(ci), b=e.run(e.cond(ci),w.pol,false), m=mpc(e,cd,w.base,w.pol,w.o);
   res.push({ci,year:cd.year,base:{ok:b.ok,fin:b.ok?b.fin:null,km:b.km,why:b.why},...m}); parentPort.postMessage({t:"one"}); }
  parentPort.postMessage({t:"done",res}); return; }
-if(!A.ctx||!A.pol||!A.cis){ console.log(fs.readFileSync(__filename,"utf8").split("\n").slice(2,15).join("\n")); process.exit(1); }
+function OPT(){ return {every:+A.every||250,block:+A.block||20,k:+A.k||20,speeds:rng(A.speeds||"35:105:10"),extra:(A.extra||"0,15,30").split(",").map(Number),floor:A.floor!=null?+A.floor:0.03,refine:A.refine==="1",known:A["known-stops"]==="1",step:+A.step||0,day:A.day==="1",socDev:+A["soc-dev"]||0,tDev:+A["t-dev"]||0,fk:+A["fc-k"]||1}; }
+/* 1 条件の判断の記録 (分析画面の MPC タブ用) */
+function traceOne(pol,base,o){ const e=E.load({ctx:A.ctx}), ci=+A.cis.split(",")[0], cd=e.cond(ci), T={dec:[],mpc:[]};
+ process.stderr.write(`判断の記録: 条件 ${ci}\n`);
+ const m=mpc(e,cd,base,pol,o,T), b=e.run(e.cond(ci),pol,true);
+ const fs0=F.solve(e,e.cond(ci),base,{...o,seeds:[],start:null,j0:0}); let f=null;
+ if(fs0.ok){ const ex=[]; for(const k in fs0.extra) ex[k]=fs0.extra[k]; f=e.run(e.cond(ci),{...base,sp:fs0.spFull,spStep:o.block,csExtraArr:ex},true); }
+ const t0=T.mpc.length? T.mpc[0][1] : 8; for(const d of T.dec){ if(d.abs==null) d.abs=t0; if(d.soc==null) d.soc=1; d.soc=+(d.soc*100).toFixed(1); }
+ const res=r=>r? {ok:!!r.ok,fin:r.ok?r.fin:null,km:+r.km.toFixed(1),why:r.why||"",trace:thin(r.trace)} : null;
+ const out={kind:"bwsc-mpc-trace",v:1,ci,year:cd.year,total:e.C.total,cs:e.C.cs.map(c=>+c.km.toFixed(1)),block:o.block,o,
+  wx:{act:cd.dayK.map(x=>+x.toFixed(3)),fc:cd.fcM.map(r=>r.map(x=>+x.toFixed(3)))},
+  cond:(({_c,_a,...c})=>c)(e.cond(ci)),base,ctx:A["trace-ctx"]==="0"? null : e.S.ctx,
+  mpc:{ok:m.ok,fin:m.fin,km:+m.km.toFixed(1),why:m.why,nPlan:m.nPlan,nTrig:m.nTrig,trace:thin(T.mpc)},b0:res(b),f:res(f),dec:T.dec};
+ fs.writeFileSync(A.trace,JSON.stringify(out)); process.stderr.write(`→ ${A.trace} (決め直し ${T.dec.length} 回・${m.ok?"完走":"未完走"})\n`); }
+if(!A.ctx||!A.pol||!A.cis){ console.log(fs.readFileSync(__filename,"utf8").split("\n").slice(2,16).join("\n")); process.exit(1); }
 (async()=>{
  const pol=JSON.parse(fs.readFileSync(A.pol,"utf8")).levels[0].pol, base={...pol,fxGustStop:true};
- const o={every:+A.every||250,block:+A.block||20,k:+A.k||20,speeds:rng(A.speeds||"35:105:10"),extra:(A.extra||"0,15,30").split(",").map(Number),floor:A.floor!=null?+A.floor:0.03,refine:A.refine==="1",known:A["known-stops"]==="1",step:+A.step||0,day:A.day==="1",socDev:+A["soc-dev"]||0,tDev:+A["t-dev"]||0,fk:+A["fc-k"]||1};
+ const o=OPT(); if(A.trace) return traceOne(pol,base,o);
  const cis=A.cis.split(",").map(Number), T=Math.min(+A.threads||os.cpus().length,cis.length), parts=[...Array(T)].map((_,k)=>cis.filter((_,i)=>i%T===k)); let done=0;
  process.stderr.write(`MPC: 条件 ${cis.length}・決め直し ${o.every} km ごと・区切り ${o.block} km・状態 ${o.k}・電池の下限 ${o.floor}・確かめ ${o.step||o.every} km・朝 ${o.day?1:0}・ずれ SOC ${o.socDev}/${o.tDev} 分・予報 ×${o.fk}・並列 ${T}\n`);
  const res=(await Promise.all(parts.map(p=>new Promise((ok,ng)=>{ const w=new Worker(__filename,{workerData:{ctx:A.ctx,cis:p,base,pol,o}}); w.on("message",m=>{ if(m.t==="one") process.stderr.write(`\r  ${++done}/${cis.length}`); else ok(m.res); }); w.on("error",ng); })))).flat().sort((a,b)=>a.ci-b.ci);

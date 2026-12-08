@@ -122,7 +122,8 @@ const Tele={
   const pr=profileAt(es.km), ss=Phys.sunPos(pr.lat,pr.lon,es.dayOfYear,12);
   const nx=RP_CS.find(c=>!es.passedCP.has(c.km)&&c.km>es.km-0.2);
   return {t:"fc",hours:out,sunrise:ss.sunrise,sunset:ss.sunset,plan:p?{v:p.v,ok:p.ok,fin:p.r&&p.r.finishAbs,minSoc:p.r&&p.r.minSoc,minKm:p.r&&p.r.minKm,socCS:p.r&&p.r.socNextCS,cs:nx?{n:nx.n,name:nx.name,km:nx.km}:null}:null,
-   trace:tr? tr.filter((x,i)=>i%5===0).map(x=>[+x[0].toFixed(1),+(x[2]*100).toFixed(1),+(x[3]||0).toFixed(0)]) : null}; },
+   iss:es.fc&&es.fc.issue!=null? es.fc.issue : null,   // その予報を出した朝 (0 = Day1)。監視画面の「戦略の思考状況」で、朝の予報の出し直しを見分ける
+   trace:tr? tr.filter((x,i)=>i%5===0).map(x=>[+x[0].toFixed(1),+(x[2]*100).toFixed(1),+(x[3]||0).toFixed(0),+x[1].toFixed(3)]) : null}; },   // [km, 電池 %, 速度, 時刻 h]
  /* 車載カメラ: 画面を 320×180 の JPEG に縮めて約 4 回/秒 (描いた直後に呼ぶ。WebGL の画面は描いた直後でないと読めない) */
  cam(src){ const now=performance.now(); if(now-(this._camT||0)<250) return; this._camT=now;
   try{ const c=this._camC||(this._camC=Object.assign(document.createElement("canvas"),{width:320,height:180})), g=c.getContext("2d");

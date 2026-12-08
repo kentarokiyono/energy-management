@@ -225,6 +225,28 @@ self.onmessage=(e)=>{ const m=e.data;
    if(v>1){ out[j*3+1]=(pDrive(v,s.g)*cd.lossK+airExtra(cd,W,km,abs,s,v)+cd.auxD)*KL(km); } else out[j*3+1]=NaN; }
   C.cal=cal0; self.postMessage({t:"probe",id:m.id,buf:out},[out.buffer]); return; }
  if(m.t==="trace"){ const cr=rnd(m.condSeed), cd=m.cond||sampleCond(cr,m.R,m.years); const res=run(cd,m.pol,true); delete cd._c; delete cd._a; self.postMessage({t:"trace",id:m.id,res,cond:cd}); return; }
+ if(m.t==="dp"){ self.postMessage(Object.assign({t:"dp",id:m.id},dpSolve(m.cd,m.base,m.o,m.start,(j,J)=>self.postMessage({t:"dpProg",id:m.id,j,J})))); return; }   // MPC の解き直し (分析画面の MPC タブ)
 };
+/* 動的計画法で、途中の状態 start (区切り j0) から先の速度配分と CS での追加充電を決める (analysis/strat-f.js の solve と同じ。種・二段階なし)
+ o: {block, k, speeds, extra, floor, j0}。戻り値: 計画 (区切りごとの速度・追加充電・ゴール時刻) と、その計画で走った見込みの記録 */
+function dpSolve(cd,base,o,start,prog){
+ const B=o.block, J=Math.ceil((C.total-1e-6)/B), j0=o.j0||0, SP={}, sp=(v)=>SP[v]||(SP[v]=new Array(J+2).fill(v));
+ const csIn=(j)=>C.cs.findIndex(c=>c.km>j*B+1e-9&&c.km<=(j+1)*B+1e-9);
+ let labels=[{st:start||null,prev:null}], fin=[], far={km:0};
+ for(let j=j0;j<J;j++){ const uk=(j+1)*B>=C.total-1e-6? null : (j+1)*B, ci=csIn(j), xs=ci>=0? o.extra : [0], next=[];
+  for(const L of labels) for(const v of o.speeds) for(const x of xs){ const ex=ci>=0? Object.assign([],{[ci]:x}) : [];
+   const r=run(cd,Object.assign({},base,{sp:sp(v),spStep:B,csExtraArr:ex,start:L.st,untilKm:uk}),false), node={prev:L,v,x,ci};
+   if(uk!=null){ if(!r.part){ if(r.km>far.km) far={km:r.km,why:r.why}; continue; } if(r.minSoc<o.floor) continue; node.st=r.state; next.push(node); }
+   else if(r.ok&&r.minSoc>=o.floor){ node.fin=r.fin; fin.push(node); } else if(r.km>far.km) far={km:r.km,why:r.why}; }
+  if(prog) prog(j-j0+1,J-j0);
+  if(uk==null) break;
+  next.sort((a,b)=>a.st.abs-b.st.abs||b.st.soc-a.st.soc); const front=[]; let bs=-1; for(const n of next) if(n.st.soc>bs+1e-6){ front.push(n); bs=n.st.soc; }
+  labels= front.length<=o.k? front : [...Array(o.k)].map((_,q)=>front[Math.round(q*(front.length-1)/(o.k-1))]);
+  if(!labels.length) break; }
+ fin.sort((a,b)=>a.fin-b.fin); const best=fin[0]; if(!best) return {ok:false,km:far.km,why:far.why};
+ const v=[], x={}; for(let p=best;p&&p.prev;p=p.prev){ v.unshift(p.v); if(p.ci>=0) x[p.ci]=p.x; }
+ const spF=[...Array(j0).fill(v[0]),...v,v[v.length-1]], arr=[]; for(const k in x) arr[k]=x[k];
+ const r=run(cd,Object.assign({},base,{sp:spF,spStep:B,csExtraArr:arr,start:start||null}),true);
+ return {ok:true,fin:best.fin,sp:v,extra:x,pred:(r.trace||[]).map(p=>[p[0],p[1],p[2],p[3]])}; }
 const WHY=["","電池切れ","Day6 17 時までにゴールできない","突風で横転・コースアウト","Day1 の日没までに Katherine に着けない","CS の締め切りに遅れた","天気のデータなし"];
 const CKEYS=["year","solarK","daySd","late","fcLv","storm","stormMax","windK","tOff","effK","lossK","cdaK","batK","auxD","grid","csWait","gustK"];
