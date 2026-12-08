@@ -50,41 +50,53 @@ const ATM_U={atmA:{x:0,y:0,z:1500,w:0},atmB:{x:0,y:0,z:0,w:0},atmC:{x:0,y:0,z:0,
 
 const Atmos={
  on:false, view:null, sky:null, clouds:null, kS:0, cover:0, ovc:0, rainI:0, q:{x:0,y:0}, last:null, ccT:0, cc:0,
- SKYK:{turbidity:2.0,rayleigh:1.6,mie:0.004,mieG:0.82},
+ T:2.0, ALB:0.2, SKY_EXP:0.02,   // 空の濁度 (Hosek-Wilkie、1 澄んだ〜10 かすんだ)・地面の反射率・空の露出
  /* 画質の段: 0 = 使わない (低)、1 = 標準、2 = 高、3 = 最高 */
  lv(){ const L=this.base(); return L? Math.max(1,L-(this.cut||0)) : 0; },
- skyUniforms(){ return {sunPosition:{value:new THREE.Vector3(0,1,0)},up:{value:new THREE.Vector3(0,1,0)},turbidity:{value:this.SKYK.turbidity},rayleigh:{value:this.SKYK.rayleigh},
-  mieCoefficient:{value:this.SKYK.mie},mieDirectionalG:{value:this.SKYK.mieG},uSkyK:{value:0.7},uOvc:{value:0},uRain:{value:0},uAlpha:{value:1},uFog:{value:new THREE.Color(0.6,0.65,0.7)},
+ skyUniforms(){ return {sunPosition:{value:new THREE.Vector3(0,1,0)},uHw:{value:Array.from({length:9},()=>new THREE.Vector3())},uHwR:{value:new THREE.Vector3(1,1,1)},uSunDisk:{value:new THREE.Vector3()},
+  uSkyK:{value:0.02},uOvc:{value:0},uRain:{value:0},uAlpha:{value:1},uFog:{value:new THREE.Color(0.6,0.65,0.7)},
   uRay:{value:0},uRayCol:{value:new THREE.Color()},atmA:{value:ATM_U.atmA},atmB:{value:ATM_U.atmB},atmC:{value:ATM_U.atmC}}; },
- SKY_V:`uniform vec3 sunPosition; uniform float rayleigh; uniform float turbidity; uniform float mieCoefficient; uniform vec3 up;
- varying vec3 vDir; varying vec3 vSunDirection; varying float vSunfade; varying vec3 vBetaR; varying vec3 vBetaM; varying float vSunE;
- const float e=2.718281828459045; const float pi=3.141592653589793;
- const vec3 totalRayleigh=vec3(5.804542996261093E-6,1.3562911419845635E-5,3.0265902468824876E-5);
- const vec3 MieConst=vec3(1.8399918514433978E14,2.7798023919660528E14,4.0790479543861094E14);
- const float cutoffAngle=1.6110731556870734; const float steepness=1.5; const float EE=1000.0;
- float sunIntensity(float c){ c=clamp(c,-1.0,1.0); return EE*max(0.0,1.0-pow(e,-((cutoffAngle-acos(c))/steepness))); }
- vec3 totalMie(float T){ float c=(0.2*T)*10E-18; return 0.434*c*MieConst; }
- void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
-  vSunDirection=normalize(sunPosition); vSunE=sunIntensity(dot(vSunDirection,up));
-  vSunfade=1.0-clamp(1.0-exp(sunPosition.y/450000.0),0.0,1.0);
-  vBetaR=totalRayleigh*(rayleigh-(1.0-vSunfade)); vBetaM=totalMie(turbidity)*mieCoefficient; }`,
- SKY_F:`varying vec3 vDir; varying vec3 vSunDirection; varying float vSunfade; varying vec3 vBetaR; varying vec3 vBetaM; varying float vSunE;
- uniform float mieDirectionalG; uniform vec3 up; uniform float uSkyK; uniform float uOvc; uniform float uRain; uniform float uAlpha; uniform vec3 uFog; uniform float uRay; uniform vec3 uRayCol;
- const float pi=3.141592653589793; const float rayleighZenithLength=8.4E3; const float mieZenithLength=1.25E3;
- const float sunAngularDiameterCos=0.9999566769464484; const float THREE_OVER_SIXTEENPI=0.05968310365946075; const float ONE_OVER_FOURPI=0.07957747154594767;
- float rayleighPhase(float c){ return THREE_OVER_SIXTEENPI*(1.0+c*c); }
- float hgPhase(float c,float g){ float g2=g*g; return ONE_OVER_FOURPI*((1.0-g2)/pow(1.0-2.0*g*c+g2,1.5)); }
- void main(){ vec3 direction=normalize(vDir);
-  float zenithAngle=acos(max(0.0,dot(up,direction)));
-  float inv=1.0/(cos(zenithAngle)+0.15*pow(93.885-((zenithAngle*180.0)/pi),-1.253));
-  vec3 Fex=exp(-(vBetaR*rayleighZenithLength*inv+vBetaM*mieZenithLength*inv));
-  float cosTheta=dot(direction,vSunDirection);
-  vec3 betaRTheta=vBetaR*rayleighPhase(cosTheta*0.5+0.5); vec3 betaMTheta=vBetaM*hgPhase(cosTheta,mieDirectionalG);
-  vec3 Lin=pow(vSunE*((betaRTheta+betaMTheta)/(vBetaR+vBetaM))*(1.0-Fex),vec3(1.5));
-  Lin*=mix(vec3(1.0),pow(vSunE*((betaRTheta+betaMTheta)/(vBetaR+vBetaM))*Fex,vec3(0.5)),clamp(pow(1.0-dot(up,vSunDirection),5.0),0.0,1.0));
-  vec3 L0=vec3(0.1)*Fex+(vSunE*19000.0*Fex)*smoothstep(sunAngularDiameterCos,sunAngularDiameterCos+0.00002,cosTheta)*(1.0-uOvc);
-  vec3 tex=(Lin+L0)*0.04+vec3(0.0,0.0003,0.00075);
-  vec3 rc=pow(pow(tex,vec3(1.0/(1.2+1.2*vSunfade))),vec3(2.2))*uSkyK;
+ /* 空の濁度 (場所・月で変わる。AERONET の気候値があれば使う) */
+ turb(view,es){
+  if(typeof AERONET_AOD==="undefined"||!es||typeof profileAt!=="function") return this.T;
+  const kq=Math.round(es.km/5), d=es.dayOfYear|0;
+  if(this._tq&&this._tq.k===kq&&this._tq.d===d) return this._tq.T;
+  const pr=profileAt(es.km), m=new Date(Date.UTC(2025,0,Math.max(1,d))).getUTCMonth(); let sw=0, sa=0;
+  for(const a of AERONET_AOD){ const v=a.aod[m]; if(v==null||a.n[m]<5) continue;
+   const dl=a.lat-pr.lat, dn=(a.lon-pr.lon)*Math.cos(pr.lat*Math.PI/180), w=Math.sqrt(a.n[m])/(dl*dl+dn*dn+0.5); sw+=w; sa+=w*v; }
+  const T=sw? Math.min(10,Math.max(1,1+sa/sw/0.0973)) : this.T;
+  this._tq={k:kq,d,T}; return T; },
+ /* Hosek-Wilkie の係数を作る (ArHosekSkyModel_CookConfiguration と同じ計算)。T: 濁度 1〜10、alb: 地面の反射率、el: 太陽高度 (rad, 0 以上)。
+   結果は {C: 9 個 × [r,g,b], R: [r,g,b]}。値が同じなら前の結果を使う */
+ hwCook(T,alb,el){
+  T=Math.min(10,Math.max(1,T)); el=Math.min(Math.PI/2,Math.max(0,el)); const c=this._hw;
+  if(c&&Math.abs(c.T-T)<0.005&&Math.abs(c.el-el)<0.0005&&c.alb===alb) return c;
+  const it=Math.min(10,Math.floor(T)), tr=T-it, se=Math.pow(el/(Math.PI/2),1/3), u=1-se;
+  const w=[Math.pow(u,5),5*Math.pow(u,4)*se,10*u*u*u*se*se,10*u*u*se*se*se,5*u*Math.pow(se,4),Math.pow(se,5)];
+  const cook=(ds,n)=>{ const blk=n*6, o=new Array(n).fill(0), bz=(b,i)=>{ let v=0; for(let k=0;k<6;k++) v+=w[k]*ds[b+i+k*n]; return v; };
+   for(let i=0;i<n;i++){ o[i]=(1-alb)*(1-tr)*bz(blk*(it-1),i)+alb*(1-tr)*bz(blk*10+blk*(it-1),i);
+    if(it<10) o[i]+=(1-alb)*tr*bz(blk*it,i)+alb*tr*bz(blk*10+blk*it,i); } return o; };
+  const H=HOSEK_RGB, cs=[0,1,2].map(ch=>cook(H.cfg[ch],9)), rs=[0,1,2].map(ch=>cook(H.rad[ch],1)[0]);
+  this._hw={T,el,alb,C:Array.from({length:9},(_,i)=>[cs[0][i],cs[1][i],cs[2][i]]),R:rs}; return this._hw; },
+ /* 空の明るさ (線形、Hosek-Wilkie の値そのまま。uSkyK を掛けると画面の値) */
+ hwL(dir,sun,out){ const h=this._hw; if(!h) return out.setRGB(0,0,0);
+  const ct=Math.max(0,dir.y), cg=Math.max(-1,Math.min(1,dir.x*sun.x+dir.y*sun.y+dir.z*sun.z)), g=Math.acos(cg), C=h.C, r=[0,0,0];
+  for(let k=0;k<3;k++){ const c8=C[8][k], mie=(1+cg*cg)/Math.pow(1+c8*c8-2*c8*cg,1.5);
+   r[k]=Math.max(0,(1+C[0][k]*Math.exp(C[1][k]/(ct+0.01)))*(C[2][k]+C[3][k]*Math.exp(C[4][k]*g)+C[5][k]*cg*cg+C[6][k]*mie+C[7][k]*Math.sqrt(ct))*h.R[k]); }
+  return out.setRGB(r[0],r[1],r[2]); },
+ SKY_V:`varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+ /* 空の明るさ: Hosek-Wilkie の解析モデル (実測に合わせた全天の明るさの分布。RGB の係数は js/data/hosek-rgb.js)。
+   係数 (9 個 × RGB) と明るさの基準 uHwR は、太陽高度・濁度・地面の反射率から JS (hwCook) で作る */
+ SKY_F:`varying vec3 vDir;
+ uniform vec3 sunPosition; uniform vec3 uHw[9]; uniform vec3 uHwR; uniform vec3 uSunDisk;
+ uniform float uSkyK; uniform float uOvc; uniform float uRain; uniform float uAlpha; uniform vec3 uFog; uniform float uRay; uniform vec3 uRayCol;
+ const float sunAngularDiameterCos=0.9999566769464484;
+ void main(){ vec3 direction=normalize(vDir), vSunDirection=normalize(sunPosition);
+  float cosTheta=dot(direction,vSunDirection), g=acos(clamp(cosTheta,-1.0,1.0)), ct=max(direction.y,0.0);
+  vec3 mie=(1.0+cosTheta*cosTheta)/pow(1.0+uHw[8]*uHw[8]-2.0*uHw[8]*cosTheta,vec3(1.5));
+  vec3 L=(1.0+uHw[0]*exp(uHw[1]/(ct+0.01)))*(uHw[2]+uHw[3]*exp(uHw[4]*g)+uHw[5]*cosTheta*cosTheta+uHw[6]*mie+uHw[7]*sqrt(ct))*uHwR;
+  L+=uSunDisk*smoothstep(sunAngularDiameterCos,sunAngularDiameterCos+0.00002,cosTheta)*(1.0-uOvc)*step(0.0,direction.y);
+  vec3 rc=max(L,vec3(0.0))*uSkyK;
   float lm=dot(rc,vec3(0.3,0.59,0.11));
   rc=mix(rc,vec3(lm)*vec3(0.95,1.0,1.05)*0.75,uOvc)*(1.0-0.55*uRain);
   rc=mix(rc,uFog,(1.0-smoothstep(0.0,0.16,direction.y))*max(uOvc*0.8,uRain));
@@ -164,26 +176,17 @@ const Atmos={
  cloudAt(dir){ const cv=this.kS||0; if(cv<0.01||!this.on) return 0; const y=Math.max(dir.y,0.004), k=2.7/(y+0.03), px=dir.x*k+ATM_U.atmB.x, py=dir.z*k+ATM_U.atmB.y;
   const b=this.jf(px*0.35,py*0.35,3), c=this.jcov(b*0.77+this.jf(px*1.3+b*1.5,py*1.3+b*1.5,3)*0.35-0.06,cv*0.97), f=Math.min(1,Math.max(0,(cv-0.55)/0.35));
   return Math.max(c,f*f*(3-2*f)); },
- /* Preetham の空の色 (JS 版、sRGB に近い値)。霧・遠景・空からの光の色に使う */
- skyRGB(dir,sun,out){
-  const S=this.SKYK, up=1, e=Math.E, pi=Math.PI, sy=sun.y, ex=Math.exp;
-  const sunE=1000*Math.max(0,1-Math.pow(e,-((1.6110731556870734-Math.acos(Math.max(-1,Math.min(1,sy))))/1.5)));
-  const fade=1; const rC=S.rayleigh-(1-fade), TR=[5.804542996261093e-6,1.3562911419845635e-5,3.0265902468824876e-5], MC=[1.8399918514433978e14,2.7798023919660528e14,4.0790479543861094e14];
-  const mieT=0.434*(0.2*S.turbidity)*10e-18;
-  const za=Math.acos(Math.max(0,dir.y)), inv=1/(Math.cos(za)+0.15*Math.pow(93.885-za*180/pi,-1.253));
-  const ct=dir.x*sun.x+dir.y*sun.y+dir.z*sun.z, rP=0.05968310365946075*(1+Math.pow(ct*0.5+0.5,2)), g=S.mieG, g2=g*g, hP=0.07957747154594767*((1-g2)/Math.pow(1-2*g*ct+g2,1.5));
-  const w=Math.max(0,Math.min(1,Math.pow(1-sy,5))), r=[0,0,0];
-  for(let i=0;i<3;i++){ const bR=TR[i]*rC, bM=mieT*MC[i]*S.mie, Fex=ex(-(bR*8400*inv+bM*1250*inv)), q=(bR*rP+bM*hP)/(bR+bM);
-   let Lin=Math.pow(sunE*q*(1-Fex),1.5); Lin*=1+(Math.pow(sunE*q*Fex,0.5)-1)*w;
-   const tex=(Lin+0.1*Fex)*0.04+[0,0.0003,0.00075][i]; r[i]=Math.pow(tex,1/2.4); }
-  return out.setRGB(r[0],r[1],r[2]); },
+ /* 空の色 (JS 版): 値^2.2 × uSkyK が画面の線形の値になる形 (霧・遠景・空からの光の色・映り込みに使う) */
+ skyRGB(dir,sun,out){ this.hwL(dir,sun,out); return out.setRGB(Math.pow(out.r,1/2.2),Math.pow(out.g,1/2.2),Math.pow(out.b,1/2.2)); },
  /* 毎コマ (光の計算の前): 太陽の向き・空の色。top/hor (sRGB) を物理の空の色に寄せる。dayA: 物理の空の濃さ (夜は 0) */
  frame(view,es,dtR,top,hor){
   if(!this.on||!this.sky) return;
   const s=view.sun.position.clone().sub(view.car.position).normalize();
   const dayA=Math.max(0,Math.min(1,(s.y+0.1)/0.14)); this.dayA=dayA; this.sunDir=s;
   const su=this.su; su.sunPosition.value.copy(s).multiplyScalar(450000); su.uAlpha.value=dayA;
-  su.uSkyK.value=0.55-0.4*Math.max(0,Math.min(1,(s.y-0.15)/0.5));   // 昼は 0.15 (0.38 では地平線から仰角 30° 付近まで白く飛んだ。0.2 でもまだ明るい)
+  { const h=this.hwCook(this.turb(view,es),this.ALB,Math.asin(Math.max(0,Math.min(1,s.y)))); for(let i=0;i<9;i++) su.uHw.value[i].set(h.C[i][0],h.C[i][1],h.C[i][2]); su.uHwR.value.set(h.R[0],h.R[1],h.R[2]);
+   const lc=view.sunLight.color; su.uSunDisk.value.set(lc.r,lc.g,lc.b).multiplyScalar(3000); }
+  su.uSkyK.value=this.SKY_EXP*(1+1.2*(1-Math.max(0,Math.min(1,(s.y-0.05)/0.6))));   // 露出: 太陽が低いと空は暗くなるので少し上げる (目の慣れ)
   this.sky.position.copy(view.camera.position); this.clouds.position.copy(view.camera.position);
   // 空の色 (天頂・地平線を 8 方向の平均) で top/hor を置き換え (sRGB の目安: 出力 ≒ 計算値 × k^(1/2.2))
   if(dayA>0){ const k=Math.pow(su.uSkyK.value,1/2.2), c=new THREE.Color(), d=new THREE.Vector3(), H=new THREE.Color(0,0,0);
