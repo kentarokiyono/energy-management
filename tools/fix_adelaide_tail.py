@@ -5,7 +5,7 @@
  実際の 2025 年のルート (ノート p.48): Port Wakefield Rd → Gepps Cross → Main North Rd → A21 (Nottage / Robe Tce) → Park Rd → Hackney Rd
  → Dequetteville Tce → ラウンドアバウトを右 → Wakefield Rd → 左折して Victoria Park (Adelaide Street Circuit) の中のゴール。
  処理:
-  1. km 2998 → Adelaide の OSM 区間の始まり: OSRM (Port Wakefield Rd → Main North Rd) の線を、ノートの km の長さに合わせて伸縮
+  1. km 2998 → Adelaide の OSM 区間の始まり: OSRM (Port Wakefield Rd → Main North Rd) の線を、ノートの目印 (2999 立体交差・3016.3 Gepps Cross) で区間ごとに伸縮
   2. OSM 区間 (js/data/route-osm.js の Adelaide, 画面の道と同じ曲率プログラム + js/route.js の parkTail と同じ公園の道):
      実在の 2 点 (Dequetteville Tce と Wakefield Rd のラウンドアバウトの入口・Hackney Rd が Dequetteville Tce に変わる所) で回転・平行移動を合わせる
   3. route-shape.js (100 m) と route-geo.js (500 m) の km 2998 から先を書き換え、ゴールの先まで延ばす
@@ -74,9 +74,21 @@ if not os.path.exists(cp):
     urllib.request.urlretrieve(url, cp)
 R = json.load(open(cp))["routes"][0]; C = np.array(R["geometry"]["coordinates"])
 seg = np.hypot(np.diff(C[:, 0]) * KX, np.diff(C[:, 1]) * KY); cum = np.concatenate([[0], np.cumsum(seg)])
-print(f"OSRM {cum[-1] / 1000:.2f} km → ノートの km {km0 - K0:.2f} km に伸縮")
+# 区間ごとに伸縮: OSRM の道の名前が変わる所・経由点とノートの目印を合わせる
+#  Port Wakefield Hwy → Rd (Northern Expressway の立体交差) = ノート 2999「Expressway Overpass」、
+#  経由点 (Port Wakefield Rd の終わり = Gepps Cross) = ノート 3016.3「Traffic Lights - major … (Gepps Cross)」
+sp = os.path.join(CACHE, "osrm-steps.json")
+if not os.path.exists(sp):
+    w = json.load(open(cp))["waypoints"]; q = ";".join(f"{x['location'][0]},{x['location'][1]}" for x in w)
+    urllib.request.urlretrieve(f"https://router.project-osrm.org/route/v1/driving/{q}?overview=false&steps=true", sp)
+st = [x for lg in json.load(open(sp))["routes"][0]["legs"] for x in lg["steps"]]; dd = np.concatenate([[0], np.cumsum([x["distance"] for x in st])])
+d1 = next(dd[i] for i, x in enumerate(st) if x["maneuver"]["type"] == "new name" and x["name"] == "Port Wakefield Road")
+d2 = next(dd[i] for i, x in enumerate(st) if x["maneuver"]["type"] == "depart" and x["name"] == "Main North Road")
+AK = [(K0, 0.0), (2999.0, d1 * cum[-1] / dd[-1]), (3016.3, d2 * cum[-1] / dd[-1]), (km0, cum[-1])]   # (ノートの km, OSRM の線の距離 m)
+print("合わせ点 (ノートの km ↔ OSRM の km): " + ", ".join(f"{k:.1f}↔{(u / 1000):.2f}" for k, u in AK))
+print("区間ごとの伸縮: " + ", ".join(f"{(AK[i + 1][0] - AK[i][0]) * 1000 / (AK[i + 1][1] - AK[i][1]):.3f}" for i in range(3)))
 def app_ll(kk):
-    u = (kk - K0) / (km0 - K0) * cum[-1]; return np.interp(u, cum, C[:, 0]), np.interp(u, cum, C[:, 1])
+    u = np.interp(kk, [a for a, _ in AK], [b for _, b in AK]); return np.interp(u, cum, C[:, 0]), np.interp(u, cum, C[:, 1])
 def ll(kk):
     if kk <= km0: return app_ll(kk)
     if kk <= kEnd: return town_ll(kk)
