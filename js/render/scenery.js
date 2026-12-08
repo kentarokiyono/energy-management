@@ -1228,24 +1228,23 @@ sites(ctx){
   if(sE>=ctx.s0-10&&sT<ctx.s1){
    const a0=Math.max(sT,ctx.s0), a1=Math.min(sE,ctx.s1);
    // 壁 (2.5 m ごと) と金網の柱・網
-   for(let s=Math.ceil(a0/2.5)*2.5;s<a1;s+=2.5){ for(const sd of [-1,1]){ const p=this.at(view,s,0), lat=sd*((sd>0?p.R:p.L)+1.2), q=this.at(view,s+1.25,lat);
+   for(let s=Math.ceil(a0/2.5)*2.5;s<a1;s+=2.5){ for(const sd of [-1,1]){ if(sd<0&&s>sf-5&&s<sf+6) continue; const lat=sd*6.2, q=this.at(view,s+1.25,lat);   // ボタン台の所は壁を切る (歩いて近づける)   // at() の横の距離は道の端 (5 m) からの見かけの値 (実際の幅は warpOff が足す)
      S.add(tpl("box"),M4(q.x,q.y,q.z,0.5,0.9,2.45,-q.h),linCol(0xd9d6cf));
      if(Math.round(s/2.5)%2===0) S.add(tpl("box"),M4(q.x+q.nx*sd*0.3,q.y+0.9,q.z+q.nz*sd*0.3,0.06,2.6,0.06,-q.h),linCol(0x6d7176));
      S.add(tpl("box"),M4(q.x+q.nx*sd*0.3,q.y+2.2,q.z+q.nz*sd*0.3,0.02,2.4,2.5,-q.h),linCol(0x9aa0a6)); } }
    // 縁石 (赤白)
-   for(let s=Math.ceil(a0/2)*2;s<a1;s+=2){ for(const sd of [-1,1]){ const p=this.at(view,s,0), q=this.at(view,s+1,sd*((sd>0?p.R:p.L)+0.35)); S.add(tpl("box"),M4(q.x,q.y+0.02,q.z,0.7,0.05,2,-q.h),linCol(Math.round(s/2)%2?0xc8102e:0xf4f4f0)); } }
+   for(let s=Math.ceil(a0/2)*2;s<a1;s+=2){ for(const sd of [-1,1]){ const q=this.at(view,s+1,sd*5.35); S.add(tpl("box"),M4(q.x,q.y+0.02,q.z,0.7,0.05,2,-q.h),linCol(Math.round(s/2)%2?0xc8102e:0xf4f4f0)); } }
   }
   if(sf>=ctx.s0-80&&sf<ctx.s1+80){
-   { const p=this.at(view,sf,0); this.padRibbon(ctx,sf-60,sE-0.5,-70,-(p.L+4),0x6f8f45,0.004); this.padRibbon(ctx,sf-60,sE-0.5,p.R+4,70,0x6f8f45,0.004); }   // 道の両側の芝 (道にかぶせない)
-   this.banner(ctx,sf-14,0,16,"FINISH — ADELAIDE","#111111","#ffffff",5.2);
+      this.banner(ctx,sf-14,0,16,"FINISH — ADELAIDE","#111111","#ffffff",5.2);
    for(let k=0;k<16;k++){ const t=this.at(view,sf-14,-4.5+k*0.6); S.add(tpl("box"),M4(t.x,t.y+0.016,t.z,0.6,0.01,0.6,-t.h),linCol(k%2?0x111111:0xffffff));
     const u=this.at(view,sf-13.4,-4.5+k*0.6); S.add(tpl("box"),M4(u.x,u.y+0.016,u.z,0.6,0.01,0.6,-u.h),linCol(k%2?0xffffff:0x111111)); }
    // 停止枠 (左車線, ゴールのボタンの横)
-   { const p=this.at(view,sf,0), w=p.L-0.6, c=-p.L/2;
+   { const p=view.roadPoint(sf), w=p.L-0.6, c=-p.L/2;
     for(const [ds,lt,len,wd] of [[-4,c,0.15,w],[4,c,0.15,w],[0,c-w/2,8,0.15],[0,c+w/2,8,0.15]]){ const q=this.at(view,sf+ds,lt); S.add(tpl("box"),M4(q.x,q.y+0.018,q.z,wd,0.01,len,-q.h),linCol(0xf6c400)); } }
    // ゴールのボタン台 (左の路肩) と案内板
-   { const p=view.roadPoint(sf+1), q=this.at(view,sf+1,-(p.L+0.9)); S.add(tpl("box"),M4(q.x,p.y+0.55,q.z,0.6,1.1,0.6,-q.h),linCol(0x2b2f36)); q.y=p.y;   // 台の高さは路面に合わせる
-    this.signMesh(ctx,{x:q.x+q.nx*-0.8,z:q.z+q.nz*-0.8,y:q.y,h:q.h,nx:q.nx,nz:q.nz},"green","FINISH BUTTON",1.6,0.45,1.9); }
+   { const p=view.roadPoint(sf+1), q=this.at(view,sf+1,-5.9); S.add(tpl("box"),M4(q.x,p.y,q.z,0.6,1.1,0.6,-q.h),linCol(0x2b2f36));   // 箱の原点は底。台の高さは路面に合わせる
+    const g=this.at(view,sf+2.4,-6.5); g.y=p.y; this.signMesh(ctx,g,"green","FINISH BUTTON",1.6,0.45,1.9); }   // 案内板はボタンの先 (ボタンを隠さない)
    // 観客 (壁の外) と撤収エリアのテント・車列
    this.crowd(ctx,sf-25,-12,40,30,[0xffffff,0xc8102e,0x1f4f9c,0xf6c400,0x2e7d4f,0xf97316]);
    this.crowd(ctx,sf-25,12,40,30,[0xffffff,0xc8102e,0x1f4f9c,0xf6c400,0x2e7d4f,0xf97316]);

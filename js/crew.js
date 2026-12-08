@@ -95,6 +95,7 @@ update(dtR){
  }
  if(this.phase==="outside") this.walk(dtR);
  if(typeof Confetti!=="undefined") Confetti.update(dtR);
+ const gb=this.goalBtn; if(gb&&gb.userData.pulse&&!Engine.st.finished) gb.material.emissive.setRGB(0.25+0.35*(0.5+0.5*Math.sin(performance.now()/180)),0,0);   // 押すまで点滅
  this.syncVisual();
  this.pick();
  this.drawUI();
@@ -161,7 +162,7 @@ act(id){
   if(id==="timing"){ if(this.timing&&!this.timing.started){ this.timing.started=true; Engine.st.stopHold=false;
     const min=(Engine.st.hour-this.ctx.t0)*60; Snd.chime(); toast(`⏱ 計測開始 (停車から ${Math.floor(min)}分${Math.round((min%1)*60)}秒)`,"#34d399");
     Radio.push("計測開始。30 分後に発車できます。乗り込みは発車 5 分前から。","Event Official"); } return; }
-  if(id==="goal"){ if(this.ctx&&this.ctx.kind==="finish"&&!Engine.st.finished){ const b=this.goalBtn; if(b){ b.position.y-=0.05; b.material.color.setHex(0x22c55e); }
+  if(id==="goal"){ if(this.ctx&&this.ctx.kind==="finish"&&!Engine.st.finished){ const b=this.goalBtn; if(b){ b.position.y-=0.05; b.userData.pulse=false; b.material.color.setHex(0x22c55e); b.material.emissive.setHex(0x0a4020); }
     Engine.finishNow(true); } return; }
   if(id==="swap"){ this.swapDriver(); return; }
   if(id.startsWith("chk_")){ if(this.check){ this.check[id.slice(4)]=true; Snd.blip(880,0.05); } return; }
@@ -264,9 +265,11 @@ buildSite(){
  const base=W(-3.6,0,0), y0=base.y;
  // ゴール: 左の路肩のボタン台の上に大きな赤いボタン (押した時刻がゴール)
  if(this.ctx&&this.ctx.kind==="finish"){
-  const sf=View.sOfKm(TOTAL_KM), p=View.roadPoint(sf+1), q=Scenery.at(View,sf+1,-(p.L+0.9)); q.y=p.y;   // 台の高さは路面に合わせる
-  const btn=add("goal","ゴールボタン",new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.1,24),M(0xd11a1a)),new THREE.Vector3(q.x,q.y+1.15,q.z));
-  add(null,null,new THREE.Mesh(new THREE.CylinderGeometry(.24,.24,.05,24),M(0xf6c400)),new THREE.Vector3(q.x,q.y+1.11,q.z));
+  const sf=View.sOfKm(TOTAL_KM), p=View.roadPoint(sf+1), q=Scenery.at(View,sf+1,-5.9); q.y=p.y;   // 台の高さは路面に合わせる
+  add(null,null,new THREE.Mesh(new THREE.BoxGeometry(.5,.12,.5),M(0xf6c400)),new THREE.Vector3(q.x,q.y+1.16,q.z));   // 黄色の箱 (台の上)
+  const bm=new THREE.MeshStandardMaterial({color:0xe11d1d,roughness:.35,emissive:0x660000});   // 指したときの黄色の強調はしない (点滅を優先)
+  const btn=add("goal","ゴールボタン",new THREE.Mesh(new THREE.SphereGeometry(.2,24,12,0,Math.PI*2,0,Math.PI/2),bm),new THREE.Vector3(q.x,q.y+1.22,q.z));   // きのこ形の大きな赤いボタン (光って点滅)
+  btn.scale.y=0.7; btn.userData.pulse=true;
   add("goal","ゴールボタン",new THREE.Mesh(new THREE.BoxGeometry(.7,1.3,.7),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false})),new THREE.Vector3(q.x,q.y+.6,q.z));   // 台ごと狙える当たり
   this.goalBtn=btn; this.timingPos=q; return;
  }
