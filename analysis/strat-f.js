@@ -22,8 +22,9 @@ function solve(e,cd,base,o){
  const C=e.C, B=o.block, J=Math.ceil((C.total-1e-6)/B), SP={}, sp=(v)=>SP[v]||(SP[v]=new Array(J+2).fill(v)), t0=Date.now();
  const csIn=(j)=>C.cs.findIndex(c=>c.km>j*B+1e-9&&c.km<=(j+1)*B+1e-9);
  let nRun=0, best=null, far={km:0};
- const pass=(ctrl)=>{ let labels=[{st:null,prev:null,v:0,x:0,minSoc:1}], fin=[];
-  for(let j=0;j<J;j++){ const uk=(j+1)*B>=C.total-1e-6? null : (j+1)*B, ci=csIn(j), xs=ci>=0? o.extra : [0], vs=ctrl(j), next=[];
+ const j0=o.j0||0;   /* o.start・o.j0: 途中の状態から先だけを解く (MPC: analysis/strat-mpc.js) */
+ const pass=(ctrl)=>{ let labels=[{st:o.start||null,prev:null,v:0,x:0,minSoc:1}], fin=[];
+  for(let j=j0;j<J;j++){ const uk=(j+1)*B>=C.total-1e-6? null : (j+1)*B, ci=csIn(j), xs=ci>=0? o.extra : [0], vs=ctrl(j), next=[];
    for(const L of labels) for(const v of vs) for(const x of xs){ const ex=ci>=0? Object.assign([],{[ci]:x}) : null;
     const r=e.run(cd,{...base,sp:sp(v),spStep:B,csExtraArr:ex||[],start:L.st,untilKm:uk},false); nRun++;
     const node={prev:L,v,x,ci};
@@ -41,20 +42,21 @@ function solve(e,cd,base,o){
   if(p){ const b2=pass((j)=>{ const s=new Set(base1(j)), c=p[j]; if(c) for(const d of [-5,-2.5,2.5,5]) s.add(Math.max(15,c+d)); return [...s]; }); if(b2&&(!best||b2.fin<best.fin)) best=b2; } }
  const out={nRun,sec:(Date.now()-t0)/1000};
  if(best){ const p=pathOf(best), arr=[]; for(const k in p.x) arr[k]=p.x[k];
-  const v=e.run(cd,{...base,sp:[...p.v,p.v[p.v.length-1]],spStep:B,csExtraArr:arr},false);   /* 再走行 */
-  Object.assign(out,{ok:true,fin:best.fin,sp:p.v,extra:p.x,check:{ok:v.ok,fin:v.fin,km:v.km,why:v.why,minSoc:v.minSoc}}); }
+  const spF=[...Array(j0).fill(p.v[0]),...p.v,p.v[p.v.length-1]], v=e.run(cd,{...base,sp:spF,spStep:B,csExtraArr:arr,start:o.start||null},false);   /* 再走行 */
+  Object.assign(out,{ok:true,fin:best.fin,sp:p.v,spFull:spF,extra:p.x,check:{ok:v.ok,fin:v.fin,km:v.km,why:v.why,minSoc:v.minSoc}}); }
  else Object.assign(out,{ok:false,km:far.km,why:far.why});
  return out; }
 /* 既存の走り方の記録 → 区切りごとの平均速度 */
 function seedOf(e,cd,pol,B){ const r=e.run(cd,pol,true), t=r.trace, s=[]; let j=0,d=0,h=0,last=0,la=t.length?t[0][1]:0;
  for(const p of t){ const bj=Math.floor((p[0]-1e-9)/B), dt=p[1]-la, dk=p[0]-last; if(bj!==j){ if(h>0) s[j]=d/h; j=bj; d=0; h=0; } if(dt>0&&dt<0.5){ d+=dk; h+=dt; } last=p[0]; la=p[1]; }
  if(h>0) s[j]=d/h; return {sp:s,ok:r.ok,fin:r.fin,km:r.km}; }
-if(!isMainThread){ const w=workerData, e=E.load({ctx:w.ctx}); const res=[];
+module.exports={solve,seedOf};
+if(require.main!==module){} else if(!isMainThread){ const w=workerData, e=E.load({ctx:w.ctx}); const res=[];
  for(const ci of w.cis){ const cd=e.cond(ci), seeds=[], ref={};
   for(const [k,p] of Object.entries(w.seedPols)){ const s=seedOf(e,e.cond(ci),p.pol,w.o.block); seeds.push(s.sp); const P=p.per; ref[k]={ok:P.ok[ci]==="1",fin:P.race[ci],km:P.km[ci],why:P.why[ci]}; }
   const r=solve(e,cd,w.base,{...w.o,seeds}); res.push({ci,year:cd.year,ref,...r}); parentPort.postMessage({t:"one",ci}); }
  parentPort.postMessage({t:"done",res}); return; }
-(async()=>{
+else (async()=>{
  const base={...JSON.parse(fs.readFileSync(A.pol,"utf8")).levels[0].pol,fxGustStop:A["gust-stop"]!=="0"}   /* 突風の警告 (危険度 1.16 以上) で次の正時まで止まる規則は、既存の走り方と同じに守る (--gust-stop 0 で外す) */, o={block:+A.block||10,k:+A.k||30,speeds:rng(A.speeds||"35:105:10"),extra:(A.extra||"0,15,30").split(",").map(Number),refine:A.refine!=="0",floor:+A.floor||0};
  const seedPols={}; for(const f of (A["seed-res"]||"").split(",").filter(Boolean)) { const L=JSON.parse(fs.readFileSync(f,"utf8")).levels[0]; seedPols[f.split("/").pop().replace(/\.json$/,"")]={pol:L.pol,per:L.per}; }
  let cis=A.cis? A.cis.split(",").map(Number) : [];

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """予報のずれ (日ごとの日射) を、実際の過去の予報 (NOAA GFS、AWS の公開データ) で測る
 
-使い方: python3 analysis/fc_err_gfs.py [--years 2021-2025] [--threads 8] [--out analysis/out/fc-err-gfs.json]
+使い方: python3 analysis/fc_err_gfs.py [--years 2021-2025] [--threads 8] [--out analysis/out/fc-err-gfs.json] [--table analysis/out/gfs-table.json (過去再現用)]
  必要: pip install pygrib numpy。GFS は noaa-gfs-bdp-pds.s3.amazonaws.com から必要な部分 (地表の下向き短波・平均) だけ取る (analysis/out/gfs-fc/ に保存)
  予報: 前の日 12 UTC の GFS (1°)。ACST の早朝 1:30 ごろには出ている → 「その日の朝の予報」。リード L = 何日先か (0 = 当日)
    T 日 (ACST) の 6:30〜18:30 = 12 UTC 初期値の +9〜+21 h (+24L)。6 時間ごとに平均がやり直しになるので 6f12 − 3f09 + 6f18 + 3f21 [Wh/m²]
@@ -116,6 +116,10 @@ fc = float((sd * k).sum() / (k * k).sum()); rep["fit"] = {"fcLv": fc, "leadK": "
 bb, aa = np.polyfit(Ls, sd, 1); rep["fitLin"] = {"a": float(aa), "b": float(bb)}
 print(f"\n当てはめ (500 km 平均): fcLv = {fc:.3f} (leadK = 0.5 + 0.3 L のまま)   直線: sd = {aa:.3f} + {bb:.3f} L   → leadK 相当 = {aa/(aa+2*bb):.2f} + {bb/(aa+2*bb):.2f} L (2 日先 = 1)")
 json.dump(rep, open(A["out"], "w"), ensure_ascii=False, indent=1); print(f"書き出し: {os.path.relpath(A['out'], ROOT)}")
+if A.get("table"):   # 過去再現用 (analysis/gfs-replay.js): 年・日 (8/22 = 0)・リード・500 km 区間ごとの 予報/実際
+    T = {}
+    for y, dd, L, s0, a_, f_ in rows: T.setdefault(str(y), {}).setdefault(str(dd), {}).setdefault(str(L), []).append(round(f_ / a_, 4) if a_ > 0 else 1.0)
+    json.dump({"win_km": rep["win_km"], "day0": "08-22", "ratio": T}, open(A["table"], "w")); print(f"書き出し: {A['table']}")
 
 # ---- 内訳 (--detail): 地域・晴れ/曇り・過大/過小・地点どうし・日どうし・午前/午後の相関 ----
 if A.get("detail"):
