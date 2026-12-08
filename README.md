@@ -11,8 +11,8 @@ A solar car driving simulator and energy management analysis toolkit for the Bri
 |---|---|
 | Practice | Tutorial, full race (3,027 km), qualifying and scrutineering (Hidden Valley), sudden-weather practice scenarios, route preview. Roles: driver / energy management crew |
 | Strategy | Finish probability and recommended driving policy over 21 years of historical weather |
-| Review | Load and analyze driving logs, driver scores |
-| Team view | Monitor telemetry from another device via QR code |
+| Review | Load and analyze driving logs, driver scores. MPC tab: replay how the analysis MPC re-planned one race (plan vs actual battery, reasons, forecast vs actual, re-solve from any decision) |
+| Team view | Monitor telemetry from another device via QR code, including the strategy's live re-planning log |
 | Event | Public exhibition mode: 10-minute challenges and daily rankings |
 
 Japanese / English UI. Supports steering wheel controllers and VR.

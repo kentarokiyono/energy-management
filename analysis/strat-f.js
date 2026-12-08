@@ -17,7 +17,7 @@
  限界: 区切りの中は一定速度、速度と追加充電は飛び飛び、状態は k 個に間引く → 本当の最適より悪いことがある (--block・--speeds・--k を変えて確かめる) */
 const fs=require("fs"), os=require("os"), { Worker, isMainThread, parentPort, workerData }=require("worker_threads"), E=require("./engine");
 const A={}; for(let i=2;i<process.argv.length;i++){ const a=process.argv[i]; if(a.startsWith("--")){ A[a.slice(2)]=process.argv[i+1]; i++; } }
-const rng=(s)=>{ const [a,b,c]=s.split(":").map(Number), o=[]; for(let x=a;x<=b+1e-9;x+=c) o.push(+x.toFixed(3)); return o; };
+const rng=(s)=>{ const o=new Set(); for(const q of s.split(",")){ const [a,b,c]=q.split(":").map(Number); if(b==null) o.add(a); else for(let x=a;x<=b+1e-9;x+=c) o.add(+x.toFixed(3)); } return [...o].sort((x,y)=>x-y); };   /* "50:80:5,90,100" */
 function solve(e,cd,base,o){
  const C=e.C, B=o.block, J=Math.ceil((C.total-1e-6)/B), SP={}, sp=(v)=>SP[v]||(SP[v]=new Array(J+2).fill(v)), t0=Date.now();
  const csIn=(j)=>C.cs.findIndex(c=>c.km>j*B+1e-9&&c.km<=(j+1)*B+1e-9);
@@ -44,7 +44,9 @@ function solve(e,cd,base,o){
  if(best){ const p=pathOf(best), arr=[]; for(const k in p.x) arr[k]=p.x[k];
   const spF=[...Array(j0).fill(p.v[0]),...p.v,p.v[p.v.length-1]], v=e.run(cd,{...base,sp:spF,spStep:B,csExtraArr:arr,start:o.start||null},false);   /* 再走行 */
   Object.assign(out,{ok:true,fin:best.fin,sp:p.v,spFull:spF,extra:p.x,check:{ok:v.ok,fin:v.fin,km:v.km,why:v.why,minSoc:v.minSoc}}); }
- else Object.assign(out,{ok:false,km:far.km,why:far.why});
+ else { Object.assign(out,{ok:false,km:far.km,why:far.why});
+  if(far.node){ const p=pathOf(far.node), J1=Math.ceil((C.total-1e-6)/B)+2, last=p.v[p.v.length-1];   /* 完走できないとき: 最も遠くまで行けた配分 (MPC が計画なしの代わりに使う) */
+   out.farSp=[...Array(j0).fill(p.v[0]),...p.v]; while(out.farSp.length<J1) out.farSp.push(last); out.farExtra=p.x; } }
  return out; }
 /* 既存の走り方の記録 → 区切りごとの平均速度 */
 function seedOf(e,cd,pol,B){ const r=e.run(cd,pol,true), t=r.trace, s=[]; let j=0,d=0,h=0,last=0,la=t.length?t[0][1]:0;
