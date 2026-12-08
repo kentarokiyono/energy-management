@@ -264,9 +264,10 @@ buildSite(){
  const base=W(-3.6,0,0), y0=base.y;
  // ゴール: 左の路肩のボタン台の上に大きな赤いボタン (押した時刻がゴール)
  if(this.ctx&&this.ctx.kind==="finish"){
-  const sf=View.sOfKm(TOTAL_KM), p=View.roadPoint(sf), q=Scenery.at(View,sf+1,-(p.L+0.9));
+  const sf=View.sOfKm(TOTAL_KM), p=View.roadPoint(sf+1), q=Scenery.at(View,sf+1,-(p.L+0.9)); q.y=p.y;   // 台の高さは路面に合わせる
   const btn=add("goal","ゴールボタン",new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.1,24),M(0xd11a1a)),new THREE.Vector3(q.x,q.y+1.15,q.z));
   add(null,null,new THREE.Mesh(new THREE.CylinderGeometry(.24,.24,.05,24),M(0xf6c400)),new THREE.Vector3(q.x,q.y+1.11,q.z));
+  add("goal","ゴールボタン",new THREE.Mesh(new THREE.BoxGeometry(.7,1.3,.7),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false})),new THREE.Vector3(q.x,q.y+.6,q.z));   // 台ごと狙える当たり
   this.goalBtn=btn; this.timingPos=q; return;
  }
  this.goalBtn=null;

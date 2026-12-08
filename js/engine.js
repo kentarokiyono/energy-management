@@ -506,7 +506,7 @@ s.morningPenaltyMin=0;
 if(!s.finished&&!s.finPending){
  const crew=P.mode==="race"&&typeof Crew!=="undefined"&&Crew.on()&&!s.lesson&&!Test.active;
  if(!crew){ if(s.km>=TOTAL_KM){ this.finishNow(); } }
- else if(s.km>=TOTAL_KM-0.012&&s.v<0.3){ s.finPending=true; s.v=0; s.throttleSet=0; Crew.begin("finish"); }
+ else if(s.km>=TOTAL_KM-0.012&&s.v<0.8){ s.finPending=true; s.v=0; s.throttleSet=0; Crew.begin("finish"); }
 }
 },
 radioLogic(dtS){

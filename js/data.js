@@ -33,7 +33,7 @@ const ROUTE = [
 { name:"Port Pirie Jct",       km:2800, elev:20,  lat:-33.18,  lon:138.02, cp:false },
 { name:"Port Wakefield",       km:2898, elev:5,   lat:-34.19,  lon:138.15, cp:false },
 { name:"Gawler",               km:2991, elev:60,  lat:-34.60,  lon:138.74, cp:false },
-{ name:"Adelaide Victoria Park (GOAL)", km:3026.92, elev:50, lat:-34.929, lon:138.601, cp:false },
+{ name:"Adelaide Victoria Park (GOAL)", km:3026.92, elev:52, lat:-34.9306, lon:138.6213, cp:false },
 ];
 const TOWNS = [0,112,226,322,420,496,631,732,824,988,1103,1212.3,1302,1361,1496,1583,1694,1768,1947,2028,2181,2434,2547,2720.5,2814,2897,2928,3026.92];
 /* 町の大きさ: [家が並ぶ半径 km, 密度]。載っていない所はロードハウス 1 軒程度の小さな集落 (Dunmarra・Barrow Creek・Erldunda など) */
