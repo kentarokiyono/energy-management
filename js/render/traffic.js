@@ -117,10 +117,10 @@ const Traffic={
  obstacles(V,es){
   const out=[], [cL]=typeof carDims==="function"? carDims() : [4.6];
   out.push({f:V.s+cL/2,r:V.s-cL/2,lat:V.lateral,v:es.v*Math.max(0,es.progRate||1),me:true});
-  if(V.escortChase&&V.escortChase.visible) out.push({f:V.s-32+2.4,r:V.s-32-2.4,lat:-2.4,v:es.v,convoy:true});
-  if(V.escortLead&&V.escortLead.visible&&V.leadS!=null) out.push({f:V.leadS+2.4,r:V.leadS-2.4,lat:-2.4,v:V.leadV||0,convoy:true});
+  if(V.escortChase&&V.escortChase.visible) out.push({f:V.s-32+2.4,r:V.s-32-2.4,lat:V.chaseLat,v:es.v,convoy:true});
+  if(V.escortLead&&V.escortLead.visible&&V.leadS!=null) out.push({f:V.leadS+2.4,r:V.leadS-2.4,lat:V.leadLat,v:V.leadV||0,convoy:true});
   for(const sl of V.aiPool||[]) if(sl.team&&sl.mesh&&sl.mesh.visible&&sl._s!=null){
-   const v=(sl.team.vNow||0)/3.6, lat=sl.team.yieldT>0&&sl.team.latV<-3.2? -4.4 : sl.team.latV||-2.4;   // 自車に道を譲って路肩へ寄る隊列は、寄せた先で見る (寄る途中で後ろの一般車が止まらない)
+   const v=(sl.team.vNow||0)/3.6, lat=sl.team.latV||-2.4;
    out.push({f:sl._s+2.4,r:sl._s-2.4,lat,v,convoy:true});
    if(sl.lead&&sl.lead.visible&&sl._sL!=null) out.push({f:sl._sL+2.4,r:sl._sL-2.4,lat,v,convoy:true});
    if(sl.chase&&sl.chase.visible&&sl._sC!=null) out.push({f:sl._sC+2.4,r:sl._sC-2.4,lat,v,convoy:true});
@@ -186,7 +186,7 @@ const Traffic={
      const [cp,cn]=V.maxCurv(c.s+200,200), straight=Math.max(cp,cn)<1/350;   // 先 400 m に半径 350 m より急なカーブがない (見通しがきく)
      const oncoming=!ln.multi&&(V.roadTrains||[]).some(rt=>rt.sVis>c.s-60&&rt.sVis<c.s+1300);
      const noTown=ln.multi||!town;
-     const others=!ln.multi&&this.cars.some(o=>o!==c&&o.mode==="pass");
+     const others=!ln.multi&&(this.cars.some(o=>o!==c&&o.mode==="pass")||V.oppBusy());   // ほかの車・自車の隊列が右の車線で追い越し中
      let ok=free&&noTown&&!others&&(ln.multi||(straight&&!oncoming));
      if(c.kind==="rt"&&!ln.multi&&!(homeLd.me||homeLd.convoy)) ok=false;   // ロードトレインどうしは抜かない
      if(ok&&c.kind==="rt"&&!ln.multi){   // ロードトレイン: 自車が左に寄せる・速度を落とすまで待つ (長く待ったら抜く)

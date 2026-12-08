@@ -33,7 +33,7 @@ const View={
 scene:null,camera:null,renderer:null,car:null,carBody:null,canopyMesh:null,
 sun:null,sunLight:null,hemiLight:null,ground:null,
 road:null, scenery:[], structures:[], lmPool:[], lmMap:new Map(),
-roadTrains:[], escortLead:null, escortChase:null,
+roadTrains:[], escortLead:null, escortChase:null, leadLat:-2.4, leadLatT:-2.4, chaseLat:-2.4, latHist:[],
 pitGroup:null, inPit:false, pitBlend:0,
 fireGroup:null, fireOn:false, speedLines:[],
 s:0, lateral:-2.4, cam:0, carSlope:0, upcomingGrade:0, redSignalKm:null,
@@ -499,7 +499,7 @@ this.fireGroup=g; this.scene.add(g);
  減る割合 = 車の大きさの最大 (乗用車 22 %・4WD 28 %・バン 32 %・ロードトレイン 45 %) × 距離で減る (乗用車 8 m・大型 22 m で 1/e) × 横のずれで減る (1.6 m で 1/e) */
 draft(){
  const [cL]=typeof carDims==="function"? carDims() : [4.6], me=this.s+cL/2, cand=[];
- if(this.escortLead&&this.escortLead.visible&&this.leadS!=null) cand.push([this.leadS-2.4-me,-2.4,"van"]);
+ if(this.escortLead&&this.escortLead.visible&&this.leadS!=null) cand.push([this.leadS-2.4-me,this.leadLat,"van"]);
  if(typeof Traffic!=="undefined") for(const c of Traffic.cars) if(c.mesh&&c.mode!=="pass") cand.push([c.s-c.L-me,c.lat,c.kind]);
  let best=0; for(const [d,lat,k] of cand){ if(d<0.5||d>90) continue;
   const P= k==="rt"? [0.45,22] : k==="van"||k==="caravan"? [0.32,12] : k==="suv"||k==="ute"? [0.28,10] : [0.22,8], dy=this.lateral-lat;
@@ -691,40 +691,63 @@ if(!sl.lead){ sl.lead=this.mkVan(0xf4f4f4); sl.chase=this.mkVan(0xc9ced6); this.
 const top=sl.mesh.userData.top; if(top){ const tw=stopped&&o.tm.status==="run"? 0.6*(sl.mesh.userData.tiltSign||-1) : 0; top.rotation.z=lerp(top.rotation.z,tw,clamp(dtR*2,0,1)); }   // 充電: アッパーカウルだけ傾ける
 }   // 自車との接触は当たり判定 (dynColliders) が見る
 if(es.camp||es.stopTimer>0||es.fire) return;
-/* 前の遅いチームに「Can I overtake?」: 相手の今の速さと、自車が出したい速さ (指示の速さ・自動運転の設定) で比べる。
+/* 前の遅いチームに目標の速さを聞く: 相手の今の速さと、自車が出したい速さ (指示の速さ・自動運転の設定) で比べる。
  相手の隊列の後端 (後方車) まで 200 m 以内なら、間に自車の前方誘導車がいても聞く (自車が既に相手に合わせて遅くなっていても聞ける) */
-const wantKmh=Math.max(es.v*3.6,(typeof Orders!=="undefined"&&Orders.cur&&Orders.cur.v)||0,typeof AutoDrive!=="undefined"&&AutoDrive.on? (AutoDrive.vSet||70) : 0);
-const ahead=shown.find(o=>o.rel-TeamCars.REAR>0&&o.rel-TeamCars.REAR<200&&o.tm.status==="run"&&!o.tm.passing&&Math.abs((o.tm.latV??-2.4)+2.4)<1.5);
+const wantKmh=this.wantKmh(es);
+this.otTick(es,dtR);
+const ahead=shown.find(o=>o.rel-TeamCars.REAR>0&&o.rel-TeamCars.REAR<200&&o.tm.status==="run"&&!o.tm.passing&&!o.tm.otGo&&Math.abs((o.tm.latV??-2.4)+2.4)<1.5);
 if(ahead&&wantKmh>(ahead.tm.vNow||0)+5){
 const tm=ahead.tm;
 tm.askCd-=dtR;
-if(tm.askCd<=0&&!tm.otPending&&tm.yieldT<=0){
+if(tm.askCd<=0&&!tm.otPending&&!tm.otGo&&!(typeof OTP!=="undefined"&&OTP.active)){
 this.askOvertake(tm);
 }
 }
 if(!OT.active){
-const behind=shown.find(o=>o.rel<-6&&o.rel>-160&&o.tm.status==="run"&&o.tm.spd>es.v*3.6+3&&!o.tm.passing);
+const behind=shown.find(o=>o.rel<-6&&o.rel>-160&&o.tm.status==="run"&&o.tm.spd>es.v*3.6+3&&!o.tm.passing&&!(o.tm.holdT>0));
 if(behind){
 behind.tm.reqCd-=dtR;
 if(behind.tm.reqCd<=0){
 behind.tm.reqCd=55;
-OT.ask(behind.tm, this.roadTrains.some(rt=>rt.sVis>this.s-150&&rt.sVis<this.s+700));
+OT.ask(behind.tm);
 }
 }
 }
 },
-/* 前のチームに「Can I overtake?」と聞く (自動で、またはエネマネ欄のボタンから)。Yes なら相手は路肩へ寄って減速し、抜き終わるまで待つ */
+/* 前のチームに目標の速さを聞く (自動で、またはエネマネ欄のボタンから)。相手は車線と速さを保ったまま (寄らない・落とさない)。
+ 返事を見てプレイヤーが追い越すか決める (OTP)。追い越すなら対向車線 (右) を使う */
 askOvertake(tm){
- if(!tm||tm.otPending) return false;
- tm.otPending=true; tm.askCd=40;
- Radio.push(`Can I overtake? (→${tm.name})`,"我々");
- const trainNear=this.roadTrains.some(rt=>Math.abs(rt.sVis-this.s)<650);
- setTimeout(()=>{ tm.otPending=false;
-  if(trainNear){ Radio.push("No! ロードトレイン接近中。待ってください。",tm.name); }
-  else { Radio.push("Yes, go ahead!",tm.name); tm.yieldT=25; tm.yieldAge=0; }
+ if(!tm||tm.otPending||tm.otGo) return false;
+ tm.otPending=true; tm.askCd=60;
+ Radio.push(`What's your target speed? (→${tm.name})`,"我々");
+ setTimeout(()=>{ tm.otPending=false; const es=Engine.st; if(tm.status!=="run"||!es) return;
+  const tgt=Math.round(tm.vSet!=null? Math.min(tm.vSet,speedLimitAt(tm.km)) : (tm.vNow||0));
+  Radio.push(`Our target speed is ${tgt} km/h.`,tm.name);
+  if(typeof OTP!=="undefined") OTP.ask(tm,tgt,this.wantKmh(es),this.oppClear(this.s));
  },1600);
  return true;
 },
+/* 自車の目標の速さ [km/h]: 今の速さ・指示の速さ・自動運転の設定のうち最も速いもの */
+wantKmh(es){ return Math.max(es.v*3.6,(typeof Orders!=="undefined"&&Orders.cur&&Orders.cur.v)||0,typeof AutoDrive!=="undefined"&&AutoDrive.on? (AutoDrive.vSet||70) : 0); },
+/* 追い越すと決めたチーム (tm.otGo) と、その画面上の車 {tm, a}。なければ null */
+otTarget(){ if(typeof TeamCars==="undefined") return null; for(const [tm,a] of TeamCars.ag) if(tm.otGo) return {tm,a}; return null; },
+/* 追い越しの終わり: 後方車まで相手の隊列の前に出て車線に戻った・相手が画面から消えた・止まった・5 分たった */
+otTick(es,dtR){ if(typeof TeamCars==="undefined"||!es.teams) return;
+ for(const tm of es.teams){ if(!tm.otGo) continue; tm.otT=(tm.otT||0)+dtR;
+  const a=TeamCars.ag.get(tm), done=!!a&&this.s-32-2.4>a.s+TeamCars.FRONT+5&&this.lateral<-1.2&&this.chaseLat<-1.2;
+  if(done||!a||a.off||tm.status!=="run"||tm.otT>300){ tm.otGo=false; tm.askCd= done? 120 : 60; if(done) Radio.push(`${tm.name} を追い越しました。`,"後方車"); } } },
+/* 対向のロードトレインがまだ自車の隊列 (後方車) とすれ違っていない */
+oncomingAt(s){ const r=Math.min(s,this.s-40)-60; return this.roadTrains.some(rt=>rt.sVis>r); },
+/* s から対向車線へ出てよい: 片側 1 車線・町の外・先 500 m に急なカーブなし・対向のロードトレインなし・右の車線で追い越し中の車なし */
+oppClear(s){ const rp=this.roadPoint(clamp(s,0,this.road.builtS-this.SEG)); if(rp.m1>0.3||rp.ow||rp.L>6) return false;
+ if(Route.inZone(clamp(this.kmOfS(s),0,TOTAL_KM))) return false;
+ const [cp,cn]=this.maxCurv(s+250,250); if(Math.max(cp,cn)>=1/350) return false;
+ if(this.oncomingAt(s)) return false;
+ if(typeof Traffic!=="undefined"&&Traffic.passing()) return false;
+ if(typeof TeamCars!=="undefined"&&[...TeamCars.ag.values()].some(b=>b.mode==="pass")) return false;
+ return true; },
+/* 自車の隊列 (前方誘導車・自車・後方車) が対向車線にいる */
+oppBusy(){ return this.leadLat>0.6||this.leadLatT>0||this.lateral>0.6||this.chaseLat>0.6; },
 /* 前にいるいちばん近いチーム (隊列の後端まで range m 以内、走っていて道を譲っていない) */
 teamAhead(range){
  let best=null; if(typeof TeamCars==="undefined") return null;
@@ -1264,7 +1287,14 @@ this.updateLandmarks(es);
 this.updateRoadTrains(es,dtR);
 // 前方誘導車: 通常は150m前。信号で先に抜けて赤で分断されたら、その場でハザードを点けて停車し待機
 { const want=this.s+150, fix=typeof Lesson!=="undefined"&&Lesson.active? Lesson.leadFix : null;
-  if(this.leadS===undefined||(!fix&&Math.abs(this.leadS-want)>2000)){ this.leadS= fix? this.s+60 : want; this.leadV= fix||es.v; }
+  if(this.leadS===undefined||(!fix&&Math.abs(this.leadS-want)>2000)){ this.leadS= fix? this.s+60 : want; this.leadV= fix||es.v; this.leadLat=this.leadLatT=-2.4; }
+  // 追い越し (tm.otGo): 前方誘導車が先に対向車線 (右) へ出て、相手の隊列の前 (前方車の 40 m 先) まで行って戻る。出た後は相手の 100 m 前を保つ (相手が詰まって減速しない)
+  let leadPass=false, tgtMin=-Infinity; const ot=fix? null : this.otTarget();
+  if(ot){ const tRear=ot.a.s-TeamCars.REAR, tFront=ot.a.s+TeamCars.FRONT;
+   if(this.leadLatT>0){ if(this.leadS-2.4>tFront+40) this.leadLatT=-2.4; else if(this.leadS+2.4<tRear&&this.oncomingAt(this.leadS)) this.leadLatT=-2.4; else leadPass=true; }   // 戻る (抜けた / 並ぶ前に対向が来た)
+   else if(this.leadS+2.4<tFront&&tRear-this.leadS<70&&this.oppClear(this.leadS)){ this.leadLatT=2.4; leadPass=true; }
+   if(leadPass||this.leadS-2.4>tFront) tgtMin=tFront+100; }
+  else this.leadLatT=-2.4;
   let hold=false, stopAt=Infinity;
   for(const [,ent] of this.lmMap){ if(ent.lm.t!=="signal"||!ent.red) continue;
    const sg=this.sOfKm(ent.lm.km);
@@ -1272,11 +1302,13 @@ this.updateRoadTrains(es,dtR);
    else if(sg>this.leadS-2 && sg<want+5) stopAt=Math.min(stopAt,sg-10); } // 誘導車の前が赤 → 停止線で止まる
   if(fix){ hold=false; this.leadHold=false; this.leadV=fix; this.leadS+=fix*dtR; }   // 入門: 前方誘導車が一定の速さで走る
   else if(hold) this.leadHold=true;
-  else { this.leadHold=false; const tgt=Math.min(want,stopAt), gap=tgt-this.leadS, lim=speedLimitAt(clamp(this.kmOfS(this.leadS),0,TOTAL_KM))/3.6;
+  else { this.leadHold=false; const tgt=Math.min(Math.max(want,tgtMin),stopAt), gap=tgt-this.leadS, lim=speedLimitAt(clamp(this.kmOfS(this.leadS),0,TOTAL_KM))/3.6;
    // 自車の速さに合わせて走り、150 m 前を保つ。制限速度を守り、止まるときは手前から減速 (急発進・急停止しない)
-   let vT= gap<=0.5? 0 : clamp(es.v+(gap-20)*0.08,0,lim); vT=Math.min(vT,Math.sqrt(Math.max(0,2*2.5*(gap-0.5))));
+   let vT= gap<=0.5? 0 : clamp(es.v+(gap-20)*0.08,0,lim); vT=Math.min(vT,(stopAt<=Math.max(want,tgtMin)? 0 : es.v)+Math.sqrt(Math.max(0,2*2.5*(gap-0.5))));   // 止まる所 (赤信号) へは止まれる速さ、自車に合わせて動く所へは自車の速さ + 追いつける分
+   if(!leadPass&&tgtMin>want&&tgtMin<stopAt) vT=clamp(Math.max(ot.a.v,Math.min(lim,(ot.tm.vSet||0)/3.6))+gap*0.15,0,lim);   // 抜いた相手の前 (100 m) で自車を待つ: 相手の速さに合わせる (急に落とさない)
+   if(leadPass) vT=Math.max(vT,Math.min(lim,ot.a.v+25/3.6));   // 対向車線にいる間は相手 +25 km/h (制限速度まで) で早く抜ける
    // 前を走る他チームの隊列をすり抜けない: 後方車の 25 m 後ろより前に出ない (道を譲っている・自車を抜いている隊列は見ない)
-   if(typeof TeamCars!=="undefined") for(const [tm,a] of TeamCars.ag){ if(a.off||tm.status!=="run"||tm.passing||tm.yieldT>0||Math.abs(a.lat+2.4)>1.5) continue;
+   if(typeof TeamCars!=="undefined") for(const [tm,a] of TeamCars.ag){ if(a.off||tm.status!=="run"||tm.passing||(tm.otGo&&leadPass)||Math.abs(a.lat+2.4)>1.5) continue;
     const rear=a.s-TeamCars.REAR, g=rear-this.leadS; if(g<-3||g>300) continue;
     vT=Math.min(vT,Math.max(0,a.v+(g-25)*0.3),Math.sqrt(Math.max(0,2*3*(g-12)))+a.v); }
    const v0=this.leadV||0; this.leadV= vT>v0? Math.min(vT,v0+2.0*dtR) : Math.max(vT,v0-4.0*dtR);
@@ -1287,11 +1319,18 @@ this.updateRoadTrains(es,dtR);
   const on=this.leadHold&&(performance.now()%800)<400;
   if(this.escortLead.userData.hazMat) this.escortLead.userData.hazMat.color.setHex(on?0xffb020:0x7a5512);
 }
+this.leadLat+=clamp(this.leadLatT-this.leadLat,-1.3*dtR,1.3*dtR);
+// 後方車は自車の通った横の位置をたどる (自車が対向車線へ出れば、同じ所で出て同じ所で戻る)
+{ const H=this.latHist; if(H.length&&this.s<H[H.length-1].s-5) H.length=0;
+  if(!H.length||this.s-H[H.length-1].s>1) H.push({s:this.s,lat:this.lateral});
+  while(H.length>2&&H[1].s<this.s-60) H.shift();
+  const sc=this.s-32; let lt=-2.4; for(let i=H.length-1;i>0;i--) if(H[i-1].s<=sc){ const p=H[i-1], q=H[i], t=clamp((sc-p.s)/Math.max(1e-3,q.s-p.s),0,1); lt=p.lat+(q.lat-p.lat)*t; break; }
+  this.chaseLat=clamp(lt,-2.4,2.4); }
 const lead=this.roadPoint(clamp(this.leadS,0,this.road.builtS-this.SEG));
-this.escortLead.position.set(lead.x+Math.cos(lead.h)*-2.4,lead.y,lead.z+Math.sin(lead.h)*-2.4);
+this.escortLead.position.set(lead.x+Math.cos(lead.h)*this.leadLat,lead.y,lead.z+Math.sin(lead.h)*this.leadLat);
 this.escortLead.rotation.y=-lead.h;
 const chase=this.roadPoint(Math.max(this.s-32,0));
-this.escortChase.position.set(chase.x+Math.cos(chase.h)*-2.4,chase.y,chase.z+Math.sin(chase.h)*-2.4);
+this.escortChase.position.set(chase.x+Math.cos(chase.h)*this.chaseLat,chase.y,chase.z+Math.sin(chase.h)*this.chaseLat);
 this.escortChase.rotation.y=-chase.h;
 this.escortLead.visible=(P.mode==="race"&&!es.camp&&es.stopTimer<=0);
 this.escortChase.visible=(P.mode==="race"&&!es.camp&&es.stopTimer<=0&&this.s>45);
@@ -1390,7 +1429,7 @@ dynColliders(es){
 updateRoadTrains(es,dtR){
 if(P.mode==="race"&&!es.camp&&!Route.inZone(es.km)){
 es.nextRoadTrainH-=dtR*Route.scaleAt(es.km)/3600;
-if(es.nextRoadTrainH<=0&&typeof Traffic!=="undefined"&&Traffic.passing()) es.nextRoadTrainH=0.01;   // 一般車両が右の車線で追い越し中は、対向のロードトレインを出さない
+if(es.nextRoadTrainH<=0&&((typeof Traffic!=="undefined"&&Traffic.passing())||this.oppBusy()||(typeof TeamCars!=="undefined"&&[...TeamCars.ag.values()].some(b=>b.mode==="pass")))) es.nextRoadTrainH=0.01;   // 一般車両・他チーム・自車の隊列が右の車線で追い越し中は、対向のロードトレインを出さない
 else if(es.nextRoadTrainH<=0){
 es.nextRoadTrainH=1/Math.max(0.1,PRO.trainPerHour*(0.7+0.6*Math.random()));
 const t=this.mkRoadTrain();

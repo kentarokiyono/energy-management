@@ -682,3 +682,11 @@ I18N.add({"運用のロス (町・交通・交代) を入れる":"Include operat
  "町の信号・交通・ドライバー交代などで、1 日に 9〜49 分 (平均 24 分) を 2 回に分けて止まる (2025 年の実車の記録から)":"Stops 9–49 min a day (24 min on average) in 2 stops for town traffic lights, traffic and driver changes (from the 2025 car's record)",
  "トラブルでの停車を入れる":"Include stops for trouble","トラブル停車:":"Trouble stops:","入れる":"included","入れない":"not included","傾向 (完走率) にトラブルでの停車を入れる":"Include stops for trouble in Trends (finish rate)",
  "1 日に約 3 分の 2 の確率で 1 回、10〜70 分止まる (2025 年の実車の記録: ハッチの脱落・異音の点検・パンク・電装の不具合。平均すると 1 日約 18 分)。":"About a 2-in-3 chance each day of one stop of 10–70 min (from the 2025 car: a lost hatch, checking a noise, a puncture, an electrical fault; about 18 min a day on average)."});
+// 追い越し (目標の速さを聞いて決める)
+I18N.add({"📻 前のチームから返事":"📻 Reply from the team ahead","追い越す":"Overtake","追い越さない":"Don't overtake","対向車線 見通しよし":"Oncoming lane clear","⚠ 対向車・カーブ・町 ― 今は出られない (追い越すなら空くまで待つ)":"⚠ Oncoming traffic, bend or town — can't pull out now (if overtaking, we wait until clear)","追い越し":"Overtake"});
+I18N.pat([
+ [/^(.+?) を追い越します。前方誘導車から対向車線へ出ます。$/,"Overtaking $1. Lead car pulls into the oncoming lane first."],
+ [/^(.+?) は追い越さず、後ろに付きます。$/,"Not overtaking $1; staying behind."],
+ [/^(.+?) を追い越しました。$/,"Passed $1."],[/^(.+?) を追い越し中$/,"Overtaking $1"],
+ [/^目標 (\d+) km\/h$/,"Target $1 km/h"],[/^Thanks\. We'll overtake\. \((\d+) km\/h\)$/,"Thanks. We'll overtake. ($1 km/h)"],[/^こちらの希望 (\d+) km\/h \(差 ([+-]?\d+)\)$/,"Our wish $1 km/h (diff $2)"],
+]);

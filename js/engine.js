@@ -183,7 +183,7 @@ retireKm:(Rng.r("team")<PRO.aiRetire*(0.2+1.6*r))? 250+Rng.r("team")*2450 : null
 cs:new Set(), csT:0, latV:-2.4,
 soc:0.9+Rng.r("team")*0.1, eff:0.85+Rng.r("team")*0.3,
 veh:this.aiVehicle(r), vNow:0, solT:-1, psol:0, psolT:0, decT:-1,
-yieldT:0, holdT:0, passing:false, boost:false, askCd:0, reqCd:20+i, otPending:false });
+holdT:0, passing:false, boost:false, askCd:0, reqCd:20+i, otPending:false });
 }
 return arr;
 },

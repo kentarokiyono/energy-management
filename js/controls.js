@@ -188,22 +188,39 @@ s.bmsOn=!s.bmsOn;
 toast(s.bmsOn?"🛡 BMS保護 ON":"⚠ BMS保護 OFF ― 過放電にご注意!","#f59e0b");
 Snd.blip(700,0.15);
 }
-const OT={active:false,team:null,timer:null,
-ask(tm,trainNear){
-this.active=true; this.team=tm;
-document.getElementById("ot-text").innerHTML=
-`【${tm.name}】 Can I overtake?<br><span class="text-cyan-300 text-xs">伴走車情報: ${trainNear?"⚠ ロードトレイン接近中 ― No推奨":"前方クリア ― Yes可"}</span>`;
-show("ot-pop",true); Snd.radioBeep();
-this.timer=setTimeout(()=>this.answer(false),12000);
+/* 後ろのチームから目標の速さを聞かれる (前のチームを抜くときと同じ方式): 自車の目標の速さを答え、追い越すかは相手が決める。
+ 相手の目標が 5 km/h 以上速ければ対向車線 (右) を通って抜く (tm.passing、js/render/teams.js)。遅ければ後ろに付いたまま (tm.holdT の間は聞き直さない)。
+ 自車は寄らない・速さを変えない */
+const OT={active:false,team:null,
+ask(tm){
+this.active=true; this.team=tm; Snd.radioBeep();
+Radio.push(`What's your target speed? (${tm.name} →)`,tm.name);
+setTimeout(()=>{ const es=Engine.st; if(!es||tm.status!=="run"){ this.active=false; this.team=null; return; }
+ const our=Math.round(View.wantKmh(es)); Radio.push(`Our target speed is ${our} km/h.`,"我々");
+ setTimeout(()=>{ this.active=false; this.team=null; if(tm.status!=="run") return;
+  const tgt=Math.round(Math.min(tm.vSet??tm.spd,speedLimitAt(tm.km)));
+  if(tgt>our+5){ tm.passing=true; tm.boost=true; tm.holdT=0; Radio.push(`Thanks. We'll overtake. (${tgt} km/h)`,tm.name); }
+  else { tm.holdT=180; Radio.push(`OK, we'll stay behind. (${tgt} km/h)`,tm.name); } },1400); },1600);
 },
-answer(yes){
-clearTimeout(this.timer); show("ot-pop",false);
+};
+/* 前のチームを追い越すか決める: 相手の目標の速さ (無線の返事) と自車の出したい速さを見て、プレイヤーが選ぶ。
+ 「追い越す」なら tm.otGo: 前方誘導車 → 自車 → 後方車の順に対向車線 (右) を通って相手の隊列ごと抜く (View.otTarget・AutoDrive) */
+const OTP={active:false,team:null,timer:null,
+ask(tm,tgt,want,clear){
+if(this.active) this.answer(false);
+this.active=true; this.team=tm;
+document.getElementById("otp-text").innerHTML=
+`【${tm.name}】 目標 ${tgt} km/h<br>こちらの希望 ${Math.round(want)} km/h (差 ${want-tgt>=0?"+":""}${Math.round(want-tgt)})<br><span class="text-cyan-300 text-xs">伴走車情報: ${clear?"対向車線 見通しよし":"⚠ 対向車・カーブ・町 ― 今は出られない (追い越すなら空くまで待つ)"}</span>`;
+show("otp-pop",true); Snd.radioBeep();
+this.timer=setTimeout(()=>this.answer(false),15000);
+},
+answer(go){
+clearTimeout(this.timer); show("otp-pop",false);
 const tm=this.team; this.active=false; this.team=null;
 if(!tm) return;
-if(yes){ tm.passing=true; tm.boost=true; tm.holdT=0;
-Radio.push("Yes, go ahead と回答しました。","我々");
-setTimeout(()=>Radio.push("Thanks!",tm.name),1400); }
-else { tm.holdT=45; Radio.push("No と回答 ― 後続には待ってもらいます。","我々"); }
+if(go&&tm.status==="run"){ tm.otGo=true; tm.otT=0; tm.askCd=1e9;
+Radio.push(`${tm.name} を追い越します。前方誘導車から対向車線へ出ます。`,"我々"); }
+else { tm.askCd=180; Radio.push(`${tm.name} は追い越さず、後ろに付きます。`,"我々"); }
 },
 };
 document.querySelectorAll("#touch-ui [data-tk]").forEach(b=>{
