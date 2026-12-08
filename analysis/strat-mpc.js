@@ -5,12 +5,14 @@
   戦略 F (analysis/strat-f.js: 完全予知) と同じ解き方を、予報の天気で使う。実戦で使える情報だけで決める
  使い方: node analysis/strat-mpc.js --ctx ctx.json --pol st.json --cis 12,40,... [--every 250] [--block 20] [--k 20]
          [--speeds 35:105:10] [--extra 0,15,30] [--floor 0.03] [--refine 0] [--known-stops 0] [--threads T] [--out FILE]
-         [--step 25 --soc-dev 0.03 --t-dev 15] [--day 1] [--fc-k 0.95] [--trace FILE]
+         [--step 25 --soc-dev 0.03 --t-dev 15] [--day 1] [--fc-k 0.95] [--fall far] [--late-step 10 --late-from 132] [--trace FILE]
   計画に使う天気: その朝の予報 (条件の fcM[その日]: 傾向タブと同じ予報のずれ)。分からないもの (トラブル停車・運用のロス・暴風雨・後半の悪化) は計画では無し
    (風・突風は天気データのまま。予報のずれは日射だけ: 既存の走り方の先読みと同じ前提)
   計画が立たない (どの速度でも完走できない見込み) ときは、既存の走り方 (--pol) で次の地点まで走る
   --floor: 計画で守る電池の下限 (予報のずれへの余裕)
   決め直しのきっかけ: --every km ごと・--day 1 で毎朝 (その日の予報)・--step km ごとに計画の見込みと比べ、電池が --soc-dev (割合) 以上か時刻が --t-dev 分以上遅れたら
+  --fall far: 計画が立たないとき、既存の走り方の代わりに、電池の下限 0 で解き直し、それでも無理なら最も遠くまで行ける配分で走る
+  --late-step: --late-from 時 (経過 h。132 = Day6 12:00) 以降は、この km ごとに確かめる (締め切り間際のずれに早く気づく)
   --fc-k: 計画の日射を予報 × この倍率にする (予報のずれへの保守的な見込み)
   --known-stops 1: トラブル停車・運用のロスを計画でも知っている (上限の目安。実戦では分からない)
   --trace FILE: --cis の最初の 1 条件だけを解き、判断の記録 (決め直しごとの計画・見込み・理由、MPC・既存・F の走行、予報と実際の天気) を FILE へ (分析画面の MPC タブで読む)
@@ -25,17 +27,19 @@ function planCond(cd,iss,known,fk){ const f=cd.fcM[Math.min(6,iss)], dk=cd.dayK.
 function thin(tr){ const o=[]; let L=null; for(let i=0;i<(tr||[]).length;i++){ const p=tr[i], last=i===tr.length-1;
   if(!L||last||p[0]-L[0]>=2||p[1]-L[1]>=0.25||(p[3]===0)!==(L[3]===0)){ L=[p[0],p[1],p[2],p[3]]; o.push(L); } } return o; }
 /* 決め直し: 定期 (--every km)・その日の朝の予報 (--day 1)・計画からのずれ (--soc-dev 電池の割合, --t-dev 分。--step km ごとに確かめる) */
-function mpc(e,cd,base,pol,o,T){ const C=e.C, B=o.block, S=o.step||o.every; let st=null, km=0, nPlan=0, nFall=0, nTrig=0, t0=Date.now(), last=null, plan=null, kmPlan=-1e9, trig=false, why="出発";
+function mpc(e,cd,base,pol,o,T){ const C=e.C, B=o.block, S0=o.step||o.every; let st=null, km=0, nPlan=0, nFall=0, nTrig=0, t0=Date.now(), last=null, plan=null, kmPlan=-1e9, trig=false, why="出発";
  while(true){ const iss=st? Math.floor(st.abs/24) : 0;
   if(plan&&!trig) why= o.day&&plan.iss!==iss? "朝の予報" : km-kmPlan>=o.every-1e-6? "定期" : why;
   const due=!plan||trig||km-kmPlan>=o.every-1e-6||(o.day&&plan.iss!==iss);
-  if(due){ const cp=planCond(cd,iss,o.known,o.fk), j0=Math.floor((km+1e-6)/B), p=F.solve(e,cp,base,{...o,seeds:[],start:st,j0}); nPlan++; if(!p.ok) nFall++;
+  if(due){ const cp=planCond(cd,iss,o.known,o.fk), j0=Math.floor((km+1e-6)/B); let p=F.solve(e,cp,base,{...o,seeds:[],start:st,j0}); nPlan++; if(!p.ok) nFall++;
+   if(!p.ok&&o.fall==="far"){ const p0=o.floor>0? F.solve(e,cp,base,{...o,floor:0,seeds:[],start:st,j0}) : p;   /* 下限 0 なら完走できるか */
+    if(p0.ok) p=p0; else if(p0.farSp) p={ok:true,far:true,fin:null,spFull:p0.farSp,extra:p0.farExtra||{},sp:p0.farSp.slice(j0)}; }
    plan={p,cp,st0:st,iss}; kmPlan=km; trig=false;
-   if(T){ const d={abs:st?st.abs:null,km,soc:st?st.soc:null,why,ok:!!p.ok,iss,fc:cp.dayK.map(x=>+x.toFixed(3)),st:st?{...st}:null};
+   if(T){ const d={abs:st?st.abs:null,km,soc:st?st.soc:null,why,ok:!!p.ok,far:!!p.far,iss,fc:cp.dayK.map(x=>+x.toFixed(3)),st:st?{...st}:null};
     if(p.ok){ const ex=[]; for(const k in p.extra) ex[k]=p.extra[k]; const q=e.run(cp,{...base,sp:p.spFull,spStep:B,csExtraArr:ex,start:st},true);
      Object.assign(d,{fin:p.fin,j0,sp:p.spFull.slice(j0,Math.ceil(C.total/B)),extra:p.extra,pred:thin(q.trace)}); }
     T.dec.push(d); } }
-  const kmNext=Math.floor((km+1e-6)/S+1)*S, uk=kmNext>=C.total-1e-6? null : kmNext, p=plan.p;
+  const S=o.lateStep&&st&&st.abs>=o.lateFrom? Math.min(S0,o.lateStep) : S0, kmNext=Math.floor((km+1e-6)/S+1)*S, uk=kmNext>=C.total-1e-6? null : kmNext, p=plan.p;
   let r; if(p.ok){ const ex=[]; for(const k in p.extra) ex[k]=p.extra[k]; r=e.run(cd,{...base,sp:p.spFull,spStep:B,csExtraArr:ex,start:st,untilKm:uk},!!T);
    if(r.part&&(o.socDev||o.tDev)){ const q=e.run(plan.cp,{...base,sp:p.spFull,spStep:B,csExtraArr:ex,start:plan.st0,untilKm:uk},false);
     if(!q.part|| (o.socDev&&Math.abs(r.state.soc-q.state.soc)>o.socDev) || (o.tDev&&(r.state.abs-q.state.abs)*60>o.tDev)){ trig=true; nTrig++;
@@ -48,7 +52,7 @@ if(!isMainThread){ const w=workerData, e=E.load({ctx:w.ctx}), res=[];
  for(const ci of w.cis){ const cd=e.cond(ci), b=e.run(e.cond(ci),w.pol,false), m=mpc(e,cd,w.base,w.pol,w.o);
   res.push({ci,year:cd.year,base:{ok:b.ok,fin:b.ok?b.fin:null,km:b.km,why:b.why},...m}); parentPort.postMessage({t:"one"}); }
  parentPort.postMessage({t:"done",res}); return; }
-function OPT(){ return {every:+A.every||250,block:+A.block||20,k:+A.k||20,speeds:rng(A.speeds||"35:105:10"),extra:(A.extra||"0,15,30").split(",").map(Number),floor:A.floor!=null?+A.floor:0.03,refine:A.refine==="1",known:A["known-stops"]==="1",step:+A.step||0,day:A.day==="1",socDev:+A["soc-dev"]||0,tDev:+A["t-dev"]||0,fk:+A["fc-k"]||1}; }
+function OPT(){ return {every:+A.every||250,block:+A.block||20,k:+A.k||20,speeds:rng(A.speeds||"35:105:10"),extra:(A.extra||"0,15,30").split(",").map(Number),floor:A.floor!=null?+A.floor:0.03,refine:A.refine==="1",known:A["known-stops"]==="1",step:+A.step||0,day:A.day==="1",socDev:+A["soc-dev"]||0,tDev:+A["t-dev"]||0,fk:+A["fc-k"]||1,fall:A.fall||"",lateStep:+A["late-step"]||0,lateFrom:A["late-from"]!=null? +A["late-from"] : 132}; }
 /* 1 条件の判断の記録 (分析画面の MPC タブ用) */
 function traceOne(pol,base,o){ const e=E.load({ctx:A.ctx}), ci=+A.cis.split(",")[0], cd=e.cond(ci), T={dec:[],mpc:[]};
  process.stderr.write(`判断の記録: 条件 ${ci}\n`);

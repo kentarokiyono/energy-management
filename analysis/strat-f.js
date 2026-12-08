@@ -44,7 +44,9 @@ function solve(e,cd,base,o){
  if(best){ const p=pathOf(best), arr=[]; for(const k in p.x) arr[k]=p.x[k];
   const spF=[...Array(j0).fill(p.v[0]),...p.v,p.v[p.v.length-1]], v=e.run(cd,{...base,sp:spF,spStep:B,csExtraArr:arr,start:o.start||null},false);   /* 再走行 */
   Object.assign(out,{ok:true,fin:best.fin,sp:p.v,spFull:spF,extra:p.x,check:{ok:v.ok,fin:v.fin,km:v.km,why:v.why,minSoc:v.minSoc}}); }
- else Object.assign(out,{ok:false,km:far.km,why:far.why});
+ else { Object.assign(out,{ok:false,km:far.km,why:far.why});
+  if(far.node){ const p=pathOf(far.node), J1=Math.ceil((C.total-1e-6)/B)+2, last=p.v[p.v.length-1];   /* 完走できないとき: 最も遠くまで行けた配分 (MPC が計画なしの代わりに使う) */
+   out.farSp=[...Array(j0).fill(p.v[0]),...p.v]; while(out.farSp.length<J1) out.farSp.push(last); out.farExtra=p.x; } }
  return out; }
 /* 既存の走り方の記録 → 区切りごとの平均速度 */
 function seedOf(e,cd,pol,B){ const r=e.run(cd,pol,true), t=r.trace, s=[]; let j=0,d=0,h=0,last=0,la=t.length?t[0][1]:0;
