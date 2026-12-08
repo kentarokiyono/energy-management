@@ -540,6 +540,25 @@ urban(ctx,kind){
  }
  if(kind==="darwin_sub"||kind==="adelaide") for(let i=0;i<10;i++){ const sd=rnd()<0.5?-1:1, q=this.at(view,rndr(s0,s1),sd*rndr(110,300)); PR.tree(bs,q.x,q.y,q.z,kind==="adelaide"?"redgum":"mango"); }
 },
+/* ゴールから見える遠くの建物 (ROUTE_SKYLINE: 緯度・経度のまま)。道の 3 点 (ゴール・その 200 m 手前・Wakefield Rd) の画面上の位置と
+ 緯度・経度から、緯度経度 → 画面の座標の変換 (回転・平行移動) を作って置く。ゴールを含む塊で 1 回だけ */
+skyline(ctx,sf){
+ const view=ctx.view, B=typeof ROUTE_SKYLINE!=="undefined"? ROUTE_SKYLINE : null; if(!B||!B.length||!Geo.shape||GFX.cur().far<2000) return;
+ const ks=[TOTAL_KM,TOTAL_KM-0.2,TOTAL_KM-0.42], ss=ks.map(k=>view.sOfKm(k)); if(ss.some(x=>x<0||x>view.road.builtS-1)) return;
+ const la0=Geo.f(Geo.SLA,Geo.ss,ks[0]), lo0=Geo.f(Geo.SLO,Geo.ss,ks[0]), KX=111320*Math.cos(la0*Math.PI/180), KY=110950;
+ const G=ks.map(k=>[(Geo.f(Geo.SLO,Geo.ss,k)-lo0)*KX,(Geo.f(Geo.SLA,Geo.ss,k)-la0)*KY]), W=ss.map(x=>view.roadPoint(x));
+ const g1=[G[1][0]-G[0][0],G[1][1]-G[0][1]], g2=[G[2][0]-G[0][0],G[2][1]-G[0][1]], w1=[W[1].x-W[0].x,W[1].z-W[0].z], w2=[W[2].x-W[0].x,W[2].z-W[0].z];
+ // 回転と平行移動だけ (縮尺・ゆがみなし): 向きはゴール前のまっすぐな区間、表裏 (画面の座標の左右) は 3 点目で決める
+ const cr=(a,b)=>a[0]*b[1]-a[1]*b[0], fl=Math.sign(cr(g1,g2))!==Math.sign(cr(w1,w2))? -1 : 1;
+ const ph=Math.atan2(w1[1],w1[0])-Math.atan2(fl*g1[1],g1[0]), c=Math.cos(ph), sn=Math.sin(ph);
+ const map=(e,n)=>{ n*=fl; return [c*e-sn*n, sn*e+c*n]; }, y=W[0].y-3;
+ for(const [la,lo,L,Wd,ang,hd] of B){
+  const [dx,dz]=map((lo-lo0)*KX,(la-la0)*KY), x=W[0].x+dx, z=W[0].z+dz, [vx,vz]=map(Math.sin(ang),Math.cos(ang)), ry=Math.atan2(-vz,vx);
+  const Ar=L*Wd, h=hd>0? hd : -1, kind=(h>11&&Ar>150)? "tall" : (Ar>320||L/Wd>3.2)? "big" : "house";
+  const H=(kind==="tall"? clamp(h,10,90) : kind==="big"? clamp(h>0?h-0.8:5.5,3.6,12) : (h>7.2? 5.6 : 2.7))+3;
+  PR.footprint(ctx.bs,x,y,z,ry,L,Wd,H,{kind,reg:"adl",det:false,shop:false});
+ }
+},
 /* 衛星画像の建物 (js/data/route-buildings.js) を使う所か: 実寸で描く区間 (町・等倍ゾーン・時間 ×1) */
 realBld(km){ return typeof ROUTE_BUILDINGS!=="undefined"&&ROUTE_BUILDINGS.length>0&&P.mode==="race"&&(Route.real(km)||Route.base<=1)
   &&!(typeof ROUTE_BUILDINGS_SKIP!=="undefined"&&ROUTE_BUILDINGS_SKIP.some(r=>km>=r[0]&&km<=r[1])); },   /* 町の経路の始点が無い町 (データなし) は今の決まりの家 */
@@ -553,7 +572,7 @@ dataBuildings(ctx){
  const endS=view.road.builtS-1, tail=P.mode==="race"&&typeof RP_FINISH_PARK!=="undefined"&&s1>=endS-0.5&&view.kmOfS(endS)>=TOTAL_KM-0.001;
  let fx=0, fz=0; if(tail){ const a=view.roadPoint(endS-5), b=view.roadPoint(endS), d=Math.hypot(b.x-a.x,b.z-a.z)||1; fx=(b.x-a.x)/d; fz=(b.z-a.z)/d; }
  for(let i=lo;i<B.length&&(B[i][0]<kmB||tail);i++){
-  const [km,off,L,W,rel,hd]=B[i]; if(Math.abs(off)>(km>=3025.5?2*MAX:MAX)||!this.realBld(Math.min(km,TOTAL_KM))) continue;   // ゴールの公園のまわりは 1.2 km まで
+  const [km,off,L,W,rel,hd]=B[i]; if(Math.abs(off)>MAX||!this.realBld(Math.min(km,TOTAL_KM))) continue;
   const s=view.sOfKm(km), past=tail&&s>=endS; if(s<s0||(!past&&(s>=s1||s>=endS))) continue;
   if(this.pavedSite(view,s,off)||this.waterSite(view,s,off)||this.csZone(km,off)||this.salt(km,off)) continue;
   const q=past? this.at(view,endS,off) : this.at(view,s,off), sg=Math.sign(off)||1;
@@ -1245,6 +1264,7 @@ sites(ctx){
    // ゴールのボタン台 (左の路肩) と案内板
    { const p=view.roadPoint(sf+1), q=this.at(view,sf+1,-5.9); S.add(tpl("box"),M4(q.x,p.y,q.z,0.6,1.1,0.6,-q.h),linCol(0x2b2f36));   // 箱の原点は底。台の高さは路面に合わせる
     const g=this.at(view,sf+2.4,-6.5); g.y=p.y; this.signMesh(ctx,g,"green","FINISH BUTTON",1.6,0.45,1.9); }   // 案内板はボタンの先 (ボタンを隠さない)
+   this.skyline(ctx,sf);
    // サーキットの施設: 右にピット棟 (シャッターの並ぶ 2 階建て)、左にスタンド (段の客席と屋根)。道はまっすぐなので中心の向きで置く
    { const box=(sc,lat,w,h,len,col,y0=0)=>{ const q=this.at(view,sc,lat); S.add(tpl("box"),M4(q.x,q.y+y0,q.z,w,h,len,-q.h),linCol(col)); return q; };
     const pc=sf-105, PL=120;
