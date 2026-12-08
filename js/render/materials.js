@@ -460,9 +460,10 @@ get(name){
  case "ground": def={mat:makeGroundMaterial(),cast:false}; break;
  case "road_rural": def={mat:makeRoadMaterial("rural"),cast:false}; break;
  case "road_urban": def={mat:makeRoadMaterial("urban"),cast:false}; break;
+ case "road_rural_ov": case "road_urban_ov": { const m=makeRoadMaterial(name==="road_rural_ov"?"rural":"urban"); m.side=THREE.DoubleSide; m.polygonOffset=true; m.polygonOffsetFactor=-1; m.polygonOffsetUnits=-2; def={mat:m,cast:false}; break; }   // 本線の上に重ねる舗装 (脇道・交差点の面)
  default: def={mat:L(),cast:true};
  }
  this._m[name]=def; return def;
 },
-eachRoad(fn){ for(const k of ["road_rural","road_urban"]) if(this._m[k]) fn(this._m[k].mat.userData.uniforms); },
+eachRoad(fn){ for(const k of ["road_rural","road_urban","road_rural_ov","road_urban_ov"]) if(this._m[k]) fn(this._m[k].mat.userData.uniforms); },
 };

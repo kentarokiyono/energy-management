@@ -846,6 +846,9 @@ const r=this.road, CHUNK=200;
 let ahead=upTo+CHUNK+900;
 if(P.mode==="race"){ const kA=this.kmOfS(upTo), kB=this.kmOfS(ahead+300);
  for(const t of OsmRoute.towns) if(t.km1>kA&&t.km0<kB&&Route.real(Math.max(t.km0,kA))) ahead=Math.max(ahead,Math.min(this.sOfKm(t.km1)+60,upTo+12000)); }
+// ゴールの先は道を作らない (公園の構内路は RP_FINISH_PARK.after m で終わる)
+const sEnd= P.mode==="race"&&typeof RP_FINISH_PARK!=="undefined"? this.sOfKm(TOTAL_KM)+RP_FINISH_PARK.after : Infinity;
+if(ahead>sEnd) ahead=sEnd;
 const nOld=r.pts.length;
 while(r.builtS<ahead){
 const last=r.pts[r.pts.length-1];
@@ -869,9 +872,11 @@ r.builtS=sN;
 if(r.pts.length>nOld&&typeof Scenery!=="undefined"&&Scenery.capOldGround) Scenery.capOldGround(this,nOld);   // 新しくできた本線の上に、前に作った地面がかぶらないように
 while(true){
 const lastEnd=r.chunks.length? r.chunks[r.chunks.length-1].endS:0;
-if(lastEnd>=upTo || lastEnd+CHUNK>r.builtS) break;
-const mesh=this.buildRoadChunk(lastEnd,lastEnd+CHUNK);
-r.chunks.push({startS:lastEnd,endS:lastEnd+CHUNK,mesh,branches:mesh.userData.branches||[]});
+const tail=r.builtS>=sEnd-this.SEG&&lastEnd<r.builtS-this.SEG;   // 道の終わり: 残りを短いチャンクで作る
+if(!tail&&(lastEnd>=upTo || lastEnd+CHUNK>r.builtS)) break;
+const e1= tail? Math.min(lastEnd+CHUNK,r.builtS) : lastEnd+CHUNK;
+const mesh=this.buildRoadChunk(lastEnd,e1);
+r.chunks.push({startS:lastEnd,endS:e1,mesh,branches:mesh.userData.branches||[]});
 this.scene.add(mesh);
 }
 while(r.chunks.length&&r.chunks[0].endS<this.s-400){
@@ -905,7 +910,7 @@ resetRoad(){
  if(typeof Collide!=="undefined") Collide.clear();
  const es=Engine.st, km=es?es.km:0;
  this.road={pts:[{x:0,z:0,y:0,h:0,g:0,c:0,L:5,m1:0,R:5}],builtS:0,chunks:[]}; if(typeof Scenery!=="undefined") Scenery._bld=[];
- this.branches=[]; this.junctions=[]; this.prog=null; this.doneMan=new Set(); this.lastGenKm=-1; this.osmTown=null; this.geoOff=null; this.geoHold=null;
+ this.branches=[]; this._medPads=[]; this.junctions=[]; this.prog=null; this.doneMan=new Set(); this.lastGenKm=-1; this.osmTown=null; this.geoOff=null; this.geoHold=null;
  this.s=320; this.visOrigin=Route.vis(km)-this.s;
  // 現在地より手前の動作は実行済み扱い
  for(const m of RP_MANEUVERS) if(m.km<this.kmOfS(0)) this.doneMan.add(m);

@@ -50,6 +50,8 @@ const AutoDrive={
   // CS: 1 km 手前から 40、300 m から 20 km/h、所定の場所 (cp.km の少し先) で止まる
   { const c=RP_CS.find(q=>!es.passedCP.has(q.km)&&q.km>km-0.12);
    if(c){ const d=(c.km+0.02-km)*1000; if(d<1000) set(40/3.6,"CS"); if(d<300) set(20/3.6,"CS"); if(d<60) set(this.stopV(d,1.0),"CS 停車"); } }
+  // ゴール: 公園に入ったら 25 km/h、ボタンの横の停止枠で止まる
+  if(typeof RP_FINISH_PARK!=="undefined"&&km>RP_FINISH_PARK.turnNote-0.05&&!es.finished){ const d=(TOTAL_KM-km)*1000; set(25/3.6,"ゴール"); if(d<50) set(this.stopV(d,1.0),"ゴール 停車"); }
   // 強制ドライバー交代 (路肩の駐車帯)
   // 駐車帯 (区間の中) に入ってから左へ寄せる。駐車帯に入りきるまでは止まらない (車線の上で止まると交代にならず、そのまま動けなくなる)
   let bay=false;
