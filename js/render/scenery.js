@@ -969,16 +969,17 @@ roundabouts(ctx){
  const {view,kmA,kmB,bs}=ctx, B=bs.get("solid");
  if(!this._brMat) this.makeBranchMats();
  if(!this._rabMats){ const lam=(c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:new THREE.Color(c).convertSRGBToLinear(),side:THREE.DoubleSide},o||{}));
-  this._rabMats={ring:new THREE.MeshLambertMaterial({color:new THREE.Color(1.5,1.5,1.5),map:roadTex("urban"),side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}),
+  this._rabMats={
    apron:lam(0x9a5a44), kerb:lam(0xc9c5bb), soil:lam(0xa7764c), grassU:lam(0x6d8a3a), grassD:lam(0x9c6a42), line:lam(0xf2f0e6,{polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6})}; }
  const M=this._rabMats;
- const mesh=(pos,idx,mat,uv)=>{ this.upWind(pos,idx); const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); if(uv) g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals(); const m=new THREE.Mesh(g,mat); m.matrixAutoUpdate=false; m.receiveShadow=true; ctx.grp.add(m); return m; };
+ const mesh=(pos,idx,mat,uv)=>{ this.upWind(pos,idx); const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); if(uv) g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  if(mat.vertexColors) g.setAttribute("color",new THREE.Float32BufferAttribute(new Array(pos.length).fill(1),3)); g.setIndex(idx); g.computeVertexNormals(); const m=new THREE.Mesh(g,mat); m.matrixAutoUpdate=false; m.receiveShadow=true; ctx.grp.add(m); return m; };
  for(const t of OsmRoute.towns) for(const r of t.rabs||[]){
   const k0=r.ks[0][0]; if(k0<kmA||k0>=kmB||!Route.real(k0)) continue;
   const P0=view.roadPoint(view.sOfKm(k0)), off=P0.h-OsmRoute.H(t,k0), y=P0.y;
   const a0=r.b+off, C={x:P0.x+Math.sin(a0)*r.d, z:P0.z-Math.cos(a0)*r.d};
   const W=(b,rr)=>({x:C.x+Math.sin(b+off)*rr, z:C.z-Math.cos(b+off)*rr});
-  const urban=!!biomeAt(k0).urban, R=r.R, hw=r.hw, rOut=R+hw, rIn=R-hw, apron=Math.min(2.0,Math.max(0,rIn-2.5)), rIs=rIn-apron;
+  const urban=!!biomeAt(k0).urban, ROV=SceneMats.get(urban?"road_urban_ov":"road_rural_ov").mat, R=r.R, hw=r.hw, rOut=R+hw, rIn=R-hw, apron=Math.min(2.0,Math.max(0,rIn-2.5)), rIs=rIn-apron;
   const N=Math.max(48,Math.round(R*3));
   // 環道 (アスファルト): 2 車線なら車線境界の破線 (テクスチャの中央線) が出る
   { const pos=[],uv=[],idx=[];
@@ -986,7 +987,7 @@ roundabouts(ctx){
     pos.push(C.x+ci*rIn,y+0.02,C.z+co*rIn, C.x+ci*rOut,y+0.02,C.z+co*rOut);
     if(r.lanes>=2) uv.push(0.06,v, 0.94,v); else uv.push(0.1,v, 0.4,v);   // 外側線はテクスチャでなく別に描く (流入口で切るため)
     if(i>0){ const q=(i-1)*2; idx.push(q,q+2,q+1, q+1,q+2,q+3); } }
-   mesh(pos,idx,M.ring,uv); }
+   mesh(pos,idx,ROV,uv); }   // 本線と同じ路面
   // 環の外側の白線 (流入路の口は切る) と内側の白線
   const mouths=r.arms.map(a=>{ const p=a[5][0]; return {b:p[0], w:(a[1]+1.5)/rOut}; });
   const inMouth=(b)=>mouths.some(m=>Math.abs(Math.atan2(Math.sin(b-m.b),Math.cos(b-m.b)))<m.w);
@@ -1033,7 +1034,7 @@ roundabouts(ctx){
      pos.push(L[i].x-rx*half,y+0.015,L[i].z-rz*half, L[i].x+rx*half,y+0.015,L[i].z+rz*half);
      if(dirn===0) uv.push(0,v/12, 1,v/12); else uv.push(0.06,v/12, 0.44,v/12);
      if(i>0){ const q=(i-1)*2; idx.push(q,q+1,q+2, q+1,q+3,q+2); } }
-    mesh(pos,idx,this._brMat.asph,uv);
+    mesh(pos,idx,ROV,uv);
     const pts=L.map(q=>({x:q.x,z:q.z,y:y+0.015}));
     const ab={pts,sJ:view.sOfKm(k0),kmJ:k0,len:(L.length-1)*2.5,half,step:2.5,name:name||"",wrong:true,surface:"asph",y0:y,side:0,dir:Math.atan2(L[2].x-L[0].x,-(L[2].z-L[0].z)),
      cx:(L[0].x+L[L.length-1].x)/2,cz:(L[0].z+L[L.length-1].z)/2,R:(L.length-1)*1.25+20,fillets:[],rabArm:true};
