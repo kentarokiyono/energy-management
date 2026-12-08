@@ -111,6 +111,7 @@ const MPCV={
   const S=this.S, t=this.tNow(), cur=this.atT(d.mpc.trace,t), j=this.curDec(), x=d.dec[j], $=(id)=>document.getElementById(id);
   if(full) this.ui();
   this.chartSoc(t,cur,j,x); this.chartV(t,cur,x);
+  document.querySelector("#mv-map .mv-hint").style.display= S.d2? "none" : "";
   if(S.d2){ $("mv-2d").style.display="block"; if(this.m3) this.m3.r.domElement.style.display="none"; this.map2d(cur,x); }
   else { $("mv-2d").style.display="none"; this.map3d(cur,j,x); }
   $("mv-fill").style.width=S.pos*100+"%"; $("mv-knob").style.left=S.pos*100+"%";
@@ -154,10 +155,10 @@ const MPCV={
    const xn=A.X(S.ax==="km"?cur[0]:t); return s+`<line x1="${xn}" x2="${xn}" y1="6" y2="${H-4}" stroke="#e6e6e3"/>`; }); },
  chartV(t,cur,x){ const d=this.d, S=this.S, C=this.COL;
   this.svg(document.getElementById("mv-v"),(W,H)=>{ const A=this.axes(W,H,{l:34,r:10,t:6,b:16},[30,110],[50,75,100],"速度 km/h (計画: 区切りごと / 実際)",true); let s=A.s;
-   const pl=(y,col,dash)=>{ if(!y||!y.ok||!y.sp||!y.pred) return ""; let p=""; const B=d.block;
+   const pl=(y,col,dash)=>{ if(!y||!y.ok||!y.sp||!y.pred) return ""; let p="", px=-1e9; const B=d.block;
     for(let jj=y.j0;jj<y.j0+y.sp.length;jj++){ const k0=jj*B, k1=Math.min(d.total,(jj+1)*B), v=y.sp[jj-y.j0]; if(k0>=d.total) break;
      let x0, x1; if(S.ax==="km"){ x0=A.X(k0); x1=A.X(k1); } else { const a=this.atK(y.pred,k0), b=this.atK(y.pred,k1)||y.pred[y.pred.length-1]; if(!a) break; x0=A.X(a[1]); x1=A.X(b[1]); }
-     p+=`M${x0.toFixed(1)} ${A.Y(Math.min(v,110)).toFixed(1)}H${x1.toFixed(1)}`; }
+     p+=`${p&&Math.abs(x0-px)<1.5?"L":"M"}${x0.toFixed(1)} ${A.Y(Math.min(v,110)).toFixed(1)}H${x1.toFixed(1)}`; px=x1; }
     return `<path d="${p}" fill="none" stroke="${col}" stroke-width="2"${dash?` stroke-dasharray="${dash}"`:""}/>`; };
    if(S.alt&&S.show.alt) s+=pl(S.alt,C.alt,"3 3"); s+=pl(x,C.mpc);
    const done=d.mpc.trace.filter(p=>p[1]<=t&&p[3]>0); s+=`<path d="${this.path(done,A,3)}" fill="none" stroke="#e6e6e3" stroke-opacity=".7"/>`;

@@ -63,7 +63,7 @@ function traceOne(pol,base,o){ const e=E.load({ctx:A.ctx}), ci=+A.cis.split(",")
  const res=r=>r? {ok:!!r.ok,fin:r.ok?r.fin:null,km:+r.km.toFixed(1),why:r.why||"",trace:thin(r.trace)} : null;
  const out={kind:"bwsc-mpc-trace",v:1,ci,year:cd.year,total:e.C.total,cs:e.C.cs.map(c=>+c.km.toFixed(1)),block:o.block,o,
   wx:{act:cd.dayK.map(x=>+x.toFixed(3)),fc:cd.fcM.map(r=>r.map(x=>+x.toFixed(3)))},
-  cond:(({_c,_a,...c})=>c)(e.cond(ci)),base,ctx:A["trace-ctx"]==="0"? null : e.S.ctx,
+  cond:(({_c,_a,...c})=>c)(e.cond(ci)),base,ctx:A["trace-ctx"]==="0"? null : (({years,loc,locW,hours,gustCal,...c})=>c)(e.S.ctx),   /* 天気 (years・地点) は分析画面が足し直す */
   mpc:{ok:m.ok,fin:m.fin,km:+m.km.toFixed(1),why:m.why,nPlan:m.nPlan,nTrig:m.nTrig,trace:thin(T.mpc)},b0:res(b),f:res(f),dec:T.dec};
  fs.writeFileSync(A.trace,JSON.stringify(out)); process.stderr.write(`→ ${A.trace} (決め直し ${T.dec.length} 回・${m.ok?"完走":"未完走"})\n`); }
 if(!A.ctx||!A.pol||!A.cis){ console.log(fs.readFileSync(__filename,"utf8").split("\n").slice(2,16).join("\n")); process.exit(1); }
