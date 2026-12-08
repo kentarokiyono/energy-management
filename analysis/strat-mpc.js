@@ -15,7 +15,7 @@
   --known-stops 1: トラブル停車・運用のロスを計画でも知っている (上限の目安。実戦では分からない) */
 const fs=require("fs"), os=require("os"), { Worker, isMainThread, parentPort, workerData }=require("worker_threads"), E=require("./engine"), F=require("./strat-f");
 const A={}; for(let i=2;i<process.argv.length;i++){ const a=process.argv[i]; if(a.startsWith("--")){ A[a.slice(2)]=process.argv[i+1]; i++; } }
-const rng=(s)=>{ const [a,b,c]=s.split(":").map(Number), o=[]; for(let x=a;x<=b+1e-9;x+=c) o.push(+x.toFixed(3)); return o; };
+const rng=(s)=>{ const o=new Set(); for(const q of s.split(",")){ const [a,b,c]=q.split(":").map(Number); if(b==null) o.add(a); else for(let x=a;x<=b+1e-9;x+=c) o.add(+x.toFixed(3)); } return [...o].sort((x,y)=>x-y); };   /* "50:80:5,90,100" */
 /* 計画用の条件: 実際の天気の倍率の代わりに、その朝 (iss 日目) の予報 */
 function planCond(cd,iss,known,fk){ const f=cd.fcM[Math.min(6,iss)], dk=cd.dayK.map((k,d)=> d<iss? k : f[d]*(fk||1));
  return {...cd,dayK:dk,fcM:cd.fcM.map(()=>dk.slice()),fcDayK:dk.slice(),trb:known? cd.trb : null,storm:null,late:0,_c:undefined,_a:undefined}; }

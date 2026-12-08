@@ -17,7 +17,7 @@
  限界: 区切りの中は一定速度、速度と追加充電は飛び飛び、状態は k 個に間引く → 本当の最適より悪いことがある (--block・--speeds・--k を変えて確かめる) */
 const fs=require("fs"), os=require("os"), { Worker, isMainThread, parentPort, workerData }=require("worker_threads"), E=require("./engine");
 const A={}; for(let i=2;i<process.argv.length;i++){ const a=process.argv[i]; if(a.startsWith("--")){ A[a.slice(2)]=process.argv[i+1]; i++; } }
-const rng=(s)=>{ const [a,b,c]=s.split(":").map(Number), o=[]; for(let x=a;x<=b+1e-9;x+=c) o.push(+x.toFixed(3)); return o; };
+const rng=(s)=>{ const o=new Set(); for(const q of s.split(",")){ const [a,b,c]=q.split(":").map(Number); if(b==null) o.add(a); else for(let x=a;x<=b+1e-9;x+=c) o.add(+x.toFixed(3)); } return [...o].sort((x,y)=>x-y); };   /* "50:80:5,90,100" */
 function solve(e,cd,base,o){
  const C=e.C, B=o.block, J=Math.ceil((C.total-1e-6)/B), SP={}, sp=(v)=>SP[v]||(SP[v]=new Array(J+2).fill(v)), t0=Date.now();
  const csIn=(j)=>C.cs.findIndex(c=>c.km>j*B+1e-9&&c.km<=(j+1)*B+1e-9);
