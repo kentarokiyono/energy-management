@@ -13,7 +13,7 @@ warpOff(p,off){ const W=5; if(off<=-W+0.01) return off-((p.L||W)-W); if(off>=W-0
 /* 橋の下の川・海 (建物・電柱を置かない範囲) */
 waterSite(view,s,lat){ const km=view.kmOfS(s); return Math.abs(lat)<190&&Route.real(km)&&[-0.015,0,0.015].some(d=>OsmRoute.waterAt(km+d)); },
 /* CS の会場のまわり (テント・駐車・ロードハウスを置く所) には町の家を建てない */
-csZone(km,lat){ if(typeof RP_FINISH_PARK!=="undefined"&&km>RP_FINISH_PARK.turnNote+0.01&&Math.abs(lat)<150) return true;   /* 公園 (ゴール) の中 */
+csZone(km,lat){ if(typeof RP_FINISH_PARK!=="undefined"&&km>RP_FINISH_PARK.turnNote+0.01&&Math.abs(lat)<30) return true;   /* 公園 (ゴール) の構内路のまわり。外側は実際の建物 (ピット・スタンド・町) */
  for(const c of RP_CS){ const osm=OsmRoute.townAt(c.km); if(Math.abs(km-c.km)<(osm?0.07:0.2)&&Math.abs(lat)<(osm?32:62)) return true;
   if((c.site==="park"||c.site==="oval")&&Math.abs(km-c.km)<0.1&&lat>0&&lat<92) return true; }   /* 芝のオーバルの上にも建てない */
  return false; },
@@ -549,11 +549,15 @@ dataBuildings(ctx){
  let lo=0, hi=B.length; while(lo<hi){ const m=(lo+hi)>>1; if(B[m][0]<kmA) lo=m+1; else hi=m; }
  const MAX=600, cells=new Set(), CS=4, led=this._bld||(this._bld=[]);
  ctx.bOcc={cells,CS};
- for(let i=lo;i<B.length&&B[i][0]<kmB;i++){
-  const [km,off,L,W,rel,hd]=B[i]; if(Math.abs(off)>MAX||!this.realBld(km)) continue;
-  const s=view.sOfKm(km); if(s<s0||s>=s1||s>=view.road.builtS-1) continue;
+ // 道の終わり (ゴールの先) の塊: 道より先の建物 (公園の向こうの町) は、道の終わりからまっすぐ延ばした線の上に置く
+ const endS=view.road.builtS-1, tail=P.mode==="race"&&typeof RP_FINISH_PARK!=="undefined"&&s1>=endS-0.5&&view.kmOfS(endS)>=TOTAL_KM-0.001;
+ let fx=0, fz=0; if(tail){ const a=view.roadPoint(endS-5), b=view.roadPoint(endS), d=Math.hypot(b.x-a.x,b.z-a.z)||1; fx=(b.x-a.x)/d; fz=(b.z-a.z)/d; }
+ for(let i=lo;i<B.length&&(B[i][0]<kmB||tail);i++){
+  const [km,off,L,W,rel,hd]=B[i]; if(Math.abs(off)>(km>=3025.5?2*MAX:MAX)||!this.realBld(Math.min(km,TOTAL_KM))) continue;   // ゴールの公園のまわりは 1.2 km まで
+  const s=view.sOfKm(km), past=tail&&s>=endS; if(s<s0||(!past&&(s>=s1||s>=endS))) continue;
   if(this.pavedSite(view,s,off)||this.waterSite(view,s,off)||this.csZone(km,off)||this.salt(km,off)) continue;
-  const q=this.at(view,s,off), sg=Math.sign(off)||1;
+  const q=past? this.at(view,endS,off) : this.at(view,s,off), sg=Math.sign(off)||1;
+  if(past){ q.x+=fx*(s-endS); q.z+=fz*(s-endS); }
   let ry=Math.PI/2-q.h-rel;   // 長い向き = 道の向きから rel (時計回り)
   if(Math.sin(ry)*(-q.nx*sg)+Math.cos(ry)*(-q.nz*sg)>0) ry+=Math.PI;   // ローカル -z を道の側へ
   const c=Math.cos(ry), sn=Math.sin(ry), P2=(lx,lz)=>[q.x+lx*c+lz*sn, q.z-lx*sn+lz*c];

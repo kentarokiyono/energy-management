@@ -10,7 +10,7 @@
      実在の 2 点 (Dequetteville Tce と Wakefield Rd のラウンドアバウトの入口・Hackney Rd が Dequetteville Tce に変わる所) で回転・平行移動を合わせる
   3. route-shape.js (100 m) と route-geo.js (500 m) の km 2998 から先を書き換え、ゴールの先まで延ばす
   4. 標高: Copernicus DEM GLO-30 を新しい線の上で取り直し、tools/fetch_dem30.py と同じ補正・ならし。km 2997〜2998 で今までの値へつなぐ
- 使い方: python3 tools/fix_adelaide_tail.py   (OSRM の結果は tools/real-cache/adelaide-tail/ に保存。DEM タイルは tools/real-cache/dem30/)
+ 使い方: python3 tools/fix_adelaide_tail.py [--line: 建物の投影用の線だけ書く]   (OSRM の結果は tools/real-cache/adelaide-tail/ に保存。DEM タイルは tools/real-cache/dem30/)
  位置: © OpenStreetMap contributors (ODbL)、標高: Copernicus DEM GLO-30
 """
 import os, json, math, subprocess, urllib.request
@@ -84,6 +84,11 @@ def ll(kk):
     return b[0] + (b[0] - a[0]) * t, b[1] + (b[1] - a[1]) * t
 
 KMAX = math.ceil((kEnd + 0.2) / 0.5) * 0.5   # 500 m ごとの表がゴールの先を含むまで
+import sys
+if "--line" in sys.argv:   # 建物の投影用の細かい線 (2 m ごと): tools/fetch_buildings.py --adelaide-tail が使う
+    ks = np.arange(K0, kEnd + 1.5, 0.002)   # ゴールの先 1.5 km までまっすぐ延ばす (公園の先の町の建物も道の km・横の距離で表せる)
+    json.dump([[round(float(k), 4), round(float(ll(k)[1]), 7), round(float(ll(k)[0]), 7)] for k in ks], open(os.path.join(CACHE, "line.json"), "w"))
+    print("書き出し: tools/real-cache/adelaide-tail/line.json", len(ks), "点"); sys.exit(0)
 # ---- 3. 位置の表 ----
 def rewrite(lat, lon, step):
     n0 = int(round(K0 / step)); n1 = int(round(KMAX / step)) + 1

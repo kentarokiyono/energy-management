@@ -5,7 +5,7 @@
  1. 一覧 (dataset-links.csv) から、道 (js/data/route-shape.js) が通る区画 (quadkey 9: 約 70 km 四方) のファイルを落とす
  2. 建物の形を、道 (町の区間は OSM の町の経路: tools/fetch_osm_towns.py --frames tools/town-frames.json で作る始点・方位から) から 600 m 以内のものだけ残し、「道の km・道からの横の距離 (左が負)・幅・奥行き・道に対する向き・高さ」の四角形にする
     (向き・幅・奥行きは、形の点の主軸から)
- 使い方: python3 tools/fetch_buildings.py   (キャッシュ: tools/real-cache/buildings/)
+ 使い方: python3 tools/fetch_buildings.py [--adelaide-tail: km 2998 から先だけ作り直す]   (キャッシュ: tools/real-cache/buildings/)
 """
 import csv, gzip, io, json, math, os, re, sys, urllib.request
 import numpy as np
@@ -14,6 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, "tools", "real-cache", "buildings"); os.makedirs(CACHE, exist_ok=True)
 LIST = "https://minedbuildings.z5.web.core.windows.net/global-buildings/dataset-links.csv"
 MAXOFF = 600
+MAXFIN = 1200
 UA = {"User-Agent": "bwsc-sim-data-tool/1.0 (buildings)"}
 
 def get(url, name):
@@ -46,6 +47,11 @@ def quadkey(lat, lon, z=9):
         q += str(d)
     return q
 
+# --adelaide-tail: km 2998 から先 (Adelaide) だけ作り直す。道は tools/fix_adelaide_tail.py --line の線 (2 m ごと)、ほかの区間の建物はそのまま
+TAIL = None
+if "--adelaide-tail" in sys.argv:
+    TAIL = json.load(open(os.path.join(ROOT, "tools", "real-cache", "adelaide-tail", "line.json")))
+    LA, LO = np.array([r[1] for r in TAIL]), np.array([r[2] for r in TAIL])
 need = set()
 for la, lo in zip(LA, LO):
     for dla in (-0.008, 0, 0.008):
@@ -61,7 +67,7 @@ TOWNS = json.loads(re.search(r"OSM_TOWNS=(\[.*\]);", osm, re.S).group(1))
 fp = os.path.join(ROOT, "tools", "town-frames.json")
 FR = json.load(open(fp, encoding="utf-8")) if os.path.exists(fp) else {}
 pieces, skip = [], []   # pieces: [(lat[], lon[], km[])]
-for t in TOWNS:
+for t in ([] if TAIL else TOWNS):
     km0, km1, f = t["km0"], t["km0"] + t["len"] / 1000, FR.get(t["name"])
     if not f or abs(f["len"] - t["len"]) > 1.0 or abs(f["km0"] - km0) > 0.002:
         print(f"  町 {t['name']}: 始点・方位なし (または経路が今のデータと違う) → 建物を出さない"); skip.append([round(km0, 4), round(km1, 4)]); continue
@@ -75,6 +81,7 @@ for t in TOWNS:
     pieces.append((A, O, K)); print(f"  町 {t['name']}: OSM の経路 {len(A)} 点")
 rng = [(t["km0"], t["km0"] + t["len"] / 1000) for t in TOWNS]
 cur = None
+if TAIL: pieces.append(([r[1] for r in TAIL], [r[2] for r in TAIL], [r[0] for r in TAIL])); LA = []
 for i in range(len(LA)):
     km = i * STEP
     if any(a <= km <= b for a, b in rng):
@@ -116,7 +123,7 @@ for f in files:
         if len(pts) < 3: continue
         cx, cy = pts[:, 0].mean(), pts[:, 1].mean()
         pr = project(cy, cx, cand)
-        if pr[0] > MAXOFF: continue
+        if pr[0] > (MAXFIN if TAIL and pr[1] >= 3025.5 else MAXOFF): continue   # ゴールの公園のまわりは広く (公園の外の町・市の中心のビルが見えるように)
         c = math.cos(math.radians(cy)); xy = np.c_[(pts[:, 0] - cx) * 111320 * c, (pts[:, 1] - cy) * 111320]
         w, v = np.linalg.eigh(np.cov(xy.T)); ax = v[:, 1]; ang = math.atan2(ax[0], ax[1])   # 主軸の向き (北から東回り)
         u = xy @ v[:, 1]; s = xy @ v[:, 0]; L, Wd = u.max() - u.min(), s.max() - s.min()
@@ -127,8 +134,13 @@ for f in files:
         h = ft.get("properties", {}).get("height", -1)
         out.append([round(pr[1], 3), round(pr[2], 1), round(L, 1), round(Wd, 1), round(rel, 2), round(h, 1) if h and h > 0 else -1])
     print(f"  区画 {qk}: 建物 {len(feats)} → 道の近く {len(out) - n0}", flush=True)
-out.sort()
 dst = os.path.join(ROOT, "js", "data", "route-buildings.js")
+if TAIL:   # 今のファイルの km 2998 より前と、Adelaide 以外の「建物なし」の町を残す
+    k0 = TAIL[0][0] + 0.01; out = [r for r in out if r[0] >= k0]
+    old = open(dst, encoding="utf-8").read()
+    out += [r for r in json.loads(re.search(r"ROUTE_BUILDINGS=(\[.*?\]);", old, re.S).group(1)) if r[0] < k0]
+    skip = [r for r in json.loads(re.search(r"ROUTE_BUILDINGS_SKIP=(\[.*?\]);", old, re.S).group(1)) if r[1] < k0]
+out.sort()
 with open(dst, "w", encoding="utf-8") as fo:
     fo.write('"use strict";\n/* 道の近く (600 m 以内) の建物 (tools/fetch_buildings.py が作成)\n'
              ' 出典: Microsoft Global ML Building Footprints (衛星画像から機械学習で取り出した建物の形, ODbL)\n'
