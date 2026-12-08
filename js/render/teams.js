@@ -6,7 +6,7 @@
   ・自車が止まって時間を早送りしている間 (スタート待ち・CS・キャンプ・充電停車) は画面上の車を全部やめ、エンジン側で進める
   ・出すときに自車や他チームの隊列と重なるなら、その後ろに置く
  隊列 (前方車 70 m 前 + ソーラーカー + 後方車 24 m 後ろ) を 1 台として扱う: 前端 = s+72、後端 = s−26。
- 自車を追い越すのは「Can I overtake?」で許可が出たとき (tm.passing) だけ。他チームどうしは速い方が見通しのよい所で抜く (許可がなければ自車の隊列の手前まで)。
+ 自車を追い越すのは「Can I overtake?」で許可が出たとき (tm.passing) だけ。自車が抜くとき (tm.otGo) は車線と目標の速さを保つ (寄らない・落とさない)。他チームどうしは速い方が見通しのよい所で抜く (許可がなければ自車の隊列の手前まで)。
  画面の部品 (車体・隊列の誘導車・充電で傾ける見た目) は View.updateAITeams が描く */
 const TeamCars={
  ag:new Map(), FRONT:72, REAR:26, MAX:10,
@@ -48,8 +48,8 @@ const TeamCars={
  obstacles(V,es){
   const out=[], [cL]=carDims();
   out.push({f:V.s+cL/2,r:V.s-cL/2,lat:V.lateral,v:es.v,me:true});
-  if(V.escortChase&&V.escortChase.visible) out.push({f:V.s-32+2.4,r:V.s-32-2.4,lat:-2.4,v:es.v,me:true});
-  if(V.escortLead&&V.escortLead.visible&&V.leadS!=null) out.push({f:V.leadS+2.4,r:V.leadS-2.4,lat:-2.4,v:V.leadV||0,me:true,lead:true});
+  if(V.escortChase&&V.escortChase.visible) out.push({f:V.s-32+2.4,r:V.s-32-2.4,lat:V.chaseLat,v:es.v,me:true});
+  if(V.escortLead&&V.escortLead.visible&&V.leadS!=null) out.push({f:V.leadS+2.4,r:V.leadS-2.4,lat:V.leadLat,v:V.leadV||0,me:true,lead:true});
   for(const [tm,a] of this.ag) out.push({f:a.s+this.FRONT,r:a.s-this.REAR,lat:a.lat,lat2:a.latT,v:a.v,team:tm});
   if(typeof Traffic!=="undefined") for(const c of Traffic.cars) out.push({f:c.s,r:c.s-c.L,lat:c.lat,lat2:c.latT,v:c.v,car:true});
   for(const [,ent] of V.lmMap||[]) if(ent.lm.t==="signal"&&ent.red){ const sg=V.sOfKm(ent.lm.km)-4; out.push({f:sg,r:sg-0.1,lat:null,v:0,sig:true}); }
@@ -78,9 +78,8 @@ const TeamCars={
   let ld=null;
   if(stop){ a.latT= tm.status==="dnf"? -(rp.L+6) : -(rp.L+4.5); a.mode="lane"; a.off=a.v<0.5; }   // CS・夜・リタイア: 道の外
   else { a.off=false;
-   if(tm.yieldT>0){ a.latT=-(rp.L-0.1); v0=Math.min(v0,Math.max(3,es.v*0.8)); }   // 自車に道を譲る
-   const homeLd=this.leader(tm,a,obs,tm.yieldT>0&&a.mode==="lane"? a.latT : home);   // 道を譲っている間は寄せた先の車線で前を見る (抜いていく自車を前の車と見て止まらない)
-   if(a.mode==="lane"){ a.latT= tm.yieldT>0? a.latT : home; ld=homeLd;
+   const homeLd=this.leader(tm,a,obs,home);
+   if(a.mode==="lane"){ a.latT=home; ld=homeLd;
     // 追い越し: 自車の隊列は許可 (tm.passing) があるとき、他チームの隊列はこちらが速いとき
     const slow=homeLd&&!homeLd.sig&&homeLd.v<v0-1.5&&homeLd.r-(a.s+this.FRONT)<60;
     a.wait= slow? a.wait+dtR : 0;
@@ -90,7 +89,7 @@ const TeamCars={
      const [cp,cn]=V.maxCurv(a.s+250,250), straight=Math.max(cp,cn)<1/350;
      const oncoming=!multi&&(V.roadTrains||[]).some(rt=>rt.sVis>a.s-80&&rt.sVis<a.s+1500);
      const town=Route.inZone(km)&&!multi;
-     const others=!multi&&[...this.ag.values()].some(b=>b!==a&&b.mode==="pass");
+     const others=!multi&&([...this.ag.values()].some(b=>b!==a&&b.mode==="pass")||V.oppBusy());
      // 許可なしで他チームを抜くときは、抜いた相手と自車の隊列の間に入る空きが要る (自車の隊列は抜かない)
      const meR=this.meRear(obs,a), room=homeLd.me||tm.passing||meR==null||meR-homeLd.f>this.FRONT+this.REAR+40;
      if(free&&side&&!town&&!others&&room&&(multi||(straight&&!oncoming))){ a.mode="pass"; a.passLat=passLat; a.passOf=homeLd.team||null; } } }
@@ -105,9 +104,6 @@ const TeamCars={
     if(back){ a.mode="lane"; a.latT=home; a.passOf=null; if(tm.passing&&this.meRear(obs,a)==null){ tm.passing=false; tm.boost=false; } } } }
   const acc=this.idm(a,ld,v0); a.v=Math.max(0,a.v+acc*dtR); a.s+=a.v*dtR;
   const vl= stop? 1.2 : Math.min(1.3,0.08*a.v+0.4), dl=clamp(a.latT-a.lat,-vl*dtR,vl*dtR); a.lat+=dl;
-  if(tm.yieldT>0){   // 道を譲っている: 自車がまだ自分の隊列より後ろの近くにいる間は続ける (追いつく前に切れて車線に戻らない)。最長 90 秒
-   tm.yieldAge=(tm.yieldAge||0)+dtR; const behind=V.s<a.s+this.FRONT&&a.s-V.s<600;
-   if(!(behind&&tm.yieldAge<90&&tm.yieldT<3)) tm.yieldT-=dtR; if(tm.yieldT<=0) tm.yieldAge=0; }
   if(tm.holdT>0) tm.holdT-=dtR;
  },
 };

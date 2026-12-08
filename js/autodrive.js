@@ -8,11 +8,13 @@
     右左折 (18 km/h) / 赤信号 (停止線で止まる) / 前の車・誘導車 (車間 2 秒) / 道を横切る動物 (止まる)
     CS の敷地 (25 km/h 以下で入り、所定の場所で止まる) / 強制ドライバー交代 (路肩の駐車帯で止まる)
   ・道を譲る: 後ろのロードトレインの無線が来たら左へ寄せて落とす
+  ・追い越す: 前のチームに目標の速さを聞いて「追い越す」と決めたら (tm.otGo)、前方誘導車が出た後に対向車線 (右) へ出て、
+    相手の目標 +25 km/h (制限速度まで) で隊列ごと抜き、後方車が相手の前方車の 30 m 先まで出たら戻る。並ぶ前に対向のロードトレインが来たらやめる
   ・止まる: 停車の指示 (stopAt: km / 'now')、17:00 を過ぎたら、充電停車、パンク、暴風雨の間は、路肩へ寄せて止まる
  呼ぶ所: main.js の loop (updateInput の後)。es.throttleSet・es.brakePhys・es.brakeRegen・Input.steer・es.signal を上書きする */
 const AutoDrive={
- on:false, vSet:null, stopAt:null, why:"", latT:-2.4, I:0, held:false, chargeReq:false, menuReq:false, menuShown:false,
- enable(b){ this.on=!!b; this.I=0; this.pullS=null; this.stopAt=null; this.chargeReq=false; this.menuReq=false; this.menuShown=false; this.why=""; },
+ on:false, vSet:null, stopAt:null, why:"", latT:-2.4, I:0, held:false, chargeReq:false, menuReq:false, menuShown:false, passOut:false,
+ enable(b){ this.on=!!b; this.I=0; this.pullS=null; this.passOut=false; this.stopAt=null; this.chargeReq=false; this.menuReq=false; this.menuShown=false; this.why=""; },
  /* 先の制限速度 [m/s]: 今の速さで減速 (0.8 m/s²) が間に合う距離の中で最も低いもの */
  limAhead(V,es){ const v=es.v, D=Math.max(60,v*v/(2*0.8)+40); let m=1e9;
   for(let d=0;d<=D;d+=Math.max(10,D/20)){ const lim=(speedLimitAt(V.kmOfS(V.s+d))-1.5)/3.6; const room=Math.sqrt(lim*lim+2*0.8*Math.max(0,d-15)); m=Math.min(m,room); }
@@ -25,9 +27,18 @@ const AutoDrive={
   if(es.stopTimer>0||es.camp||es.fire||es.crashed||es.finished){ es.throttleSet=0; es.brakePhys=0; es.brakeRegen=0; this.I=0; return; }
   const km=es.km, v=es.v; let vT=1e9, why="", latT=-2.4;
   const set=(x,w)=>{ if(x<vT){ vT=x; why=w; } };
-  // 指示の速さ
+  // 追い越し中か (前方誘導車が出た・相手の前にいる → 相手の後方車に近づいたら出る)
+  let pass=null;
+  { const ot=V.otTarget? V.otTarget() : null;
+   if(!ot) this.passOut=false;
+   else { const tRear=ot.a.s-TeamCars.REAR, tFront=ot.a.s+TeamCars.FRONT;
+    if(this.passOut){ if(V.s-32-2.4>tFront+30||(V.s+2.3<tRear-3&&V.oncomingAt(V.s))) this.passOut=false; }   // 後方車まで抜けた / 並ぶ前に対向が来た
+    else if((V.leadLat>0.6||V.leadS-2.4>tFront)&&tRear-(V.s+2.3)<70&&V.s+2.3<tFront&&V.oppClear(V.s)) this.passOut=true;
+    if(this.passOut) pass=ot.a; } }
+  if(pass) latT=2.4;
+  // 指示の速さ (追い越し中は相手 +25 km/h まで上げる)
   const ord= this.vSet!=null? this.vSet : (typeof Orders!=="undefined"&&Orders.cur? Orders.cur.v : null);
-  set(ord!=null? ord/3.6 : 80/3.6,"指示");
+  set(ord!=null? (pass? Math.max(ord,pass.v*3.6+25) : ord)/3.6 : 80/3.6,pass?"追い越し":"指示");
   set(this.limAhead(V,es),"制限速度");
   // カーブ
   { const [cp,cn]=V.maxCurv(V.s+Math.max(20,v*2),Math.max(20,v*2)), c=Math.max(cp,cn); if(c>1e-4) set(Math.sqrt(0.2*GRAV/c),"カーブ"); }
@@ -46,18 +57,14 @@ const AutoDrive={
      if(km>=dc.km+0.01){ bay=true; latT=-(V.ROAD_W+1.3); const inBay=V.lateral<-V.ROAD_W-1;
       set(inBay? Math.min(10/3.6,this.stopV(d,1.0)) : 10/3.6,"ドライバー交代"); } } } }
   // 前の車 (一般車両・誘導車・他チーム): 車間 2 秒 + 8 m
-  { const lat=V.lateral; let ld=null, yieldNear=false;
+  { const lat=V.lateral; let ld=null;
    const cand=[]; if(typeof Traffic!=="undefined") for(const c of Traffic.cars) cand.push({r:c.s-c.L,lat:c.lat,v:c.v});
-   if(V.escortLead&&V.escortLead.visible&&V.leadS!=null) cand.push({r:V.leadS-2.4,lat:-2.4,v:V.leadV||0});
+   if(V.escortLead&&V.escortLead.visible&&V.leadS!=null) cand.push({r:V.leadS-2.4,lat:V.leadLat,v:V.leadV||0});
    for(const sl of V.aiPool||[]) if(sl.team&&sl.mesh&&sl.mesh.visible&&sl._s!=null){   // 他チームの隊列 (ソーラーカー・誘導車・後方車)
     const lat=sl.team.latV||-2.4, tv=(sl.team.vNow||0)/3.6;
-    // 「Can I overtake?」に Yes の隊列は左へ寄って落とす。こちらは車線の右寄りを通って抜く (後ろに付くと相手と一緒に落ちていく)
-    const rC=sl.chase&&sl.chase.visible&&sl._sC!=null? sl._sC : sl._s, fL=sl.lead&&sl.lead.visible&&sl._sL!=null? sl._sL : sl._s;
-    if((sl.team.yieldT>0||(lat<-3.2&&tv>1))&&rC-V.s<150&&fL-V.s>-15) yieldNear=true;
     cand.push({r:sl._s-2.4,lat,v:tv});
     if(sl.lead&&sl.lead.visible&&sl._sL!=null) cand.push({r:sl._sL-2.8,lat,v:tv});
     if(sl.chase&&sl.chase.visible&&sl._sC!=null) cand.push({r:sl._sC-2.8,lat,v:tv}); }
-   if(yieldNear&&!bay) latT=-1.1;
    for(const o of cand){ const g=o.r-(V.s+2.3); if(g<-1||Math.abs(o.lat-lat)>1.9) continue; if(!ld||g<ld.g) ld={g,v:o.v}; }
    if(ld) set(Math.max(0,Math.min(ld.v+(ld.g-8-2*v)*0.25,this.stopV(ld.g-6,2.0)+ld.v)),"前の車"); }
   // 動物・路上の死骸

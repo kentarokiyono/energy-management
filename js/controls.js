@@ -206,6 +206,26 @@ setTimeout(()=>Radio.push("Thanks!",tm.name),1400); }
 else { tm.holdT=45; Radio.push("No と回答 ― 後続には待ってもらいます。","我々"); }
 },
 };
+/* 前のチームを追い越すか決める: 相手の目標の速さ (無線の返事) と自車の出したい速さを見て、プレイヤーが選ぶ。
+ 「追い越す」なら tm.otGo: 前方誘導車 → 自車 → 後方車の順に対向車線 (右) を通って相手の隊列ごと抜く (View.otTarget・AutoDrive) */
+const OTP={active:false,team:null,timer:null,
+ask(tm,tgt,want,clear){
+if(this.active) this.answer(false);
+this.active=true; this.team=tm;
+document.getElementById("otp-text").innerHTML=
+`【${tm.name}】 目標 ${tgt} km/h<br>こちらの希望 ${Math.round(want)} km/h (差 ${want-tgt>=0?"+":""}${Math.round(want-tgt)})<br><span class="text-cyan-300 text-xs">伴走車情報: ${clear?"対向車線 見通しよし":"⚠ 対向車・カーブ・町 ― 今は出られない (追い越すなら空くまで待つ)"}</span>`;
+show("otp-pop",true); Snd.radioBeep();
+this.timer=setTimeout(()=>this.answer(false),15000);
+},
+answer(go){
+clearTimeout(this.timer); show("otp-pop",false);
+const tm=this.team; this.active=false; this.team=null;
+if(!tm) return;
+if(go&&tm.status==="run"){ tm.otGo=true; tm.otT=0; tm.askCd=1e9;
+Radio.push(`${tm.name} を追い越します。前方誘導車から対向車線へ出ます。`,"我々"); }
+else { tm.askCd=180; Radio.push(`${tm.name} は追い越さず、後ろに付きます。`,"我々"); }
+},
+};
 document.querySelectorAll("#touch-ui [data-tk]").forEach(b=>{
 const k=b.dataset.tk;
 const on=e=>{e.preventDefault();Input.keys[k]=true;};

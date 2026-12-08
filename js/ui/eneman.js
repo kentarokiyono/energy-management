@@ -32,10 +32,10 @@ const EneMan={
  charge(){ const es=Engine.st; if(!es) return; if(AutoDrive.chargeReq||AutoDrive.charging){ AutoDrive.resume(); Radio.push("充電停車を終えて出発します。","戦略班"); }
   else { AutoDrive.chargeReq=true; Radio.push("充電のため路肩に止めてください。","戦略班",{speak:true}); } this.draw(); },
  /* 点検・修理: 路肩に止めて停車メニュー (タイヤ交換・機器チェック・充電) を開く */
- /* 前のチームを追い越す: 隊列の後端まで 500 m 以内のいちばん近いチームに「Can I overtake?」と聞く (Yes なら相手が路肩へ寄り、自動運転が右寄りで抜く) */
+ /* 前のチームを追い越す: 隊列の後端まで 500 m 以内のいちばん近いチームに目標の速さを聞く。返事を見て追い越すか決める (OTP) */
  overtake(){ const es=Engine.st; if(!es||typeof View==="undefined") return; const o=View.teamAhead(500);
   if(!o){ toast("前に追い越せるチームがいません","#f59e0b"); return; }
-  if(o.tm.yieldT>0){ toast(`${o.tm.name} は道を譲っています`,"#34d399"); return; }
+  if(o.tm.otGo){ toast(`${o.tm.name} を追い越し中`,"#34d399"); return; }
   if(!View.askOvertake(o.tm)) toast("返事を待っています","#f59e0b"); },
  repair(){ const es=Engine.st; if(!es) return; AutoDrive.repair(); Radio.push("点検のため路肩に止めてください。","戦略班",{speak:true}); this.draw(); },
  swap(){ const es=Engine.st; if(!es) return;
