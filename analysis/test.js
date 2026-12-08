@@ -19,7 +19,7 @@ function boxSTL(file,L,W,H){ const v=[[0,0,0],[W,0,0],[W,H,0],[0,H,0],[0,0,L],[W
 
 // ---- データ ----
 { const G=load("js/data/route-geo.js","ROUTE_GEO"); let e=0; const el=G.elev.map(x=>(e+=x)/10), s=G.stepElev*1000; let gmax=0; for(let i=2;i<el.length-2;i++) gmax=Math.max(gmax,Math.abs(el[i+2]-el[i-2])/(4*s));
-  check("標高: 25 m ごと・全長・勾配 10 % 未満",G.stepElev===0.025&&Math.abs((el.length-1)*G.stepElev-3026.9)<0.05&&gmax<0.1,`${el.length} 点・最大 ${(gmax*100).toFixed(1)} %`); }
+  check("標高: 25 m ごと・全長・勾配 10 % 未満",G.stepElev===0.025&&(el.length-1)*G.stepElev>=3027.24&&(el.length-1)*G.stepElev<3028/* ゴール (Victoria Park の中 3027.237 km) の先まで */&&gmax<0.1,`${el.length} 点・最大 ${(gmax*100).toFixed(1)} %`); }
 { const fb=path.join(ROOT,"js/data/weather-hist-fine.bin");
   if(!fs.existsSync(fb)) check("細かい天気: ファイルがある",false,"js/data/weather-hist-fine.bin が無い");
   else { const b=fs.readFileSync(fb), H=require(path.join(ROOT,"js/wx-fine.js")).decode(b.buffer.slice(b.byteOffset,b.byteOffset+b.length)); const ys=Object.keys(H.years); let bad=0, mx=0;

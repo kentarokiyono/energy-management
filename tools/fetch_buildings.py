@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, "tools", "real-cache", "buildings"); os.makedirs(CACHE, exist_ok=True)
 LIST = "https://minedbuildings.z5.web.core.windows.net/global-buildings/dataset-links.csv"
 MAXOFF = 600
-MAXFIN = 1200
+MAXFIN = 150   # ゴールの公園のまわり (km 3025.5 から先) は道の近くだけ。遠くは tools/fetch_skyline.py が緯度・経度で入れる (カーブの近くで横の距離が大きいと位置が崩れる)
 UA = {"User-Agent": "bwsc-sim-data-tool/1.0 (buildings)"}
 
 def get(url, name):
@@ -123,7 +123,8 @@ for f in files:
         if len(pts) < 3: continue
         cx, cy = pts[:, 0].mean(), pts[:, 1].mean()
         pr = project(cy, cx, cand)
-        if pr[0] > (MAXFIN if TAIL and pr[1] >= 3025.5 else MAXOFF): continue   # ゴールの公園のまわりは広く (公園の外の町・市の中心のビルが見えるように)
+        if pr[0] > (MAXFIN if TAIL and pr[1] >= 3025.5 else MAXOFF): continue
+        if TAIL and pr[1] >= TAIL[-1][0] - 0.001: continue   # 線の終わりより先 (横に並べると重なる) は tools/fetch_skyline.py が緯度・経度で入れる
         c = math.cos(math.radians(cy)); xy = np.c_[(pts[:, 0] - cx) * 111320 * c, (pts[:, 1] - cy) * 111320]
         w, v = np.linalg.eigh(np.cov(xy.T)); ax = v[:, 1]; ang = math.atan2(ax[0], ax[1])   # 主軸の向き (北から東回り)
         u = xy @ v[:, 1]; s = xy @ v[:, 0]; L, Wd = u.max() - u.min(), s.max() - s.min()
