@@ -188,22 +188,19 @@ s.bmsOn=!s.bmsOn;
 toast(s.bmsOn?"🛡 BMS保護 ON":"⚠ BMS保護 OFF ― 過放電にご注意!","#f59e0b");
 Snd.blip(700,0.15);
 }
-const OT={active:false,team:null,timer:null,
-ask(tm,trainNear){
-this.active=true; this.team=tm;
-document.getElementById("ot-text").innerHTML=
-`【${tm.name}】 Can I overtake?<br><span class="text-cyan-300 text-xs">伴走車情報: ${trainNear?"⚠ ロードトレイン接近中 ― No推奨":"前方クリア ― Yes可"}</span>`;
-show("ot-pop",true); Snd.radioBeep();
-this.timer=setTimeout(()=>this.answer(false),12000);
-},
-answer(yes){
-clearTimeout(this.timer); show("ot-pop",false);
-const tm=this.team; this.active=false; this.team=null;
-if(!tm) return;
-if(yes){ tm.passing=true; tm.boost=true; tm.holdT=0;
-Radio.push("Yes, go ahead と回答しました。","我々");
-setTimeout(()=>Radio.push("Thanks!",tm.name),1400); }
-else { tm.holdT=45; Radio.push("No と回答 ― 後続には待ってもらいます。","我々"); }
+/* 後ろのチームから目標の速さを聞かれる (前のチームを抜くときと同じ方式): 自車の目標の速さを答え、追い越すかは相手が決める。
+ 相手の目標が 5 km/h 以上速ければ対向車線 (右) を通って抜く (tm.passing、js/render/teams.js)。遅ければ後ろに付いたまま (tm.holdT の間は聞き直さない)。
+ 自車は寄らない・速さを変えない */
+const OT={active:false,team:null,
+ask(tm){
+this.active=true; this.team=tm; Snd.radioBeep();
+Radio.push(`What's your target speed? (${tm.name} →)`,tm.name);
+setTimeout(()=>{ const es=Engine.st; if(!es||tm.status!=="run"){ this.active=false; this.team=null; return; }
+ const our=Math.round(View.wantKmh(es)); Radio.push(`Our target speed is ${our} km/h.`,"我々");
+ setTimeout(()=>{ this.active=false; this.team=null; if(tm.status!=="run") return;
+  const tgt=Math.round(Math.min(tm.vSet??tm.spd,speedLimitAt(tm.km)));
+  if(tgt>our+5){ tm.passing=true; tm.boost=true; tm.holdT=0; Radio.push(`Thanks. We'll overtake. (${tgt} km/h)`,tm.name); }
+  else { tm.holdT=180; Radio.push(`OK, we'll stay behind. (${tgt} km/h)`,tm.name); } },1400); },1600);
 },
 };
 /* 前のチームを追い越すか決める: 相手の目標の速さ (無線の返事) と自車の出したい速さを見て、プレイヤーが選ぶ。

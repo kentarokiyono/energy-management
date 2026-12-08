@@ -688,5 +688,5 @@ I18N.pat([
  [/^(.+?) を追い越します。前方誘導車から対向車線へ出ます。$/,"Overtaking $1. Lead car pulls into the oncoming lane first."],
  [/^(.+?) は追い越さず、後ろに付きます。$/,"Not overtaking $1; staying behind."],
  [/^(.+?) を追い越しました。$/,"Passed $1."],[/^(.+?) を追い越し中$/,"Overtaking $1"],
- [/^目標 (\d+) km\/h$/,"Target $1 km/h"],[/^こちらの希望 (\d+) km\/h \(差 ([+-]?\d+)\)$/,"Our wish $1 km/h (diff $2)"],
+ [/^目標 (\d+) km\/h$/,"Target $1 km/h"],[/^Thanks\. We'll overtake\. \((\d+) km\/h\)$/,"Thanks. We'll overtake. ($1 km/h)"],[/^こちらの希望 (\d+) km\/h \(差 ([+-]?\d+)\)$/,"Our wish $1 km/h (diff $2)"],
 ]);

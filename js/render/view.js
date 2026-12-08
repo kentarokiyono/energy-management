@@ -693,7 +693,7 @@ const top=sl.mesh.userData.top; if(top){ const tw=stopped&&o.tm.status==="run"? 
 if(es.camp||es.stopTimer>0||es.fire) return;
 /* 前の遅いチームに目標の速さを聞く: 相手の今の速さと、自車が出したい速さ (指示の速さ・自動運転の設定) で比べる。
  相手の隊列の後端 (後方車) まで 200 m 以内なら、間に自車の前方誘導車がいても聞く (自車が既に相手に合わせて遅くなっていても聞ける) */
-const wantKmh=Math.max(es.v*3.6,(typeof Orders!=="undefined"&&Orders.cur&&Orders.cur.v)||0,typeof AutoDrive!=="undefined"&&AutoDrive.on? (AutoDrive.vSet||70) : 0);
+const wantKmh=this.wantKmh(es);
 this.otTick(es,dtR);
 const ahead=shown.find(o=>o.rel-TeamCars.REAR>0&&o.rel-TeamCars.REAR<200&&o.tm.status==="run"&&!o.tm.passing&&!o.tm.otGo&&Math.abs((o.tm.latV??-2.4)+2.4)<1.5);
 if(ahead&&wantKmh>(ahead.tm.vNow||0)+5){
@@ -704,12 +704,12 @@ this.askOvertake(tm);
 }
 }
 if(!OT.active){
-const behind=shown.find(o=>o.rel<-6&&o.rel>-160&&o.tm.status==="run"&&o.tm.spd>es.v*3.6+3&&!o.tm.passing);
+const behind=shown.find(o=>o.rel<-6&&o.rel>-160&&o.tm.status==="run"&&o.tm.spd>es.v*3.6+3&&!o.tm.passing&&!(o.tm.holdT>0));
 if(behind){
 behind.tm.reqCd-=dtR;
 if(behind.tm.reqCd<=0){
 behind.tm.reqCd=55;
-OT.ask(behind.tm, this.roadTrains.some(rt=>rt.sVis>this.s-150&&rt.sVis<this.s+700));
+OT.ask(behind.tm);
 }
 }
 }
@@ -723,11 +723,12 @@ askOvertake(tm){
  setTimeout(()=>{ tm.otPending=false; const es=Engine.st; if(tm.status!=="run"||!es) return;
   const tgt=Math.round(tm.vSet!=null? Math.min(tm.vSet,speedLimitAt(tm.km)) : (tm.vNow||0));
   Radio.push(`Our target speed is ${tgt} km/h.`,tm.name);
-  const want=Math.max(es.v*3.6,(typeof Orders!=="undefined"&&Orders.cur&&Orders.cur.v)||0,typeof AutoDrive!=="undefined"&&AutoDrive.on? (AutoDrive.vSet||70) : 0);
-  if(typeof OTP!=="undefined") OTP.ask(tm,tgt,want,this.oppClear(this.s));
+  if(typeof OTP!=="undefined") OTP.ask(tm,tgt,this.wantKmh(es),this.oppClear(this.s));
  },1600);
  return true;
 },
+/* 自車の目標の速さ [km/h]: 今の速さ・指示の速さ・自動運転の設定のうち最も速いもの */
+wantKmh(es){ return Math.max(es.v*3.6,(typeof Orders!=="undefined"&&Orders.cur&&Orders.cur.v)||0,typeof AutoDrive!=="undefined"&&AutoDrive.on? (AutoDrive.vSet||70) : 0); },
 /* 追い越すと決めたチーム (tm.otGo) と、その画面上の車 {tm, a}。なければ null */
 otTarget(){ if(typeof TeamCars==="undefined") return null; for(const [tm,a] of TeamCars.ag) if(tm.otGo) return {tm,a}; return null; },
 /* 追い越しの終わり: 後方車まで相手の隊列の前に出て車線に戻った・相手が画面から消えた・止まった・5 分たった */
