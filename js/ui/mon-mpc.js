@@ -1,6 +1,7 @@
 "use strict";
 /* ============ 監視画面: 戦略の思考状況 (MPC) ============
- ドライバー側の戦略計算は、残りのルートの走り方を 20 秒ごとに作り直している (js/strategy.js)。
+ ドライバー側は、監視がつながっている間、解析の MPC と同じ解き方で計画を決め直す (js/mpc-live.js)。その計画には決め直しの番号と理由が付いてくる。
+ MPC の計画が無いとき (計算の準備中・天気が実データでない・計画が立たない) は、ゲームの戦略 (js/strategy.js、20 秒ごとに作り直し) の見込みを受け、以下で決め直しを見分ける。
  監視画面は 30 秒ごとに届く見込み (推奨速度・ゴール見込み・電池の見込みの線) を受け、変わったところを「決め直し」として記録する。
  ・決め直しのきっかけ: 受信開始・朝の予報の出し直し・推奨速度の変化 (2 km/h 以上)・ゴール見込みの変化 (10 分以上)・
    計画が立つ / 立たない・前の見込みからのずれ (電池 3 % 以上、時刻 15 分以上の遅れ)
@@ -22,9 +23,10 @@ const MonMPC={
   return {dS:s.soc-p[1],dT:same? (s.abs-p[3])*60 : null,p}; },
  /* 見込みが届いた */
  onFc(d,s){ const p=d&&d.plan; if(!p||!s) return;
-  const pred=Array.isArray(d.trace)? d.trace : null, e={abs:s.abs,km:s.km,soc:s.soc,v:p.v,ok:!!p.ok,fin:p.fin,minSoc:p.minSoc,minKm:p.minKm,iss:d.iss,pred};
+  const pred=Array.isArray(d.trace)? d.trace : null, e={abs:s.abs,km:s.km,soc:s.soc,v:p.v,ok:!!p.ok,fin:p.fin,minSoc:p.minSoc,minKm:p.minKm,iss:d.iss,pred,mpc:p.src==="mpc",n:p.n,far:!!p.far,none:!!p.none,reach:p.reach,sec:p.sec};
   const L=this.dec[this.dec.length-1], dv=this.dev(s), why=[];
-  if(!L) why.push("受信開始");
+  if(e.mpc){ if(!L||L.n!==e.n) why.push(p.why||"決め直し"); }   /* MPC (js/mpc-live.js): ドライバー側が解き直したときだけ。理由もドライバー側が決める */
+  else if(!L) why.push("受信開始");
   else { if(e.iss!=null&&L.iss!=null&&e.iss!==L.iss) why.push("朝の予報");
    if(e.ok!==L.ok) why.push(e.ok? "計画が立った" : "完走できない見込み");
    if(Number.isFinite(e.v)&&Number.isFinite(L.v)&&Math.abs(e.v-L.v)>=2) why.push(`推奨 ${L.v}→${e.v} km/h`);
@@ -35,16 +37,18 @@ const MonMPC={
   if(why.length){ e.why=why.join("・"); this.dec.push(e); if(this.dec.length>300) this.dec.splice(1,1); }
   this.draw(s); },
  draw(s){ const el=document.getElementById("mon-mpc"); if(!el||!this.cur) return; const $=(id)=>document.getElementById(id), c=this.cur, L=this.dec[this.dec.length-1], f=(x,d)=>Number.isFinite(x)? x.toFixed(d) : "―";
-  $("mm-dot").style.background= c.ok? "#5cb85c" : "#f0812a"; $("mm-stt").textContent= c.ok? "計画どおり (推奨で完走の見込み)" : "電池が足りない見込み (最低速度でも)";
+  $("mm-dot").style.background= c.ok? "#5cb85c" : "#f0812a";
+  $("mm-stt").textContent= !c.mpc? (c.ok? "計画どおり (推奨で完走の見込み)" : "電池が足りない見込み (最低速度でも)")
+   : c.ok? "MPC: 完走の計画どおり" : c.far? `MPC: 完走の計画なし。いちばん遠くまで行く計画 (${f(c.reach,0)} km)` : "MPC: 計画が立たない (ゲームの戦略で表示)";
   const dv=this.dev(s);
   $("mm-s").textContent= dv? `${f(s.soc,1)} / ${f(dv.p[1],1)} %` : "―"; $("mm-s").className= dv&&Math.abs(dv.dS)>=this.SOC_DEV? "bad" : "";
   $("mm-dt").textContent= dv&&dv.dT!=null? `${Math.round(dv.dT)} 分` : "―"; $("mm-dt").className= dv&&dv.dT>=this.T_DEV? "bad" : "";
   $("mm-v").textContent=`${f(c.v,0)} km/h`; $("mm-fin").textContent=this.fmt(c.fin);
   $("mm-min").textContent= Number.isFinite(c.minSoc)? `${f(c.minKm,0)} km 付近 ${f(c.minSoc*100,0)} %` : "―";
-  const w=$("mm-why"), t=`${this.fmt(L.abs)} ${f(L.km,0)} km で決め直し: ${L.why}。${L.ok? `推奨 ${L.v} km/h、ゴール見込み ${this.fmt(L.fin)}。` : "推奨の最低速度でも電池が足りない見込み。"}`;
+  const w=$("mm-why"), t=`${this.fmt(L.abs)} ${f(L.km,0)} km で決め直し: ${L.why}。${L.ok? `推奨 ${L.v} km/h、ゴール見込み ${this.fmt(L.fin)}。` : L.far? `推奨 ${L.v} km/h、${f(L.reach,0)} km まで行ける見込み。` : L.mpc? "完走できる計画がない。" : "推奨の最低速度でも電池が足りない見込み。"}${L.mpc&&L.sec!=null? ` (解くのに ${L.sec} 秒)` : ""}`;
   if(w.textContent!==t){ w.textContent=t; w.classList.remove("in"); void w.offsetWidth; w.classList.add("in"); }
   $("mm-n").textContent=`決め直し ${this.dec.length} 回`;
-  $("mm-log").innerHTML=this.dec.slice(-40).reverse().map(x=>`<tr><td>${this.fmt(x.abs)}</td><td>${f(x.km,0)}</td><td>${escHtml(x.why)}</td><td>${f(x.soc,0)} %</td><td>${x.ok? f(x.v,0) : "―"}</td><td>${this.fmt(x.fin)}</td></tr>`).join("");
+  $("mm-log").innerHTML=this.dec.slice(-40).reverse().map(x=>`<tr><td>${this.fmt(x.abs)}</td><td>${f(x.km,0)}</td><td>${escHtml(x.why)}</td><td>${f(x.soc,0)} %</td><td>${x.ok||x.far? f(x.v,0) : "―"}</td><td>${this.fmt(x.fin)}</td></tr>`).join("");
   this.chart(s); },
  /* 電池: 実際 (監視画面が受けた点)・今の見込み・前の見込み・決め直しの点。横軸 km (全行程) */
  chart(s){ const el=document.getElementById("mm-fig"); if(!el) return; const W=el.clientWidth, H=el.clientHeight; if(W<40||H<40) return;

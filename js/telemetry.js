@@ -89,11 +89,13 @@ const Tele={
   if(!this.conns.length||!es) return; const now=performance.now();
   if(this.ch&&this.conns.some(c=>c.local&&now-(c.seen||now)>15000)){ for(const [k,c] of this.lconns) if(c.local&&now-(c.seen||now)>15000){ c.open=false; this.lconns.delete(k); }   // 閉じた監視ウィンドウ (15 秒応答なし)
    this.conns=this.conns.filter(c=>!c.local||c.open); this.status(this.conns.length?`監視 ${this.conns.length} 台とつながっています`:"監視を待っています"); if(!this.conns.length) return; }
-  if(now-this.t1>=1000){ this.t1=now; this.all(this.snap(es)); }
+  if(now-this.t1>=1000){ this.t1=now; if(typeof MpcLive!=="undefined") MpcLive.tick(es); this.all(this.snap(es)); }
   if(now-this.t30>=30000){ this.t30=now; try{ this.all(this.forecast(es)); }catch(e){} }
  },
  snap(es){ const o=Orders.cur, L=Orders.last, pr=profileAt(es.km);
-  let rec=null; if(!XT()) try{ const p=Strategy.plan(false), d=Math.min(10,TOTAL_KM-es.km); if(p&&d>0.5){ const Z=Orders.limitZone(es.km,d), v=Math.min(Math.round(Strategy.speedFor(p,es.km,Z.end-es.km,es.soc,es.lastSolar||0)),Z.lim); rec={v,I:+Orders.current(es,v,es.km,Z.end-es.km).toFixed(1),fin:p.r&&p.r.finishAbs}; } }catch(e){}
+  let rec=null; if(!XT()) try{ const d=Math.min(10,TOTAL_KM-es.km), m=typeof MpcLive!=="undefined"&&MpcLive.on()? MpcLive.speed(es.km) : null;   // 推奨: MPC の計画があればその区切りの速度、無ければゲームの戦略
+   if(d>0.5&&m!=null){ const Z=Orders.limitZone(es.km,d), v=Math.min(Math.round(m),Z.lim), P=MpcLive.plan; rec={v,I:+Orders.current(es,v,es.km,Z.end-es.km).toFixed(1),fin:P.fin,src:"mpc"}; }
+   else { const p=Strategy.plan(false); if(p&&d>0.5){ const Z=Orders.limitZone(es.km,d), v=Math.min(Math.round(Strategy.speedFor(p,es.km,Z.end-es.km,es.soc,es.lastSolar||0)),Z.lim); rec={v,I:+Orders.current(es,v,es.km,Z.end-es.km).toFixed(1),fin:p.r&&p.r.finishAbs}; } } }catch(e){}
   return {t:"snap",abs:(es.day-1)*24+es.hour,day:es.day,hour:es.hour,km:es.km,v:es.v*3.6,soc:es.soc*100,ps:es.lastSolar||0,pm:es.lastMotorW||0,net:(es.lastSolar||0)-(es.lastMotorW||0),
    lim:speedLimitAt(es.km),lat:pr.lat,lon:pr.lon,st:RunLog.state(es),wx:es.weather?es.weather.type:null,drv:typeof Crew!=="undefined"?Crew.drivers[Crew.driverIdx].name:"",
    x:XT(),ord:o?{v:o.v,I:o.I,k1:o.k1}:null,ahead:this.ahead(es),tip:es.tipRatio||0,shield:!!es.shielded,tire:(t=>({use:es.tireUse||0,lock:!!es.tireLock,slide:!!es.tireSlide,lockN:t.lockN,slideN:t.slideN}))(typeof DrvRec!=="undefined"? DrvRec.tireSum() : {lockN:0,slideN:0}),last:L&&!L.na&&!XT()?{g:L.grade,pct:L.pct,dev:L.dev}:null,mode:Orders.mode,rec,amp:es.lastAmp||0,tc:es.lastTcell,head:es.lastHead||0,cross:es.lastCross||0,camp:!!es.camp,stop:es.stopTimer>0?es.stopKind:null,
@@ -108,7 +110,8 @@ const Tele={
  /* 予報 (ドライバー側の「予報」を使う。実際の天気そのものは送らない): この先 9 時間の 1 時間ごと */
  forecast(es){
   const p=XT()? null : Strategy.plan(false), abs0=(es.day-1)*24+es.hour, out=[];   // エクストリーム: 戦略の推奨・見込みは送らない (天気の列だけ)
-  let tr=null; try{ if(p) tr=Strategy.simulate(p.f||p.v,{abs:abs0,km:es.km,soc:es.soc,trace:true}).trace; }catch(e){}   // 推奨で走った場合の見込み (地点・電池・速度)
+  const M=!XT()&&typeof MpcLive!=="undefined"? MpcLive.out(es) : null;   // MPC の計画 (監視がつながっていて計画が立っているとき)。無ければゲームの戦略
+  let tr=null; try{ if(M&&M.trace) tr=M.trace.map(x=>[x[0],x[3],x[1]/100,x[2]]); else if(p) tr=Strategy.simulate(p.f||p.v,{abs:abs0,km:es.km,soc:es.soc,trace:true}).trace; }catch(e){}   // 推奨で走った場合の見込み (地点・電池・速度)
   const kmAt=(a)=>{ if(!tr||!tr.length) return Math.min(TOTAL_KM,es.km+(Math.max(0,a-abs0))*70); let lo=0,hi=tr.length-1; if(a<=tr[0][1]) return tr[0][0]; if(a>=tr[hi][1]) return tr[hi][0];
    while(hi-lo>1){ const m=(lo+hi)>>1; if(tr[m][1]<=a) lo=m; else hi=m; } return tr[lo][0]; };
   const fc=es.fc, plan=(fc&&fc.plan)||es.weatherPlan||[];
@@ -121,9 +124,9 @@ const Tele={
    out.push({abs:a,day,hr,km,ghi:Math.max(0,ghi),cc,t,ws,head:ws*Math.cos(rel),cross:ws*Math.sin(rel),night:sp.alt<=0,rain:(()=>{ const ev=plan.find(w=>a+0.5>=w.start&&a+0.5<w.start+w.dur); return !!(ev&&ev.type==="squall"); })()}); }
   const pr=profileAt(es.km), ss=Phys.sunPos(pr.lat,pr.lon,es.dayOfYear,12);
   const nx=RP_CS.find(c=>!es.passedCP.has(c.km)&&c.km>es.km-0.2);
-  return {t:"fc",hours:out,sunrise:ss.sunrise,sunset:ss.sunset,plan:p?{v:p.v,ok:p.ok,fin:p.r&&p.r.finishAbs,minSoc:p.r&&p.r.minSoc,minKm:p.r&&p.r.minKm,socCS:p.r&&p.r.socNextCS,cs:nx?{n:nx.n,name:nx.name,km:nx.km}:null}:null,
+  return {t:"fc",hours:out,sunrise:ss.sunrise,sunset:ss.sunset,plan:M? M.plan : p?{v:p.v,ok:p.ok,fin:p.r&&p.r.finishAbs,minSoc:p.r&&p.r.minSoc,minKm:p.r&&p.r.minKm,socCS:p.r&&p.r.socNextCS,cs:nx?{n:nx.n,name:nx.name,km:nx.km}:null}:null,
    iss:es.fc&&es.fc.issue!=null? es.fc.issue : null,   // その予報を出した朝 (0 = Day1)。監視画面の「戦略の思考状況」で、朝の予報の出し直しを見分ける
-   trace:tr? tr.filter((x,i)=>i%5===0).map(x=>[+x[0].toFixed(1),+(x[2]*100).toFixed(1),+(x[3]||0).toFixed(0),+x[1].toFixed(3)]) : null}; },   // [km, 電池 %, 速度, 時刻 h]
+   trace:M&&M.trace? M.trace : tr? tr.filter((x,i)=>i%5===0).map(x=>[+x[0].toFixed(1),+(x[2]*100).toFixed(1),+(x[3]||0).toFixed(0),+x[1].toFixed(3)]) : null}; },   // [km, 電池 %, 速度, 時刻 h]
  /* 車載カメラ: 画面を 320×180 の JPEG に縮めて約 4 回/秒 (描いた直後に呼ぶ。WebGL の画面は描いた直後でないと読めない) */
  cam(src){ const now=performance.now(); if(now-(this._camT||0)<250) return; this._camT=now;
   try{ const c=this._camC||(this._camC=Object.assign(document.createElement("canvas"),{width:320,height:180})), g=c.getContext("2d");
