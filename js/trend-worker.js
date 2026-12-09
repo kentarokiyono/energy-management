@@ -153,6 +153,8 @@ function run(cd,pl,trace){
   if(!FX&&soc>0.97&&pNow>pDrive(v,g)) v+=pl.boostKmh;   // 満充電で発電が余る: 速く
   v=Math.max(15,Math.min(v,s.vlim,C.vTop));
   if(gCapI===i) v=Math.min(v,gCap);   /* 突風の警告で減速中 (選んだときだけ) */
+  if(FX&&pl.socGuard&&soc<pl.socGuard){ const pw=(x)=>(pDrive(x,g)*cd.lossK+airExtra(cd,W,km,abs,s,x)+cd.auxD)*KL(km);   /* 決まった速度でなぞる途中で電池が下限を切った: 発電と釣り合う速度まで落とす (解析の MPC だけ。ゲームでは使わない) */
+   if(pw(v)>pNow){ let lo=20,hi=v; if(pw(lo)>pNow) v=lo; else { for(let k=0;k<12;k++){ const m=(lo+hi)/2; if(pw(m)<=pNow) lo=m; else hi=m; } v=lo; } } }
   const dt=s.len/v, pAir=airExtra(cd,W,km,abs,s,v);
   const pD=(pDrive(v,g)*cd.lossK+pAir+cd.auxD)*KL(km);
   // 暴風雨の中を走っている: 横転の判定 (いちばん強い突風)

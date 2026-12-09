@@ -5,7 +5,7 @@
   戦略 F (analysis/strat-f.js: 完全予知) と同じ解き方を、予報の天気で使う。実戦で使える情報だけで決める
  使い方: node analysis/strat-mpc.js --ctx ctx.json --pol st.json --cis 12,40,... [--every 250] [--block 20] [--k 20]
          [--speeds 35:105:10] [--extra 0,15,30] [--floor 0.03] [--refine 0] [--known-stops 0] [--threads T] [--out FILE]
-         [--step 25 --soc-dev 0.03 --t-dev 15] [--day 1] [--fc-k 0.95] [--fall far] [--late-step 10 --late-from 132] [--trace FILE] [--ckpt-dir DIR]
+         [--step 25 --soc-dev 0.03 --t-dev 15] [--day 1] [--fc-k 0.95] [--fall far] [--late-step 10 --late-from 132] [--trace FILE] [--ckpt-dir DIR] [--soc-guard 0.02]
   計画に使う天気: その朝の予報 (条件の fcM[その日]: 傾向タブと同じ予報のずれ)。分からないもの (トラブル停車・運用のロス・暴風雨・後半の悪化) は計画では無し
    (風・突風は天気データのまま。予報のずれは日射だけ: 既存の走り方の先読みと同じ前提)
   計画が立たない (どの速度でも完走できない見込み) ときは、既存の走り方 (--pol) で次の地点まで走る
@@ -13,6 +13,7 @@
   決め直しのきっかけ: --every km ごと・--day 1 で毎朝 (その日の予報)・--step km ごとに計画の見込みと比べ、電池が --soc-dev (割合) 以上か時刻が --t-dev 分以上遅れたら
   --fall far: 計画が立たないとき、既存の走り方の代わりに、電池の下限 0 で解き直し、それでも無理なら最も遠くまで行ける配分で走る
   --late-step: --late-from 時 (経過 h。132 = Day6 12:00) 以降は、この km ごとに確かめる (締め切り間際のずれに早く気づく)
+  --soc-guard: 計画どおりの速度で走る途中で電池がこの割合を切ったら、発電と釣り合う速度まで落とす (計画が予報より楽観だったときの電池切れを防ぐ)
   --fc-k: 計画の日射を予報 × この倍率にする (予報のずれへの保守的な見込み)
   --known-stops 1: トラブル停車・運用のロスを計画でも知っている (上限の目安。実戦では分からない)
   --trace FILE: --cis の最初の 1 条件だけを解き、判断の記録 (決め直しごとの計画・見込み・理由、MPC・既存・F の走行、予報と実際の天気) を FILE へ (分析画面の MPC タブで読む)
@@ -71,7 +72,7 @@ function traceOne(pol,base,o){ const e=E.load({ctx:A.ctx}), ci=+A.cis.split(",")
  fs.writeFileSync(A.trace,JSON.stringify(out)); process.stderr.write(`→ ${A.trace} (決め直し ${T.dec.length} 回・${m.ok?"完走":"未完走"})\n`); }
 if(!A.ctx||!A.pol||!A.cis){ console.log(fs.readFileSync(__filename,"utf8").split("\n").slice(2,16).join("\n")); process.exit(1); }
 (async()=>{
- const pol=JSON.parse(fs.readFileSync(A.pol,"utf8")).levels[0].pol, base={...pol,fxGustStop:true};
+ const pol=JSON.parse(fs.readFileSync(A.pol,"utf8")).levels[0].pol, base={...pol,fxGustStop:true,socGuard:+A["soc-guard"]||0};
  const o=OPT(); if(A.trace) return traceOne(pol,base,o);
  const cis=A.cis.split(",").map(Number), T=Math.min(+A.threads||os.cpus().length,cis.length), parts=[...Array(T)].map((_,k)=>cis.filter((_,i)=>i%T===k)); let done=0;
  process.stderr.write(`MPC: 条件 ${cis.length}・決め直し ${o.every} km ごと・区切り ${o.block} km・状態 ${o.k}・電池の下限 ${o.floor}・確かめ ${o.step||o.every} km・朝 ${o.day?1:0}・ずれ SOC ${o.socDev}/${o.tDev} 分・予報 ×${o.fk}・並列 ${T}\n`);
