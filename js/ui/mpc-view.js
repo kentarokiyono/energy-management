@@ -139,7 +139,7 @@ const MPCV={
   for(const y of yl) s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(y)}" y2="${Y(y)}" stroke="#1f2226"/><text x="${m.l-5}" y="${Y(y)+4}" text-anchor="end">${y}</text>`;
   if(this.S.ax==="km") for(const k of d.cs) s+=`<line x1="${X(k)}" x2="${X(k)}" y1="${m.t}" y2="${H-m.b}" stroke="#2a2d32" stroke-dasharray="2 3"/>`;
   else for(let a=Math.ceil(d.t0/24)*24;a<d.tEnd;a+=24) s+=`<line x1="${X(a)}" x2="${X(a)}" y1="${m.t}" y2="${H-m.b}" stroke="#2a2d32"/>`;
-  if(bottom){ if(this.S.ax==="km") for(let v=0;v<=d.total;v+=500) s+=`<text x="${X(v)}" y="${H-3}" text-anchor="middle">${v} km</text>`;
+  if(bottom){ if(this.S.ax==="km") { const st=W<600?1000:500; for(let v=0;v<=d.total;v+=st) s+=`<text x="${X(v)}" y="${H-3}" text-anchor="${!v?"start":v+st>d.total?"end":"middle"}">${v}${v?"":" km"}</text>`; }
    else for(let a=Math.ceil(d.t0/24)*24+12;a<d.tEnd;a+=24) s+=`<text x="${X(a)}" y="${H-3}" text-anchor="middle">Day${Math.floor(a/24)+1}</text>`; }
   s+=`<text x="${m.l+6}" y="${m.t+11}" class="mv-ttl">${lab}</text>`; return {s,X,Y}; },
  path(tr,A,yi){ const ki=this.S.ax==="km"?0:1; let s=""; for(let i=0;i<tr.length;i++) s+=(i?"L":"M")+A.X(tr[i][ki]).toFixed(1)+" "+A.Y(tr[i][yi]).toFixed(1); return s; },
