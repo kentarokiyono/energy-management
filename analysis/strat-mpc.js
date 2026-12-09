@@ -5,7 +5,7 @@
   戦略 F (analysis/strat-f.js: 完全予知) と同じ解き方を、予報の天気で使う。実戦で使える情報だけで決める
  使い方: node analysis/strat-mpc.js --ctx ctx.json --pol st.json --cis 12,40,... [--every 250] [--block 20] [--k 20]
          [--speeds 35:105:10] [--extra 0,15,30] [--floor 0.03] [--refine 0] [--known-stops 0] [--threads T] [--out FILE]
-         [--step 25 --soc-dev 0.03 --t-dev 15] [--day 1] [--fc-k 0.95] [--fall far] [--late-step 10 --late-from 132] [--trace FILE]
+         [--step 25 --soc-dev 0.03 --t-dev 15] [--day 1] [--fc-k 0.95] [--fall far] [--late-step 10 --late-from 132] [--trace FILE] [--ckpt-dir DIR]
   計画に使う天気: その朝の予報 (条件の fcM[その日]: 傾向タブと同じ予報のずれ)。分からないもの (トラブル停車・運用のロス・暴風雨・後半の悪化) は計画では無し
    (風・突風は天気データのまま。予報のずれは日射だけ: 既存の走り方の先読みと同じ前提)
   計画が立たない (どの速度でも完走できない見込み) ときは、既存の走り方 (--pol) で次の地点まで走る
@@ -28,6 +28,8 @@ function thin(tr){ const o=[]; let L=null; for(let i=0;i<(tr||[]).length;i++){ c
   if(!L||last||p[0]-L[0]>=2||p[1]-L[1]>=0.25||(p[3]===0)!==(L[3]===0)){ L=[p[0],p[1],p[2],p[3]]; o.push(L); } } return o; }
 /* 決め直し: 定期 (--every km)・その日の朝の予報 (--day 1)・計画からのずれ (--soc-dev 電池の割合, --t-dev 分。--step km ごとに確かめる) */
 function mpc(e,cd,base,pol,o,T){ const C=e.C, B=o.block, S0=o.step||o.every; let st=null, km=0, nPlan=0, nFall=0, nTrig=0, t0=Date.now(), last=null, plan=null, kmPlan=-1e9, trig=false, why="出発";
+ const CK=o.ckpt;   /* 途中保存 (--ckpt-dir): 確かめの地点ごとに状態を書き、作業環境の再起動のあとは続きから解く */
+ if(CK&&fs.existsSync(CK)){ const k=JSON.parse(fs.readFileSync(CK,"utf8")); ({st,km,nPlan,nFall,nTrig,kmPlan,trig,why}=k); plan=k.plan? {...k.plan,cp:planCond(cd,k.plan.iss,o.known,o.fk)} : null; t0-=k.sec*1000; }
  while(true){ const iss=st? Math.floor(st.abs/24) : 0;
   if(plan&&!trig) why= o.day&&plan.iss!==iss? "朝の予報" : km-kmPlan>=o.every-1e-6? "定期" : why;
   const due=!plan||trig||km-kmPlan>=o.every-1e-6||(o.day&&plan.iss!==iss);
@@ -46,13 +48,14 @@ function mpc(e,cd,base,pol,o,T){ const C=e.C, B=o.block, S0=o.step||o.every; let
      const dS=(r.state.soc-q.state.soc)*100, dT=(r.state.abs-q.state.abs)*60; why= !q.part? "見込みでは止まる" : o.socDev&&Math.abs(dS)>o.socDev*100? `電池のずれ ${dS>0?"+":""}${dS.toFixed(1)} %` : `遅れ ${dT.toFixed(0)} 分`; } } }
   else r=e.run(cd,{...pol,start:st,untilKm:uk},!!T);
   if(T&&r.trace) T.mpc.push(...r.trace);
-  last=r; if(!r.part) break; st=r.state; km=st.km; }
+  last=r; if(!r.part) break; st=r.state; km=st.km;
+  if(CK){ fs.writeFileSync(CK+".tmp",JSON.stringify({st,km,nPlan,nFall,nTrig,kmPlan,trig,why,sec:(Date.now()-t0)/1000,plan:plan&&{p:plan.p,st0:plan.st0,iss:plan.iss}})); fs.renameSync(CK+".tmp",CK); } }
  return {ok:last.ok,fin:last.ok?last.fin:null,km:last.km,why:last.why||"",minSoc:last.minSoc,nPlan,nFall,nTrig,sec:(Date.now()-t0)/1000}; }
 if(!isMainThread){ const w=workerData, e=E.load({ctx:w.ctx}), res=[];
- for(const ci of w.cis){ const cd=e.cond(ci), b=e.run(e.cond(ci),w.pol,false), m=mpc(e,cd,w.base,w.pol,w.o);
+ for(const ci of w.cis){ const cd=e.cond(ci), b=e.run(e.cond(ci),w.pol,false), m=mpc(e,cd,w.base,w.pol,w.o.ckptDir? {...w.o,ckpt:`${w.o.ckptDir}/ck-${ci}.json`} : w.o);
   res.push({ci,year:cd.year,base:{ok:b.ok,fin:b.ok?b.fin:null,km:b.km,why:b.why},...m}); parentPort.postMessage({t:"one"}); }
  parentPort.postMessage({t:"done",res}); return; }
-function OPT(){ return {every:+A.every||250,block:+A.block||20,k:+A.k||20,speeds:rng(A.speeds||"35:105:10"),extra:(A.extra||"0,15,30").split(",").map(Number),floor:A.floor!=null?+A.floor:0.03,refine:A.refine==="1",known:A["known-stops"]==="1",step:+A.step||0,day:A.day==="1",socDev:+A["soc-dev"]||0,tDev:+A["t-dev"]||0,fk:+A["fc-k"]||1,fall:A.fall||"",lateStep:+A["late-step"]||0,lateFrom:A["late-from"]!=null? +A["late-from"] : 132}; }
+function OPT(){ return {every:+A.every||250,block:+A.block||20,k:+A.k||20,speeds:rng(A.speeds||"35:105:10"),extra:(A.extra||"0,15,30").split(",").map(Number),floor:A.floor!=null?+A.floor:0.03,refine:A.refine==="1",known:A["known-stops"]==="1",step:+A.step||0,day:A.day==="1",socDev:+A["soc-dev"]||0,tDev:+A["t-dev"]||0,fk:+A["fc-k"]||1,fall:A.fall||"",lateStep:+A["late-step"]||0,lateFrom:A["late-from"]!=null? +A["late-from"] : 132,ckptDir:A["ckpt-dir"]||null}; }
 /* 1 条件の判断の記録 (分析画面の MPC タブ用) */
 function traceOne(pol,base,o){ const e=E.load({ctx:A.ctx}), ci=+A.cis.split(",")[0], cd=e.cond(ci), T={dec:[],mpc:[]};
  process.stderr.write(`判断の記録: 条件 ${ci}\n`);
