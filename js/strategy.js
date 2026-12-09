@@ -107,7 +107,7 @@ const Strategy={
     const pr=profileAt(km), sunset=Engine.sunsetHour(pr.lat,pr.lon);
     if(h>=17&&h<sunset) charge(sunset-h,true,2);
     const morning=(h>=8? (day+1)*24 : day*24);
-    abs=Math.max(abs,morning+6.25); charge(8-Engine.FLAT_BEFORE_START-6.25,true,2); charge(Engine.FLAT_BEFORE_START,false,2); if(stopRem>0){ stopH=stopRem; stopRem=0; } continue; }
+    abs=Math.max(abs,morning+6.25); charge(8-Engine.FLAT_BEFORE_START-6.25,true,2); charge(Engine.FLAT_BEFORE_START,false,2); abs=Math.max(abs,morning+8);   /* 充電を足した時刻の端数で 7:59.99… になると、朝の充電をもう一度してしまう (出発が 1.75 時間遅れる) */ if(stopRem>0){ stopH=stopRem; stopRem=0; } continue; }
    const su=typeof Storm!=="undefined"&&Storm.stopUntil(s,abs); if(su){ abs=su; vPrev=0; continue; }   // 暴風雨: 止まって待つ (発電はほぼ無い)
    const sg=this.segAt(km), seg=sg.k1-sg.k0, env=this.segEnv(sg,abs,soc), gMean=opt? 0 : (profileAt(sg.k1).elev-profileAt(sg.k0).elev)/(seg*1000);
    const r0=this.irr(sg.lat,sg.lon,sg.elev,abs,false,futAt(abs)), Ps=Model.pvSteady(r0.G,r0.alt,false,env.Tamb,Math.max(0,20+env.head));
