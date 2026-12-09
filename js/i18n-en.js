@@ -690,3 +690,6 @@ I18N.pat([
  [/^(.+?) を追い越しました。$/,"Passed $1."],[/^(.+?) を追い越し中$/,"Overtaking $1"],
  [/^目標 (\d+) km\/h$/,"Target $1 km/h"],[/^Thanks\. We'll overtake\. \((\d+) km\/h\)$/,"Thanks. We'll overtake. ($1 km/h)"],[/^こちらの希望 (\d+) km\/h \(差 ([+-]?\d+)\)$/,"Our wish $1 km/h (diff $2)"],
 ]);
+I18N.add({"本番の予報 (戦略の計画)":"Live forecast (strategy plan)","Open-Meteo から GFS・ECMWF の予報を取り、監視画面の戦略 (MPC) の計画に使います。取った予報はこの端末に保存し、通信が切れても最後の予報で計画します。使っている間は 3 時間ごとに取り直します。":"Fetches GFS and ECMWF forecasts from Open-Meteo for the monitor's strategy (MPC). The forecast is saved on this device, so planning continues with the last one if the connection drops. While in use it is refreshed every 3 hours.",
+ "大会 1 日目":"Race day 1","予報を取る":"Fetch forecast","計画に使う":"Use for the plan","まだ取っていません":"Not fetched yet","予報を取っています…":"Fetching forecast…"});
+I18N.pat([[/^(.+?) に取得 \((.+?)、1 日目 (\d{4}-\d{2}-\d{2})\)$/,"Fetched $1 ($2, day 1 $3)"],[/^取れませんでした: (.+)$/,"Could not fetch: $1"]]);

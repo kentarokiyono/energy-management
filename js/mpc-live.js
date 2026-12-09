@@ -3,6 +3,7 @@
  ドライバー側で、監視画面がつながっている間だけ動く。速い計算 (js/trend-worker.js) の動的計画法を裏のスレッドで解く (画面は止めない)。
  解き方 (解析の最終版と同じ設定): 10 km の区切り・速度 50〜80 km/h (5 km/h 刻み)・90・100・CS の追加充電 0 / 15 / 30 分・状態 30・電池の下限 3 %
   計画の天気: 実際の天気の年 (RealWx の 2025 年) × その朝の予報の倍率 (Engine の fc.scale)。予報の時刻のずれ (fc.shift) は入れない
+   本番の予報 (js/fc-live.js) を使う設定のとき: Open-Meteo の GFS・ECMWF の予報そのもの (倍率なし)。太陽の位置は大会 1 日目の日付で。予報を取り直したら決め直す
   計画で知らないもの: トラブル停車・運用のロス・暴風雨
  決め直し: 最初・朝の予報・250 km ごと・25 km ごと (Day6 12:00 からは 10 km ごと) に見込みと比べ、電池 3 % 以上か 15 分以上の遅れ
  計画が立たないとき: 電池の下限 0 で解き直し、それでも無理なら一番遠くまで行ける計画。走りでは電池が 3 % を切ったら発電と釣り合う速度まで落とす (見込みにも入れる)
@@ -13,20 +14,27 @@ const MpcLive={
  O:{block:10,k:30,speeds:[50,55,60,65,70,75,80,90,100],extra:[0,15,30],floor:0.03},
  EVERY:250, STEP:25, LATE_STEP:10, LATE_FROM:5*24+12, SOC_DEV:0.03, T_DEV:15,
  BASE:{vcap:100,floor:0.03,fcBias:1,lateBias:0,gradeKmh:5,cloudKmh:4,boostKmh:8,replanH:2,stormLead:20,csExtra:0,fxGustStop:true,socGuard:0.03},   /* 速度は計画でなぞる。stormLead > 0: 突風の警告で止まる (解析と同じ) */
- w:null, ctx:null, ready:null, err:null, job:null, pend:null, plan:null, kmPlan:-1e9, kmChk:0, seq:0,
- on(){ const s=typeof Engine!=="undefined"&&Engine.st; return !!(s&&!s.scenario&&typeof Tele!=="undefined"&&Tele.conns.length&&RealWx.on()&&!XT()); },
+ w:null, ctx:null, ready:null, err:null, job:null, pend:null, plan:null, kmPlan:-1e9, kmChk:0, seq:0, year:null, fcT:null, why0:null,
+ fc(){ return typeof FcLive!=="undefined"&&FcLive.on(); },
+ on(){ const s=typeof Engine!=="undefined"&&Engine.st; return !!(s&&!s.scenario&&typeof Tele!=="undefined"&&Tele.conns.length&&(RealWx.on()||this.fc())&&!XT()); },
  init(){ if(this.ready) return this.ready;
-  return this.ready=(async()=>{ await TrendLoad.load(); await Trend.loadHist(); const H=WEATHER_HIST, Y=this.YEAR; if(!H.years[Y]) throw new Error(`${Y} 年の天気がありません`);
-   const ctx=Trend.ctx(), w=new Worker("js/trend-worker.js?v="+TrendLoad.ver());
-   await new Promise((res,rej)=>{ w.onmessage=(e)=>{ if(e.data.t==="ready") w.postMessage({t:"years",years:{[Y]:H.years[Y]}}); else if(e.data.t==="yearsOk") res(); }; w.onerror=(e)=>rej(new Error(e.message||"計算でエラー")); w.postMessage({t:"ctx",ctx}); });
+  return this.ready=(async()=>{ await TrendLoad.load(); await Trend.loadHist(); const H=WEATHER_HIST, fc=this.fc(), ctx=Trend.ctx();
+   let Y=this.YEAR, W=H.years[Y];
+   if(fc){ W=FcLive.build(H); Y="fc"; ctx.doy0=FcLive.doy(FcLive.raw.day1); this.fcT=FcLive.raw.t; } else this.fcT=null;   /* 本番の予報: 太陽の位置は大会 1 日目の日付で */
+   if(!W) throw new Error(`${Y} 年の天気がありません`);
+   const w=new Worker("js/trend-worker.js?v="+TrendLoad.ver());
+   await new Promise((res,rej)=>{ w.onmessage=(e)=>{ if(e.data.t==="ready") w.postMessage({t:"years",years:{[Y]:W}}); else if(e.data.t==="yearsOk") res(); }; w.onerror=(e)=>rej(new Error(e.message||"計算でエラー")); w.postMessage({t:"ctx",ctx}); });
    w.onmessage=(e)=>this.msg(e.data); w.onerror=(e)=>{ this.err=e.message||"計算でエラー"; this.job=null; };
-   this.ctx=ctx; this.w=w; })().catch(e=>{ this.err=e.message; throw e; }); },
+   this.ctx=ctx; this.w=w; this.year=Y; })().catch(e=>{ this.err=e.message; this.ready=null; throw e; }); },
+ /* 計画の天気を変えたとき (本番の予報の取り直し・使う / 使わないの切り替え): 計算をやり直し、次の確かめで決め直す */
+ reset(why){ if(this.w) try{ this.w.terminate(); }catch(e){} this.w=null; this.ready=null; this.err=null; this.job=null; this.pend=null; this.plan=null; this.why0=why||"天気の切り替え"; },
  abs(s){ return (s.day-1)*24+s.hour; },
  /* 速い計算の途中の状態 (CS は通った数、Katherine のドライバー交代は通ったか) */
  state(s){ return {abs:this.abs(s),km:s.km,soc:clamp(s.soc,0,1),csI:RP_CS.filter(c=>s.passedCP.has(c.km)).length,dcDone:s.km>=RP_RULES.driverChange.km}; },
  /* 計画用の条件: 車両・天気の揺らぎなし。日射の倍率は、過ぎた日は実際 (1)、今日から先はその朝の予報 */
  cond(s,abs){ const d0=Math.floor(abs/24), fc=s.fc, dk=[...Array(7)].map((_,d)=> d<d0||!fc? 1 : fc.scale[Math.min(6,d)]);
-  return {trb:null,year:this.YEAR,daySd:0,fcLv:0,dayK:dk,fcDayK:dk.slice(),fcM:dk.map(()=>dk.slice()),late:0,stormP:0,storm:null,stormMax:0,solarK:1,windK:1,tOff:0,effK:1,lossK:1,cdaK:1,batK:1,Wh:this.ctx.Wh,auxD:0,auxW:this.ctx.auxW,gustK:1,grid:1,csWait:0}; },
+  if(this.year==="fc") dk.fill(1);   /* 本番の予報: 予報そのものが天気データ */
+  return {trb:null,year:this.year,daySd:0,fcLv:0,dayK:dk,fcDayK:dk.slice(),fcM:dk.map(()=>dk.slice()),late:0,stormP:0,storm:null,stormMax:0,solarK:1,windK:1,tOff:0,effK:1,lossK:1,cdaK:1,batK:1,Wh:this.ctx.Wh,auxD:0,auxW:this.ctx.auxW,gustK:1,grid:1,csWait:0}; },
  solve(s,why){ if(this.job){ this.pend=why; return; }
   const st=this.state(s), J={id:++this.seq,why,st,cd:this.cond(s,st.abs),j0:Math.floor((st.km+1e-6)/this.O.block),fcIss:s.fc&&s.fc.issue!=null? s.fc.issue : null,stage:0,t0:performance.now()};
   this.job=J; this.post(J,this.O.floor); },
@@ -47,11 +55,14 @@ const MpcLive={
   while(hi-lo>1){ const m=(lo+hi)>>1; if(pr[m][0]<=k) lo=m; else hi=m; } const p=pr[lo], q=pr[hi], u=(k-p[0])/Math.max(1e-9,q[0]-p[0]);
   return [k,p[1]+(q[1]-p[1])*u,p[2]+(q[2]-p[2])*u,q[3]]; },
  /* 1 秒ごと (Tele.frame): 決め直しのきっかけを確かめる */
- tick(s){ if(!this.on()) return; if(!this.w){ if(!this.err) this.init().catch(()=>{}); return; }
+ tick(s){ if(typeof FcLive!=="undefined"&&Tele.conns.length) FcLive.auto();
+  if(this.fcT!=null&&this.fc()&&FcLive.raw.t!==this.fcT) this.reset("予報の更新");   /* 本番の予報を取り直した */
+  else if(this.w&&(this.year==="fc")!==this.fc()) this.reset();
+  if(!this.on()) return; if(!this.w){ if(!this.err&&!this.ready) this.init().catch(()=>{}); return; }
   if(this.job||s.stopTimer>0) return;
   const P=this.plan, abs=this.abs(s);
-  if(!P) return this.solve(s,"受信開始");
-  if(s.fc&&s.fc.issue!=null&&s.fc.issue!==P.fcIss) return this.solve(s,"朝の予報");
+  if(!P){ const w=this.why0||"受信開始"; this.why0=null; return this.solve(s,w); }
+  if(this.year!=="fc"&&s.fc&&s.fc.issue!=null&&s.fc.issue!==P.fcIss) return this.solve(s,"朝の予報");
   if(P.none) return s.km-P.st0.km>=this.STEP? this.solve(s,"計画なし") : undefined;
   if(s.km-this.kmPlan>=this.EVERY-1e-6) return this.solve(s,"定期");
   if(s.km<this.kmChk) return;
