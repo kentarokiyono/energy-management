@@ -25,7 +25,7 @@ const Traffic={
  /* ---------- 見た目 (前方 = -z、原点 = 車の中心。ロードトレインだけは View.mkRoadTrain を反転して使う) ---------- */
  COLORS:[0xe9eaec,0xd9dadc,0x1d1f22,0x9aa0a6,0x7a1d1d,0x23406e,0xc8c2b4,0x3a3f44,0xb7b9bb,0x2f5d3a,0xf1f1ef,0x8c2f1b],
  mkMesh(V,kind){
-  if(kind==="rt"){ const t=V.mkRoadTrain(), g=new THREE.Group(); t.rotation.y=Math.PI; g.add(t); g.userData.zf=-9.4; g.userData.tail=null; return g; }
+  if(kind==="rt"){ const t=V.mkRoadTrain(), g=new THREE.Group(); t.rotation.y=Math.PI; g.add(t); g.userData.zf=-9.4; g.userData.tail=null; g.userData.rtL=37.8; g.rotation.order="YXZ"; return g; }
   const g=new THREE.Group(), bs=new BatchSet(), col=this.COLORS[Math.floor(Math.random()*this.COLORS.length)], body=linCol(col).clone(), dark=linCol(0x18191b).clone(), glass=linCol(0x1a242b).clone(), K=this.KINDS[kind];   // linCol は使い回しの 1 個を返すので複製する
   const P="paint", plas=linCol(0x222426).clone(), rimC=linCol(Math.random()<0.6?0xb8bcc0:0x3a3c3f).clone();
   // 車輪: タイヤ (側面は少し丸く) + ホイール (めっき) + 中心のキャップ。タイヤの内側に暗い穴 (ホイールハウス)
@@ -223,6 +223,8 @@ const Traffic={
    c.mesh.position.set(q.x+nx*c.lat,q.y,q.z+nz*c.lat);
    const yaw=c.v>0.5? clamp(Math.atan2(c.vl,c.v),-0.12,0.12) : 0;
    c.mesh.rotation.y=-q.h-yaw;
+   if(c.mesh.userData.rtL){ const L=c.mesh.userData.rtL, qr=V.roadPoint(clamp(so-L,0,V.road.builtS-V.SEG)), dy=qr.y-q.y;   // ロードトレイン: 後ろの車軸の路面に合わせて傾ける
+    c.mesh.rotation.x= Number.isFinite(dy)? -Math.asin(clamp(dy/L,-0.2,0.2)) : 0; }
   }
  },
  rtRadio(c,es){ if(this.rtMsg===c.id) return; this.rtMsg=c.id;

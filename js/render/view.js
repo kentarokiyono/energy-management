@@ -1450,6 +1450,8 @@ const rp=this.roadPoint(clamp(rt.sVis,0,this.road.builtS-this.SEG));
 const rl= rp.ow? 60 : rp.m1+(rp.dual? Math.max(2.6,rp.L-1.75) : 2.6);   // 対向車線 (分離帯の向こう側)
 rt.mesh.position.set(rp.x+Math.cos(rp.h)*rl,rp.y,rp.z+Math.sin(rp.h)*rl);
 rt.mesh.rotation.y=-rp.h;
+{ const rq=this.roadPoint(clamp(rt.sVis+37.8,0,this.road.builtS-this.SEG)), dy=rq.y-rp.y;   // 坂: 最後の車軸の所の路面の高さに合わせて前後に傾ける (車輪を浮かせない)
+  rt.mesh.rotation.x= Number.isFinite(dy)? Math.asin(clamp(dy/37.8,-0.2,0.2)) : 0; }
 const rel=rt.sVis-this.s;
 if(!rt.warned&&rel<180){ rt.warned=true; Snd.horn(); }
 if(Math.abs(rel)<18 && this.lateral>0.6 && es.v*3.6>15 && !es.fire){
