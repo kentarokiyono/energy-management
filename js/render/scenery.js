@@ -25,7 +25,14 @@ pavedSite(view,s,lat){
  if(km>RP_FINISH.km-0.12&&Math.abs(lat)<40) return {y:0.02,finish:true};
  return null;
 },
-salt(km,off){ return off>110 && featureAt(km).some(f=>f.id==="salt_lake"&&Math.sign(off)===f.side); },
+/* 塩湖: 道路側の縁はゆるく波打ち、両端は丸く (端の 3.5 km で道路から遠ざかる)。縁より外 (道路から遠い側) が塩湖 */
+salt(km,off){ const a=Math.abs(off); if(a<110) return false;
+ for(const f of FEATURES){ if(f.id!=="salt_lake"||km<f.km0||km>=f.km1||Math.sign(off)!==f.side) continue;
+  const x=Math.abs(km-(f.km0+f.km1)/2)*1000, L=(f.km1-f.km0)*500, R=Math.min(3500,L), q=Math.max(0,(x-(L-R))/R);
+  if(q>=1) return false;
+  const edge=110+18*(1+Math.sin(km*1.9))+10*(1+Math.sin(km*6.1+1.3))+R*1.2*(1-Math.sqrt(1-q*q));
+  return a>edge; }
+ return false; },
 /* ラウンドアバウトの円 (世界座標の中心・外半径)。本線の縁石・歩道・分離帯をその中で下げる */
 rabDiscs(view){
  const br=view.branches; if(br._rabD&&br._rabD.n===view.road.pts.length) return br._rabD.list;
@@ -829,10 +836,10 @@ makeBranch(ctx,sJ,angle,opt){
  const edge= side>0? p.R : p.L;
  const nX=Math.cos(p.h), nZ=Math.sin(p.h), fX=Math.sin(p.h), fZ=-Math.cos(p.h);   // 本線の右向き法線 / 前方
  const urban=!!biomeAt(view.kmOfS(sJ)).urban;
- const start= opt.fromCentre? [p.x,p.z] : [p.x+nX*side*(edge-0.4), p.z+nZ*side*(edge-0.4)];
+ const start= opt.off!=null? [p.x+nX*opt.off,p.z+nZ*opt.off] : opt.fromCentre? [p.x,p.z] : [p.x+nX*side*(edge-0.4), p.z+nZ*side*(edge-0.4)];
  // 既にある分岐と付け根が重なり、同じ向きに出るもの (上下線分離の交差道路・同じ道の重複) は作らない
  const hd=h0+angle;
- for(const o of view.branches){ if(o.dir==null||Math.abs(o.sJ-sJ)>60) continue;
+ if(!opt.carriage) for(const o of view.branches){ if(o.dir==null||Math.abs(o.sJ-sJ)>60) continue;
   const da=Math.abs(Math.atan2(Math.sin(o.dir-hd),Math.cos(o.dir-hd))); if(da>0.45) continue;
   const dx=o.pts[0].x-start[0], dz=o.pts[0].z-start[1], perp=Math.abs(dx*(-Math.cos(hd))-dz*Math.sin(hd));   // 分岐の向きに対する横ずれ
   if(perp<half+o.half&&Math.hypot(dx,dz)<60) return null; }
@@ -842,7 +849,7 @@ makeBranch(ctx,sJ,angle,opt){
  pts.push({x,z,y:p.y});
  const P=view.road.pts, iJ=Math.round(sJ/view.SEG);
  const clash=(x,z,d)=>{ // 本線の他の区間に重なるか (分岐の付け根の前後は除く)
-  if(d<half+edge+6) return false;
+  if(opt.carriage||d<half+edge+6) return false;
   for(let i=Math.max(0,iJ-400);i<Math.min(P.length,iJ+400);i+=2){
    if(Math.abs(i-iJ)*view.SEG<half+edge+4) continue;
    const q=P[i], dx=q.x-x, dz=q.z-z, w=Math.max(q.L||5,q.R||5)+1;
@@ -871,13 +878,14 @@ makeBranch(ctx,sJ,angle,opt){
  if(pts.length<3) return null;
  // 高さ: 付け根は本線の路面と同じ。隅切りの先から地形に沿わせる (勾配 7 % まで、なめらかに)。平らなまま伸ばすと地形を削って溝になる
  const rc0= opt.fromCentre||opt.noFillet? 0 : (urban? 6 : 10);
- if(!opt.fromCentre){
+ if(opt.carriage){ let d=0; for(let i=0;i<pts.length;i++){ if(i>0) d+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z); pts[i].y=view.roadPoint(clamp(sJ+d*opt.carriage,0,view.road.builtS-1)).y; } }
+ else if(!opt.fromCentre){
   const win=Math.ceil((acc+40)/view.SEG), yT=pts.map(q=>{ const g=this.groundAbs(view,q.x,q.z,iJ,win); return g==null? p.y : g+0.17; });
   let d=0; const raw=pts.map((q,i)=>{ if(i>0) d+=Math.hypot(q.x-pts[i-1].x,q.z-pts[i-1].z); const w=clamp((d-rc0-4)/36,0,1), k=w*w*(3-2*w); return p.y+(yT[i]-p.y)*k; });
   for(let i=1;i<raw.length;i++){ const st=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z), m=0.07*st; raw[i]=clamp(raw[i],raw[i-1]-m,raw[i-1]+m); }
   for(let i=0;i<pts.length;i++){ let s=0,n=0; for(let j=Math.max(0,i-3);j<=Math.min(pts.length-1,i+3);j++){ s+=raw[j]; n++; } pts[i].y= i<2? p.y : s/n; }
  }
- const b={pts,sJ,kmJ:view.kmOfS(sJ),len:acc,half,step,name:opt.name||"",wrong:!!opt.wrong,surface:opt.surface||"asph",y0:p.y,side,dir:hd,
+ const b={pts,sJ,kmJ:view.kmOfS(sJ),len:acc,half,step,name:opt.name||"",wrong:!!opt.wrong,carriage:!!opt.carriage,surface:opt.surface||"asph",y0:p.y,side,dir:opt.carriage? h0 : hd,
   cx:(pts[0].x+pts[pts.length-1].x)/2, cz:(pts[0].z+pts[pts.length-1].z)/2, R:acc/2+40};
  // メッシュ (帯)
  const pos=[],uv=[],idx=[];
@@ -918,7 +926,7 @@ makeBranch(ctx,sJ,angle,opt){
  // 本線沿いの交差点口 (縁石・ガイドポスト等を置かない区間)
  const along=(q)=>(q[0]-p.x)*fX+(q[1]-p.z)*fZ;
  let ma=-half-1, mb=half+1; for(const f of fil){ const v=along(f.A); ma=Math.min(ma,v); mb=Math.max(mb,v); }
- b.mouth={sA:sJ+ma-1, sB:sJ+mb+1};
+ if(!opt.carriage) b.mouth={sA:sJ+ma-1, sB:sJ+mb+1};
  this.upWind(pos,idx);
  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
  if(!this._brMat) this.makeBranchMats();
@@ -926,7 +934,7 @@ makeBranch(ctx,sJ,angle,opt){
  if(asph) g.setAttribute("color",new THREE.Float32BufferAttribute(new Array(pos.length).fill(1),3));
  const m=new THREE.Mesh(g,asph? roadOv : this._brMat.gravel); m.receiveShadow=true; m.matrixAutoUpdate=false;
  ctx.grp.add(m);
- if(asph&&!opt.fromCentre) this.junctionPad(ctx,b,side,roadOv);
+ if(asph&&!opt.fromCentre&&!opt.carriage) this.junctionPad(ctx,b,side,roadOv);
  // 市街地: 隅切りと分岐の両側に縁石・歩道 (本線の縁石は交差点口で切れる)
  if(urban&&!opt.fromCentre&&b.surface!=="gravel"){
   const kp=[],ki=[];
@@ -938,7 +946,7 @@ makeBranch(ctx,sJ,angle,opt){
   for(const f of fil){ // 隅切りの外側 = 交点 C から遠ざかる向き
    const cv=f.curve; strip(cv,(i)=>{ const dx=cv[i][0]-f.C[0], dz=cv[i][1]-f.C[1], l=Math.hypot(dx,dz)||1; return dx/l; },(i)=>{ const dx=cv[i][0]-f.C[0], dz=cv[i][1]-f.C[1], l=Math.hypot(dx,dz)||1; return dz/l; });
   }
-  for(const sg of [-1,1]){ // 分岐の側線の外側 (隅切りの終点 B から先)
+  for(const sg of opt.carriage? [opt.carriage] : [-1,1]){ // 分岐の側線の外側 (隅切りの終点 B から先)。上下線の続きは外側だけ
    const line=[]; const sk=Math.ceil(rc/step)+1;
    for(let i=sk;i<pts.length;i+=2){ const a=pts[Math.max(0,i-1)], c=pts[Math.min(pts.length-1,i+1)], dx=c.x-a.x, dz=c.z-a.z, L=Math.hypot(dx,dz)||1; line.push([pts[i].x+(-dz/L)*sg*half, pts[i].z+(dx/L)*sg*half, -dz/L*sg, dx/L*sg, pts[i].y]); }
    if(line.length>1) strip(line.map(q=>[q[0],q[1],q[4]]),(i)=>line[i][2],(i)=>line[i][3]);
@@ -948,7 +956,7 @@ makeBranch(ctx,sJ,angle,opt){
    const km=new THREE.Mesh(kg,this._kerbMat); km.matrixAutoUpdate=false; km.receiveShadow=true; ctx.grp.add(km); }
  }
  // 止まれ線 (分岐側から本線へ出る車線, 隅切りの終わり)
- if(!opt.fromCentre&&b.surface!=="gravel"&&pts.length>4){
+ if(!opt.fromCentre&&!opt.carriage&&b.surface!=="gravel"&&pts.length>4){
   const i=Math.min(pts.length-2,Math.ceil((rc+1.5)/step)), a=pts[i-1], c=pts[i+1], dx=c.x-a.x, dz=c.z-a.z, L=Math.hypot(dx,dz)||1;
   const rx=-dz/L, rz=dx/L;   // 本線へ向かう車は分岐の +r 側 (左側通行)
   ctx.bs.get("solid").add(tpl("box"),M4(pts[i].x+rx*half/2,pts[i].y+0.012,pts[i].z+rz*half/2,half*0.95,0.01,0.35,-Math.atan2(dx,-dz)),linCol(0xf2f0e6));
@@ -1138,11 +1146,28 @@ branches(ctx){
   if(near(e.km)||osmHere(e.km)||this.brNear(view,view.sOfKm(e.km),25)) continue;
   for(const sd of [-1,1]) this.makeBranch(ctx,view.sOfKm(e.km),sd*90*D,{name:sd<0?e.t.split(/Traffic|traffic/)[0].trim().slice(0,20):"",len:160});
  }
+ /* 中央分離帯のある道からルートが曲がる所: 本線の断面は手前 42 m で 2 車線に戻る (profAt) ので、向こう側の車線が斜めに切れて交差点まで草地になる。
+  その車線を交差点まで真っすぐ延ばす (走行・分岐の判定には使わない) */
+ for(const m of RP_MANEUVERS){ const t=m.osm; if(!t||!/^(L|R)$/.test(m.turn)||m.km<kmA-0.05||m.km>=kmB+0.05||!Route.real(m.km)) continue;
+  const sM=view.sOfKm(m.km);
+  for(const dk of [-0.054,0.054]){ const k0=m.km+dk; if(k0<t.km0||k0<kmA||k0>=kmB) continue; const pr=OsmRoute._profRaw(t,k0); if(pr.ow||pr.m1<1.5||pr.R-pr.m1<3) continue;
+   const sA=view.sOfKm(k0); if(sA>=view.road.builtS-1||sM>=view.road.builtS-1) continue;
+   const p0=view.roadPoint(sA), hw=(pr.R-pr.m1)/2;
+   this.makeBranch(ctx,sA,dk<0?0:Math.PI,{h:p0.h,off:(pr.m1+pr.R)/2,half:hw,len:Math.abs(sA-sM)+(dk<0?hw:5),carriage:dk<0?1:-1,noFillet:true,sign:false}); } }
  // OSM 区間の交差道路 (実際の向き)。動作地点の腕は曲がり損ねの道として扱う
  for(const t of OsmRoute.towns){
   if(t.km1<kmA||t.km0>=kmB) continue;
+  /* 中央分離帯のある道を横切る所は、片側ずつの道 (同じ向きへ 10〜25 m おきに出る腕) と、その間の名前のない細い道が重なって描かれる。
+   近く (25 m 以内)・同じ側・向きの差 55° 以内の腕は 1 本だけ描く (曲がり損ねの道 > 名前のある道 > 名前のない道 の順に残す) */
+  const keepA=[], rank=a=>(RP_MANEUVERS.some(m=>m.osm===t&&Math.abs(m.km-a.k)<0.015)?0:a.name?1:2);
+  const cand=t.arms.filter(([k])=>k>=kmA&&k<kmB).map(([k,hb,name])=>{ const Hk=OsmRoute.H(t,k); return {k,name,ang:Math.atan2(Math.sin(hb-Hk),Math.cos(hb-Hk))}; });
+  cand.sort((a,b)=>rank(a)-rank(b)||a.k-b.k);
+  const dup=new Set();
+  for(const a of cand){ if(Math.abs(a.ang)<0.2||Math.abs(a.ang)>2.9) continue;
+   if(keepA.some(b=>Math.abs(b.k-a.k)<0.025&&Math.sign(b.ang)===Math.sign(a.ang)&&Math.abs(b.ang-a.ang)<55*D)) dup.add(a.k+"|"+a.ang.toFixed(4)); else keepA.push(a); }
   for(const [k,hb,name,half,shape] of t.arms){
    if(k<kmA||k>=kmB||k<=t.km0+0.005||k>=t.km1-0.005||!Route.real(k)) continue;
+   { const Hk=OsmRoute.H(t,k), an=Math.atan2(Math.sin(hb-Hk),Math.cos(hb-Hk)); if(dup.has(k+"|"+an.toFixed(4))) continue; }
    if(k<RP_START.km+0.07) continue;   // スタート会場の出口まわりは交差道路を描かない (右折するだけ)
    if((t.rabs||[]).some(r=>r.ks.some(([q0,q1])=>k>q0-0.012&&k<q1+0.012))) continue;   // ラウンドアバウトの腕は roundabouts() で描く
    const Hk=OsmRoute.H(t,k), ang=Math.atan2(Math.sin(hb-Hk),Math.cos(hb-Hk));

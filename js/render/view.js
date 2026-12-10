@@ -405,7 +405,8 @@ this.escortChase.traverse(m=>{ if(m.isMesh) m.castShadow=false; });   // 後方�
 this.scene.add(this.escortLead,this.escortChase);
 },
 mkRoadTrain(){ // ボンネット型トラクタ+ブルバー+3連トレーラ(全長約53m)
-const t=new THREE.Group(), bs=new BatchSet();
+const t=new THREE.Group(), units=[0,1,2,3].map(()=>new BatchSet());   // 連結式: 0 = トラクタ、1〜3 = トレーラ (部品ごとに路面に沿わせる)
+let bs=units[0];
 srand(Math.floor(Math.random()*1e6));
 const cab=rndPick([0xaa2222,0x1f4f9c,0xe8e8e8,0xd8a21c,0x1d1d1d,0x2f6b3a]);
 const chrome=0xd0d4d8, tyre=0x141414;
@@ -422,28 +423,41 @@ for(let k=0;k<6;k++) bs.get("rubber").add(tpl("box"),M4(0,1.22+k*0.17,9.03,2.1,0
 bs.get("chrome").add(tpl("box"),M4(0,0.55,9.25,2.6,1.25,0.35),linCol(0xb9bcbf));    // ブルバー
 for(const sx of [-1.15,1.15]) bs.get("chrome").add(tpl("cyl8"),M4(sx,1.6,3.75,0.09,3.6,0.09),linCol(chrome)); // 排気スタック
 for(const sx of [-0.95,0.95]) bs.get("chrome").add(tpl("cyl12"),M4(sx,0.95,3.9,0.36,1.5,0.36,0,Math.PI/2,0),linCol(chrome)); // 燃料タンク (車体の下・前後方向)
-const wheel=(x,z)=>{ bs.get("rubber").add(tpl("cyl12"),M4(x,0.52,z,0.52,0.3,0.52,0,0,Math.PI/2),linCol(tyre)); bs.get("chrome").add(tpl("cyl12"),M4(x*1.01,0.52,z,0.3,0.305,0.3,0,0,Math.PI/2),linCol(0xc4c8cc)); };   // タイヤ + アルミホイール
+const wheel=(x,z,bs=units[0])=>{ bs.get("rubber").add(tpl("cyl12"),M4(x,0.52,z,0.52,0.3,0.52,0,0,Math.PI/2),linCol(tyre)); bs.get("chrome").add(tpl("cyl12"),M4(x*1.01,0.52,z,0.3,0.305,0.3,0,0,Math.PI/2),linCol(0xc4c8cc)); };   // タイヤ + アルミホイール
 for(const z of [8.2,2.6,1.2]) for(const x of [-1.1,1.1]) wheel(x,z);
 // トレーラ ×3 (サイドティッパー/バン)
 const trCol=rndPick([0xb4b7ba,0x9aa0a6,0xc9c9c2,0x7a8288]);
 for(let i=0;i<3;i++){
- const zc=-6-i*13.5;
+ const zc=-6-i*13.5; bs=units[i+1];
  const tip=rnd()<0.5;
  bs.get("solid").add(tpl("box"),M4(0,1.05,zc,2.5,0.3,12.4),linCol(0x2a2a2a));
  bs.get(tip?"solid":"corr").add(tpl("box"),M4(0,1.35,zc,2.5,tip?1.9:2.9,12.2),linCol(trCol,0.05),2);
  if(i<2) bs.get("solid").add(tpl("box"),M4(0,0.6,zc-7.1,0.2,0.2,2.2),linCol(0x333333));  // ドーリー連結
- for(const dz of [-4.8,-3.4,-2.0,4.4,5.8]) for(const x of [-1.1,1.1]) wheel(x,zc+dz);
+ for(const dz of [-4.8,-3.4,-2.0,4.4,5.8]) for(const x of [-1.1,1.1]) wheel(x,zc+dz,bs);
  bs.get("solid").add(tpl("box"),M4(0,0.9,zc-6.2,2.4,0.25,0.06),linCol(0xd11a1a));
  for(const sx of [-1,1]){ for(let k=0;k<4;k++) bs.get("emis").add(tpl("box"),M4(sx*1.26,1.15,zc-5.5+k*3.6,0.03,0.08,0.12),linCol(0xff9a1a));   // 横の車幅灯 (橙)
   bs.get("rubber").add(tpl("box"),M4(sx*1.1,0.12,zc-5.6,0.5,0.6,0.03),linCol(0x161616)); }   // 泥よけ
 }
 bs.get("solid").add(tpl("box"),M4(0,1.7,-33.8,1.2,0.6,0.04),linCol(0xf6c400));     // ROAD TRAIN 表示板
-bs.toGroup(t);
+// 部品: zF / zR = 前と後ろの車軸の位置 (この 2 点を路面に置く)。部品の中の座標は全体の座標のまま
+const U=[{zF:8.2,zR:1.9}].concat([0,1,2].map(i=>({zF:-6-i*13.5+5.1,zR:-6-i*13.5-3.4})));
+U.forEach((u,k)=>{ u.g=new THREE.Group(); u.g.matrixAutoUpdate=false; units[k].toGroup(u.g); t.add(u.g); });
+t.userData.units=U;
 t.traverse(o=>{ if(o.isMesh) o.matrixAutoUpdate=false; });
-if(typeof Glare!=="undefined") Glare.attach(t,[[-0.95,1],[0.95,1]].map(([x,s])=>({p:[x,1.05,9.45],f:[0,0,1],role:"head",s:1.3})).concat([[-1.1],[1.1]].map(([x])=>({p:[x,1.15,-39.2],f:[0,0,-1],role:"tail"}))));   // 灯火のグレア (前照灯・最後尾の尾灯)
+if(typeof Glare!=="undefined"){ Glare.attach(U[0].g,[[-0.95,1],[0.95,1]].map(([x,s])=>({p:[x,1.05,9.45],f:[0,0,1],role:"head",s:1.3}))); Glare.attach(U[3].g,[[-1.1],[1.1]].map(([x])=>({p:[x,1.15,-39.2],f:[0,0,-1],role:"tail"}))); }   // 灯火のグレア (前照灯・最後尾の尾灯)
 t.rotation.order="YXZ";
 return t;
 },
+/* 連結式ロードトレインを道に沿わせる: sOf(z) = 全体の座標 z の点の道の位置 s、latOf(q) = その点の道の中心からの横のずれ。
+ 各部品は前と後ろの車軸を路面 (車線) の上に置き、その 2 点で向きと前後の傾きを決める。全体 (m) の位置・向きは先に決めておく (当たり判定・しぶき用) */
+poseRT(m,sOf,latOf){ const U=m.userData.units; if(!U) return;
+ m.updateWorldMatrix(true,false); const inv=(this._rtInv||(this._rtInv=new THREE.Matrix4())).copy(m.matrixWorld).invert();
+ const A=this._rtA||(this._rtA=new THREE.Vector3()), B=this._rtB||(this._rtB=new THREE.Vector3()), M=this._rtM||(this._rtM=new THREE.Matrix4()), T=this._rtT||(this._rtT=new THREE.Matrix4()), Q=this._rtQ||(this._rtQ=new THREE.Quaternion()), E=this._rtE||(this._rtE=new THREE.Euler(0,0,0,"YXZ")), ONE=this._rt1||(this._rt1=new THREE.Vector3(1,1,1));
+ const put=(V,z)=>{ const q=this.roadPoint(clamp(sOf(z),0,this.road.builtS-this.SEG)), l=latOf(q); V.set(q.x+Math.cos(q.h)*l,q.y,q.z+Math.sin(q.h)*l); return Number.isFinite(V.x+V.y+V.z); };
+ for(const u of U){ if(!put(A,u.zF)||!put(B,u.zR)) continue;
+  const dx=A.x-B.x, dz=A.z-B.z, Lh=Math.hypot(dx,dz); if(Lh<1e-3) continue;
+  E.set(-Math.atan2(A.y-B.y,Lh),Math.atan2(dx,dz),0,"YXZ"); Q.setFromEuler(E);
+  M.compose(A,Q,ONE).multiply(T.makeTranslation(0,0,-u.zF)); u.g.matrix.multiplyMatrices(inv,M); u.g.matrixWorldNeedsUpdate=true; } },
 buildPit(){
 const g=new THREE.Group();
 const pad=new THREE.Mesh(new THREE.BoxGeometry(14,0.06,20),new THREE.MeshLambertMaterial({color:0x3a3d44}));
@@ -942,7 +956,7 @@ project(x,z){
 branchAt(x,z){
  let hit=null, bd=1e9;
  for(const b of this.branches){
-  if(Math.abs(b.sJ-this.s)>b.len+80) continue;
+  if(b.carriage||Math.abs(b.sJ-this.s)>b.len+80) continue;
   const P=b.pts;
   for(let i=0;i<P.length-1;i++){
    const a=P[i], c=P[i+1], dx=c.x-a.x, dz=c.z-a.z, L2=dx*dx+dz*dz||1;
@@ -1450,6 +1464,7 @@ const rp=this.roadPoint(clamp(rt.sVis,0,this.road.builtS-this.SEG));
 const rl= rp.ow? 60 : rp.m1+(rp.dual? Math.max(2.6,rp.L-1.75) : 2.6);   // 対向車線 (分離帯の向こう側)
 rt.mesh.position.set(rp.x+Math.cos(rp.h)*rl,rp.y,rp.z+Math.sin(rp.h)*rl);
 rt.mesh.rotation.y=-rp.h;
+this.poseRT(rt.mesh,z=>rt.sVis-z,q=>q.ow? 60 : q.m1+(q.dual? Math.max(2.6,q.L-1.75) : 2.6));   // 連結した部品ごとに坂・カーブに沿わせる
 const rel=rt.sVis-this.s;
 if(!rt.warned&&rel<180){ rt.warned=true; Snd.horn(); }
 if(Math.abs(rel)<18 && this.lateral>0.6 && es.v*3.6>15 && !es.fire){
