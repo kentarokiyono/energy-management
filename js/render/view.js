@@ -956,7 +956,7 @@ project(x,z){
 branchAt(x,z){
  let hit=null, bd=1e9;
  for(const b of this.branches){
-  if(Math.abs(b.sJ-this.s)>b.len+80) continue;
+  if(b.carriage||Math.abs(b.sJ-this.s)>b.len+80) continue;
   const P=b.pts;
   for(let i=0;i<P.length-1;i++){
    const a=P[i], c=P[i+1], dx=c.x-a.x, dz=c.z-a.z, L2=dx*dx+dz*dz||1;
