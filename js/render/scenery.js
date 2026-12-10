@@ -25,7 +25,14 @@ pavedSite(view,s,lat){
  if(km>RP_FINISH.km-0.12&&Math.abs(lat)<40) return {y:0.02,finish:true};
  return null;
 },
-salt(km,off){ return off>110 && featureAt(km).some(f=>f.id==="salt_lake"&&Math.sign(off)===f.side); },
+/* 塩湖: 道路側の縁はゆるく波打ち、両端は丸く (端の 3.5 km で道路から遠ざかる)。縁より外 (道路から遠い側) が塩湖 */
+salt(km,off){ const a=Math.abs(off); if(a<110) return false;
+ for(const f of FEATURES){ if(f.id!=="salt_lake"||km<f.km0||km>=f.km1||Math.sign(off)!==f.side) continue;
+  const x=Math.abs(km-(f.km0+f.km1)/2)*1000, L=(f.km1-f.km0)*500, R=Math.min(3500,L), q=Math.max(0,(x-(L-R))/R);
+  if(q>=1) return false;
+  const edge=110+18*(1+Math.sin(km*1.9))+10*(1+Math.sin(km*6.1+1.3))+R*1.2*(1-Math.sqrt(1-q*q));
+  return a>edge; }
+ return false; },
 /* ラウンドアバウトの円 (世界座標の中心・外半径)。本線の縁石・歩道・分離帯をその中で下げる */
 rabDiscs(view){
  const br=view.branches; if(br._rabD&&br._rabD.n===view.road.pts.length) return br._rabD.list;
