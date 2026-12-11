@@ -472,17 +472,17 @@ return mat;
  色は頂点色 (日焼け・黒い筋・場所の色) のまま、写真の明暗と細かな凹凸 (法線) を重ねる。画質「低」は従来の材質 */
 function makeRockMaterial(kind){
  if(!PHOTO.use()) return new THREE.MeshLambertMaterial({vertexColors:true});
- const gran=kind==="boulder", S=PHOTO.set(gran? ["rock-gran","rock-gran-n"] : ["rock-frac","rock-frac-n"]);
- const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:gran?0.9:0.92,metalness:0,envMapIntensity:0.55});
+ const gran=kind==="boulder", mnd=kind==="mound", S=PHOTO.set(mnd? ["ground-laterite","ground-laterite-n"] : gran? ["rock-gran","rock-gran-n"] : ["rock-frac","rock-frac-n"]);
+ const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:gran?0.9:mnd?0.97:0.92,metalness:0,envMapIntensity:0.55});
  mat.userData.uniforms={uROn:S.on,uRA:{value:S.t[0]},uRN:{value:S.t[1]}};
- const SC=gran? "1.3" : "1.7", AVG=gran? "vec3(0.4138,0.2917,0.1677)" : "vec3(0.1428,0.0959,0.0511)", NK=gran? "0.75" : "0.95";
+ const SC=mnd? "1.1" : gran? "1.3" : "1.7", AVG=mnd? "vec3(0.1302,0.0451,0.0235)" : gran? "vec3(0.4138,0.2917,0.1677)" : "vec3(0.1428,0.0959,0.0511)", NK=mnd? "0.9" : gran? "0.75" : "0.95";   // mound: アリ塚 (赤土を固めた肌)
  mat.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,mat.userData.uniforms);
   sh.vertexShader="varying vec3 vRW;\nvarying vec3 vRN;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvRW=(modelMatrix*vec4(transformed,1.0)).xyz; vRN=normalize(mat3(modelMatrix)*objectNormal);");
   sh.fragmentShader="uniform float uROn;\nuniform sampler2D uRA;\nuniform sampler2D uRN;\nvarying vec3 vRW;\nvarying vec3 vRN;\n"+sh.fragmentShader
    .replace("#include <color_fragment>",`#include <color_fragment>
 if(uROn>0.5){ vec3 nW=normalize(vRN), w=pow(abs(nW),vec3(4.0)); w/=w.x+w.y+w.z; vec3 p=vRW/${SC};
  vec3 a=pow(texture2D(uRA,p.zy).rgb,vec3(2.2))*w.x+pow(texture2D(uRA,p.xz).rgb,vec3(2.2))*w.y+pow(texture2D(uRA,p.xy).rgb,vec3(2.2))*w.z;
- vec3 r=a/${AVG}; r=mix(vec3(dot(r,vec3(0.3,0.59,0.11))),r,${gran?"0.3":"0.12"});
+ vec3 r=a/${AVG}; r=mix(vec3(dot(r,vec3(0.3,0.59,0.11))),r,${gran?"0.3":mnd?"0.25":"0.12"});
  diffuseColor.rgb*=clamp(r,0.15,2.6); }`)
    .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
 if(uROn>0.5){ vec3 nW=normalize(vRN), w=pow(abs(nW),vec3(4.0)); w/=w.x+w.y+w.z; vec3 p=vRW/${SC};
@@ -541,6 +541,7 @@ get(name){
  case "veg": def={mat:L({side:DS}),cast:true}; break;
  case "rock": def={mat:makeRockMaterial("rock"),cast:true}; break;
  case "boulder": def={mat:makeRockMaterial("boulder"),cast:true}; break;
+ case "mound": def={mat:makeRockMaterial("mound"),cast:true}; break;
  case "aoblob": def={mat:makeAoBlobMaterial(),cast:false}; break;
  case "leafc": def={mat:makeLeafMaterial("euc"),cast:true}; break;
  case "bushc": def={mat:makeLeafMaterial("bush"),cast:true}; break;

@@ -61,7 +61,8 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
   const cy=y+H*rndr(0.55,0.95);
   const a=rnd()*6.28, d=rnd()*cfg.spread*cfg.cr[1]*sc*0.8;
   const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango"?1:0.75);
-  bs.get("veg").add(tpl("ico0"),M4(x+Math.cos(a)*d,cy,z+Math.sin(a)*d,r*rndr(0.8,1.2),r*(kind==="mango"?0.85:rndr(0.6,0.85)),r*rndr(0.8,1.2),rnd()*6,rnd(),rnd()),linCol(cfg.crown,0.14));
+  if(PHOTO.use()) PR._leaf(bs,M4(x+Math.cos(a)*d,cy,z+Math.sin(a)*d,r*rndr(0.8,1.2)*1.25,r*(kind==="mango"?0.85:rndr(0.6,0.85))*1.3,r*rndr(0.8,1.2)*1.25,rnd()*6,rnd()*0.3,rnd()*0.3),linCol(cfg.crown,0.14));   // 遠くの木も切り抜きの葉 (少し大きめ)
+  else bs.get("veg").add(tpl("ico0"),M4(x+Math.cos(a)*d,cy,z+Math.sin(a)*d,r*rndr(0.8,1.2),r*(kind==="mango"?0.85:rndr(0.6,0.85)),r*rndr(0.8,1.2),rnd()*6,rnd(),rnd()),linCol(cfg.crown,0.14));
  }
 },
 desertoak(bs,x,y,z,sc=1){   // デザートオーク: 細長い柱のような樹形。灰緑の細い葉が垂れる房を縦に重ねる
@@ -110,12 +111,22 @@ palm(bs,x,y,z,sc=1){
   bs.get("veg").add(tpl("frond"),M4(tx,ty,tz,2.6*sc,2.2*sc,3.4*sc,a,-0.15-rnd()*0.4,0),linCol(0x48702c,0.12)); }
  bs.get("veg").add(tpl("ico0"),M4(tx,ty-0.2,tz,0.45*sc,0.5*sc,0.45*sc),linCol(0x6b5a35));
 },
-termite(bs,x,y,z,sc=1){
- const H=rndr(1.2,4.2)*sc, r=rndr(0.45,0.9)*sc, col=rnd()<0.6?0xa2552d:0x8d7d6a;
- bs.get("solid").add(tpl("cone7"),M4(x,y-0.1,z,r,H,r*rndr(0.8,1.1),rnd()*6),linCol(col,0.08));
+termite(bs,x,y,z,sc=1){   // アリ塚 (大聖堂型)。画質「標準」以上は溝・こぶ・尖塔のある形に赤土の肌。乱数の使う回数は前と同じ
+ const H=rndr(1.2,4.2)*sc, r=rndr(0.45,0.9)*sc, col=rnd()<0.6?0xa2552d:0x8d7d6a, real=PHOTO.use();
+ const h=Math.abs(Math.sin(x*7.31+z*3.17)*43758.5453)%1;
+ if(real) bs.get("mound").add(tpl("mound"+Math.floor(h*3)),M4(x,y-0.15,z,r*1.15,H+0.15,r*rndr(0.8,1.1)*1.15,rnd()*6),linCol(col,0.08));
+ else bs.get("solid").add(tpl("cone7"),M4(x,y-0.1,z,r,H,r*rndr(0.8,1.1),rnd()*6),linCol(col,0.08));
  PR._blob(bs,x,y,z,r*2.2);
  for(let i=0;i<2;i++){ const a=rnd()*6.28;
-  bs.get("solid").add(tpl("cone5"),M4(x+Math.cos(a)*r*0.6,y-0.1,z+Math.sin(a)*r*0.6,r*0.55,H*rndr(0.4,0.75),r*0.55,rnd()*6),linCol(col,0.1)); }
+  if(real) bs.get("mound").add(tpl("moundS"),M4(x+Math.cos(a)*r*0.75,y-0.1,z+Math.sin(a)*r*0.75,r*0.5,H*rndr(0.4,0.75),r*0.5,rnd()*6),linCol(col,0.1));
+  else bs.get("solid").add(tpl("cone5"),M4(x+Math.cos(a)*r*0.6,y-0.1,z+Math.sin(a)*r*0.6,r*0.55,H*rndr(0.4,0.75),r*0.55,rnd()*6),linCol(col,0.1)); }
+ if(real) for(let i=0;i<4;i++){ const a=h*20+i*1.7, d=r*(1.1+0.5*((h*(i+3)*7)%1)), q=r*(0.12+0.1*((h*(i+2)*11)%1));   // 根元の崩れた土の塊 (乱数は使わない)
+  bs.get("mound").add(tpl("rock"+(i%4)),M4(x+Math.cos(a)*d,y-0.02,z+Math.sin(a)*d,q*1.4,q*0.6,q,a),linCol(col,0)); }
+},
+/* 道ばたの小石・岩 (ギバー)。乱数 rnd() は使わない (景色の並びを変えない)。h: 0〜1 の決まった値 */
+stone(bs,x,y,z,r,col,h){
+ bs.get("rock").add(tpl("rock"+Math.floor(h*4)),M4(x,y+r*0.15,z,r*(1+0.4*((h*13)%1)),r*(0.5+0.3*((h*7)%1)),r,h*40,((h*17)%1-0.5)*0.3,((h*29)%1-0.5)*0.3),PR._rockCol(col,h));
+ if(r>0.35) PR._blob(bs,x,y,z,r*1.6);
 },
 rock(bs,x,y,z,sc=1,col=0x8b4426){   // 割れて角ばった岩 (4 種の形)。乱数の使う回数は前と同じ (景色の並びを変えない)。大きい岩のまわりに小さな欠片
  const r=rndr(0.3,1.4)*sc, sx=rndr(0.9,1.5), sy=rndr(0.5,0.9), ry=rnd()*6, rx=rnd(), rz=rnd();

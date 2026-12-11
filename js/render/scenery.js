@@ -458,6 +458,15 @@ rural(ctx){
    }
   }
  }
+ // 道ばたの小石・岩 (画質「標準」以上): 路肩の外 1.5〜35 m に、土地の石の多さ (biome の stone・岩の植生) に応じて。
+ // 専用の乱数 (区間の位置から決まる) を使い、ほかの景色の並びは変えない
+ if(PHOTO.use()){ let sd=(Math.floor(s0)*2654435761+97)>>>0; const R=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
+  for(const side of [-1,1]){ const n=Math.round((s1-s0)/2.5);
+   for(let i=0;i<n;i++){ const s=s0+R()*(s1-s0), km=this.kmOfS(view,s), b=biomeAt(km), dens=Math.min(1,b.stone*1.2+(this.floraWeights(km).rock||0)*0.8)*(b.urban?0:1);
+    const u=R(), off=side*(SH+1.2+Math.pow(R(),2.2)*33.8), big=R(), h=R(); if(u>dens) continue;
+    const q=this.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)||this.salt(km,off)) continue;
+    const r= big<0.12? 0.5+0.6*h : 0.16+0.3*h;   // ほとんどは小石、ときどき 1 m 前後の岩
+    PR.stone(bs,q.x,q.y-0.03,q.z,r,b.stone>0.5?0x4a2a1c:0x8b4426,h); } } }
  // ガイドポスト (20m毎・左=赤/右=白 反射板)
  const g0=Math.ceil(s0/20)*20;
  for(let s=g0;s<s1;s+=20) for(const sd of [-1,1]){

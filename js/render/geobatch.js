@@ -35,6 +35,31 @@ function _rockGeo(seed,round,half=0){
  g.setAttribute("color",new THREE.BufferAttribute(col,3));
  return g;
 }
+/* アリ塚 (大聖堂型): 下が太く上へ細る塔に、縦の溝・こぶ・いくつかの尖塔。seed で形を変える。底面中心が原点・高さ 1・半径 1 前後
+ slim=1 は脇の細い尖塔。頂点の明るさ: 根元は湿って暗め、上は日に焼けて明るい */
+function _moundGeo(seed,slim=0){
+ let sd=seed*7919+29; const R=()=>((sd=(sd*16807)%2147483647)/2147483647);
+ const NA=22, NH=18, ph=[R()*6,R()*6,R()*6,R()*6], nf=4+Math.floor(R()*3), lx=(R()-0.5)*0.25, lz=(R()-0.5)*0.25;
+ const tips=[]; if(!slim) for(let k=0;k<2+Math.floor(R()*2);k++) tips.push([R()*6.283,0.45+R()*0.35,0.35+R()*0.3]);   // 上の方で枝分かれする尖塔 (向き・高さ・強さ)
+ const pos=[], col=[], ring=[];
+ for(let j=0;j<=NH;j++){ const t=j/NH; const row=[];
+  for(let i=0;i<NA;i++){ const a=i/NA*6.283;
+   let r=Math.pow(1-t,slim?0.75:0.62)*(1+0.35*Math.pow(1-t,6))+0.035;   // 根元は裾が広がる
+   r*=1+0.13*Math.sin(a*nf+ph[0]+t*1.5)*(0.35+0.65*t)+0.07*Math.sin(a*(nf*2+1)+ph[1])*(1-t);   // 縦の溝・ひだ
+   r*=1+0.09*Math.sin(t*9+a*2+ph[2])*Math.sin(t*5.3+ph[3]);   // こぶ
+   let x=Math.cos(a)*r, z=Math.sin(a)*r, y=t;
+   for(const [ta,th,tk] of tips){ const da=Math.cos(a-ta), w=Math.max(0,(t-th)/(1-th)); if(w>0){ const k=tk*w*Math.max(0,da); x+=Math.cos(ta)*k*0.35; z+=Math.sin(ta)*k*0.35; y+=0.12*w*Math.max(0,da)*tk; } }
+   x+=lx*t*t; z+=lz*t*t;
+   row.push(pos.length/3); pos.push(x,y,z);
+   const k=(0.72+0.38*t)*(0.9+0.2*Math.sin(a*nf+ph[0]+t*1.5)); col.push(k,k*0.97,k*0.93); }
+  ring.push(row); }
+ const top=pos.length/3; pos.push(lx,1.02,lz); col.push(1.1,1.06,1.0);
+ const idx=[];
+ for(let j=0;j<NH;j++) for(let i=0;i<NA;i++){ const a=ring[j][i], b=ring[j][(i+1)%NA], c=ring[j+1][i], d=ring[j+1][(i+1)%NA]; idx.push(a,c,b, b,c,d); }
+ for(let i=0;i<NA;i++) idx.push(ring[NH][i],top,ring[NH][(i+1)%NA]);
+ const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("color",new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx);
+ g.computeVertexNormals(); return g.toNonIndexed();
+}
 const TPL={};
 function tpl(name){
 if(TPL[name]) return TPL[name];
@@ -56,6 +81,8 @@ case "plane": g=new THREE.PlaneGeometry(1,1); break;
 case "rock0": case "rock1": case "rock2": case "rock3": TPL[name]=_tpl(_rockGeo(+name[4]+1,0),false); return TPL[name];
 case "boulder0": case "boulder1": case "boulder2": TPL[name]=_tpl(_rockGeo(+name[7]+11,1),false); return TPL[name];
 case "boulderH": TPL[name]=_tpl(_rockGeo(17,1,1),false); return TPL[name];
+case "mound0": case "mound1": case "mound2": TPL[name]=_tpl(_moundGeo(+name[5]+3),false); return TPL[name];
+case "moundS": TPL[name]=_tpl(_moundGeo(41,1),false); return TPL[name];
 case "cabin": { // 車の客室: 幅 1・高さ 1・長さ 1 の箱の上面を前後左右にすぼめた形 (前のガラスは寝て、後ろは少し立つ)。底面中心が原点
  const B=[[-0.5,0,-0.5],[0.5,0,-0.5],[0.5,0,0.5],[-0.5,0,0.5]], T=[[-0.42,1,-0.1],[0.42,1,-0.1],[0.42,1,0.32],[-0.42,1,0.32]], pos=[];
  const q=(a,b,c,d)=>pos.push(...a,...b,...c,...a,...c,...d);
@@ -193,5 +220,5 @@ for(const k in this.b){ const bt=this.b[k]; if(bt.empty) continue;
 return grp;
 }
 }
-BatchSet.AO={veg:0.4,leafc:0.4,bushc:0.45,bark:0.35,solid:0.32,rock:0.4,boulder:0.38,solidDS:0.25,brick:0.3,corr:0.25,resi:0.3,shop:0.3,office:0.25};   // 根元の暗さ (材質ごと)
-BatchSet.DUST=["solid","rock","boulder","brick","corr","resi","shop"];   // 根元を赤土の色で汚す材質
+BatchSet.AO={veg:0.4,leafc:0.4,bushc:0.45,bark:0.35,solid:0.32,rock:0.4,boulder:0.38,mound:0.3,solidDS:0.25,brick:0.3,corr:0.25,resi:0.3,shop:0.3,office:0.25};   // 根元の暗さ (材質ごと)
+BatchSet.DUST=["solid","rock","boulder","mound","brick","corr","resi","shop"];   // 根元を赤土の色で汚す材質
