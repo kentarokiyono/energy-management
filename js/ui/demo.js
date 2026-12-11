@@ -7,13 +7,8 @@
  ・音: ドラムだけのビート (DemoBeat) と走行の環境音 (カメラが遠いと小さく)
  ・走行の記録・ドライバー成績・分析画面には残さない */
 const Demo={
- on:false, i:-1, t:0, LEN:40, MAX_PR:1.25,   // 軽さ: 画面の細かさは最大 1.25 倍
+ on:false, i:-1, t:0, LEN:40, MAX_PR:2,   // 画面の細かさ: 端末の最大 (2 倍まで)。重ければ Perf が下げる
  rateNow:1, dust:false, windK:1, dofV:undefined, clk:0,
- /* 24 コマ/秒: 60 Hz の画面では 2 コマおき・3 コマおきを交互に (平均 41.7 ms)。設定「デモ映像を 60 fps で」がオンなら抑えない */
- skip(t){ if(P.demo60) return false; const F=1000/24;
-  if(this._nt==null||Math.abs(t-this._nt)>250) this._nt=t;
-  if(t<this._nt-2) return true; this._nt+=F; if(this._nt<t) this._nt=t+F*0.5; return false; },
- frameMs(){ return P.demo60? 0 : 1000/24; },
  rate(){ return this.rateNow; },   // スロー: 走り・粒の時間をこの倍率で進める
  /* 場面: day = 何日目、h = 時刻、park = 止めたまま (ts 倍で早回し)、camp = 17 時で野営に入り ts 倍で日没・夜へ
     shots = カットの順、beat = ビートの強さ (0〜3)、wind = 草木の揺れの倍率、sub = 字幕 */
@@ -37,17 +32,13 @@ const Demo={
  wanted(){ return new URLSearchParams(location.search).has("demo"); },
  el(){ let e=document.getElementById("demo"); if(e) return e;
   e=document.createElement("div"); e.id="demo";
-  e.innerHTML=`<div class="dm-vig"></div><div class="dm-grain"></div>
-   <div class="dm-bar dm-top"></div><div class="dm-bar dm-bot"></div>
+  e.innerHTML=`   <div class="dm-bar dm-top"></div><div class="dm-bar dm-bot"></div>
    <div class="dm-mark"><img src="assets/img/logo.svg" alt="" width="46"><span>BWSC 3D RACING SIMULATOR</span></div>
    <div class="dm-tel"><div class="t1"></div><div class="t2"></div><div class="t3"></div></div>
    <div class="dm-subt"></div>
    <div class="dm-card"><div class="c1"></div><div class="c2"></div><div class="c3"></div></div>
    <div class="dm-hint">画面に触れるとメニューへ戻ります</div>`;
   document.body.appendChild(e);
-  { const c=document.createElement("canvas"); c.width=c.height=160; const x=c.getContext("2d"), im=x.createImageData(160,160);   // フィルムの粒子 (毎コマずらす)
-   for(let i=0;i<im.data.length;i+=4){ const v=Math.random()*255; im.data[i]=im.data[i+1]=im.data[i+2]=v; im.data[i+3]=255; } x.putImageData(im,0,0);
-   e.querySelector(".dm-grain").style.backgroundImage=`url(${c.toDataURL()})`; }
   return e; },
  /* 始める: 設定を一時的に変え、最初の場面へ */
  start(){ if(this.on) return; this.on=true; this.keep={mode:P.mode,testKind:P.testKind,event:P.event,crewProc:P.crewProc,raceStorm:P.raceStorm,orders:P.orders,tts:P.tts,realWeather:P.realWeather,fcErr:P.fcErr,rearHud:P.rearHud,ts:document.getElementById("time-scale").value,chap:(document.getElementById("chapter")||{}).value,scn:(document.getElementById("scenario")||{}).value};
@@ -93,7 +84,6 @@ const Demo={
  /* 毎フレーム (main.js の loop から): 自動で運転し、カットと場面を進める。dtR はスローを掛けた後、raw は実際の経過 */
  frame(dtR,raw){ try{ this._frame(dtR,raw); }catch(e){ console.error(e); } },
  _frame(dtR,raw){ if(!this.on) return; raw=raw==null? dtR : raw; if(!(raw>=0)) raw=0; if(!Number.isFinite(this.clk)) this.clk=0; this.clk+=raw; this._raw=raw;
-  { const g=this.el().querySelector(".dm-grain"); g.style.backgroundPosition=`${(Math.random()*160)|0}px ${(Math.random()*160)|0}px`; }
   const es=Engine.st, S=this.S; if(!es||!S) return; this.t+=raw;
   if(Test.active) this.driveHV(dtR);
   else if(S.park||(S.camp&&es.camp)){ es.throttleSet=0; es.brakePhys=1; Input.steer=0; if(S.park&&!this.placed) this.place(); this.faceSun(raw); }

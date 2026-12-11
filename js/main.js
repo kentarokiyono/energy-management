@@ -75,7 +75,6 @@ else { const es=Engine.st, m=Math.round((es.gridStartH-8)*60);
 function loop(t){
 if(!running) return;
 if(!(typeof VR!=="undefined"&&VR.on())) requestAnimationFrame(loop);   // VR の間はヘッドセットの周期 (setAnimationLoop) で呼ばれる
-if(typeof Demo!=="undefined"&&Demo.on&&Demo.skip(t)) return;   // デモ映像は 24 コマ/秒 (映画の速さ。待機中に流しっぱなしにするので GPU も使い切らない。設定で 60 にできる)
 let dtR=clamp((t-lastT)/1000,0,0.1); lastT=t; const dtRaw=dtR;
 if(typeof Demo!=="undefined"&&Demo.on) dtR*=Demo.rate();   // デモ映像のスロー
 if(paused||modalPause){ Snd.silence(); FFB.update(null); return; }   // (読み上げは途中で切らない)

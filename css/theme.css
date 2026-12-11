@@ -711,11 +711,8 @@ body.mon-meter #mon{ max-width:none; }
 body.demo-on #game-container>*:not(#three-canvas){ visibility:hidden!important; }
 body.demo-on #toast{ visibility:hidden!important; }
 body.demo-on{ cursor:none; }
-body.demo-on #three-canvas{ filter:contrast(1.07) saturate(.82) sepia(.1) brightness(.97); }   /* 色を少し褪せさせる */
 #demo .dm-bar{ position:absolute; left:0; right:0; height:var(--lb); background:#000; }
 #demo .dm-top{ top:0; } #demo .dm-bot{ bottom:0; }
-#demo .dm-vig{ position:absolute; inset:0; background:radial-gradient(ellipse at center,rgba(0,0,0,0) 52%,rgba(0,0,0,.42) 100%); }
-#demo .dm-grain{ position:absolute; inset:0; opacity:.09; mix-blend-mode:overlay; background-repeat:repeat; }
 #demo .dm-mark{ position:absolute; top:calc(var(--lb) + 16px); right:28px; display:flex; gap:8px; align-items:center; opacity:.55; font-size:11px; letter-spacing:.18em; }
 #demo .dm-tel{ position:absolute; top:calc(var(--lb) + 16px); left:28px; font-family:var(--fn); font-size:clamp(10px,.9vw,13px); letter-spacing:.12em; line-height:1.65; opacity:.85; text-shadow:0 1px 4px rgba(0,0,0,.7); transition:opacity .6s; }
 #demo .dm-tel .t1{ font-weight:700; color:#ffd58a; }
