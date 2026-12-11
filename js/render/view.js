@@ -1386,7 +1386,7 @@ Cockpit.renderRear(this);
 if(this._camCls!==this.cam){ this._camCls=this.cam; document.body.classList.toggle("cam-drv",this.cam===2); }   // 運転席視点: ハンドルの液晶を隠さないよう、指示の欄を上へ
 Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/36,0,1);
 Post.dof= this.cam===4&&this.rp&&this.rp.kind!=="wheel"? {focus:this.camera.position.distanceTo(this.car.position),k:this.rp.kind==="side"||this.rp.kind==="low"||this.rp.kind==="crane"? 0.4 : 1} : null;   /* 道ばたの望遠カメラは弱めに */   // リプレイ: 車にピント (車載カメラは掛けない)   // 速度のぶれ (最高画質。リプレイの固定カメラ・後ろ向きでは掛けない)
-if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=Demo.dofV;   // デモ映像: カットごとのピント (ピント送り)
+if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=/[?&]nodof\b/.test(location.search)? null : Demo.dofV;   // ?nodof: 切り分け用   // デモ映像: カットごとのピント (ピント送り)
 if(typeof VR!=="undefined"&&VR.on()){ VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera); }   // VR: ヘッドセットに描く (ポストプロセスなし)
 else Post.render(this.renderer,this.scene,this.camera);   // 画質「高」はブルーム・周辺減光つき
 if(typeof Tele!=="undefined"&&Tele.conns.length) Tele.cam(this.renderer.domElement);   // 監視画面の「車載カメラ」(描いた直後に縮めて送る)

@@ -103,7 +103,7 @@ const Post={
      g=mix(g,g*g*(3.0-2.0*g),0.28*uGrade); float l2=dot(g,vec3(0.2126,0.7152,0.0722)); g=mix(vec3(l2),g,1.0+0.1*uGrade);
      o.rgb=g; }
     gl_FragColor=vec4(clamp(o.rgb,0.0,1.0),1.0); }`},
- want(){ return GFX.key()==="high"&&typeof THREE.EffectComposer==="function"&&typeof THREE.UnrealBloomPass==="function"; },
+ want(){ return GFX.key()==="high"&&!/[?&]nopost\b/.test(location.search)&&typeof THREE.EffectComposer==="function"&&typeof THREE.UnrealBloomPass==="function"; },
  build(r){
   const w=innerWidth, h=innerHeight, pr=r.getPixelRatio();
   let rt; const W=Math.floor(w*pr), H=Math.floor(h*pr);
