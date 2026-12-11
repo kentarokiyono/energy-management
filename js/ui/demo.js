@@ -26,7 +26,7 @@ const Demo={
   {day:1, place:"DALY WATERS",       km:588,    h:16.9975, camp:true, ts:300, len:42, beat:0, shots:["sunTele","campWide","campDrone"], sub:"17 時、その日の走行はここまで。その場で野営し、日没まで車体を太陽に向けて充電する。"},
   {day:2, place:"DALY WATERS",       km:596,    h:6.0,    park:true, ts:95, len:38, beat:0, shots:["sunrise","sunDrone","sunrise2"], sub:"午前 6 時。夜明けとともに、車体の太陽電池が光を受けはじめる。"},
   {day:2, place:"BARKLY TABLELAND",  km:820,    h:9.3,    beat:3, shots:["slowdust","low","droneTop","slowdust2"], sub:"乾いた高原。路肩の赤い土が、通り過ぎる車ごとに舞い上がる。"},
-  {day:2, place:"KARLU KARLU",       km:1086.5, h:16.1,   beat:2, tag:"DEVILS MARBLES", shots:["droneOrbit","tele","hand","droneRise"], sub:"丸い花崗岩が積み重なる聖地。西に傾いた日差しで、岩が赤く染まる。"},
+  {day:2, place:"KARLU KARLU",       km:1087.9, h:16.1,   beat:2, tag:"DEVILS MARBLES", shots:["droneOrbit","tele","hand","droneRise"], sub:"丸い花崗岩が積み重なる聖地。西に傾いた日差しで、岩が赤く染まる。"},
   {day:3, place:"MACDONNELL RANGES", km:1478,   h:10.2,   beat:2, shots:["tele","drone","wheel","hand"], sub:"アリス・スプリングスの手前で、ルートは初めて山並みを越える。"},
   {day:3, place:"KULGERA",           km:1765,   h:15.2,   beat:3, shots:["cockpit","oncoming","low","tele"], sub:"北部準州で最後の集落。この先で南オーストラリア州に入る。"},
   {day:4, place:"COOBER PEDY",       km:2150,   h:12.8,   beat:2, shots:["tele","droneTop","grass","hand"], sub:"採掘の残土の山が続くオパールの町。真昼の太陽が高く照りつける。"},
@@ -135,7 +135,7 @@ const Demo={
   const left=(ss)=>-((rp(ss).L)||5);
   this.dust=false; V.cam=4;
   switch(kind){
-   case "tele": { const ss=Math.min(s+clamp(vv*13,180,420),B); sh.s0=ss; sh.p=at(ss,left(ss)-7,1.7); sh.dur=12; sh.endPass=true; sh.after=0.5; break; }
+   case "tele": { const ss=Math.min(s+clamp(vv*13,180,420),B); sh.s0=ss; sh.p=at(ss,left(ss)-15,2.6); sh.dur=12; sh.endPass=true; sh.after=0.5; break; }
    case "low": { const ss=Math.min(s+clamp(vv*3,45,90),B); sh.s0=ss; sh.p=at(ss,left(ss)-0.6,0.22); sh.dur=9; sh.endPass=true; sh.after=1.2; break; }
    case "grass": case "grass2": { const ss=Math.min(s+clamp(vv*3.6,60,110),B); sh.s0=ss; sh.p=at(ss,left(ss)-(kind==="grass"?4.5:9),0.45); sh.dur=10; sh.endPass=true; sh.after=1.6; sh.pull=2.2; break; }
    case "hand": sh.dur=9; sh.back=8+Math.random()*4; sh.side=1.4+Math.random(); sh.up=1.6; sh.pull=0.6; break;
@@ -151,7 +151,7 @@ const Demo={
    case "slowdust": sh.dur=11; sh.rate=0.33; this.dust=true; break;
    case "slowdust2": { const ss=Math.min(s+clamp(vv*3,50,90),B); sh.s0=ss; sh.p=at(ss,left(ss)-1.2,0.3); sh.dur=11; sh.endPass=true; sh.after=2.5; sh.rate=0.3; sh.slowAt=25; this.dust=true; break; }
    case "sunrise": case "sunrise2": sh.dur=13; break;
-   case "sunTele": { const ss=Math.min(s+clamp(vv*11,160,360),B); sh.s0=ss; sh.p=at(ss,left(ss)-4,0.9); sh.dur=12; sh.endPass=true; sh.after=0.6; break; }
+   case "sunTele": { const ss=Math.min(s+clamp(vv*11,160,360),B); sh.s0=ss; sh.p=at(ss,left(ss)-13,1.4); sh.dur=12; sh.endPass=true; sh.after=0.6; break; }
    case "sunDrone": sh.dur=12; sh.a0=0; break;
    case "campWide": sh.dur=14; break;
    case "campDrone": sh.dur=16; break;
