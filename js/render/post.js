@@ -76,10 +76,21 @@ const Post={
       col+=uSunC*k*(0.22*exp(-rr*6.0)+0.10*exp(-rr*1.8));
       float st=pow(abs(cos(an*3.0+0.3)),60.0)+0.5*pow(abs(cos(an*3.0+1.35)),90.0); col+=uSunC*k*st*0.5*exp(-rr*4.5);
       vec2 ax=vec2(0.5)-uSun;
-      for(int i=0;i<5;i++){ float fi=float(i), t=0.45+fi*0.38, sz=0.018+0.03*fract(fi*0.618+0.2); vec2 gp=uSun+ax*t*1.6, gd=vUv-gp; gd.x*=uAsp; float gl=length(gd);
-       float ring=smoothstep(sz,sz*0.55,gl)*(0.5+0.5*smoothstep(sz*0.5,sz,gl));
-       vec3 gc= i==1? vec3(0.35,0.75,0.55) : i==3? vec3(0.65,0.45,0.95) : vec3(1.0,0.7,0.4);
-       col+=gc*ring*k*0.05; } } }
+      /* レンズフレア: 絞りの形 (六角形) の光の像が、太陽から画面の中心を通る線の上に並ぶ。縁は色が分かれる */
+      for(int i=0;i<7;i++){ float fi=float(i), t= i==0? 0.55 : i==1? 0.8 : i==2? 1.15 : i==3? 1.45 : i==4? 1.75 : i==5? 2.1 : 2.6;
+       float sz= i==0? 0.02 : i==1? 0.045 : i==2? 0.03 : i==3? 0.075 : i==4? 0.025 : i==5? 0.11 : 0.05;
+       vec2 gd=vUv-(uSun+ax*t); gd.x*=uAsp; gd=mat2(0.966,-0.259,0.259,0.966)*gd;
+       vec2 q=abs(gd); float hx=max(q.x*0.866+q.y*0.5,q.y);   /* 六角形までの距離 */
+       float body=smoothstep(sz,sz*0.82,hx), rim=smoothstep(sz*0.75,sz*0.95,hx)*body;
+       vec3 gc= i==1? vec3(0.45,0.85,0.6) : i==3? vec3(0.55,0.5,1.0) : i==5? vec3(0.4,0.65,1.0) : i==2? vec3(1.0,0.55,0.3) : vec3(1.0,0.8,0.5);
+       float a= i==5? 0.12 : i==3? 0.16 : 0.24;
+       col+=gc*k*a*(body*0.55+rim*0.9);
+       col.r+=k*a*0.5*smoothstep(sz*1.06,sz*0.98,hx)*(1.0-body); col.b+=k*a*0.5*(smoothstep(sz*0.88,sz*0.8,hx)-smoothstep(sz*0.8,sz*0.7,hx)); }
+      { vec2 hd=vUv-(uSun+ax*1.0); hd.x*=uAsp; float hr=length(hd), R0=0.32;   /* 大きな光の輪 (虹色) */
+        float ring=exp(-pow((hr-R0)/0.012,2.0)); col+=k*0.05*ring*vec3(0.6+0.4*sin(hr*60.0),0.6+0.4*sin(hr*60.0+2.1),0.6+0.4*sin(hr*60.0+4.2)); }
+      { vec2 g=vUv*vec2(uAsp,1.0)*7.0, c=floor(g), f=fract(g)-0.5; float h=h21(c), dd=length(f-vec2(h-0.5,fract(h*13.7)-0.5)*0.6);   /* レンズの汚れ (太陽の近くで光る) */
+        float dirt=smoothstep(0.18+0.15*fract(h*7.3),0.0,dd)*step(0.55,h); col+=uSunC*k*0.06*dirt*exp(-rr*2.2); }
+      col+=uSunC*k*0.06*exp(-abs(dv.y)*60.0)*exp(-abs(dv.x)*2.5); } }
     if(uRay>0.001){ vec2 dir=uSun-vUv; float j=h21(vUv*531.0+uTime), sh=0.0;   /* 光の筋 (夕方など低い太陽が木の間から差す): 明るい所を太陽の方へたどって足す */
      for(int i=0;i<16;i++){ float t=(float(i)+j)/16.0; sh+=bri(vUv+dir*t*0.85)*(1.0-t*0.5); }
      col+=uSunC*uRay*sh/16.0*0.35*smoothstep(1.3,0.0,length(dir*vec2(uAsp,1.0))); }
