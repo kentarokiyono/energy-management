@@ -1222,12 +1222,13 @@ const E0=(this.cockE0||(VEH.active&&VEH.spec.eye)||[0,.84,-.45]).slice(); E0[1]-
 eye.applyMatrix4(this.car.matrixWorld);
 const aim=new THREE.Vector3(this.lookX,.76,-30).applyMatrix4(this.car.matrixWorld);
 camPos=eye; lookAt=aim;
-} else if(this.cam===4){ const R=this.replayCam(dtR,vv,hCar); camPos=R.pos; lookAt=R.look; this.replayFov=R.fov;
+} else if(this.cam===4){ const R=(typeof Demo!=="undefined"&&Demo.on&&Demo.cam(this,dtR,vv,hCar))||this.replayCam(dtR,vv,hCar); camPos=R.pos; lookAt=R.look; this.replayFov=R.fov;
 } else {
 const cx=this.car.position.x, cy=this.car.position.y, cz=this.car.position.z;
 camPos=new THREE.Vector3(cx+Math.sin(hCar)*0.3, cy+2.2, cz-Math.cos(hCar)*0.3);
 lookAt=new THREE.Vector3(cx-Math.sin(hCar)*60, cy+1.2, cz+Math.cos(hCar)*60);
 }
+if(typeof Demo!=="undefined"&&Demo.on) Demo.shake(camPos,lookAt,this);   // デモ映像: 手持ち・車載・空撮の揺れ
 if(this.canopyMesh){ // ドライバー視点: キャノピーを内側から見る (前窓はほぼ透明、屋根は濃いスモーク。照り返しなし)
  const inside=this.cam===2&&(typeof Crew==="undefined"||Crew.inCar()), cm=this.canopyMesh;
  if(!cm.userData.extMat){ cm.userData.extMat=cm.material;
@@ -1383,6 +1384,7 @@ Cockpit.renderRear(this);
 if(this._camCls!==this.cam){ this._camCls=this.cam; document.body.classList.toggle("cam-drv",this.cam===2); }   // 運転席視点: ハンドルの液晶を隠さないよう、指示の欄を上へ
 Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/36,0,1);
 Post.dof= this.cam===4&&this.rp&&this.rp.kind!=="wheel"? {focus:this.camera.position.distanceTo(this.car.position),k:this.rp.kind==="side"||this.rp.kind==="low"||this.rp.kind==="crane"? 0.4 : 1} : null;   /* 道ばたの望遠カメラは弱めに */   // リプレイ: 車にピント (車載カメラは掛けない)   // 速度のぶれ (最高画質。リプレイの固定カメラ・後ろ向きでは掛けない)
+if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=Demo.dofV;   // デモ映像: カットごとのピント (ピント送り)
 if(typeof VR!=="undefined"&&VR.on()){ VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera); }   // VR: ヘッドセットに描く (ポストプロセスなし)
 else Post.render(this.renderer,this.scene,this.camera);   // 画質「高」はブルーム・周辺減光つき
 if(typeof Tele!=="undefined"&&Tele.conns.length) Tele.cam(this.renderer.domElement);   // 監視画面の「車載カメラ」(描いた直後に縮めて送る)

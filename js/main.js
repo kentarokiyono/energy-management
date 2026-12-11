@@ -75,13 +75,14 @@ else { const es=Engine.st, m=Math.round((es.gridStartH-8)*60);
 function loop(t){
 if(!running) return;
 if(!(typeof VR!=="undefined"&&VR.on())) requestAnimationFrame(loop);   // VR の間はヘッドセットの周期 (setAnimationLoop) で呼ばれる
-if(typeof Demo!=="undefined"&&Demo.on&&t-lastT<Demo.frameMs()) return;   // デモ映像は 30 コマ/秒に抑える (待機中に流しっぱなしにするので、GPU を使い切らない。設定で 60 にできる)
-let dtR=clamp((t-lastT)/1000,0,0.1); lastT=t;
+if(typeof Demo!=="undefined"&&Demo.on&&Demo.skip(t)) return;   // デモ映像は 24 コマ/秒 (映画の速さ。待機中に流しっぱなしにするので GPU も使い切らない。設定で 60 にできる)
+let dtR=clamp((t-lastT)/1000,0,0.1); lastT=t; const dtRaw=dtR;
+if(typeof Demo!=="undefined"&&Demo.on) dtR*=Demo.rate();   // デモ映像のスロー
 if(paused||modalPause){ Snd.silence(); FFB.update(null); return; }   // (読み上げは途中で切らない)
 updateInput(dtR);
 if(typeof Cabin!=="undefined") Cabin.input(dtR);   // 疲れ: ハンドルの遅れ・ふらつき・視界
 if(typeof AutoDrive!=="undefined") AutoDrive.control(dtR);   // 自動運転 (エネマネ班の役割)
-if(typeof Demo!=="undefined"&&Demo.on) Demo.frame(dtR);   // デモ映像: 自動で運転・場面の切り替え
+if(typeof Demo!=="undefined"&&Demo.on) Demo.frame(dtR,dtRaw);   // デモ映像: 自動で運転・場面の切り替え
 if(P.event){ EventGame.frame(dtR); if(!running||modalPause) return; }
 if(typeof Lesson!=="undefined"&&Lesson.active){ Lesson.frame(dtR); if(!running||modalPause) return; }
 if(typeof Coffee!=="undefined"&&(Coffee.active||Coffee.want(Engine.st))){ Coffee.frame(dtR); return; }   // 朝の打ち合わせ (7:00〜7:50)
@@ -98,6 +99,7 @@ let ts=Route.scaleAt(es.km);   // 右左折/信号/CS 付近は自動で等倍
 if(es.stopTimer>0) ts=Math.max(ts,300);
 if(es.camp) ts=Math.max(ts,es.disconnected?2400:300);
 if(Engine.gridWait()) ts=Math.max(ts,60);   // 発進待ちは早送り
+if(typeof Demo!=="undefined"&&Demo.on) ts=Demo.ts(ts,es);   // デモ映像: 日の出・日没の早回し
 if(typeof Crew!=="undefined"&&Crew.busy()) ts=Crew.timeScale(es,ts);
 const dtS=dtR*ts;
 const sub=Math.max(1,Math.ceil(dtS/60));

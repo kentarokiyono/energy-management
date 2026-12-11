@@ -69,7 +69,7 @@ const Grass={
   // 風: 天気の風の向き・強さでそよぐ (車から見た向かい風・横風を世界の向きへ戻す)。強いときは突風で揺れ幅が変わる
   this.t+=dtR; const u=WindU; u.uTime.value=this.t;
   const hd=es.lastHead||0, cr=es.lastCross||0, ms=Math.hypot(hd,cr), fx=Math.sin(view.ch), fz=-Math.cos(view.ch), rx=Math.cos(view.ch), rz=Math.sin(view.ch);
-  const w=Math.min(1.8,0.25+ms/7)*(1+0.25*Math.sin(this.t*0.7)*Math.min(1,ms/8)), ux=ms>0.05? (-hd*fx-cr*rx)/ms : rx, uz=ms>0.05? (-hd*fz-cr*rz)/ms : rz;
+  const w=Math.min(1.8,0.25+ms/7)*(1+0.25*Math.sin(this.t*0.7)*Math.min(1,ms/8))*(typeof Demo!=="undefined"&&Demo.on?Demo.windK:1), ux=ms>0.05? (-hd*fx-cr*rx)/ms : rx, uz=ms>0.05? (-hd*fz-cr*rz)/ms : rz;
   u.uWind.value.set(ux*w,uz*w);
   const on=P.mode==="race"&&view.road&&view.scene&&!P.event;
   if(!on){ if(this.mesh) this.mesh.visible=false; if(this.meshFar) this.meshFar.visible=false; return; }

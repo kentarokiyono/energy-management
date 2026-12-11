@@ -705,29 +705,35 @@ body.mon-meter #mon{ max-width:none; }
 #te-back2{ margin-bottom:-2px; }
 @media (max-width:640px){ .te-row{ grid-template-columns:1fr; gap:4px; } }
 
-/* ============ デモ映像 (待機中に流す): 計器などを隠し、ロゴと文言だけ ============ */
-#demo{ display:none; position:fixed; inset:0; z-index:150; pointer-events:none; color:#fff; font-family:var(--fj); }
+/* ============ デモ映像 (待機中に流す): ドキュメンタリー風。シネスコの黒帯・フィルム調・テロップ・章タイトル ============ */
+#demo{ display:none; position:fixed; inset:0; z-index:150; pointer-events:none; color:#fff; font-family:var(--fj); --lb:max(0px,calc((100vh - 100vw / 2.39) / 2)); }
 #demo.on{ display:block; }
 body.demo-on #game-container>*:not(#three-canvas){ visibility:hidden!important; }
 body.demo-on #toast{ visibility:hidden!important; }
 body.demo-on{ cursor:none; }
-#demo .dm-bar{ position:absolute; left:0; right:0; height:9vh; background:#000; }
+body.demo-on #three-canvas{ filter:contrast(1.07) saturate(.82) sepia(.1) brightness(.97); }   /* 色を少し褪せさせる */
+#demo .dm-bar{ position:absolute; left:0; right:0; height:var(--lb); background:#000; }
 #demo .dm-top{ top:0; } #demo .dm-bot{ bottom:0; }
-#demo .dm-brand{ position:absolute; top:calc(9vh + 22px); left:34px; display:flex; gap:14px; align-items:center; filter:drop-shadow(0 2px 10px rgba(0,0,0,.55)); }
-#demo .dm-ttl{ font-size:clamp(16px,2.1vw,30px); font-weight:700; letter-spacing:.06em; }
-#demo .dm-sub{ font-size:clamp(10px,1vw,14px); opacity:.85; margin-top:2px; letter-spacing:.02em; }
-#demo .dm-place{ position:absolute; left:34px; bottom:calc(9vh + 26px); opacity:0; transform:translateX(-14px); text-shadow:0 2px 10px rgba(0,0,0,.6); }
-#demo .dm-place.show{ animation:dmPlace 10s ease forwards; }
-#demo .dm-km{ font-family:var(--fn); font-size:clamp(11px,1vw,14px); color:var(--acc); letter-spacing:.14em; }
-#demo .dm-name{ font-size:clamp(22px,3vw,44px); font-weight:700; line-height:1.15; }
-#demo .dm-psub{ font-size:clamp(11px,1.1vw,16px); opacity:.9; }
-#demo .dm-copy{ position:absolute; right:34px; bottom:calc(9vh + 26px); text-align:right; text-shadow:0 2px 10px rgba(0,0,0,.6); max-width:46vw; }
-#demo .dm-copy b{ display:block; font-size:clamp(14px,1.6vw,24px); }
-#demo .dm-copy span{ display:block; font-size:clamp(10px,0.95vw,14px); opacity:.85; margin-top:4px; }
-#demo .dm-hint{ position:absolute; left:0; right:0; bottom:calc(4.5vh - 8px); text-align:center; font-size:12px; color:#8a8f98; animation:dmBlink 3s ease-in-out infinite; }
-@keyframes dmPlace{ 0%{ opacity:0; transform:translateX(-14px); } 10%,80%{ opacity:1; transform:none; } 100%{ opacity:0; transform:none; } }
+#demo .dm-vig{ position:absolute; inset:0; background:radial-gradient(ellipse at center,rgba(0,0,0,0) 52%,rgba(0,0,0,.42) 100%); }
+#demo .dm-grain{ position:absolute; inset:0; opacity:.09; mix-blend-mode:overlay; background-repeat:repeat; }
+#demo .dm-mark{ position:absolute; top:calc(var(--lb) + 16px); right:28px; display:flex; gap:8px; align-items:center; opacity:.55; font-size:11px; letter-spacing:.18em; }
+#demo .dm-tel{ position:absolute; top:calc(var(--lb) + 16px); left:28px; font-family:var(--fn); font-size:clamp(10px,.9vw,13px); letter-spacing:.12em; line-height:1.65; opacity:.85; text-shadow:0 1px 4px rgba(0,0,0,.7); transition:opacity .6s; }
+#demo .dm-tel .t1{ font-weight:700; color:#ffd58a; }
+#demo .dm-subt{ position:absolute; left:8vw; right:8vw; bottom:calc(var(--lb) + 22px); text-align:center; font-size:clamp(13px,1.45vw,22px); line-height:1.5; opacity:0; text-shadow:0 0 3px #000,0 2px 10px rgba(0,0,0,.8); }
+#demo .dm-subt.show{ animation:dmSub 12s ease forwards; }
+#demo .dm-card{ position:absolute; inset:0; background:#000; opacity:0; transition:opacity .6s ease; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:14px; }
+#demo .dm-card.on{ opacity:1; transition:opacity .45s ease; }
+#demo .dm-card .c1{ font-family:var(--fn); font-size:clamp(11px,1vw,15px); letter-spacing:.45em; color:#ffd58a; }
+#demo .dm-card .c2{ font-size:clamp(28px,4.6vw,70px); font-weight:300; letter-spacing:.16em; }
+#demo .dm-card .c3{ font-family:var(--fn); font-size:clamp(10px,.95vw,14px); letter-spacing:.3em; opacity:.6; }
+#demo .dm-card.end .c1{ font-size:clamp(28px,4.6vw,70px); font-weight:300; letter-spacing:.16em; color:#fff; }
+#demo .dm-card.end .c2{ font-size:clamp(15px,1.8vw,28px); letter-spacing:.08em; font-weight:400; }
+#demo .dm-card.on .c2{ animation:dmCard 2.6s ease both; }
+#demo .dm-hint{ position:absolute; left:0; right:0; bottom:max(6px,calc(var(--lb) / 2 - 8px)); text-align:center; font-size:11px; color:#6d727a; animation:dmBlink 3s ease-in-out infinite; }
+@keyframes dmSub{ 0%,16%{ opacity:0; } 22%,84%{ opacity:1; } 100%{ opacity:0; } }
+@keyframes dmCard{ 0%{ opacity:0; letter-spacing:.3em; } 100%{ opacity:1; } }
 @keyframes dmBlink{ 0%,100%{ opacity:.35; } 50%{ opacity:.9; } }
-@media (max-width:700px){ #demo .dm-copy{ display:none; } #demo .dm-brand{ left:16px; } #demo .dm-place{ left:16px; } }
+@media (max-width:700px){ #demo .dm-mark{ display:none; } #demo .dm-tel{ left:14px; } #demo .dm-subt{ left:4vw; right:4vw; } }
 /* スマホ: イベントの残り時間・スコア・ミッション名は、画面中央をふさがないよう左の無線の下に小さく 1 行で */
 body.touch-on #event-hud{ left:8px!important; right:auto!important; top:calc(var(--tfn-top,170px) + 4px)!important; transform:none!important; --tw-translate-x:0!important; text-align:left; }
 body.touch-on #event-hud .panel{ padding:3px 10px!important; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; max-width:46vw; background:rgba(8,12,18,.62); }
