@@ -65,16 +65,19 @@ damageCar(view,hit,lv,car){
  let hits=[]; const O=P.clone().addScaledVector(D,-1.5), C=g.position.clone(); C.y+=0.35;
  for(const T of [P.clone().addScaledVector(D,1.5),P.clone().addScaledVector(D,1.5).setY(P.y-0.18),P.clone().addScaledVector(D,1.5).setY(P.y+0.15),P.clone().addScaledVector(D,1.5).setY(P.y-0.32),C]){   // 当たらなければ高さ・向きを変えて
   const dr=T.clone().sub(O).normalize(), rc=new THREE.Raycaster(O,dr,0,4); hits=rc.intersectObject(shell,true).filter(h=>!h.object.userData.crashDecal&&h.face); if(hits.length) break; }
- if(sR>0) this.shatter(view,g,shell,P,sR,car,heavy);
- const moved=this.dent(shell,P,D,R,depth);
+ let crack=null;
  if(hits.length){ const h=hits[0], cp=g.userData.canopy, glass=!!(cp&&(h.object===cp||(cp.getObjectById&&cp.getObjectById(h.object.id))));
   if(this._dbg) console.error("[crash] decal on",h.object.name||h.object.type,"glass",glass,"mat",h.object.material&&(h.object.material.name||h.object.material.type));
   const nw=h.face.normal.clone().transformDirection(h.object.matrixWorld), sz=(heavy?1.6:1.1)*R*(glass?1.3:1);
-  const dm=new THREE.Mesh(new THREE.PlaneGeometry(sz,sz),this.crackMat(glass)); dm.userData.crashDecal=true;
-  dm.position.copy(h.point).addScaledVector(nw,0.004); dm.lookAt(h.point.clone().add(nw)); dm.rotateZ(Math.random()*6.28);
-  g.attach(dm); (g.userData.decals||(g.userData.decals=[])).push(dm); }
+  const o=new THREE.Object3D(); o.position.copy(h.point); o.lookAt(h.point.clone().add(nw)); o.rotateZ(Math.random()*6.28); o.updateMatrixWorld(true);
+  crack={c:h.point.clone(),q:o.quaternion.clone(),sz,glass}; }
+ if(sR>0) this.shatter(view,g,shell,P,sR,car,heavy);
+ const moved=this.dent(shell,P,D,R,depth);
+ if(crack){ const dm=this.patch(g,shell,crack.c,crack.q,crack.sz,this.crackMat(crack.glass));   // 割れの絵も車体の面に沿って貼る (はみ出さない)
+  if(dm){ const gi=g.getWorldQuaternion(new THREE.Quaternion()).invert(); dm.userData.cL=crack.c.clone().applyMatrix4(new THREE.Matrix4().copy(g.matrixWorld).invert()); dm.userData.qL=gi.multiply(crack.q); dm.userData.sz=crack.sz; dm.userData.sR=sR;
+   g.add(dm); (g.userData.decals||(g.userData.decals=[])).push(dm); } }
  if(heavy) this.burst("chips",hit.px,y,hit.pz,-hit.nx,-hit.nz,Math.max(3,car.v*0.3),4,[0x0d1b2e,0xf3f4f6,0xf97316]);   // 大きめの外板の欠片
- if(this._dbg) console.error("[crash] dent meshes",moved,"decal",hits.length);
+ if(this._dbg) console.error("[crash] dent meshes",moved,"decal",hits.length,"patch",!!crack);
 },
 /* へこませる: root の下の形の、点 P (世界) から R 以内の頂点を向き D へ押す (端ほど浅く、少し波打つ)。形は初めに写す (共有しない)。戻り値: 変えた形の数 */
 dent(root,P,D,R,depth){
@@ -96,7 +99,7 @@ dent(root,P,D,R,depth){
 },
 /* 形を自分用に写す (元の頂点も覚えておく: 修理で戻す) */
 own(m){ if(m.userData._dentOwn) return; const g=m.geometry.clone(); m.geometry=g; m.userData._dentOwn=true;
- m.userData._orig={p:g.attributes.position.array.slice(),n:g.attributes.normal?g.attributes.normal.array.slice():null}; },
+ m.userData._orig={p:g.attributes.position.array.slice(),n:g.attributes.normal?g.attributes.normal.array.slice():null,i:g.index?g.index.array.slice():null}; },
 crackMat(glass){ const k=glass?"g":"b"; this._cm=this._cm||{}; if(this._cm[k]) return this._cm[k];
  const N=256, cv=document.createElement("canvas"); cv.width=cv.height=N; const c=cv.getContext("2d"), R=Math.random, C=N/2;
  if(glass){   // ガラス (キャノピー): 中心から放射状のひびと、ぐるりと回るひび
@@ -112,7 +115,7 @@ crackMat(glass){ const k=glass?"g":"b"; this._cm=this._cm||{}; if(this._cm[k]) r
    for(let j=0;j<n;j++){ const l=5+R()*12; a+=(R()-0.5)*1.0; x+=Math.cos(a)*l; y+=Math.sin(a)*l; c.lineTo(x,y); if(d<3&&R()<0.35){ c.stroke(); crack(x,y,a+(R()-0.5)*1.6,w*0.6,d+1); c.beginPath(); c.moveTo(x,y); } } c.stroke(); };
   for(let i=0;i<6;i++) crack(C+(R()-0.5)*14,C+(R()-0.5)*10,R()*6.28,2.4,0); }
  if(glass){ c.fillStyle="rgba(255,255,255,0.55)"; c.beginPath(); c.arc(C,C,7,0,7); c.fill(); }
- const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding;
+ const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
  return this._cm[k]=new THREE.MeshLambertMaterial({map:t,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}); },   // 日の当たり方は車体と同じ
 /* ============ 砕ける: 当たった所の外板を小さな破片に割って外し、飛ばす ============
  当たった点から sR 以内 (縁はでこぼこ) の三角形を外板から消し (中の骨組み・操縦席が見える)、
@@ -305,18 +308,38 @@ repair(view){ const g=view&&view.car; if(!g) return; const shell=g.userData.shel
  if(shell) shell.traverse(m=>{ const o=m.userData&&m.userData._orig; if(!o||!m.geometry) return; const pa=m.geometry.attributes.position, na=m.geometry.attributes.normal, A=pa.array, H=m.userData._holes;
   for(let i=0;i<A.length;i++){ if(H&&H.has(Math.floor(i/9))) continue; A[i]=(A[i]+o.p[i])/2; }
   if(na&&o.n){ const N=na.array; for(let i=0;i<N.length;i++) N[i]=(N[i]+o.n[i])/2; na.needsUpdate=true; } pa.needsUpdate=true; m.geometry.computeBoundingSphere(); });
- for(const d of g.userData.decals||[]){ if(d.userData.taped) continue; d.userData.taped=true;
-  const t=new THREE.Mesh(d.geometry.clone(),this.tapeMat()); t.userData.crashDecal=true; t.userData.taped=true; t.position.copy(d.position); t.quaternion.copy(d.quaternion); t.scale.copy(d.scale).multiplyScalar(0.65); t.translateZ(0.002); t.rotateZ(Math.random()*6.28);
-  d.parent.add(t); g.userData.decals.push(t); }
+ g.updateMatrixWorld(true);
+ for(const d of [...(g.userData.decals||[])]){ if(d.userData.taped||!d.userData.cL) continue; d.userData.taped=true; const F=this.decalFrame(g,d);
+  const t=this.patch(g,shell,F.c,F.q,Math.max(d.userData.sz*0.65,(d.userData.sR||0)*2.8),this.tapeMat()); if(t){ t.userData.taped=true; g.add(t); g.userData.decals.push(t); } }
 },
+/* テープ: 割れの絵の場所の車体の三角形を写して貼る (曲面に沿う・はみ出さない)。砕けた穴は元の形の三角形でふさぐ */
+patch(g,shell,c,q,S,mat){ if(!shell) return null; g.updateMatrixWorld(true);
+ const tx=new THREE.Vector3(1,0,0).applyQuaternion(q), ty=new THREE.Vector3(0,1,0).applyQuaternion(q), nz=new THREE.Vector3(0,0,1).applyQuaternion(q);
+ const R=S*0.75, P=[], UV=[], N=[], a=new THREE.Vector3(), b=new THREE.Vector3(), e=new THREE.Vector3(), tn=new THREE.Vector3(), w=new THREE.Vector3(), inv=new THREE.Matrix4().copy(g.matrixWorld).invert();
+ shell.traverse(m=>{ if(!m.isMesh||!m.geometry||m.userData.crashDecal||m.userData.hazard) return; const geo=m.geometry, pa=geo.attributes.position, o=m.userData._orig, H=m.userData._holes;
+  if(geo.boundingSphere==null) geo.computeBoundingSphere(); w.copy(geo.boundingSphere.center).applyMatrix4(m.matrixWorld); if(w.distanceTo(c)>geo.boundingSphere.radius*m.getWorldScale(e).length()+R) return;
+  const ix= o&&o.i? o.i : geo.index&&geo.index.array, nT=(ix?ix.length:pa.count)/3;
+  const V=(k,t,out)=>{ if(!ix&&H&&H.has(t)&&o) out.set(o.p[k*3],o.p[k*3+1],o.p[k*3+2]); else out.fromBufferAttribute(pa,k); return out.applyMatrix4(m.matrixWorld); };
+  for(let t=0;t<nT;t++){ const k0=ix?ix[t*3]:t*3, k1=ix?ix[t*3+1]:t*3+1, k2=ix?ix[t*3+2]:t*3+2; if(k0===k1&&k1===k2) continue;
+   const A=V(k0,t,new THREE.Vector3()), B=V(k1,t,new THREE.Vector3()), C=V(k2,t,new THREE.Vector3());
+   if(A.distanceTo(c)>R&&B.distanceTo(c)>R&&C.distanceTo(c)>R) continue;
+   tn.copy(B).sub(A).cross(e.copy(C).sub(A)); const l=tn.length(); if(l<1e-9) continue; tn.multiplyScalar(1/l); const f=tn.dot(nz); if(Math.abs(f)<0.35) continue; if(f<0) tn.negate();   // 絵の向きと同じ側の面だけ
+   for(const X of (f<0? [A,C,B] : [A,B,C])){ const u=X.clone().sub(c); UV.push(u.dot(tx)/S+0.5,u.dot(ty)/S+0.5); X.addScaledVector(tn,0.003).applyMatrix4(inv); P.push(X.x,X.y,X.z); N.push(tn.x,tn.y,tn.z); } } });
+ if(!P.length) return null;
+ const geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); geo.setAttribute("uv",new THREE.Float32BufferAttribute(UV,2));
+ const nl=new THREE.Matrix3().getNormalMatrix(inv), NN=new THREE.Vector3(); for(let i=0;i<N.length;i+=3){ NN.set(N[i],N[i+1],N[i+2]).applyMatrix3(nl).normalize(); N[i]=NN.x; N[i+1]=NN.y; N[i+2]=NN.z; }
+ geo.setAttribute("normal",new THREE.Float32BufferAttribute(N,3)); geo.computeBoundingSphere();
+ const t=new THREE.Mesh(geo,mat); t.userData.crashDecal=true; return t; },
+/* 絵の中心・向き (車に対して) を世界へ */
+decalFrame(g,d){ const c=d.userData.cL.clone().applyMatrix4(g.matrixWorld), q=g.getWorldQuaternion(new THREE.Quaternion()).multiply(d.userData.qL); return {c,q}; },
 tapeMat(){ if(this._tm) return this._tm;
  const N=256, cv=document.createElement("canvas"); cv.width=cv.height=N; const c=cv.getContext("2d"), R=Math.random, C=N/2;
- for(let i=0;i<8;i++){ const cross=i>=6; c.save(); c.translate(C+(R()-0.5)*N*0.08,cross? C+(R()-0.5)*N*0.1 : C+(i-2.5)*N*0.085+(R()-0.5)*4); c.rotate(cross? 1.4+(R()-0.5)*0.5 : (R()-0.5)*0.18); const L=N*(cross? 0.5+0.15*R() : 0.55+0.2*R()), W=N*0.11;   // 重ねて貼った帯 + 押さえの帯
+ for(let i=0;i<10;i++){ const cross=i>=8; c.save(); c.translate(C+(R()-0.5)*N*0.06,cross? C+(R()-0.5)*N*0.1 : C+(i-3.5)*N*0.085+(R()-0.5)*4); c.rotate(cross? 1.4+(R()-0.5)*0.5 : (R()-0.5)*0.18); const L=N*(cross? 0.62+0.12*R() : 0.68+0.14*R()), W=N*0.11;   // 重ねて貼った帯 + 押さえの帯
   const gr=c.createLinearGradient(0,-W/2,0,W/2); gr.addColorStop(0,"#b9bdc1"); gr.addColorStop(0.5,"#e4e7e9"); gr.addColorStop(1,"#bfc3c6");
   c.fillStyle=gr; c.beginPath(); c.moveTo(-L/2,-W/2); for(let x=-L/2;x<=L/2;x+=L/8) c.lineTo(x,-W/2+(R()-0.5)*1.5); c.lineTo(L/2+(R()-0.5)*4,0); c.lineTo(L/2,W/2); for(let x=L/2;x>=-L/2;x-=L/8) c.lineTo(x,W/2+(R()-0.5)*1.5); c.lineTo(-L/2+(R()-0.5)*4,0); c.closePath(); c.fill();   // 端は手で切ったぎざぎざ
   c.strokeStyle="rgba(60,62,66,0.35)"; c.lineWidth=0.7; for(let k=0;k<6;k++){ const yy=-W/2+W*(k+0.5)/6; c.beginPath(); c.moveTo(-L/2,yy); c.lineTo(L/2,yy+(R()-0.5)); c.stroke(); }   // 布目
   c.strokeStyle="rgba(255,255,255,0.5)"; c.beginPath(); c.moveTo(-L/2,-W/2+1); c.lineTo(L/2,-W/2+1); c.stroke(); c.restore(); }
- const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding;
+ const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
  return this._tm=new THREE.MeshPhongMaterial({map:t,transparent:true,alphaTest:0.3,depthWrite:false,shininess:60,specular:0x666666,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6}); },
 /* ---- 毎フレーム ---- */
 update(view,dt){
