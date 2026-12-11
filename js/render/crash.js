@@ -61,10 +61,12 @@ damageCar(view,hit,lv,car){
  g.updateMatrixWorld(true);
  const y=g.position.y+0.45, P=new THREE.Vector3(hit.px+g.position.x-car.x,y,hit.pz+g.position.z-car.z), D=new THREE.Vector3(hit.nx,0,hit.nz);   // D: 車の内側へ (n は障害物 → 車)。車の形は前のフレームの位置にあるので、そのずれを足す
  const sR= heavy? 0.32+0.2*Math.random() : (f>0.5? 0.08+0.08*f : 0);   // 砕けて外れる範囲 (大破は大きく、強めの破損は角が欠ける程度)
+ // 割れ: 外から当たった点へ光線を飛ばし、当たった面に貼る (砕ける前の面で測る)
+ let hits=[]; const O=P.clone().addScaledVector(D,-1.5), C=g.position.clone(); C.y+=0.35;
+ for(const T of [P.clone().addScaledVector(D,1.5),P.clone().addScaledVector(D,1.5).setY(P.y-0.18),P.clone().addScaledVector(D,1.5).setY(P.y+0.15),P.clone().addScaledVector(D,1.5).setY(P.y-0.32),C]){   // 当たらなければ高さ・向きを変えて
+  const dr=T.clone().sub(O).normalize(), rc=new THREE.Raycaster(O,dr,0,4); hits=rc.intersectObject(shell,true).filter(h=>!h.object.userData.crashDecal&&h.face); if(hits.length) break; }
  if(sR>0) this.shatter(view,g,shell,P,sR,car,heavy);
  const moved=this.dent(shell,P,D,R,depth);
- // 割れ: 外から当たった点へ光線を飛ばし、当たった面に貼る
- const rc=new THREE.Raycaster(P.clone().addScaledVector(D,-1.5),D,0,3), hits=rc.intersectObject(shell,true).filter(h=>!h.object.userData.crashDecal&&h.face);
  if(hits.length){ const h=hits[0], cp=g.userData.canopy, glass=!!(cp&&(h.object===cp||(cp.getObjectById&&cp.getObjectById(h.object.id))));
   if(this._dbg) console.error("[crash] decal on",h.object.name||h.object.type,"glass",glass,"mat",h.object.material&&(h.object.material.name||h.object.material.type));
   const nw=h.face.normal.clone().transformDirection(h.object.matrixWorld), sz=(heavy?1.6:1.1)*R*(glass?1.3:1);
@@ -304,18 +306,18 @@ repair(view){ const g=view&&view.car; if(!g) return; const shell=g.userData.shel
   for(let i=0;i<A.length;i++){ if(H&&H.has(Math.floor(i/9))) continue; A[i]=(A[i]+o.p[i])/2; }
   if(na&&o.n){ const N=na.array; for(let i=0;i<N.length;i++) N[i]=(N[i]+o.n[i])/2; na.needsUpdate=true; } pa.needsUpdate=true; m.geometry.computeBoundingSphere(); });
  for(const d of g.userData.decals||[]){ if(d.userData.taped) continue; d.userData.taped=true;
-  const t=new THREE.Mesh(d.geometry.clone(),this.tapeMat()); t.userData.crashDecal=true; t.userData.taped=true; t.position.copy(d.position); t.quaternion.copy(d.quaternion); t.scale.copy(d.scale).multiplyScalar(0.85); t.translateZ(0.002); t.rotateZ(Math.random()*6.28);
+  const t=new THREE.Mesh(d.geometry.clone(),this.tapeMat()); t.userData.crashDecal=true; t.userData.taped=true; t.position.copy(d.position); t.quaternion.copy(d.quaternion); t.scale.copy(d.scale).multiplyScalar(0.65); t.translateZ(0.002); t.rotateZ(Math.random()*6.28);
   d.parent.add(t); g.userData.decals.push(t); }
 },
 tapeMat(){ if(this._tm) return this._tm;
  const N=256, cv=document.createElement("canvas"); cv.width=cv.height=N; const c=cv.getContext("2d"), R=Math.random, C=N/2;
- for(let i=0;i<9;i++){ c.save(); c.translate(C+(R()-0.5)*N*0.22,C+(R()-0.5)*N*0.22); c.rotate((i%3)*1.05+(R()-0.5)*0.5); const L=N*(0.5+0.25*R()), W=N*0.13;
-  const gr=c.createLinearGradient(0,-W/2,0,W/2); gr.addColorStop(0,"#9ea3a8"); gr.addColorStop(0.5,"#cfd3d6"); gr.addColorStop(1,"#a4a9ad");
+ for(let i=0;i<8;i++){ const cross=i>=6; c.save(); c.translate(C+(R()-0.5)*N*0.08,cross? C+(R()-0.5)*N*0.1 : C+(i-2.5)*N*0.085+(R()-0.5)*4); c.rotate(cross? 1.4+(R()-0.5)*0.5 : (R()-0.5)*0.18); const L=N*(cross? 0.5+0.15*R() : 0.55+0.2*R()), W=N*0.11;   // 重ねて貼った帯 + 押さえの帯
+  const gr=c.createLinearGradient(0,-W/2,0,W/2); gr.addColorStop(0,"#b9bdc1"); gr.addColorStop(0.5,"#e4e7e9"); gr.addColorStop(1,"#bfc3c6");
   c.fillStyle=gr; c.beginPath(); c.moveTo(-L/2,-W/2); for(let x=-L/2;x<=L/2;x+=L/8) c.lineTo(x,-W/2+(R()-0.5)*1.5); c.lineTo(L/2+(R()-0.5)*4,0); c.lineTo(L/2,W/2); for(let x=L/2;x>=-L/2;x-=L/8) c.lineTo(x,W/2+(R()-0.5)*1.5); c.lineTo(-L/2+(R()-0.5)*4,0); c.closePath(); c.fill();   // 端は手で切ったぎざぎざ
   c.strokeStyle="rgba(60,62,66,0.35)"; c.lineWidth=0.7; for(let k=0;k<6;k++){ const yy=-W/2+W*(k+0.5)/6; c.beginPath(); c.moveTo(-L/2,yy); c.lineTo(L/2,yy+(R()-0.5)); c.stroke(); }   // 布目
   c.strokeStyle="rgba(255,255,255,0.5)"; c.beginPath(); c.moveTo(-L/2,-W/2+1); c.lineTo(L/2,-W/2+1); c.stroke(); c.restore(); }
  const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding;
- return this._tm=new THREE.MeshStandardMaterial({map:t,transparent:true,alphaTest:0.3,depthWrite:false,roughness:0.45,metalness:0.6,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6}); },
+ return this._tm=new THREE.MeshPhongMaterial({map:t,transparent:true,alphaTest:0.3,depthWrite:false,shininess:60,specular:0x666666,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6}); },
 /* ---- 毎フレーム ---- */
 update(view,dt){
  if(!view||!view.scene) return; this.init(view.scene);
