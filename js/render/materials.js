@@ -484,9 +484,9 @@ mat.onBeforeCompile=(sh)=>{
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.1,0.92,0.8),(1.0-smoothstep(rag,rag+0.035,ed))*(1.0-gm)*0.6);
   float em=ed*9.0, sd2=uu>0.5? 1.0 : 0.0;   // em: 端からの距離 [m] (道幅 約 9 m として)
   // 大きな欠け: 所々で端が 10〜40 cm 削れて砂利が入り、縁が黒ずむ
-  float bc=floor(vv/7.0+sd2*0.5), bh=fract(sin(bc*45.37+sd2*7.1)*43758.5);
-  if(bh<0.22){ float x=(fract(vv/7.0+sd2*0.5)-0.2)/(0.25+0.5*fract(bh*31.7));
-   if(x>0.0&&x<1.0){ float dp=(0.1+0.3*fract(bh*17.3))*sin(3.1416*x)*(0.75+0.5*gVn(vec2(vv*3.0,sd2*5.0+uu*40.0)));
+  float bc=mod(floor(vv/7.0+sd2*0.5),1009.0), bh=gHash(vec2(bc,sd2*7.0+3.0));
+  if(bh<0.4){ float x=(fract(vv/7.0+sd2*0.5)-0.15)/(0.3+0.5*fract(bh*31.7));
+   if(x>0.0&&x<1.0){ float dp=(0.15+0.4*fract(bh*17.3))*sin(3.1416*x)*(0.75+0.5*gVn(vec2(vv*3.0,sd2*5.0+uu*40.0)));
     float bm=1.0-smoothstep(dp,dp+0.03,em); diffuseColor.rgb=mix(diffuseColor.rgb,grav,bm);
     diffuseColor.rgb*=1.0-0.3*(1.0-bm)*(1.0-smoothstep(dp+0.02,dp+0.12,em)); } }
   // 端に沿ったひび (舗装の縁が沈んで割れた筋。途切れ途切れ)
@@ -496,8 +496,8 @@ mat.onBeforeCompile=(sh)=>{
   float dw=(1.0-smoothstep(0.05,0.35+0.45*gVn(vec2(vv*0.15,sd2*2.0)),em))*smoothstep(0.35,0.75,gVn(vWPos.xz*2.2));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.30,0.15,0.08),dw*0.45); }
  // ブレーキの跡: 所々に 2 本の黒い筋 (8〜33 m。急に止まった車の跡)
- { float kc=floor(vv/160.0), kh=fract(sin(kc*77.7+1.3)*43758.5);
-  if(kh<0.3){ float k0=kc*160.0+20.0+80.0*fract(kh*7.7), kl=8.0+25.0*fract(kh*13.1), t=(vv-k0)/kl;
+ { float kc=mod(floor(vv/160.0),997.0), kh=gHash(vec2(kc,11.0));
+  if(kh<0.3){ float k0=floor(vv/160.0)*160.0+20.0+80.0*fract(kh*7.7), kl=8.0+25.0*fract(kh*13.1), t=(vv-k0)/kl;
    if(t>0.0&&t<1.0){ float uc=step(0.5,fract(kh*23.3))*0.5+0.25+(fract(kh*41.0)-0.5)*0.08+t*(fract(kh*5.3)-0.5)*0.04, hw=0.82/9.0;
     float m=max(1.0-smoothstep(0.005,0.015,abs(uu-uc+hw)),1.0-smoothstep(0.005,0.015,abs(uu-uc-hw)));
     m*=smoothstep(0.0,0.12,t)*(1.0-smoothstep(0.6,1.0,t))*(0.55+0.45*gVn(vec2(vv*2.0,uu*90.0)));
@@ -646,7 +646,7 @@ get(name){
  case "bushc": def={mat:makeLeafMaterial("bush"),cast:true}; break;
  case "bark": def={mat:L(),cast:true}; break;
  case "solid": case "solidB": def={mat:L(),cast:true}; break;
- case "retro": case "retroB": def={mat:addRetro(L(),5.0),cast:true}; break;   // ガイドポストの反射板 (retroB: 壊れる物)   // solidB: 壊れる物 (標識の柱・ガイドポスト)。タイルに分けない
+ case "retro": case "retroB": def={mat:addRetro(L(),9.0),cast:true}; break;   // ガイドポストの反射板 (retroB: 壊れる物)   // solidB: 壊れる物 (標識の柱・ガイドポスト)。タイルに分けない
  case "solidDS": def={mat:L({side:DS}),cast:true}; break;
  case "brick": def={mat:L({map:brickTex()}),cast:true}; break;
  case "corr": def={mat:L({map:corrTex(),side:DS}),cast:true}; break;

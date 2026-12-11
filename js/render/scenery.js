@@ -721,7 +721,7 @@ _signPlate(ctx,q,kind,text,w,h,postH,ry,posts){
  if(!this._signMats) this._signMats=new Map();
  const key=kind+"|"+text+"|w|"+(w/h).toFixed(2); let mat=this._signMats.get(key);
  if(!mat){ const map=signTex(kind,text,true,w/h);
-  mat=addRetro(PHOTO.use()? new THREE.MeshStandardMaterial({map,alphaTest:0.5,roughness:0.42,metalness:0.0}) : new THREE.MeshLambertMaterial({map,alphaTest:0.5}),2.2);   // 板は反射シート
+  mat=addRetro(PHOTO.use()? new THREE.MeshStandardMaterial({map,alphaTest:0.5,roughness:0.42,metalness:0.0}) : new THREE.MeshLambertMaterial({map,alphaTest:0.5}),3.5);   // 板は反射シート
   this._signMats.set(key,mat); }
  const bk="back|"+kind+"|"+(w/h).toFixed(1); let bm=this._signMats.get(bk);
  if(!bm){ bm=new THREE.MeshLambertMaterial({map:signBackTex(kind,w/h),alphaTest:0.5}); this._signMats.set(bk,bm); }

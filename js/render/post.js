@@ -103,7 +103,7 @@ const Post={
  },
  /* 太陽の画面上の位置と、逆光の強さ (低い太陽ほど強く橙。曇り・かすみで弱く) */
  sunUni(u,cam,w,h){ u.uSunK.value=0; u.uRay.value=0; u.uAsp.value=w/Math.max(1,h);
-  const V=typeof View!=="undefined"? View : null; if(!V||!V.sun||!V.sun.visible) return;
+  const V=typeof View!=="undefined"? View : null; if(!V||!V.sun) return;   // 太陽の球は描かない (空が描く)。位置だけ使う
   const p=(this._sp||(this._sp=new THREE.Vector3())).copy(V.sun.position), f=new THREE.Vector3(); cam.getWorldDirection(f);
   const to=p.clone().sub(cam.position).normalize(), fr=to.dot(f); if(fr<0.2) return;
   const alt=Math.asin(Math.max(-1,Math.min(1,to.y))); if(alt<-0.02) return;
