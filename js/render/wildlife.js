@@ -85,6 +85,13 @@ const Wildlife={
    if(!a.told&&V.leadS!=null&&V.escortLead&&V.escortLead.visible&&V.leadS>a.s-5){ a.told=true;
     if(a.kind==="roadkill"&&a.lat<-0.5&&Math.random()<0.75) Radio.push(`前方 ${Math.max(0,Math.round(rel/10)*10)} m、路上に動物の死骸。${a.lat<-2.4?"右":"左"}に寄せて避けてください。`,"前方誘導車",{speak:true});
     else if(a.kind!=="roadkill"&&Math.random()<0.5) Radio.push(`${this.WHAT[a.kind]}が道の${a.side<0?"左":"右"}側にいます。注意。`,"前方誘導車",{speak:true}); }
+   if(a.st==="down"){ const D=a.dn; D.t+=dtR;   // はねられた: 横へ飛ばされて倒れ、そのまま動かない (血などは出さない)
+    const sp=Math.hypot(D.vs,D.vl); if(sp>0){ const dec=Math.min(sp,(D.t<0.35?2:7)*dtR); D.vs-=D.vs/sp*dec; D.vl-=D.vl/sp*dec; }
+    a.s+=D.vs*dtR; a.lat+=D.vl*dtR; D.y=Math.max(0,D.y+D.vy*dtR); D.vy-=9.8*dtR; if(D.y<=0) D.vy=0;
+    D.roll+=(D.rT-D.roll)*Math.min(1,dtR*7); a.v=0;
+    if(rel<-80||rel>1300||a.s>V.road.builtS-5){ this.drop(V,a); this.list.splice(i,1); continue; }
+    const q=V.roadPoint(clamp(a.s,0,V.road.builtS-V.SEG)), nx=Math.cos(q.h), nz=Math.sin(q.h);
+    a.mesh.position.set(q.x+nx*a.lat,q.y+D.y+D.lift*Math.min(1,Math.abs(D.roll)/1.5),q.z+nz*a.lat); a.mesh.rotation.set(0,D.ry,D.roll); continue; }
    if(a.kind==="roadkill"){
     const e=a.mesh.userData.eagle;
     if(e){ if(a.st==="lie"&&rel<45&&rel>-5){ a.st="fly"; a.ft=0; }
@@ -113,5 +120,11 @@ const Wildlife={
    a.mesh.rotation.y= a.kind==="roadkill"? -q.h : -q.h-a.dir*Math.PI/2;   // 横切る向きを向く
   }
  },
- colliders(add){ for(const a of this.list) if(a.mesh&&!(a.kind!=="roadkill"&&a.st==="gone"&&Math.abs(a.lat)>9)) add(a.mesh,a.L,a.W,a.v,a.kind); },
+ colliders(add){ for(const a of this.list) if(a.mesh&&a.st!=="down"&&!(a.kind!=="roadkill"&&a.st==="gone"&&Math.abs(a.lat)>9)) add(a.mesh,a.L,a.W,a.v,a.kind); },
+ /* 車がはねた (見た目だけ: js/render/crash.js から)。fx,fz: 車の向き, v: 速さ [m/s] */
+ knock(mesh,fx,fz,v,lv){ const a=this.list.find(o=>o.mesh===mesh); if(!a||a.st==="down"||a.kind==="roadkill"||typeof View==="undefined") return;
+  const V=View, q=V.roadPoint(clamp(a.s,0,V.road.builtS-V.SEG)), nx=Math.cos(q.h), nz=Math.sin(q.h), sx=Math.sin(q.h), sz=-Math.cos(q.h);
+  const side=Math.sign(a.lat)||(Math.random()<0.5?-1:1), fl=fx*nx+fz*nz, fs=fx*sx+fz*sz, k=Math.min(1,v/12);
+  a.st="down"; a.dn={t:0,vs:fs*v*(0.45+0.2*Math.random()),vl:fl*v*0.4+side*(1+2.5*k),vy:0.8+2.2*k,y:0,roll:0,rT:(side*(a.dir||1)>0?-1:1)*Math.PI/2*(0.9+0.15*Math.random()),ry:a.mesh.rotation.y+(Math.random()-0.5)*1.2,lift:a.kind==="emu"?0.22:0.18};
+  const b=a.mesh.userData.body; if(b){ b.position.y=0; b.rotation.x=0; } if(a.mesh.userData.legs) for(const l of a.mesh.userData.legs) l.rotation.x=0.4; },
 };

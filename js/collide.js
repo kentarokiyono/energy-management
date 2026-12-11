@@ -11,7 +11,7 @@ key(i,j){ return i+","+j; },
 _put(it){
  const CS=this.CS, x0=Math.floor((it.minx)/CS), x1=Math.floor((it.maxx)/CS), z0=Math.floor((it.minz)/CS), z1=Math.floor((it.maxz)/CS);
  for(let i=x0;i<=x1;i++) for(let j=z0;j<=z1;j++){ const k=this.key(i,j); let a=this.grid.get(k); if(!a) this.grid.set(k,a=[]); a.push(it); }
- it.cells=[x0,x1,z0,z1]; it.w=this.world;
+ it.cells=[x0,x1,z0,z1]; it.w=this.world; if(this.owner&&this.owner.isObject3D) it.og=this.owner;   // og: 見た目 (壊れ方) 用のチャンク
  const o=this.owner; if(o!=null){ let l=this.owners.get(o); if(!l) this.owners.set(o,l=[]); l.push(it); }
  return it;
 },
@@ -38,7 +38,7 @@ PR_R:{tree:0.45,palm:0.35,pandanus:0.35,desertoak:0.4,ghost:0.4,redgum:0.5,mango
  termite:0.7,rock:0.6,marbles:3.0,mullock:3.0,tank:1.6,windmill:0.6,tower:3.5,midrise:3.5,person:0.3,car:2.0,solarCar:2.2,
  houseOutback:6,houseTropical:6,houseBrick:6,shopStrip:8,shed:9,roadhouse:9},
 PR_KIND:{person:"person",car:"vehicle",solarCar:"vehicle"},
-addPR(name,x,z){ const r=this.PR_R[name]; if(!r) return; this.circle(x,z,r,this.PR_KIND[name]||"solid"); },
+addPR(name,x,z,y,sc){ const r=this.PR_R[name]; if(!r) return; const it=this.circle(x,z,r,this.PR_KIND[name]||"solid"); if(it){ it.pr=name; it.y=y; it.sc=sc; } },
 /* 車の形 (前後の円) */
 carCircles(x,z,h,L,W){ const r=W/2, fx=Math.sin(h), fz=-Math.cos(h), d=Math.max(0,L/2-r), out=[];
  for(const t of [-d,0,d]) out.push([x+fx*t,z+fz*t,r]); return out; },

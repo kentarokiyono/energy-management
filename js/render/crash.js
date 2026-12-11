@@ -44,6 +44,9 @@ onHit(hit,car){
  if(lv!=="light"){ this.burst("chips",px,y+0.5,pz,fx,fz,car.v,Math.round(14*k),[0x1b1d22,0x2a2d33,0xd8dde2,0x1a2b4a]); }   // カーボン・白い塗装・セルの欠片
  if(hard&&lv!=="light") this.burst("sparks",px,y+0.45,pz,fx,fz,car.v,Math.round(24*k));
  if(rec&&rec.t==="sign") this.hitSign(rec,lv,fx,fz,car.v);
+ if(it&&it.pr) this.hitPR(it,lv,fx,fz,car);
+ else if(it&&it.kind==="wall"&&it.og&&hit.px!=null) this.bendRail(it,hit,lv,car);
+ if(it&&it.m&&hit.px!=null){ if(it.kind==="vehicle") this.hitVehicle(it,hit,lv,car); else if(typeof Wildlife!=="undefined"&&Wildlife.knock) Wildlife.knock(it.m,fx,fz,car.v,lv); }
  this.shake=Math.max(this.shake||0, lv==="light"? 0.015 : lv==="damage"? 0.05 : 0.11);
  if(car.view&&lv!=="light"&&hit.px!=null) this.damageCar(car.view,hit,lv,car);
  if(car.view&&lv==="heavy"&&hit.nx!=null) this.startSlide(car.view,hit,car);
@@ -56,23 +59,10 @@ damageCar(view,hit,lv,car){
  const heavy=lv==="heavy", f=Math.min(1,Math.max(0,(hit.vn-Collide.LIGHT)/(Collide.HEAVY-Collide.LIGHT)));
  const R= heavy? 0.55+0.25*Math.random() : 0.22+0.2*f, depth= heavy? 0.12+0.1*Math.random() : 0.025+0.05*f;
  g.updateMatrixWorld(true);
- const y=g.position.y+0.45, P=new THREE.Vector3(hit.px+g.position.x-car.x,y,hit.pz+g.position.z-car.z), D=new THREE.Vector3(-hit.nx,0,-hit.nz);   // D: 車の内側へ。車の形は前のフレームの位置にあるので、そのずれを足す
- const loc=new THREE.Vector3(), dir=new THREE.Vector3(), inv=new THREE.Matrix4(), nm=new THREE.Matrix3(), sc=new THREE.Vector3(), v=new THREE.Vector3(), n=new THREE.Vector3();
- let moved=0;
+ const y=g.position.y+0.45, P=new THREE.Vector3(hit.px+g.position.x-car.x,y,hit.pz+g.position.z-car.z), D=new THREE.Vector3(hit.nx,0,hit.nz);   // D: 車の内側へ (n は障害物 → 車)。車の形は前のフレームの位置にあるので、そのずれを足す
  const sR= heavy? 0.32+0.2*Math.random() : (f>0.5? 0.08+0.08*f : 0);   // 砕けて外れる範囲 (大破は大きく、強めの破損は角が欠ける程度)
  if(sR>0) this.shatter(view,g,shell,P,sR,car,heavy);
- shell.traverse(m=>{ if(!m.isMesh||!m.geometry||!m.geometry.attributes.position||m.userData.crashDecal) return;
-  const geo=m.geometry; if(geo.boundingSphere==null) geo.computeBoundingSphere();
-  inv.copy(m.matrixWorld).invert(); loc.copy(P).applyMatrix4(inv); m.getWorldScale(sc); const s=(Math.abs(sc.x)+Math.abs(sc.y)+Math.abs(sc.z))/3||1, Rl=R/s, dl=depth/s;
-  const bs=geo.boundingSphere; if(bs&&bs.center.distanceTo(loc)>bs.radius+Rl) return;
-  dir.copy(D).transformDirection(inv);
-  if(!m.userData._dentOwn){ m.geometry=geo.clone(); m.userData._dentOwn=true; }
-  const pa=m.geometry.attributes.position, na=m.geometry.attributes.normal; let hitAny=false;
-  for(let i=0;i<pa.count;i++){ v.fromBufferAttribute(pa,i); const d2=v.distanceToSquared(loc); if(d2>Rl*Rl) continue;
-   const t=1-d2/(Rl*Rl), w=t*t, k=dl*w*(0.7+0.3*Math.sin(v.x*37+v.y*23+v.z*29));
-   pa.setXYZ(i,v.x+dir.x*k,v.y+dir.y*k,v.z+dir.z*k); hitAny=true;
-   if(na){ n.fromBufferAttribute(na,i); n.x+=Math.sin(v.y*61+v.z*17)*0.6*w; n.y+=Math.sin(v.x*53+v.z*11)*0.6*w; n.z+=Math.sin(v.x*41+v.y*19)*0.6*w; n.normalize(); na.setXYZ(i,n.x,n.y,n.z); } }
-  if(hitAny){ pa.needsUpdate=true; if(na) na.needsUpdate=true; m.geometry.computeBoundingSphere(); moved++; } });
+ const moved=this.dent(shell,P,D,R,depth);
  // 割れ: 外から当たった点へ光線を飛ばし、当たった面に貼る
  const rc=new THREE.Raycaster(P.clone().addScaledVector(D,-1.5),D,0,3), hits=rc.intersectObject(shell,true).filter(h=>!h.object.userData.crashDecal&&h.face);
  if(hits.length){ const h=hits[0], cp=g.userData.canopy, glass=!!(cp&&(h.object===cp||(cp.getObjectById&&cp.getObjectById(h.object.id))));
@@ -84,6 +74,27 @@ damageCar(view,hit,lv,car){
  if(heavy) this.burst("chips",hit.px,y,hit.pz,-hit.nx,-hit.nz,Math.max(3,car.v*0.3),4,[0x0d1b2e,0xf3f4f6,0xf97316]);   // 大きめの外板の欠片
  if(this._dbg) console.error("[crash] dent meshes",moved,"decal",hits.length);
 },
+/* へこませる: root の下の形の、点 P (世界) から R 以内の頂点を向き D へ押す (端ほど浅く、少し波打つ)。形は初めに写す (共有しない)。戻り値: 変えた形の数 */
+dent(root,P,D,R,depth){
+ const loc=new THREE.Vector3(), dir=new THREE.Vector3(), inv=new THREE.Matrix4(), sc=new THREE.Vector3(), v=new THREE.Vector3(), n=new THREE.Vector3(); let moved=0;
+ root.updateMatrixWorld(true);
+ root.traverse(m=>{ if(!m.isMesh||!m.geometry||!m.geometry.attributes.position||m.userData.crashDecal||m.userData.hazard) return;
+  const geo=m.geometry; if(geo.boundingSphere==null) geo.computeBoundingSphere();
+  inv.copy(m.matrixWorld).invert(); loc.copy(P).applyMatrix4(inv); m.getWorldScale(sc); const s=(Math.abs(sc.x)+Math.abs(sc.y)+Math.abs(sc.z))/3||1, Rl=R/s, dl=depth/s;
+  const bs=geo.boundingSphere; if(bs&&bs.center.distanceTo(loc)>bs.radius+Rl) return;
+  dir.copy(D).transformDirection(inv);
+  this.own(m);
+  const pa=m.geometry.attributes.position, na=m.geometry.attributes.normal; let hitAny=false;
+  for(let i=0;i<pa.count;i++){ v.fromBufferAttribute(pa,i); const d2=v.distanceToSquared(loc); if(d2>Rl*Rl) continue;
+   const t=1-d2/(Rl*Rl), w=t*t, k=dl*w*(0.7+0.3*Math.sin(v.x*37+v.y*23+v.z*29));
+   pa.setXYZ(i,v.x+dir.x*k,v.y+dir.y*k,v.z+dir.z*k); hitAny=true;
+   if(na){ n.fromBufferAttribute(na,i); n.x+=Math.sin(v.y*61+v.z*17)*0.6*w; n.y+=Math.sin(v.x*53+v.z*11)*0.6*w; n.z+=Math.sin(v.x*41+v.y*19)*0.6*w; n.normalize(); na.setXYZ(i,n.x,n.y,n.z); } }
+  if(hitAny){ pa.needsUpdate=true; if(na) na.needsUpdate=true; m.geometry.computeBoundingSphere(); moved++; } });
+ return moved;
+},
+/* 形を自分用に写す (元の頂点も覚えておく: 修理で戻す) */
+own(m){ if(m.userData._dentOwn) return; const g=m.geometry.clone(); m.geometry=g; m.userData._dentOwn=true;
+ m.userData._orig={p:g.attributes.position.array.slice(),n:g.attributes.normal?g.attributes.normal.array.slice():null}; },
 crackMat(glass){ const k=glass?"g":"b"; this._cm=this._cm||{}; if(this._cm[k]) return this._cm[k];
  const N=256, cv=document.createElement("canvas"); cv.width=cv.height=N; const c=cv.getContext("2d"), R=Math.random, C=N/2;
  if(glass){   // ガラス (キャノピー): 中心から放射状のひびと、ぐるりと回るひび
@@ -112,7 +123,7 @@ shatter(view,g,shell,P,sR,car,heavy){
   let geo=m.geometry; if(geo.boundingSphere==null) geo.computeBoundingSphere();
   inv.copy(m.matrixWorld).invert(); loc.copy(P).applyMatrix4(inv); const sc=m.getWorldScale(new THREE.Vector3()), s=(Math.abs(sc.x)+Math.abs(sc.y)+Math.abs(sc.z))/3||1;
   if(geo.boundingSphere&&geo.boundingSphere.center.distanceTo(loc)>geo.boundingSphere.radius+sR*1.4/s) return;
-  if(!m.userData._dentOwn){ m.geometry=geo=geo.clone(); m.userData._dentOwn=true; }
+  this.own(m); geo=m.geometry;
   const pa=geo.attributes.position, nrm=geo.attributes.normal, uv=geo.attributes.uv, col=geo.attributes.color, ix=geo.index, nT=(ix?ix.count:pa.count)/3;
   const glass= m===cp || (Array.isArray(m.material)? m.material.some(q=>q&&q.userData&&q.userData.canopyMask!=null) : !!(m.material&&m.material.userData&&m.material.userData.canopyMask!=null));
   const mats=Array.isArray(m.material)? m.material : null; nmat.getNormalMatrix(m.matrixWorld); let ch=false;
@@ -127,7 +138,7 @@ shatter(view,g,shell,P,sR,car,heavy){
    for(const [i,v] of [[i0,a],[i1,b],[i2,c]]){ const w=v.clone().applyMatrix4(m.matrixWorld); F.p.push(w.x,w.y,w.z);
     const nn=nrm? na.fromBufferAttribute(nrm,i).applyMatrix3(nmat).normalize() : na.set(0,1,0); F.n.push(nn.x,nn.y,nn.z);
     if(F.uv) F.uv.push(uv.getX(i),uv.getY(i)); if(F.c) F.c.push(col.getX(i),col.getY(i),col.getZ(i)); }
-   if(ix){ ix.setX(t*3+1,i0); ix.setX(t*3+2,i0); } else { pa.setXYZ(i1,a.x,a.y,a.z); pa.setXYZ(i2,a.x,a.y,a.z); }   // 外板から消す (潰す)
+   if(ix){ ix.setX(t*3+1,i0); ix.setX(t*3+2,i0); } else { pa.setXYZ(i1,a.x,a.y,a.z); pa.setXYZ(i2,a.x,a.y,a.z); (m.userData._holes||(m.userData._holes=new Set())).add(t); }   // 外板から消す (潰す)
    ch=true; }
   if(ch){ if(ix) ix.needsUpdate=true; pa.needsUpdate=true; } });
  // 破片を作って飛ばす (多すぎるときは大きい順)
@@ -195,6 +206,116 @@ hitSign(r,lv,fx,fz,v){
   this.burst("chips",r.x,r.y+0.3,r.z,fx,fz,v*0.5,6,[0x9a9fa2,0xb4b8bb]); }
  if(was===0||r.fall) this.live.push({t:"sign",r,age:0});
 },
+/* ============ 沿道の木・アリ塚・岩 ============
+ まとめた形 (タイル) から、その場所の三角形だけ抜き出して動かす (木) / その場で頂点を動かす (アリ塚)。当たり判定はそのまま */
+TREES:{tree:3.2,ghost:3.2,redgum:4,mango:3.6,palm:3,pandanus:2,desertoak:1.6,mulga:2.3},
+THIN:{desertoak:1,mulga:1,pandanus:1},
+mats(names){ return names.map(n=>{ try{ return SceneMats.get(n).mat; }catch(e){ return null; } }).filter(Boolean); },
+/* 抜き出す (場所で): grp の下で材質が mats の形から、水平に (x,z) から R 以内の三角形を新しい形へ写し、元は潰す */
+grab(grp,x,z,R,mats){
+ const out=new Map(), a=new THREE.Vector3(), inv=new THREE.Matrix4(), w=new THREE.Vector3();
+ grp.traverse(m=>{ if(!m.isMesh||!mats.includes(m.material)||m.userData.crashPiece) return; const geo=m.geometry, ix=geo.index, pa=geo.attributes.position; if(!pa) return;
+  if(geo.boundingSphere==null) geo.computeBoundingSphere(); const bs=geo.boundingSphere; w.copy(bs.center).applyMatrix4(m.matrixWorld);
+  if(Math.hypot(w.x-x,w.z-z)>bs.radius+R) return;
+  const names=Object.keys(geo.attributes), nT=(ix?ix.count:pa.count)/3; let F=null, ch=false;
+  for(let t=0;t<nT;t++){ const i0=ix?ix.getX(t*3):t*3, i1=ix?ix.getX(t*3+1):t*3+1, i2=ix?ix.getX(t*3+2):t*3+2; if(i0===i1&&i1===i2) continue;
+   a.set(0,0,0); for(const i of [i0,i1,i2]){ w.fromBufferAttribute(pa,i).applyMatrix4(m.matrixWorld); a.add(w); } a.multiplyScalar(1/3);
+   if((a.x-x)*(a.x-x)+(a.z-z)*(a.z-z)>R*R) continue;
+   if(!F){ F={}; for(const k of names) F[k]=[]; out.set(m,F); }
+   for(const i of [i0,i1,i2]) for(const k of names){ const at=geo.attributes[k]; for(let c=0;c<at.itemSize;c++) F[k].push(at.array[i*at.itemSize+c]); }
+   if(ix){ ix.setX(t*3+1,i0); ix.setX(t*3+2,i0); } else { const px=pa.getX(i0),py=pa.getY(i0),pz=pa.getZ(i0); pa.setXYZ(i1,px,py,pz); pa.setXYZ(i2,px,py,pz); }
+   ch=true; }
+  if(ch){ if(ix) ix.needsUpdate=true; else pa.needsUpdate=true; } });
+ const res=[];
+ for(const [m,F] of out){ const g=new THREE.BufferGeometry(); for(const k in F) g.setAttribute(k,new THREE.Float32BufferAttribute(F[k],m.geometry.attributes[k].itemSize)); g.computeBoundingSphere();
+  const o=new THREE.Mesh(g,m.material); o.castShadow=m.castShadow; o.receiveShadow=m.receiveShadow; o.userData.crashPiece=true; o.matrixAutoUpdate=false; o.matrix.copy(m.matrixWorld); o.matrixWorldNeedsUpdate=true; res.push(o); }
+ return res;
+},
+hitPR(it,lv,fx,fz,car){
+ const k=it.pr, sc=it.sc||1, y=it.y!=null? it.y : (car.y||0), grp=it.og;
+ if(this.TREES[k]){
+  let T=it._tree;
+  if(!T&&grp&&grp.parent){ const ms=this.grab(grp,it.x,it.z,this.TREES[k]*Math.max(0.6,sc),this.mats(["bark","veg","leafc","bushc"]));
+   const pv=new THREE.Group(); pv.position.set(it.x,y,it.z); grp.add(pv); pv.updateMatrixWorld(true);
+   for(const o of ms){ o.matrixAutoUpdate=true; o.matrix.decompose(o.position,o.quaternion,o.scale); pv.attach(o); }
+   T=it._tree={pv,th:0,w:0,lean:0,ax:new THREE.Vector3(fz,0,-fx)}; }
+  if(T){ const thin=!!this.THIN[k];
+   T.ax.set(fz,0,-fx);   // 押された向きへ傾く (軸は進行方向と直角)
+   const lean= lv==="heavy"? (thin? 0.5+0.2*Math.random() : 0.12+0.08*Math.random()) : lv==="damage"? (thin? 0.18+0.1*Math.random() : 0.03+0.03*Math.random()) : 0;
+   T.lean=Math.min(thin?0.75:0.25,Math.max(T.lean,T.lean*0.5+lean)); T.w+=lv==="heavy"? 0.9 : lv==="damage"? 0.45 : 0.18; T.age=0;
+   if(!this.live.includes(T)){ T.t="tree"; this.live.push(T); } }
+  const H=Math.min(9,5*sc), nL= lv==="heavy"? 36 : lv==="damage"? 20 : 8;
+  this._leafGy=y; this.burst("leaves",it.x,y+H*0.7,it.z,fx,fz,0,nL,[0x5f6d42,0x6f7a45,0x8a8a52,0x9a7b4a,0x4f5c38]);
+  if(lv!=="light") this.burst("chips",it.x,y+0.6,it.z,-fx,-fz,car.v*0.3,5,[0x6b6156,0x8d867a,0xc9bfae]);   // 剥げた樹皮
+ }
+ else if(k==="termite"){
+  const kk= lv==="heavy"? 0.5 : lv==="damage"? 0.75 : 0.95, col=[0xa2552d,0x8d4a28,0xb86a3c,0x7a3d22];
+  if(kk<0.95&&grp&&!it._mound){ it._mound=true; this.crumble(grp,it.x,it.z,y,1.5*Math.max(0.6,sc),kk,fx,fz); }
+  this.burst("chips",it.x,y+(lv==="heavy"?1.4:0.8),it.z,fx,fz,car.v*0.35,lv==="heavy"?26:lv==="damage"?14:5,col,2.2);   // 土の塊 (大きめ)
+  this.burst("dust",it.x,y+0.4,it.z,fx,fz,car.v*0.5,lv==="heavy"?26:lv==="damage"?14:5);
+ }
+ else if(k==="rock"){
+  this.burst("chips",it.x,y+0.3,it.z,fx,fz,car.v*0.3,lv==="light"?3:10,[0x8b4426,0x7a5a48,0x9a8a7a,0x5e4a3e],1.4);
+  this.burst("dust",it.x,y+0.2,it.z,fx,fz,car.v*0.3,lv==="light"?3:8);
+ }
+},
+/* アリ塚が崩れる: 上の方ほど低くし、進む向きへ少し倒す */
+crumble(grp,x,z,y0,R,kk,fx,fz){
+ const mats=this.mats(["mound"]), v=new THREE.Vector3(), inv=new THREE.Matrix4(), w=new THREE.Vector3();
+ grp.traverse(m=>{ if(!m.isMesh||!mats.includes(m.material)) return; const geo=m.geometry, pa=geo.attributes.position;
+  if(geo.boundingSphere==null) geo.computeBoundingSphere(); w.copy(geo.boundingSphere.center).applyMatrix4(m.matrixWorld); if(Math.hypot(w.x-x,w.z-z)>geo.boundingSphere.radius+R) return;
+  inv.copy(m.matrixWorld).invert(); let ch=false;
+  for(let i=0;i<pa.count;i++){ w.fromBufferAttribute(pa,i).applyMatrix4(m.matrixWorld); const d=Math.hypot(w.x-x,w.z-z); if(d>R) continue;
+   const h=Math.max(0,w.y-y0), e=1-d/R, k=1-(1-kk)*Math.min(1,e*1.6), jit=Math.sin(w.x*13.1+w.z*7.7+w.y*5.3)*0.08*h*(1-k);
+   w.y=y0+h*k+jit; w.x+=fx*h*(1-k)*0.35; w.z+=fz*h*(1-k)*0.35;
+   v.copy(w).applyMatrix4(inv); pa.setXYZ(i,v.x,v.y,v.z); ch=true; }
+  if(ch){ pa.needsUpdate=true; geo.computeBoundingSphere(); } });
+},
+/* 欄干 (橋の手すり): 当たった所を外へ曲げる (その場で頂点を動かす) */
+bendRail(it,hit,lv,car){
+ const grp=it.og; if(!grp||!grp.parent) return; const mats=this.mats(["solid"]), R= lv==="heavy"? 2.2 : lv==="damage"? 1.4 : 0.8, dp= lv==="heavy"? 0.28 : lv==="damage"? 0.1 : 0.03;
+ const x=hit.px, z=hit.pz, w=new THREE.Vector3(), inv=new THREE.Matrix4(), v=new THREE.Vector3(), yc=car.y||0;
+ grp.traverse(m=>{ if(!m.isMesh||!mats.includes(m.material)) return; const geo=m.geometry, pa=geo.attributes.position;
+  if(geo.boundingSphere==null) geo.computeBoundingSphere(); w.copy(geo.boundingSphere.center).applyMatrix4(m.matrixWorld); if(Math.hypot(w.x-x,w.z-z)>geo.boundingSphere.radius+R) return;
+  inv.copy(m.matrixWorld).invert(); let ch=false;
+  for(let i=0;i<pa.count;i++){ w.fromBufferAttribute(pa,i).applyMatrix4(m.matrixWorld); if(w.y>yc+1.4||w.y<yc-0.3) continue; const d=Math.hypot(w.x-x,w.z-z); if(d>R) continue;
+   const e=1-d/R, k=dp*e*e*(3-2*e)*(0.6+0.4*Math.min(1,(w.y-yc+0.3)/1.2));   // 上ほど大きく曲がる
+   w.x-=hit.nx*k; w.z-=hit.nz*k; v.copy(w).applyMatrix4(inv); pa.setXYZ(i,v.x,v.y,v.z); ch=true; }
+  if(ch){ pa.needsUpdate=true; geo.computeBoundingSphere(); } });
+ if(lv!=="light") this.burst("chips",x,yc+0.6,z,-hit.nx,-hit.nz,2,6,[0xc8c6be,0xdedcd4,0x9a9890]);
+},
+/* ============ 一般車・伴走車: へこみとハザード ============ */
+hitVehicle(it,hit,lv,car){
+ const m=it.m; if(!m||!m.parent) return;
+ const heavy=lv==="heavy", P=new THREE.Vector3(hit.px,m.position.y+0.6,hit.pz), D=new THREE.Vector3(-hit.nx,0,-hit.nz);   // D: 相手の内側へ
+ if(lv!=="light") this.dent(m,P,D,heavy?0.6:0.35,heavy?0.15:0.06);
+ if(m.userData.hz) { m.userData.hz.t=0; return; }
+ const q=m.position.clone(), r=m.rotation.clone(); m.position.set(0,0,0); m.rotation.set(0,0,0); m.updateMatrixWorld(true);
+ const b=new THREE.Box3().setFromObject(m); m.position.copy(q); m.rotation.copy(r); m.updateMatrixWorld(true);
+ const mat=this._hzM||(this._hzM=new THREE.MeshBasicMaterial({color:0xffa230})), geo=this._hzG||(this._hzG=new THREE.SphereGeometry(0.07,8,6)), lamps=[];
+ const y=b.min.y+(b.max.y-b.min.y)*0.42, sx=new THREE.Vector3(); m.getWorldScale(sx);
+ for(const x of [b.min.x+0.12,b.max.x-0.12]) for(const z of [b.min.z+0.04,b.max.z-0.04]){ const o=new THREE.Mesh(geo,mat); o.userData.hazard=true; o.position.set(x/sx.x,y/sx.y,z/sx.z); o.scale.set(1/sx.x,1/sx.y,1/sx.z); m.add(o); lamps.push(o); }
+ const H=m.userData.hz={m,lamps,t:0}; this.hz.push(H);
+},
+hz:[],
+/* ============ 応急修理: へこみを半分戻し、割れの上に銀色のテープ ============ */
+repair(view){ const g=view&&view.car; if(!g) return; const shell=g.userData.shell||view.carBody;
+ if(shell) shell.traverse(m=>{ const o=m.userData&&m.userData._orig; if(!o||!m.geometry) return; const pa=m.geometry.attributes.position, na=m.geometry.attributes.normal, A=pa.array, H=m.userData._holes;
+  for(let i=0;i<A.length;i++){ if(H&&H.has(Math.floor(i/9))) continue; A[i]=(A[i]+o.p[i])/2; }
+  if(na&&o.n){ const N=na.array; for(let i=0;i<N.length;i++) N[i]=(N[i]+o.n[i])/2; na.needsUpdate=true; } pa.needsUpdate=true; m.geometry.computeBoundingSphere(); });
+ for(const d of g.userData.decals||[]){ if(d.userData.taped) continue; d.userData.taped=true;
+  const t=new THREE.Mesh(d.geometry.clone(),this.tapeMat()); t.userData.crashDecal=true; t.userData.taped=true; t.position.copy(d.position); t.quaternion.copy(d.quaternion); t.scale.copy(d.scale).multiplyScalar(0.85); t.translateZ(0.002); t.rotateZ(Math.random()*6.28);
+  d.parent.add(t); g.userData.decals.push(t); }
+},
+tapeMat(){ if(this._tm) return this._tm;
+ const N=256, cv=document.createElement("canvas"); cv.width=cv.height=N; const c=cv.getContext("2d"), R=Math.random, C=N/2;
+ for(let i=0;i<9;i++){ c.save(); c.translate(C+(R()-0.5)*N*0.22,C+(R()-0.5)*N*0.22); c.rotate((i%3)*1.05+(R()-0.5)*0.5); const L=N*(0.5+0.25*R()), W=N*0.13;
+  const gr=c.createLinearGradient(0,-W/2,0,W/2); gr.addColorStop(0,"#9ea3a8"); gr.addColorStop(0.5,"#cfd3d6"); gr.addColorStop(1,"#a4a9ad");
+  c.fillStyle=gr; c.beginPath(); c.moveTo(-L/2,-W/2); for(let x=-L/2;x<=L/2;x+=L/8) c.lineTo(x,-W/2+(R()-0.5)*1.5); c.lineTo(L/2+(R()-0.5)*4,0); c.lineTo(L/2,W/2); for(let x=L/2;x>=-L/2;x-=L/8) c.lineTo(x,W/2+(R()-0.5)*1.5); c.lineTo(-L/2+(R()-0.5)*4,0); c.closePath(); c.fill();   // 端は手で切ったぎざぎざ
+  c.strokeStyle="rgba(60,62,66,0.35)"; c.lineWidth=0.7; for(let k=0;k<6;k++){ const yy=-W/2+W*(k+0.5)/6; c.beginPath(); c.moveTo(-L/2,yy); c.lineTo(L/2,yy+(R()-0.5)); c.stroke(); }   // 布目
+  c.strokeStyle="rgba(255,255,255,0.5)"; c.beginPath(); c.moveTo(-L/2,-W/2+1); c.lineTo(L/2,-W/2+1); c.stroke(); c.restore(); }
+ const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding;
+ return this._tm=new THREE.MeshStandardMaterial({map:t,transparent:true,alphaTest:0.3,depthWrite:false,roughness:0.45,metalness:0.6,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6}); },
 /* ---- 毎フレーム ---- */
 update(view,dt){
  if(!view||!view.scene) return; this.init(view.scene);
@@ -209,6 +330,9 @@ update(view,dt){
       const e=new THREE.Euler().setFromQuaternion(o.quaternion,"YXZ"); e.x=Math.PI/2*(Math.sign(e.x)||1); e.z=0; o.quaternion.slerp(new THREE.Quaternion().setFromEuler(e),Math.min(1,dt*4));
       if(L.age>6) done=true; } } }
    o.updateMatrix(); }
+  else if(L.t==="tree"){ if(!L.pv.parent){ this.live.splice(i,1); continue; }   // 揺れて、傾きに落ち着く
+   L.w+=(-(L.th-L.lean)*20-L.w*1.4)*dt; L.th+=L.w*dt; L.pv.quaternion.setFromAxisAngle(L.ax,L.th); L.pv.updateMatrix();
+   if(L.age>4&&Math.abs(L.w)<0.004&&Math.abs(L.th-L.lean)<0.003) done=true; }
   else if(L.t==="sign"){ const r=L.r; if(!r.grp.parent){ this.live.splice(i,1); continue; }
    if(r.fall){ r.w+=(9.8/Math.max(1,r.h))*Math.sin(Math.max(0.05,r.th))*dt*1.4; }
    else { r.w+=(-(r.th-r.thMax)*30-r.w*5)*dt; }   // 曲がった柱: 傾きに落ち着く
@@ -219,6 +343,10 @@ update(view,dt){
    if(L.age>(r.fall?5:2.5)&&Math.abs(r.w)<0.02) done=true; }
   if(done) this.live.splice(i,1);
  }
+ for(let i=this.hz.length-1;i>=0;i--){ const H=this.hz[i]; H.t+=dt; const on=H.t<45&&!!H.m.parent;
+  for(const o of H.lamps) o.visible=on&&(H.t*1.4)%1<0.5;   // 1.4 Hz で点滅、45 秒で消す
+  if(!on){ for(const o of H.lamps) H.m.remove(o); H.m.userData.hz=null; this.hz.splice(i,1); } }
+ const es=typeof Engine!=="undefined"&&Engine.st; if(es){ if(this._rp&&es.stopKind!=="repair") this.repair(view); this._rp=es.stopKind==="repair"; }
  if(this.shake>0.001&&view.camera){ const a=this.shake; view.camera.position.x+=(Math.random()-0.5)*a; view.camera.position.y+=(Math.random()-0.5)*a; view.camera.position.z+=(Math.random()-0.5)*a; this.shake*=Math.pow(0.004,dt); } else this.shake=0;   // 画面の揺れ (少し)
  if(this.P&&view.camera&&view.renderer){ const u=view.renderer.domElement.height/(2*Math.tan(view.camera.fov*Math.PI/360)); this.P.dust.material.uniforms.uScale.value=u; this.P.sparks.material.uniforms.uScale.value=u; }
  this.tickParts(dt); this.tickFrags(dt);
@@ -248,15 +376,19 @@ init(scene){
  this.P={chips,dust,sparks,C:[],D:[],S:[],NC,ND:260,NS:200};
 },
 dispose(){ if(this.P&&this.scene){ for(const k of ["chips","dust","sparks"]){ const o=this.P[k]; this.scene.remove(o); o.geometry.dispose(); o.material.dispose(); } } this.P=null; this.scene=null; this.live.length=0; },
-clear(){ if(this.P){ this.P.C.length=this.P.D.length=this.P.S.length=0; } this.live.length=0; this.slide=null; this.shake=0;
+clear(){ if(this.P){ this.P.C.length=this.P.D.length=this.P.S.length=0; } this.live.length=0; this.slide=null; this.shake=0; this._rp=false;
+ for(const H of this.hz){ for(const o of H.lamps) H.m.remove(o); H.m.userData.hz=null; } this.hz=[];
  for(const F of this.frags){ if(F.o.parent) F.o.parent.remove(F.o); F.o.geometry.dispose(); } this.frags=[]; },
 /* 粒を出す: 種類・場所・ぶつかった向き (fx,fz)・速さ v・数 */
-burst(type,x,y,z,fx,fz,v,n,cols){
+burst(type,x,y,z,fx,fz,v,n,cols,big=1){
  const P=this.P; if(!P||!(n>0)) return; n=Math.max(1,Math.round(n*this.Q)); const R=Math.random;
  if(type==="chips"){ for(let i=0;i<n;i++){ if(P.C.length>=P.NC) P.C.shift();
   const sp=(0.25+0.5*R())*Math.min(v,20), a=(R()-0.5)*1.6, cx=fx*Math.cos(a)-fz*Math.sin(a), cz=fz*Math.cos(a)+fx*Math.sin(a);
-  P.C.push({x,y,z,vx:cx*sp+(R()-0.5)*2,vy:1+R()*3+sp*0.2,vz:cz*sp+(R()-0.5)*2,s:0.02+0.06*R()*R(),f:0.15+0.5*R(),rx:R()*6,ry:R()*6,wr:(R()-0.5)*20,gy:y-0.45,age:0,life:5+4*R(),
+  P.C.push({x,y,z,vx:cx*sp+(R()-0.5)*2,vy:1+R()*3+sp*0.2,vz:cz*sp+(R()-0.5)*2,s:(0.02+0.06*R()*R())*big,f:0.15+0.5*R(),rx:R()*6,ry:R()*6,wr:(R()-0.5)*20,gy:y-0.45,age:0,life:5+4*R(),
    col:new THREE.Color(cols[Math.floor(R()*cols.length)]).convertSRGBToLinear()}); } }
+ else if(type==="leaves"){ for(let i=0;i<n;i++){ if(P.C.length>=P.NC) P.C.shift();   // 落ち葉: ひらひらとゆっくり落ちる
+  const a=R()*6.28, r=R()*1.8; P.C.push({x:x+Math.cos(a)*r,y:y+(R()-0.5)*1.5,z:z+Math.sin(a)*r,vx:fx*0.6+(R()-0.5)*0.8,vy:-0.2-0.3*R(),vz:fz*0.6+(R()-0.5)*0.8,s:0.05+0.04*R(),f:0.06,rx:R()*6,ry:R()*6,wr:(R()-0.5)*6,
+   gy:this._leafGy!=null? this._leafGy+0.02 : y-4,age:0,life:7+5*R(),lf:true,ph:R()*6,col:new THREE.Color(cols[Math.floor(R()*cols.length)]).convertSRGBToLinear()}); } }
  else if(type==="dust"){ for(let i=0;i<n;i++){ if(P.D.length>=P.ND) P.D.shift();
   const sp=0.3+R()*0.8+v*0.05; P.D.push({x:x+(R()-0.5)*0.6,y:y+R()*0.3,z:z+(R()-0.5)*0.6,vx:fx*v*0.08+(R()-0.5)*sp,vy:0.3+R()*0.6,vz:fz*v*0.08+(R()-0.5)*sp,age:0,life:2.5+2*R(),s0:0.5+R()*0.5,
    c:[0.42+0.08*R(),0.22+0.05*R(),0.12]}); } }
@@ -271,7 +403,9 @@ tickParts(dt){
  let n=0;
  for(let i=P.C.length-1;i>=0;i--){ const c=P.C[i]; c.age+=dt; if(c.age>c.life){ P.C.splice(i,1); continue; } }
  for(const c of P.C){
-  if(c.y>c.gy||c.vy>0){ c.vy-=9.8*dt; c.vx*=1-0.6*dt; c.vz*=1-0.6*dt; c.x+=c.vx*dt; c.y+=c.vy*dt; c.z+=c.vz*dt; c.rx+=c.wr*dt; c.ry+=c.wr*0.7*dt;
+  if(c.lf){ if(c.y>c.gy+0.01){ c.vx+=Math.sin(c.age*2.6+c.ph)*1.6*dt; c.vz+=Math.cos(c.age*2.1+c.ph)*1.6*dt; c.vx*=1-1.5*dt; c.vz*=1-1.5*dt; c.vy+=(-0.7-c.vy)*2*dt;
+    c.x+=c.vx*dt; c.y+=c.vy*dt; c.z+=c.vz*dt; c.rx+=Math.sin(c.age*3+c.ph)*2*dt; c.ry+=c.wr*dt; if(c.y<c.gy){ c.y=c.gy+0.01; c.rx=0; } } }
+  else if(c.y>c.gy||c.vy>0){ c.vy-=9.8*dt; c.vx*=1-0.6*dt; c.vz*=1-0.6*dt; c.x+=c.vx*dt; c.y+=c.vy*dt; c.z+=c.vz*dt; c.rx+=c.wr*dt; c.ry+=c.wr*0.7*dt;
    if(c.y<c.gy){ c.y=c.gy; c.vy=Math.abs(c.vy)>1.5? -c.vy*0.25 : 0; c.vx*=0.4; c.vz*=0.4; c.wr*=0.3; } }
   const k=Math.min(1,(c.life-c.age)/0.8);
   T.set(c.x,c.y,c.z); E.set(c.rx,c.ry,0); Q.setFromEuler(E); S.set(c.s*k,c.s*c.f*k,c.s*0.8*k);
