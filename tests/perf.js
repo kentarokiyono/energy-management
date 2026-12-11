@@ -23,18 +23,22 @@ const MB=x=>(x/1048576).toFixed(0);
 /* ページ内の道具: 計測の仕掛けと、任意の km から走り直す関数 */
 function pageTools(){
  window.PF={frames:[],on:false};
- const r=View.renderer, r0=r.render.bind(r); let rt=0;
- r.render=function(a,b){ const t=performance.now(); r0(a,b); rt+=performance.now()-t; };
+ let rt=0;
+ const wrapR=()=>{ const r=View.renderer; if(!r||r._pf) return; const r0=r.render.bind(r); r._pf=true; r.render=function(a,b){ const t=performance.now(); r0(a,b); rt+=performance.now()-t; }; };   // 描画の時間 (レンダラーは開始時に作られる)
  const L0=window.loop;   // main.js の loop (requestAnimationFrame(loop) は大域の名前で呼ぶので置き換えが効く)
  window.loop=function(t){ const t0=performance.now(); rt=0; L0(t); const d=performance.now()-t0; if(PF.on) PF.frames.push([d-rt,rt,t]); };
  window.PFgo=async function(km){   // km の 2 km 手前から昼の走行で始める (CS1 の章の仕組みを借りる)
-  running=false; await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));   // 前のループを止めてから (ループが 2 本にならないように)
+  running=false; await new Promise(r=>setTimeout(r,50));   // 前のループを止めてから (ループが 2 本にならないように)
   P.mode="race"; P.realWeather=false; P.raceStorm=false; P.coffee=false; P.crewProc=false; P.tts="off"; P.event=false;
   const ap=Engine.applyChapter; Engine.applyChapter=function(n){ const c=RP_CS.find(q=>q.n===n), k0=c.km; c.km=km+2; try{ ap.call(this,n); } finally{ c.km=k0; Engine.applyChapter=ap; }
    const s=this.st; s.hour=10; s.passedCP=new Set(RP_CS.filter(q=>q.km<km+60).map(q=>q.km)); s.dcDone=true; s.soc=Math.max(s.soc,0.8); };
   document.getElementById("chapter").value="1"; startGame(); modalPause=false; show("test-result",false);
   const es=Engine.st; es.gridStartH=0; if(typeof DrvRec!=="undefined") DrvRec.done=true;
-  AutoDrive.enable(true); };
+  AutoDrive.enable(true); wrapR(); running=true; lastT=PF.t=performance.now(); };
+ /* フレームを直接回す: 画面の更新 (requestAnimationFrame) を待たず、60 fps 相当の時刻でゲームの 1 フレームを n 回実行する。
+  ソフトウェア描画では画面の更新が数秒に 1 回しか来ないため。1 フレームの中身 (物理・景色の生成・戦略・HUD・描画) は実際と同じ */
+ window.PFrun=function(n){ const raf=window.requestAnimationFrame; window.requestAnimationFrame=()=>0;
+  try{ for(let i=0;i<n;i++){ PF.t=(PF.t||performance.now())+1000/60; window.loop(PF.t); } } finally{ window.requestAnimationFrame=raf; } };
  window.PFmem=function(){ if(window.gc) gc(); const m=performance.memory||{}, im=View.renderer.info.memory; let n=0; View.scene.traverse(()=>n++);
   return {heap:m.usedJSHeapSize||0,geo:im.geometries,tex:im.textures,obj:n,km:Engine.st?Engine.st.km:0,br:(View.branches||[]).length,chunks:(View.road&&View.road.chunks||[]).length}; };
 }
@@ -43,21 +47,21 @@ function pageTools(){
  const srv=await serve(), base=`http://127.0.0.1:${srv.address().port}/`, T0=Date.now();
  const b=await chromium.launch({args:["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist","--enable-precise-memory-info","--js-flags=--expose-gc"]});
  try{
-  const p=await b.newPage({viewport:{width:1280,height:720}}); const errs=[]; p.on("pageerror",e=>errs.push(e.message));
-  await p.goto(base+"index.html"); await p.waitForFunction(()=>typeof startGame==="function"&&typeof View!=="undefined"&&View.renderer); await p.waitForTimeout(500);
+  const p=await b.newPage({viewport:{width:960,height:540}}); const errs=[]; p.on("pageerror",e=>errs.push(e.message));
+  await p.goto(base+"index.html"); await p.waitForFunction(()=>typeof startGame==="function"&&typeof View!=="undefined"); await p.waitForTimeout(500);
   await p.evaluate(()=>{ P.gfx="high"; P.coffee=false; if(typeof Settings!=="undefined"&&Settings.apply) try{ Settings.apply(); }catch(e){} });
   await p.evaluate(pageTools);
 
   // 1) 連続走行
   for(const [km,tag] of [[1,"Darwin 市街地"],[400,"郊外 (400 km)"]]){
-   await p.evaluate(k=>PFgo(k),km); await p.waitForTimeout(4000);   // 景色の作り始めは数えない
+   await p.evaluate(k=>PFgo(k),km); for(let i=0;i<6;i++) await p.evaluate(()=>PFrun(30));   // 景色の作り始め (3 秒分) は数えない
    await p.evaluate(()=>{ PF.frames=[]; PF.on=true; });
    const k0=await p.evaluate(()=>Engine.st.km);
-   await p.waitForTimeout(DRIVE_S*1000);
+   for(let i=0;i<DRIVE_S;i++) await p.evaluate(()=>PFrun(60));   // DRIVE_S 秒分 (60 fps 相当)
    const f=await p.evaluate(()=>{ PF.on=false; return {fr:PF.frames, km:Engine.st.km, v:Engine.st.v*3.6}; });
-   const logic=f.fr.map(x=>x[0]), rend=f.fr.map(x=>x[1]), n=f.fr.length, fps=n/DRIVE_S;
+   const logic=f.fr.map(x=>x[0]), rend=f.fr.map(x=>x[1]), n=f.fr.length;
    const slow=logic.filter(x=>x>50).length;
-   out.push(`      ${tag}: ${n} フレーム (${fps.toFixed(1)} fps・ソフトウェア描画)・${(f.km-k0).toFixed(2)} km 走行・計算 中央 ${pct(logic,0.5).toFixed(1)} / 95% ${pct(logic,0.95).toFixed(1)} / 最大 ${Math.max(...logic).toFixed(1)} ms・描画 中央 ${pct(rend,0.5).toFixed(1)} ms`);
+   out.push(`      ${tag}: ${n} フレーム (ゲーム内 ${DRIVE_S} 秒)・${(f.km-k0).toFixed(2)} km 走行・計算 中央 ${pct(logic,0.5).toFixed(1)} / 95% ${pct(logic,0.95).toFixed(1)} / 最大 ${Math.max(...logic).toFixed(1)} ms・描画 中央 ${pct(rend,0.5).toFixed(1)} ms (ソフトウェア描画・参考)`);
    check(`${tag}: 走れている`,n>50&&f.km-k0>0.05,`${n} フレーム・${(f.km-k0).toFixed(2)} km`);
    check(`${tag}: ゲームの計算 (描画を除く) が 1 フレーム 95% で 8 ms 以内`,pct(logic,0.95)<=8,`95% ${pct(logic,0.95).toFixed(1)} ms`);
    check(`${tag}: 50 ms を超える計算のフレームが 1% 未満`,slow<=Math.max(1,n*0.01),`${slow} / ${n} フレーム・最大 ${Math.max(...logic).toFixed(1)} ms`);
@@ -66,7 +70,7 @@ function pageTools(){
   // 2) ルート全体のメモリ
   const pts=[]; for(let k=0;k<=3000;k+=STEP_KM) pts.push(Math.max(1,k));
   const M=[];
-  for(const k of pts){ await p.evaluate(k=>PFgo(k),k); await p.waitForTimeout(HOLD_S*1000); M.push(await p.evaluate(()=>PFmem())); }
+  for(const k of pts){ await p.evaluate(k=>PFgo(k),k); for(let i=0;i<HOLD_S;i++) await p.evaluate(()=>PFrun(60)); M.push(await p.evaluate(()=>PFmem())); }
   out.push("      km     JS メモリ  ジオメトリ  テクスチャ  物体  分岐  区画");
   for(const m of M) out.push(`      ${m.km.toFixed(0).padStart(5)}  ${MB(m.heap).padStart(6)} MB  ${String(m.geo).padStart(8)}  ${String(m.tex).padStart(9)}  ${String(m.obj).padStart(5)}  ${String(m.br).padStart(4)}  ${String(m.chunks).padStart(4)}`);
   const head=M.slice(1,5), tail=M.slice(-4), avg=(a,f)=>a.reduce((s,x)=>s+f(x),0)/a.length;
