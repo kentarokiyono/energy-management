@@ -533,8 +533,10 @@ const bs=new BatchSet();
 srand(Math.floor(lm.km*997)+7);
 const lam=(c)=>new THREE.MeshLambertMaterial({color:new THREE.Color(c).convertSRGBToLinear()});
 const signBoard=(kind,text,x,y,z,w,h)=>{
- const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:signTex(kind,text),side:THREE.DoubleSide}));
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:signTex(kind,text)}));   // 表だけ
  m.position.set(x,y,z); g.add(m);
+ bs.get("solid").add(tpl("box"),M4(x,y-h/2,z-0.012,w,h,0.018),linCol(0x8d9093));   // 裏: 灰色のアルミ板
+ for(const t of [0.22,0.78]) bs.get("solid").add(tpl("box"),M4(x,y-h/2+h*t-0.03,z-0.035,w*0.92,0.06,0.03),linCol(0x6f7275));
  bs.get("solid").add(tpl("box"),M4(x,0,z-0.05,0.08,y-h/2+0.1,0.08),linCol(0x9a9da0));
 };
 if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
