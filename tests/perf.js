@@ -1,8 +1,8 @@
 "use strict";
 /* 重さとメモリの自動テスト (描画あり)。
- 1) 連続走行: Darwin の市街地 (km 1) と郊外 (km 400) から自動運転で走らせ、1 フレームの処理時間を測る。
-    ゲームの計算 (物理・戦略・HUD など) と描画 (renderer.render) を分けて記録する。
-    描画の時間はソフトウェア描画 (GPU なし) なので実機より大幅に遅く、合否には使わない。
+ 1) 連続走行: Darwin の市街地 (km 1) と郊外 (km 400) から自動運転で走らせ、1 フレームのゲームの計算時間を測る。
+    物理・景色の生成・戦略・HUD など描画以外の全部。描画 (renderer.render) は省く: この環境の描画は GPU なしのソフトウェア描画で
+    実機と比べられず、1 枚 1 秒近くかかるため。描画の重さは実機で画質設定ごとに測る。
  2) ルート全体: 同じページのまま 0〜3,000 km を 150 km おきに走り直し、各地点で数秒走らせてから
     JS のメモリ・GPU のジオメトリ/テクスチャ数・シーンの物体数を記録する。地点を進むほど増え続けるなら解放漏れ。
  実行: npm run test:perf  (数分〜十数分) */
@@ -14,7 +14,7 @@ function serve(){ return new Promise(res=>{ const s=http.createServer((q,r)=>{ l
   const f=path.join(ROOT,p); if(!f.startsWith(ROOT)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){ r.writeHead(404); r.end(); return; }
   r.writeHead(200,{"Content-Type":TYPES[path.extname(f)]||"application/octet-stream"}); fs.createReadStream(f).pipe(r); }); s.listen(0,"127.0.0.1",()=>res(s)); }); }
 let failed=0; const out=[];
-function check(name,ok,info){ out.push(`${ok?"PASS":"FAIL"}  ${name}${info?"  ("+info+")":""}`); if(!ok) failed++; }
+function check(name,ok,info){ console.error(`${ok?"PASS":"FAIL"}  ${name}`); out.push(`${ok?"PASS":"FAIL"}  ${name}${info?"  ("+info+")":""}`); if(!ok) failed++; }
 const ARG=process.argv.slice(2), arg=(k,d)=>{ const i=ARG.indexOf(k); return i>=0? ARG[i+1] : d; };
 const DRIVE_S=+arg("--drive",60), STEP_KM=+arg("--step",150), HOLD_S=+arg("--hold",6);
 const pct=(a,q)=>{ if(!a.length) return NaN; const b=[...a].sort((x,y)=>x-y); return b[Math.min(b.length-1,Math.floor(q*b.length))]; };
@@ -22,9 +22,9 @@ const MB=x=>(x/1048576).toFixed(0);
 
 /* ページ内の道具: 計測の仕掛けと、任意の km から走り直す関数 */
 function pageTools(){
- window.PF={frames:[],on:false};
+ window.PF={frames:[],on:false,noRender:true};
  let rt=0;
- const wrapR=()=>{ const r=View.renderer; if(!r||r._pf) return; const r0=r.render.bind(r); r._pf=true; r.render=function(a,b){ const t=performance.now(); r0(a,b); rt+=performance.now()-t; }; };   // 描画の時間 (レンダラーは開始時に作られる)
+ const wrapR=()=>{ const r=View.renderer; if(!r||r._pf) return; const r0=r.render.bind(r); r._pf=true; r.render=function(a,b){ if(PF.noRender) return; const t=performance.now(); r0(a,b); rt+=performance.now()-t; }; };   // PF.noRender: 描画を省く (ソフトウェア描画は 1 枚 1 秒近くかかるため)   // 描画の時間 (レンダラーは開始時に作られる)
  const L0=window.loop;   // main.js の loop (requestAnimationFrame(loop) は大域の名前で呼ぶので置き換えが効く)
  window.loop=function(t){ const t0=performance.now(); rt=0; L0(t); const d=performance.now()-t0; if(PF.on) PF.frames.push([d-rt,rt,t]); };
  window.PFgo=async function(km){   // km の 2 km 手前から昼の走行で始める (CS1 の章の仕組みを借りる)
@@ -39,7 +39,7 @@ function pageTools(){
   ソフトウェア描画では画面の更新が数秒に 1 回しか来ないため。1 フレームの中身 (物理・景色の生成・戦略・HUD・描画) は実際と同じ */
  window.PFrun=function(n){ const raf=window.requestAnimationFrame; window.requestAnimationFrame=()=>0;
   try{ for(let i=0;i<n;i++){ PF.t=(PF.t||performance.now())+1000/60; window.loop(PF.t); } } finally{ window.requestAnimationFrame=raf; } };
- window.PFmem=function(){ if(window.gc) gc(); const m=performance.memory||{}, im=View.renderer.info.memory; let n=0; View.scene.traverse(()=>n++);
+ window.PFmem=function(){ PF.noRender=false; try{ View.renderer.render(View.scene,View.camera); }catch(e){} PF.noRender=true; if(window.gc) gc(); const m=performance.memory||{}, im=View.renderer.info.memory; let n=0; View.scene.traverse(()=>n++);
   return {heap:m.usedJSHeapSize||0,geo:im.geometries,tex:im.textures,obj:n,km:Engine.st?Engine.st.km:0,br:(View.branches||[]).length,chunks:(View.road&&View.road.chunks||[]).length}; };
 }
 
@@ -57,11 +57,11 @@ function pageTools(){
    await p.evaluate(k=>PFgo(k),km); for(let i=0;i<6;i++) await p.evaluate(()=>PFrun(30));   // 景色の作り始め (3 秒分) は数えない
    await p.evaluate(()=>{ PF.frames=[]; PF.on=true; });
    const k0=await p.evaluate(()=>Engine.st.km);
-   for(let i=0;i<DRIVE_S;i++) await p.evaluate(()=>PFrun(60));   // DRIVE_S 秒分 (60 fps 相当)
+   for(let i=0;i<DRIVE_S;i++){ const t=Date.now(); await p.evaluate(()=>PFrun(60)); if(i===0) console.error(`  1 秒分 (60 フレーム) に ${((Date.now()-t)/1000).toFixed(1)} 秒`); }   // DRIVE_S 秒分 (60 fps 相当)
    const f=await p.evaluate(()=>{ PF.on=false; return {fr:PF.frames, km:Engine.st.km, v:Engine.st.v*3.6}; });
    const logic=f.fr.map(x=>x[0]), rend=f.fr.map(x=>x[1]), n=f.fr.length;
    const slow=logic.filter(x=>x>50).length;
-   out.push(`      ${tag}: ${n} フレーム (ゲーム内 ${DRIVE_S} 秒)・${(f.km-k0).toFixed(2)} km 走行・計算 中央 ${pct(logic,0.5).toFixed(1)} / 95% ${pct(logic,0.95).toFixed(1)} / 最大 ${Math.max(...logic).toFixed(1)} ms・描画 中央 ${pct(rend,0.5).toFixed(1)} ms (ソフトウェア描画・参考)`);
+   out.push(`      ${tag}: ${n} フレーム (ゲーム内 ${DRIVE_S} 秒)・${(f.km-k0).toFixed(2)} km 走行・計算 中央 ${pct(logic,0.5).toFixed(1)} / 95% ${pct(logic,0.95).toFixed(1)} / 最大 ${Math.max(...logic).toFixed(1)} ms`);
    check(`${tag}: 走れている`,n>50&&f.km-k0>0.05,`${n} フレーム・${(f.km-k0).toFixed(2)} km`);
    check(`${tag}: ゲームの計算 (描画を除く) が 1 フレーム 95% で 8 ms 以内`,pct(logic,0.95)<=8,`95% ${pct(logic,0.95).toFixed(1)} ms`);
    check(`${tag}: 50 ms を超える計算のフレームが 1% 未満`,slow<=Math.max(1,n*0.01),`${slow} / ${n} フレーム・最大 ${Math.max(...logic).toFixed(1)} ms`);
@@ -70,7 +70,7 @@ function pageTools(){
   // 2) ルート全体のメモリ
   const pts=[]; for(let k=0;k<=3000;k+=STEP_KM) pts.push(Math.max(1,k));
   const M=[];
-  for(const k of pts){ await p.evaluate(k=>PFgo(k),k); for(let i=0;i<HOLD_S;i++) await p.evaluate(()=>PFrun(60)); M.push(await p.evaluate(()=>PFmem())); }
+  for(const k of pts){ await p.evaluate(k=>PFgo(k),k); for(let i=0;i<HOLD_S;i++) await p.evaluate(()=>PFrun(60)); M.push(await p.evaluate(()=>PFmem())); console.error(`  ${k} km 済み`); }
   out.push("      km     JS メモリ  ジオメトリ  テクスチャ  物体  分岐  区画");
   for(const m of M) out.push(`      ${m.km.toFixed(0).padStart(5)}  ${MB(m.heap).padStart(6)} MB  ${String(m.geo).padStart(8)}  ${String(m.tex).padStart(9)}  ${String(m.obj).padStart(5)}  ${String(m.br).padStart(4)}  ${String(m.chunks).padStart(4)}`);
   const head=M.slice(1,5), tail=M.slice(-4), avg=(a,f)=>a.reduce((s,x)=>s+f(x),0)/a.length;
