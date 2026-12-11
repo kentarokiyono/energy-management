@@ -120,7 +120,7 @@ const FFB={
   return best||(any? list[0] : null); },
  async open(dev){
   if(!dev.opened) await dev.open();
-  this.hid=dev; this.hidX=-1;
+  this.hid=dev; this.hidX=-1; this.hidErr=false; this.hidBusy=false; this.hidOff=false;
   await this.send([0xf5,0,0,0,0,0,0]);                         // 本体の自動センタリングを切る (中央へ戻す力はこちらで計算)
   this.status("接続中: "+(dev.productName||"Logicool").slice(0,28));
   toast("ハンコンの反力を有効にしました","#34d399");
@@ -136,7 +136,7 @@ const FFB={
   const cmd= T===0&&force? [0x13,0,0,0,0,0,0] : [0x11,0x08,x,0x80,0,0,0];   // 0x13 = 止める, 0x11 = 1 番の枠に一定の力
   this.send(cmd).finally(()=>{ this.hidBusy=false; });
  },
- async disconnect(){ if(!this.hid) return; try{ await this.send([0x13,0,0,0,0,0,0]); await this.hid.close(); }catch(e){} this.hid=null; this.status("未接続"); },
+ async disconnect(){ this.hidOff=true; if(!this.hid) return; try{ await this.send([0x13,0,0,0,0,0,0]); await this.hid.close(); }catch(e){} this.hid=null; this.status("未接続"); },
  /* 確認: 右へ 0.6 秒 → 左へ 0.6 秒、振動 0.5 秒 */
  test(){
   this.rumble(0.8*Math.max(this.gain(),0.35),0.6,500);
@@ -146,7 +146,10 @@ const FFB={
  init(){
   if(this.hidOK()){
    navigator.hid.getDevices().then(ds=>{ const d=this.pickWheel(ds,false); if(d) this.open(d).catch(()=>{}); }).catch(()=>{});   // 前に許可したハンコンは自動でつなぐ (マウス・キーボードは選ばない)
-   navigator.hid.addEventListener("disconnect",e=>{ if(e.device===this.hid){ this.hid=null; this.status("未接続 (外れました)"); } });
+   navigator.hid.addEventListener("disconnect",e=>{ if(e.device===this.hid){ this.hid=null; this.hidBusy=false; this.status("未接続 (外れました・挿し直すと自動でつなぎます)"); } });
+   navigator.hid.addEventListener("connect",e=>{   // 許可済みのハンコンを挿し直したら自動でつなぐ (自分で切ったときは除く)
+    if(this.hid||this.hidOff||!this.pickWheel([e.device],false)) return;
+    setTimeout(()=>{ if(!this.hid&&!this.hidOff) this.open(e.device).catch(()=>this.status("接続できませんでした (もう一度挿し直してください)")); },500); });   // 挿した直後は開けないことがあるので少し待つ
   } else this.status("このブラウザは非対応");
   const inv=document.getElementById("ffb-inv"); if(inv) inv.checked=!!P.ffbInv;
   this.tuneUI();
