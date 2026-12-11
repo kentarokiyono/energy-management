@@ -1190,7 +1190,8 @@ View.updateDash(es);
 if(es.gridShake>0){ es.gridShake-=dtR; if(es.v>1) this.car.position.y+=(Math.random()-0.5)*0.13; }
 if(es.camp){
 this.pitGroup.visible=true;
-this.pitGroup.position.set(this.car.position.x+nx*-11,pHere.y,this.car.position.z+nz*-11);
+const pk=typeof Demo!=="undefined"&&Demo.on? -9 : -11; if(this.pitGroup.children[0]) this.pitGroup.children[0].visible=pk===-11;   // デモ映像: 道の外の野営地 (床の板なし、テントは車の横)
+this.pitGroup.position.set(this.car.position.x+nx*pk,pk===-11? pHere.y : this.car.position.y,this.car.position.z+nz*pk);
 this.pitGroup.rotation.y=-pHere.h;
 } else this.pitGroup.visible=false;
 this.bayGroup.visible=false;
@@ -1367,7 +1368,7 @@ this.escortChase.visible=(P.mode==="race"&&!es.camp&&es.stopTimer<=0&&this.s>45)
 this.updateAITeams(es,dtR);
 if(typeof Traffic!=="undefined") Traffic.update(this,es,dtR);   // 一般車両 (js/render/traffic.js)
 if(typeof Wildlife!=="undefined") Wildlife.update(this,es,dtR);   // 動物・路上の死骸 (js/render/wildlife.js)
-const fovT= this.cam===4&&this.replayFov? this.replayFov : 70+clamp((es.v*3.6-55)/120,0,1)*8;
+const fovT= this.cam===4&&this.replayFov? this.replayFov : this.cam===2&&typeof Demo!=="undefined"&&Demo.on? 2*Math.atan(Math.tan(41*Math.PI/180)/Math.max(1,this.camera.aspect))*180/Math.PI : 70+clamp((es.v*3.6-55)/120,0,1)*8;   // デモの運転席: 横長の画面でもキャノピーの外が映らないよう、横の画角を 82° に
 if(Math.abs(fovT-this.camera.fov)>0.15){this.camera.fov=lerp(this.camera.fov,fovT,this.cam===4?0.25:0.12);this.camera.updateProjectionMatrix();}
 const sInt=0
 this.speedLines.forEach((pl,i)=>{

@@ -23,7 +23,7 @@ const Demo={
   {day:1, place:"DARWIN",            km:1.3,    h:8.62,   beat:1, shots:["hand","low","tele","cockpit"], sub:"8 時 30 分、スタート。アデレードまで 3,027 km、使えるのは太陽の光だけ。"},
   {day:1, place:"TOP END",           km:262,    h:11.6,   beat:2, wind:1.8, shots:["grass","tele","drone","grass2"], sub:"サバンナを貫く一本道。草の揺れる向きが、そのまま車への向かい風・横風になる。"},
   {day:1, place:"KATHERINE",         km:345,    h:13.4,   beat:2, shots:["oncoming","cockpitRT","wheel","oncoming"], sub:"対向車線をロードトレインが過ぎる。全長 50 m を超える車の風圧に、軽い車体が揺さぶられる。"},
-  {day:1, place:"DALY WATERS",       km:588,    h:16.9975, camp:true, ts:300, len:34, beat:0, shots:["sunTele","campWide","campDrone"], sub:"17 時、その日の走行はここまで。その場で野営し、日没まで車体を太陽に向けて充電する。"},
+  {day:1, place:"DALY WATERS",       km:588,    h:16.99,  camp:true, ts:300, len:38, beat:0, shots:["campPull","campWide","campDrone"], sub:"17 時、その日の走行はここまで。道の外に出て野営し、日没まで車体を太陽に向けて充電する。"},
   {day:2, place:"DALY WATERS",       km:596,    h:6.0,    park:true, ts:95, len:30, beat:0, shots:["sunrise","sunDrone","sunrise2"], sub:"午前 6 時。夜明けとともに、車体の太陽電池が光を受けはじめる。"},
   {day:2, place:"BARKLY TABLELAND",  km:820,    h:9.3,    beat:3, shots:["slowdust","low","droneTop","slowdust2"], sub:"乾いた高原。路肩の赤い土が、通り過ぎる車ごとに舞い上がる。"},
   {day:2, place:"KARLU KARLU",       km:1087.9, h:16.1,   beat:2, tag:"DEVILS MARBLES", shots:["droneOrbit","tele","hand","droneRise"], sub:"丸い花崗岩が積み重なる聖地。西に傾いた日差しで、岩が赤く染まる。"},
@@ -70,7 +70,7 @@ const Demo={
   if(S.card){ this._c2=setTimeout(()=>{ if(this.on) this.next(); },S.len*1000); return; }   // 文字だけの場面 (始まり・終わり)
   this._c1=setTimeout(()=>{ if(!this.on) return; DemoBeat.prefill(4); this.go(S);   // 作り直しの間 (重い処理で数百 ms 止まる) も音が途切れないよう、先に 4 秒分を予約
    this._c2=setTimeout(()=>{ if(!this.on) return; this.cardOff(); this.caption(S); DemoBeat.level(S.beat); },1900); },700); },
- go(S){ this.S=S; this.fail=0; this.t=0; this.sh=null; this.si=-1; this.seq=S.hv? null : this.plan(S); this.roll=0; this.rateNow=1; this.dust=false; this.windK=S.wind||1; this.dofV=undefined;
+ go(S){ this.S=S; this.fail=0; this.t=0; this.sh=null; this.si=-1; this.seq=S.hv? null : this.plan(S); this.roll=0; this.rateNow=1; this.dust=false; this.windK=S.wind||1; this.dofV=undefined; this.pull=null; this.placed=false;
   if(S.hv){ // ヒドゥンバレー: 予選コースを自動で 1 周 (記録は残さない)
    P.mode="test"; P.testKind="circuit"; startGame(); modalPause=false; show("test-result",false);
    if(typeof HVRec!=="undefined") HVRec.cur=null;
@@ -80,7 +80,7 @@ const Demo={
    const s=this.st; s.hour=S.h; s.passedCP=new Set(RP_CS.filter(q=>q.km<S.km+1).map(q=>q.km)); s.dcDone=true; s.soc=Math.max(s.soc,0.7); };
   document.getElementById("chapter").value="1";
   startGame(); modalPause=false; const es=Engine.st; es.gridStartH=0; es.hour=S.h;
-  if(S.park){ es.v=0; es.throttleSet=0; } else { es.v=S.km<5?13:20; es.throttleSet=0.5; }
+  if(S.park){ es.v=0; es.throttleSet=0; } else { es.v=S.camp? 11 : S.km<5?13:20; es.throttleSet=0.5; }
   if(typeof DrvRec!=="undefined") DrvRec.done=true;   // ドライバー成績に残さない
   View.cam=4; View.rp={i:-1,t:1e9}; },
  card(S){ const c=this.el().querySelector(".dm-card"), set=(a,b,d)=>{ c.querySelector(".c1").textContent=a; c.querySelector(".c2").textContent=b; c.querySelector(".c3").textContent=d; };
@@ -96,7 +96,8 @@ const Demo={
   { const g=this.el().querySelector(".dm-grain"); g.style.backgroundPosition=`${(Math.random()*160)|0}px ${(Math.random()*160)|0}px`; }
   const es=Engine.st, S=this.S; if(!es||!S) return; this.t+=raw;
   if(Test.active) this.driveHV(dtR);
-  else if(S.park||(S.camp&&es.camp)){ es.throttleSet=0; Input.steer=0; }
+  else if(S.park||(S.camp&&es.camp)){ es.throttleSet=0; es.brakePhys=1; Input.steer=0; if(S.park&&!this.placed) this.place(); this.faceSun(raw); }
+  else if(S.camp) this.pullOff(dtR,raw);
   else this.driveRoad(dtR);
   if(!Test.active){ this.shotTick(raw);
    if(es.finished||es.crashed||es.rolledOver||(!S.park&&!S.camp&&(es.stopTimer>0||es.camp))) this.t=Math.max(this.t,this.len(S)); }
@@ -123,7 +124,7 @@ const Demo={
  POOL:["tele","teleLow","low","grass","hand","wheel","tireMacro","drone","droneOrbit","droneTop","droneRise","flyover","oncoming","cockpit","frontTrack","sideTrack","chaseLow","craneUp","panelGlide","dutch","topSpin"],
  PARK:["panelGlide","tireMacro","topSpin","dutch","droneRise","campWide"],   // 止まっている車
  FAM:{tele:"t",teleLow:"t",sunTele:"t",low:"l",grass:"l",grass2:"l",slowdust2:"l",craneUp:"l",hand:"h",dutch:"h",slowdust:"h",chaseLow:"c",frontTrack:"c",sideTrack:"c",wheel:"w",tireMacro:"w",
-  drone:"d",droneOrbit:"d",droneTop:"d",droneRise:"d",flyover:"d",topSpin:"d",sunDrone:"d",campDrone:"d",oncoming:"o",cockpit:"k",cockpitRT:"k",panelGlide:"p",sunrise:"s",sunrise2:"s",campWide:"s"},
+  drone:"d",droneOrbit:"d",droneTop:"d",droneRise:"d",flyover:"d",topSpin:"d",sunDrone:"d",campDrone:"d",oncoming:"o",cockpit:"k",cockpitRT:"k",panelGlide:"p",sunrise:"s",sunrise2:"s",campWide:"s",campPull:"t"},
  plan(S){ const need=Math.ceil(this.len(S)/6)+1, a=(S.shots||[]).slice();
   const b=(S.park||S.camp? this.PARK : this.POOL).filter(k=>!a.includes(k)).sort(()=>Math.random()-0.5), seq=[];
   while(seq.length<need&&(a.length||b.length)){ const src=(seq.length%2===0&&a.length)||!b.length? a : b;
@@ -166,6 +167,7 @@ const Demo={
    case "sunTele": { const ss=Math.min(s+clamp(vv*11,160,360),B); sh.s0=ss; sh.p=at(ss,left(ss)-13,1.4); sh.dur=9; sh.endPass=true; sh.after=0.6; break; }
    case "sunDrone": sh.dur=9; sh.a0=0; break;
    case "campWide": sh.dur=10; break;
+   case "campPull": sh.dur=13; break;   // 道の外の野営地から、寄ってきて止まる車を
    case "campDrone": sh.dur=11; break;
    case "teleLow": { const ss=Math.min(s+clamp(vv*10,160,330),B); sh.s0=ss; sh.p=at(ss,left(ss)-9,0.35); sh.dur=8; sh.endPass=true; sh.after=0.5; break; }   // 地面すれすれの望遠 (陽炎の向こうから)
    case "tireMacro": sh.dur=5; sh.wi=wh.length? Math.floor(Math.random()*wh.length) : -1; break;   // タイヤの寄り
@@ -203,6 +205,9 @@ const Demo={
    case "sunrise2": { pos=car.clone().addScaledVector(sH,-7).addScaledVector(new THREE.Vector3(-sH.z,0,sH.x),-2.5); pos.y+=0.5; look=car.clone(); look.y+=0.6; fov=36; dof={focus:pos.distanceTo(car),k:1}; break; }   // 朝日を受ける車体の寄り
    case "sunTele": { pos=sh.p.clone(); const d=fixedFov(pos,2.6); dof={focus:d,k:0.4}; break; }   // 夕方の低い望遠
    case "sunDrone": case "campDrone": { const a=T*0.06, R=sh.kind==="campDrone"?26:34; pos=car.clone().addScaledVector(sH,-R*Math.cos(a)).addScaledVector(new THREE.Vector3(-sH.z,0,sH.x),R*Math.sin(a)); pos.y+=(sh.kind==="campDrone"?12:8)+T*0.9; fov=40; break; }
+   case "campPull": { if(!sh.p){ const P0=this.pull||{s:V.s+70,lat:-12}; let ds=16, dl=-7; for(const [a,b] of [[18,3.5],[22,3],[15,4],[26,3.5],[18,-7],[24,-6]]){ const [x,z]=this.xz(P0.s+a,P0.lat+b); if(this.clearAt(x,z,2.5)){ ds=a; dl=b; break; } }   // 目の前に木・柱が来ない場所
+    const [x,z]=this.xz(P0.s+ds,P0.lat+dl), q=typeof Scenery!=="undefined"? Scenery.at(V,P0.s+ds,P0.lat+dl) : null; sh.p=new THREE.Vector3(x,(q&&q.y!=null? q.y : V.roadPoint(P0.s).y)+1.5,z); }
+    pos=sh.p.clone(); const d=pos.distanceTo(car); fov=clamp(2*Math.atan(4.2/Math.max(d,2))*180/Math.PI,16,50); dof={focus:d,k:0.6}; break; }
    case "campWide": { if(!sh.p){ sh.p=car.clone().addScaledVector(r,-14).addScaledVector(f,12); sh.p.y+=3.2; } pos=sh.p.clone(); fov=44; break; }
    case "teleLow": { pos=sh.p.clone(); const d=fixedFov(pos,2.4); dof={focus:d,k:0.5}; break; }
    case "tireMacro": { const w=sh.wi>=0&&wh[sh.wi]; const wp=w? w.g.getWorldPosition(new THREE.Vector3()) : car.clone().addScaledVector(r,sh.sd*0.7).addScaledVector(f,-1.3);
@@ -227,7 +232,7 @@ const Demo={
   switch(sh.kind){
    case "hand": case "slowdust": pa=0.04; la=0.009; fa=1; break;
    case "grass": case "grass2": case "low": case "slowdust2": pa=0.008; la=0.004; fa=0.8; break;
-   case "tele": case "sunTele": pa=0; la=0.0012; fa=0.7; break;   // 望遠の三脚: わずかな揺らぎ
+   case "tele": case "sunTele": case "campPull": pa=0; la=0.0012; fa=0.7; break;   // 望遠の三脚: わずかな揺らぎ
    case "cockpit": case "cockpitRT": { const v=Math.max(Engine.st.v,0); pa=0.004+0.012*clamp(v/25,0,1.3); la=0.004+0.006*clamp(v/25,0,1.3); fa=9; break; }
    case "oncoming": pa=0.012; la=0.004; fa=5; break;
    case "wheel": case "tireMacro": pa=0.006; la=0.003; fa=8; break;
@@ -246,6 +251,36 @@ const Demo={
  /* 舵: 先の点を狙う (追従)。曲がる強さ = 2 sin(向きのずれ) / 先までの距離。それを出すのに要る舵を、その速さでの最大の曲がり方から逆に求める */
  steerTo(x,z,h,tx,tz,v,yawFull){ const dx=tx-x, dz=tz-z, L=Math.hypot(dx,dz)||1, a=Math.atan2(Math.sin(Math.atan2(dx,-dz)-h),Math.cos(Math.atan2(dx,-dz)-h));
   const yaw=v*2*Math.sin(a)/L; return clamp(yaw/Math.max(yawFull,1e-3),-1,1); },
+ /* ---- 野営: 道の外に出て止まり、傾けた太陽電池 (車の右側へ傾く) を太陽へ向ける。夕方は西、朝は東なので車の向きは逆になる ---- */
+ clearAt(x,z,r){ if(typeof Collide==="undefined") return true; const C=Collide, CS=C.CS;
+  for(let i=Math.floor((x-r)/CS);i<=Math.floor((x+r)/CS);i++) for(let j=Math.floor((z-r)/CS);j<=Math.floor((z+r)/CS);j++){ const a=C.grid.get(C.key(i,j)); if(!a) continue;
+   for(const it of a) if(it.w===C.world&&!it.soft&&C.contact(x,z,r,it)) return false; }
+  return true; },
+ offLat(ss){ return -((View.roadPoint(ss).L)||5)-7; },   // 止める位置: 道の左の端から 7 m 外
+ xz(ss,lat){ const q=View.roadPoint(clamp(ss,0,View.road.builtS-1)); return [q.x+Math.cos(q.h)*lat,q.z+Math.sin(q.h)*lat]; },
+ /* 止める場所を探す: 止める位置のまわり 4 m と、そこまで寄せる道すじに障害物 (木・柵・標識) がないこと */
+ spot(s0,s1,from){ const V=View, B=V.road.builtS-40;
+  for(let ss=s0;ss<=Math.min(s1,B);ss+=5){ const lt=this.offLat(ss), [x,z]=this.xz(ss,lt); if(!this.clearAt(x,z,4)) continue;
+   let ok=true; if(from!=null) for(let q=ss-50;q<ss&&ok;q+=3){ const k=clamp((q-(ss-50))/38,0,1), l=lerp(from,lt,k*k*(3-2*k)), [a,b]=this.xz(q,l); if(Math.abs(l)>(V.roadPoint(q).L||5)-0.5&&!this.clearAt(a,b,1.8)) ok=false; }
+   if(ok) return {s:ss,lat:lt}; }
+  return null; },
+ pullOff(dtR,raw){ const es=Engine.st, V=View; if(!V.road||V.cx===undefined) return;
+  if(!this.pull){ this.pull=this.spot(V.s+65,V.s+260,V.lateral)||{s:V.s+70,lat:this.offLat(V.s+70)}; this.pull.t=0; }
+  const P0=this.pull; P0.t+=raw; if(es.hour>16.998) es.hour=16.998;   // 寄せ終わるまで 17 時の野営を待つ
+  const v=Math.max(es.v,1), look=clamp(v*1.6,7,18), sa=P0.s-50, ss=Math.min(V.s+look,P0.s+20), k=clamp((ss-sa)/38,0,1), lat=lerp(-2.4,P0.lat,k*k*(3-2*k)), [tx,tz]=this.xz(ss,lat);
+  const yawFull=(typeof steerFullAccel==="function"? steerFullAccel(v) : v*clamp(6.5/Math.max(v,4),0.12,1))/v;
+  Input.steer=this.steerTo(V.cx,V.cz,V.ch,tx,tz,v,yawFull);
+  const d=P0.s-V.s; this.speed(es,es.v,d<0.5? 0 : Math.min(11,Math.sqrt(2*1.1*d)));
+  if(d<0.5) es.throttleSet=0;
+  if((es.v<0.15&&d<4)||P0.t>18) es.hour=17;   // 止まったら野営へ (17 時)
+ },
+ /* 朝の場面: 前の晩の野営地 (道の外) に、太陽へ向けて置いておく */
+ place(){ const V=View; if(!V.road||V.cx===undefined||!V.sun) return; this.placed=true;
+  const sp=this.spot(V.s,V.s+120,null)||{s:V.s+10,lat:this.offLat(V.s+10)}, [x,z]=this.xz(sp.s,sp.lat);
+  V.cx=x; V.cz=z; V.lateral=sp.lat; V.ch=this.sunH(); },
+ sunH(){ const V=View, d=V.sun.position.clone().sub(V.car.position); return Math.atan2(d.z,d.x); },   // 車の右 (cos h, sin h) を太陽の方角へ
+ faceSun(raw){ const V=View; if(!V.sun||!V.car||V.ch===undefined) return; const dh=Math.atan2(Math.sin(this.sunH()-V.ch),Math.cos(this.sunH()-V.ch));
+  V.ch+= this.S&&this.S.park&&this.t<1.5? dh : clamp(dh,-0.3*raw,0.3*raw); },   // 朝はもう向けてある   // ゆっくり押して向きを変える
  driveRoad(dtR){ const es=Engine.st, V=View, v=Math.max(es.v,1); if(!V.road||V.cx===undefined) return;
   const look=clamp(v*1.1,7,30), p=V.roadPoint(Math.min(V.s+look,V.road.builtS-1)), lat=-2.4, tx=p.x+Math.cos(p.h)*lat, tz=p.z+Math.sin(p.h)*lat;
   const yawFull=(typeof steerFullAccel==="function"? steerFullAccel(v) : v*clamp(6.5/Math.max(v,4),0.12,1))/v;

@@ -140,7 +140,7 @@ const Atmos={
   ATM_U.atmA.w=0; ATM_U.atmB.w=0;
   if(view.skyDome&&view.skyDome.material.uniforms.uPhys) view.skyDome.material.uniforms.uPhys.value=this.on?1:0;
   if(!this.on) return;
-  const R=GFX.cur().far;
+  const R=Math.min(GFX.cur().far,view.camera&&view.camera.far||1e9);   // カメラの描画距離の内側に (画質を自動で下げ戻したときに空の球が外に出ると、中央が円く欠ける)
   this.su=this.skyUniforms(); this.sky=new THREE.Mesh(new THREE.SphereGeometry(R*0.93,48,24),this.skyMat(this.su));
   this.sky.frustumCulled=false; this.sky.renderOrder=-3; view.scene.add(this.sky);
   this.cu={uSun:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color()},uAmb:{value:new THREE.Color()},uCover:{value:0},uRain:{value:0},uFog:this.su.uFog,
