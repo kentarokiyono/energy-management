@@ -1,0 +1,9 @@
+assets/tex/ の写真テクスチャ (地面・路面) は Poly Haven (https://polyhaven.com) のもの。
+ライセンス: CC0 1.0 (パブリックドメイン) https://creativecommons.org/publicdomain/zero/1.0/
+  ground-laterite.jpg  Red Laterite Soil Stones (Amal Kumar)
+  ground-dry.jpg       Dry Ground Rocks
+  asphalt.jpg          Clean Asphalt
+1024×1024 に縮小・JPEG で再圧縮して使用。
+  ground-laterite-n.jpg / ground-dry-n.jpg  上の 2 つの法線マップ
+  rock-frac.jpg, rock-frac-n.jpg  Marble Rock 03 (角ばった岩)
+  rock-gran.jpg, rock-gran-n.jpg  Rock 2 (丸い花崗岩)

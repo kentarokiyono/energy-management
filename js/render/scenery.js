@@ -458,11 +458,22 @@ rural(ctx){
    }
   }
  }
+ // 道ばたの小石・岩 (画質「標準」以上): 路肩の外 1.5〜35 m に、土地の石の多さ (biome の stone・岩の植生) に応じて。
+ // 専用の乱数 (区間の位置から決まる) を使い、ほかの景色の並びは変えない
+ if(PHOTO.use()){ let sd=(Math.floor(s0)*2654435761+97)>>>0; const R=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
+  for(const side of [-1,1]){ const n=Math.round((s1-s0)/2.5);
+   for(let i=0;i<n;i++){ const s=s0+R()*(s1-s0), km=this.kmOfS(view,s), b=biomeAt(km), dens=Math.min(1,b.stone*1.2+(this.floraWeights(km).rock||0)*0.8)*(b.urban?0:1);
+    const u=R(), off=side*(SH+1.2+Math.pow(R(),2.2)*33.8), big=R(), h=R(); if(u>dens) continue;
+    const q=this.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)||this.salt(km,off)) continue;
+    const r= big<0.12? 0.5+0.6*h : 0.16+0.3*h;   // ほとんどは小石、ときどき 1 m 前後の岩
+    PR.stone(bs,q.x,q.y-0.03,q.z,r,b.stone>0.5?0x4a2a1c:0x8b4426,h); } } }
  // ガイドポスト (20m毎・左=赤/右=白 反射板)
  const g0=Math.ceil(s0/20)*20;
  for(let s=g0;s<s1;s+=20) for(const sd of [-1,1]){
   if(this.brNear(view,s,0,sd)) continue;
-  const q=this.at(view,s,sd*(W+2.3)); if(!this.roadClear(view,q.x,q.z,s)) continue; PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0);
+  const q=this.at(view,s,sd*(W+2.3)); if(!this.roadClear(view,q.x,q.z,s)) continue;
+  if(typeof Crash!=="undefined"&&typeof Collide!=="undefined"&&Collide.owner!=null){ const pt=Crash.part(bs,"solidB",bn=>PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0,bn)); Crash.regPost(ctx.grp,q.x,q.y+0.03,q.z,[pt],Collide.circle(q.x,q.z,0.09,"solid")); }   // 当たると折れて飛ぶ (止まらない・罰なし)
+  else PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0);
  }
  // 牧場の境界フェンス (農地は常時/内陸は時々)
  const w=this.floraWeights(this.kmOfS(view,(s0+s1)/2));
@@ -682,6 +693,7 @@ signMesh(ctx,q,kind,text,w,h,postH,off){
  if(kind!=="banner"&&this._guard&&this.surfHit(this._guard,q.x,q.z,0.4)) return;   // 先に通った/後で通る区間の路面の上
  const ry=-q.h;
  const posts= w>2.2? [-w*0.35,w*0.35] : [0];
+ if(kind!=="banner"){ this._signPlate(ctx,q,kind,text,w,h,postH,ry,posts); return; }
  for(const px of posts) bs.get("solid").add(tpl("box"),M4(q.x+q.nx*px,q.y,q.z+q.nz*px,0.08,postH,0.08,ry),linCol(0x9a9da0));
  if(typeof Collide!=="undefined"&&Collide.owner!=null&&kind!=="banner") for(const px of posts) Collide.circle(q.x+q.nx*px,q.z+q.nz*px,0.12,"solid");
  if(!this._signMats) this._signMats=new Map();
@@ -694,6 +706,30 @@ signMesh(ctx,q,kind,text,w,h,postH,off){
   bs.get("solid").add(tpl("box"),M4(q.x+bx,y0,q.z+bz,w,h,0.018,ry),linCol(0x8d9093));
   for(const t of [0.22,0.78]) bs.get("solid").add(tpl("box"),M4(q.x+bx*2.6,y0+h*t-0.03,q.z+bz*2.6,w*0.92,0.06,0.03,ry),linCol(0x6f7275)); }
  ctx.signs.push(m);
+},
+/* 標識板: 外形どおりに切り抜いた表 (汚れ・日焼け入り) と同じ形の灰色の裏、亜鉛めっきの丸柱を板の後ろに通し、横の金具で留める */
+_signPlate(ctx,q,kind,text,w,h,postH,ry,posts){
+ const bx=-Math.sin(ry), bz=-Math.cos(ry), yc=q.y+postH+h/2-0.1, brk=typeof Crash!=="undefined"&&ctx.grp;
+ const B=ctx.bs, bs={get:(n)=>B.get(brk&&n==="solid"?"solidB":n)}, a0=brk? B.get("solidB").p.length/3 : 0;   // 柱・金具は壊れる物の束へ (倒れるとき抜き出す)
+ const top=kind==="warn"? yc+h*0.32 : yc+h*0.4, cols=[];
+ for(const px of posts){ const x=q.x+q.nx*px+bx*0.055, z=q.z+q.nz*px+bz*0.055;
+  bs.get("solid").add(tpl("cyl8"),M4(x,q.y,z,0.038,top-q.y,0.038,ry),linCol(0xa3a8ab));
+  bs.get("solid").add(tpl("cyl8"),M4(x,top,z,0.042,0.02,0.042,ry),linCol(0x8a8f92)); }
+ if(typeof Collide!=="undefined"&&Collide.owner!=null) for(const px of posts) cols.push(Collide.circle(q.x+q.nx*px,q.z+q.nz*px,0.12,"solid"));
+ const rails= kind==="warn"? [[0.36,0.42],[0.64,0.42]] : [[0.22,0.92],[0.78,0.92]];
+ for(const [t,f] of rails) bs.get("solid").add(tpl("box"),M4(q.x+bx*0.03,yc-h/2+h*t-0.03,q.z+bz*0.03,w*f,0.06,0.025,ry),linCol(0x9a9fa2));
+ if(!this._signMats) this._signMats=new Map();
+ const key=kind+"|"+text+"|w|"+(w/h).toFixed(2); let mat=this._signMats.get(key);
+ if(!mat){ const map=signTex(kind,text,true,w/h);
+  mat=PHOTO.use()? new THREE.MeshStandardMaterial({map,alphaTest:0.5,roughness:0.42,metalness:0.0}) : new THREE.MeshLambertMaterial({map,alphaTest:0.5});
+  this._signMats.set(key,mat); }
+ const bk="back|"+kind+"|"+(w/h).toFixed(1); let bm=this._signMats.get(bk);
+ if(!bm){ bm=new THREE.MeshLambertMaterial({map:signBackTex(kind,w/h),alphaTest:0.5}); this._signMats.set(bk,bm); }
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);
+ m.scale.set(w,h,1); m.position.set(q.x,yc,q.z); m.rotation.y=ry; m.castShadow=true;
+ const b=new THREE.Mesh(m.geometry,bm); b.scale.set(w,h,1); b.position.set(q.x+bx*0.012,yc,q.z+bz*0.012); b.rotation.y=ry+Math.PI; b.castShadow=true;
+ ctx.signs.push(m,b);
+ if(brk&&cols.length) Crash.regSign(ctx.grp,q.x,q.y,q.z,ry,top-q.y,[m,b],[{bt:B.get("solidB"),a:a0,b:B.get("solidB").p.length/3}],cols);
 },
 roadSigns(ctx){
  const {view,kmA,kmB}=ctx, W=view.ROAD_W;

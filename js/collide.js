@@ -20,6 +20,16 @@ seg(ax,az,bx,bz,r=0.15,kind="wall"){ if(!Number.isFinite(ax+az+bx+bz)) return nu
 polyline(pts,r=0.15,kind="wall"){ for(let i=0;i<pts.length-1;i++) this.seg(pts[i].x,pts[i].z,pts[i+1].x,pts[i+1].z,r,kind); },
 /* 回転箱: 中心 (x,z)、向き h (前方 = (sin h, -cos h))、長さ L (前後)・幅 W */
 box(x,z,h,L,W,kind="solid"){ if(!Number.isFinite(x+z+h)) return null; const R=Math.hypot(L,W)/2; return this._put({t:2,x,z,h,L,W,kind,minx:x-R,maxx:x+R,minz:z-R,maxz:z+R}); },
+removeItem(it){ if(!it||!it.cells) return; const [x0,x1,z0,z1]=it.cells; for(let i=x0;i<=x1;i++) for(let j=z0;j<=z1;j++){ const k=this.key(i,j), a=this.grid.get(k); if(!a) continue; const p=a.indexOf(it); if(p>=0) a.splice(p,1); if(!a.length) this.grid.delete(k); } },
+/* 柔らかい物 (soft: 樹脂のガイドポストなど): 止めずに倒すだけ。重なった物を softHits に集めて当たり判定から外す */
+softScan(x,z,h,L,W){
+ const cs=this.carCircles(x,z,h,L,W), R=L/2+1, CS=this.CS;
+ for(let i=Math.floor((x-R)/CS);i<=Math.floor((x+R)/CS);i++) for(let j=Math.floor((z-R)/CS);j<=Math.floor((z+R)/CS);j++){
+  const a=this.grid.get(this.key(i,j)); if(!a) continue;
+  for(let n=a.length-1;n>=0;n--){ const it=a[n]; if(!it.soft||it.w!==this.world) continue;
+   for(const [cx,cz,r] of cs) if(this.contact(cx,cz,r,it)){ this.removeItem(it); this.softHits.push(it); break; } } }
+},
+softHits:[],
 removeOwner(o){ const l=this.owners.get(o); if(!l) return; this.owners.delete(o);
  for(const it of l){ const [x0,x1,z0,z1]=it.cells; for(let i=x0;i<=x1;i++) for(let j=z0;j<=z1;j++){ const k=this.key(i,j), a=this.grid.get(k); if(!a) continue; const p=a.indexOf(it); if(p>=0) a.splice(p,1); if(!a.length) this.grid.delete(k); } } },
 clear(world="race"){ for(const o of [...this.owners.keys()]){ const l=this.owners.get(o); if(l.length&&l[0].w===world) this.removeOwner(o); } },
@@ -50,17 +60,18 @@ contact(cx,cz,r,it){
 /* 自車 (中心 x,z・向き h・寸法 L,W) と静的障害物 + 動く障害物 dyn[] の最も深い接触 */
 test(x,z,h,L,W,dyn){
  const cs=this.carCircles(x,z,h,L,W); let best=null;
- const consider=(it)=>{ for(const [cx,cz,r] of cs){ const c=this.contact(cx,cz,r,it); if(c&&(!best||c.pen>best.pen)){ best=c; best.it=it; } } };
+ const consider=(it)=>{ for(const [cx,cz,r] of cs){ const c=this.contact(cx,cz,r,it); if(c&&(!best||c.pen>best.pen)){ best=c; best.it=it; best.px=cx-c.nx*r; best.pz=cz-c.nz*r; } } };   // px,pz: 車体側の当たった点 (見た目用)
  const R=L/2+1, CS=this.CS, seen=new Set();
  for(let i=Math.floor((x-R)/CS);i<=Math.floor((x+R)/CS);i++) for(let j=Math.floor((z-R)/CS);j<=Math.floor((z+R)/CS);j++){
-  const a=this.grid.get(this.key(i,j)); if(!a) continue; for(const it of a){ if(seen.has(it)||it.w!==this.world) continue; seen.add(it); consider(it); } }
+  const a=this.grid.get(this.key(i,j)); if(!a) continue; for(const it of a){ if(seen.has(it)||it.w!==this.world||it.soft) continue; seen.add(it); consider(it); } }
  for(const it of dyn||[]) consider(it);
  return best;
 },
 /* 移動の途中も調べる (速いときに細い柱をすり抜けないよう 0.4 m ごと): (x0,z0) → st.x,st.z */
 sweep(x0,z0,st,L,W,dyn){
  const dx=st.x-x0, dz=st.z-z0, d=Math.hypot(dx,dz), n=Math.min(40,Math.max(1,Math.ceil(d/0.4)));
- for(let k=1;k<=n;k++){ const t=k/n, q={x:x0+dx*t,z:z0+dz*t,h:st.h,v:st.v}; const hit=this.resolve(q,L,W,dyn);
+ this.softHits=[];
+ for(let k=1;k<=n;k++){ const t=k/n, q={x:x0+dx*t,z:z0+dz*t,h:st.h,v:st.v}; this.softScan(q.x,q.z,q.h,L,W); const hit=this.resolve(q,L,W,dyn);
   if(hit){ st.x=q.x; st.z=q.z; st.v=q.v; return hit; } }
  return null;
 },
@@ -80,7 +91,7 @@ resolve(st,L,W,dyn){
  if(level==="touch") st.v*=0.97;
  else if(level==="light") st.v=Math.max(0,st.v*Math.abs(along)*0.5);
  else st.v=0;
- return {level,kind,vn,it:c.it};
+ return {level,kind,vn,it:c.it,nx:c.nx,nz:c.nz,px:c.px,pz:c.pz};
 },
 };
 /* 自車の寸法 [長さ, 幅] (実車諸元があればその値) */

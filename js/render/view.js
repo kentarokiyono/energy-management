@@ -122,6 +122,7 @@ replayCam(dtR,vv,hCar){ const R=this.rp||(this.rp={i:-1,t:1e9}), car=this.car.po
  const a=R.t*0.12*R.sd, p=car.clone().addScaledVector(f,-26*Math.cos(a)).addScaledVector(r,26*Math.sin(a)+R.sd*6); p.y+=17; return {pos:p,look,fov:30}; },   // heli
 buildCar(){
 if(this.car) this.scene.remove(this.car);
+if(typeof Crash!=="undefined") Crash.clear();
 const m=this.buildCarModelImpl();
 this.car=m.group; this.carBody=m.body; this.canopyMesh=m.canopy; if(typeof Cockpit!=="undefined") Cockpit.attachRearView(this);
 this.scene.add(this.car);
@@ -149,7 +150,7 @@ if(P.shape==="wadai"){
 // YATA(61) — 車両諸元 (非公開ファイル) があれば実車の形
 const SB=VEH.active?VEH.spec.body:(typeof YATA_PUBLIC_BODY!=="undefined"?YATA_PUBLIC_BODY:null);   // 実車の値が無い端末は公開用の形 (2 cm 単位に丸めた値)
 const Y=buildYATA(SB); this.cockOpening=Y.opening; g.userData.yMesh=Y.mesh? Y : null; g.userData.hatches=Y.group.userData.hatches||null;   // メンテナンスハッチ
-body.add(Y.group);
+body.add(Y.group); g.userData.shell=Y.group;   // 外板 (衝突のへこみ・割れを付ける所)
 if(Y.canopy) canopyWindow(Y.canopy);
 g.userData.canopy=Y.canopy; g.userData.upperTilt=Y.tilt;
 // 車輪 (諸元にある場合): [x, z(車体中心基準, 前方 -), 半径, 幅]
@@ -934,7 +935,7 @@ resetRoad(){
  for(const [,e] of this.lmMap) this.scene.remove(e.mesh); this.lmMap.clear();
  this.ensureRoad(this.s+1500); Horizon.lastKm=-1e9;
  const p=this.roadPoint(this.s);
- this.cx=p.x+Math.cos(p.h)*this.lateral; this.cz=p.z+Math.sin(p.h)*this.lateral; this.ch=p.h; this.tire=null; this.susp=null; this._gt=null; if(typeof Skid!=="undefined"){ Skid.clear(); Ruts.clear(); } if(typeof WetTrk!=="undefined") WetTrk.clear(); this.sink=0; this.pushOn=false; this.stuckT=0; this.soilA=0; this.tipA=0; this.tipW=0; this.iProj=Math.floor(this.s/this.SEG);
+ this.cx=p.x+Math.cos(p.h)*this.lateral; this.cz=p.z+Math.sin(p.h)*this.lateral; this.ch=p.h; this.tire=null; this.susp=null; this._gt=null; if(typeof Skid!=="undefined"){ Skid.clear(); Ruts.clear(); } if(typeof Crash!=="undefined") Crash.clear(); if(typeof WetTrk!=="undefined") WetTrk.clear(); this.sink=0; this.pushOn=false; this.stuckT=0; this.soilA=0; this.tipA=0; this.tipW=0; this.iProj=Math.floor(this.s/this.SEG);
  this.onBranch=null;
 },
 /* 本線への射影 (直前インデックス近傍のみ探索: 折り返しで反対側に飛ばない) */
@@ -1101,8 +1102,11 @@ if(P.mode==="race"&&!P.event&&!es.crashed&&!es.camp){
 // 当たり判定 (レースモード): 沿道の固定物・壁・他の車両・人
 if(P.mode==="race"&&typeof Collide!=="undefined"&&Collide.enabled&&!es.fire&&!(typeof Crew!=="undefined"&&Crew.busy()&&Crew.phase==="outside")){
  const st={x:this.cx,z:this.cz,h:this.ch,v:es.v*gearDir()}, [L,W]=carDims();
- const hit=Collide.sweep(cx0,cz0,st,L,W,this.dynColliders(es));
- if(hit){ this.cx=st.x; this.cz=st.z; es.v=Math.abs(st.v); Engine.collision(hit); if(this.tire){ this.tire.vy*=0.2; this.tire.r*=0.3; } }
+ const v0=Math.abs(es.v), hit=Collide.sweep(cx0,cz0,st,L,W,this.dynColliders(es)), cy=this.car? this.car.position.y : 0;
+ if(Collide.softHits.length&&typeof Crash!=="undefined") Crash.onSoft(Collide.softHits,{x:st.x,z:st.z,h:this.ch,v:v0,y:cy});   // ガイドポストなど: 折れて飛ぶだけ
+ if(hit){ this.cx=st.x; this.cz=st.z; es.v=Math.abs(st.v); Engine.collision(hit); if(this.tire){ this.tire.vy*=0.2; this.tire.r*=0.3; }
+  if(typeof Crash!=="undefined"&&hit.level!=="touch") Crash.onHit(hit,{x:st.x,z:st.z,h:this.ch,v:v0,y:cy,view:this}); }
+ if(typeof Crash!=="undefined"&&Crash.slide) Crash.slideStep(this,dtR);   // 大破: 弾かれて回り、滑って止まる (見た目だけ)
 }
 const sPrev=this.s;
 const pr=this.project(this.cx,this.cz);
@@ -1300,7 +1304,8 @@ this.hemiLight.color.copy(top).lerp(hor,0.35).lerp(_WHITE,0.45);
 EnvLight.update(this.renderer,this.scene,top,hor,new THREE.Color(biomeAt(es.km).soil),this.sun.position.clone().sub(this.car.position).normalize(),clamp(Math.sin(alt)*1.3,0,1)*(1-0.8*WX),this.sunLight.color);
 this.updateEnvironment(es,pHere,alt,hor);
 if(typeof Grass!=="undefined") Grass.update(this,es,dtR);   // 近くの草 (js/render/grass.js)
-if(typeof Rain!=="undefined") Rain.update(this,es,dtR);   // 雨 (雨筋・しぶき・濡れた路面・視界・音・雷)
+if(typeof Rain!=="undefined") Rain.update(this,es,dtR);
+if(typeof Crash!=="undefined") Crash.update(this,dtR);   // 衝突の見た目 (倒れる標識・破片・土煙・火花)   // 雨 (雨筋・しぶき・濡れた路面・視界・音・雷)
 if(typeof Atmos!=="undefined"){ Atmos.post(this,es,dtR); Spray.update(this,es,dtR); CarWet.update(this,es,dtR); }   // 雲・雲の影・霧の色、水しぶき・砂ぼこり、濡れた車体
 this.updateLandmarks(es);
 this.updateRoadTrains(es,dtR);
@@ -1392,7 +1397,7 @@ updateEnvironment(es,pHere,alt,hor){
  const heat=clamp(((es.Tamb||25)-22)/12,0,1)*clamp((alt-0.35)/0.4,0,1)*(1-0.85*(this.wxMix||0));
  const t=performance.now()/1000;
  { const sd=this.sun.position.clone().sub(this.car.position).normalize(), sc=this.sunLight.color.clone().multiplyScalar(this.sunLight.intensity*(sd.y>0?1:0));
-  SceneMats.eachRoad(u=>{ u.uMirage.value=heat*(bio.urban?0.3:1); u.uSkyCol.value.copy(hor).multiplyScalar(1.05); u.uTime.value=t; u.uSunDir.value.copy(sd); u.uSunCol.value.copy(sc); }); }
+  SceneMats.eachRoad(u=>{ u.uMirage.value=heat*(bio.urban?0.3:1); u.uSkyCol.value.copy(hor).multiplyScalar(1.05); u.uTime.value=t; u.uSunDir.value.copy(sd); u.uSunCol.value.copy(sc); }); if(typeof PHOTO!=="undefined") PHOTO.sun.value.copy(sd); }
  Horizon.update(this,es);
 },
 updateLandmarks(es){

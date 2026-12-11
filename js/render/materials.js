@@ -8,6 +8,17 @@ if(srgb) t.encoding=THREE.sRGBEncoding;
 return t;
 }
 const TEX={};
+/* 写真の地面・路面 (Poly Haven, CC0。assets/tex)。画質「標準」以上。読み込み終わるまでは手続きの模様だけ (on=0)
+ 使い方: 写真の色 ÷ 写真全体の平均色 を元の色に掛ける (場所ごとの土の色は今まで通り、細かい粒・石・ひびだけ写真から) */
+const PHOTO={sun:{value:new THREE.Vector3(0,1,0)}, _sets:[],   // sun: 太陽の向き (View が毎フレーム更新)
+ use(){ return typeof GFX==="undefined"||GFX.key()!=="low"; },
+ tex(name){ const k="ph_"+name; if(TEX[k]) return TEX[k];
+  const t=new THREE.TextureLoader().load("assets/tex/"+name+".jpg?v=2",()=>{ t._ok=true; PHOTO._chk(); });
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; return TEX[k]=t; },
+ /* 一緒に使う写真の組。全部読めたら on=1 (シェーダーはそれまで写真を使わない) */
+ set(names){ const key="set_"+names.join(","); if(TEX[key]) return TEX[key]; const s={on:{value:0},t:names.map(n=>this.tex(n))}; this._sets.push(s); this._chk(); return TEX[key]=s; },
+ _chk(){ for(const s of this._sets) if(!s.on.value&&s.t.every(t=>t._ok)) s.on.value=1; },
+ ready(){ return this._sets.every(s=>s.on.value>0); }};
 /* 色調 (全画質): ACES の後に、暗い所を少し青く・明るい所を少し暖かく、明暗をわずかに締めて、鮮やかさを少し上げる (乾いた強い日差しの感じ) */
 THREE.ShaderChunk.tonemapping_pars_fragment=THREE.ShaderChunk.tonemapping_pars_fragment
  .replace(/vec3 ACESFilmicToneMapping\( vec3 color \) \{/,`vec3 gradeCol(vec3 c){
@@ -173,35 +184,83 @@ c.fillStyle="#7a5a3a"; c.fillRect(110,60,36,H-64);
 TEX.shop=_tex(cv); return TEX.shop;
 }
 /* ---- 標識(キャンバス文字) ---- */
-const SIGN_CACHE=new Map();
-function signTex(kind,text){
-const key=kind+"|"+text; if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
-let W=512,H=256; if(kind==="speed"){W=256;H=320;} if(kind==="banner"){W=512;H=160;} if(kind==="warn"){W=256;H=256;} if(kind==="giveway"){W=256;H=230;}
-const [cv,c]=_cv(W,H);
-const rr=(x,y,w,h,r)=>{ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); };
+const SIGN_CACHE=new Map(), SIGN_META=new Map();
+function _signWH(kind){ let W=512,H=256; if(kind==="speed"){W=256;H=320;} if(kind==="banner"){W=512;H=160;} if(kind==="warn"){W=256;H=256;} if(kind==="giveway"){W=256;H=230;} return [W,H]; }
+function _rr(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+/* 標識板の外形 (表・裏の切り抜き用) */
+function _signShape(c,kind,W,H){
+ if(kind==="warn"){ c.save(); c.translate(W/2,H/2); c.rotate(Math.PI/4); _rr(c,-86,-86,172,172,14); c.restore(); }
+ else if(kind==="giveway"){ c.beginPath(); c.moveTo(8,14); c.lineTo(W-8,14); c.lineTo(W/2,H-8); c.closePath(); }
+ else if(kind==="banner"){ c.beginPath(); c.rect(0,0,W,H); }
+ else _rr(c,0,0,W,H,kind==="speed"?18:26);
+}
+/* 汚れ・日焼け (板の上だけ): 下ほど赤土のほこり、細かい点、雨だれの筋、ときどき弾痕 (奥地の標識によくある) */
+function _signWear(c,W,H,key,back){
+ let sd=7; for(let i=0;i<key.length;i++) sd=(sd*31+key.charCodeAt(i))>>>0;
+ const R=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
+ c.save(); c.globalCompositeOperation="source-atop";
+ c.fillStyle=`rgba(255,246,228,${0.05+0.07*R()})`; c.fillRect(0,0,W,H);
+ const g=c.createLinearGradient(0,H*0.45,0,H); g.addColorStop(0,"rgba(160,80,40,0)"); g.addColorStop(1,`rgba(150,72,34,${(back?0.1:0.2)+0.12*R()})`); c.fillStyle=g; c.fillRect(0,0,W,H);
+ for(let i=0;i<14;i++){ const x=R()*W, w=1+R()*3, l=H*(0.15+0.5*R()); const gs=c.createLinearGradient(0,0,0,l); gs.addColorStop(0,"rgba(110,80,55,0.10)"); gs.addColorStop(1,"rgba(110,80,55,0)"); c.fillStyle=gs; c.fillRect(x,0,w,l); }
+ for(let i=0;i<900;i++){ const x=R()*W, y=Math.pow(R(),0.7)*H, r=0.4+R()*1.1; c.fillStyle=R()<0.75?`rgba(120,62,30,${0.08+0.22*R()})`:`rgba(255,255,255,${0.06+0.1*R()})`; c.fillRect(x,y,r,r); }
+ for(let i=0;i<5;i++){ const x=R()*W, y=R()*H, a=R()*6.28, l=8+R()*30; c.strokeStyle=`rgba(255,255,255,${0.08+0.1*R()})`; c.lineWidth=0.8; c.beginPath(); c.moveTo(x,y); c.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l); c.stroke(); }
+ if(!back&&/^warn\|/.test(key)&&R()<0.4){ const n=1+Math.floor(R()*4);
+  for(let i=0;i<n;i++){ const x=W*(0.3+0.4*R()), y=H*(0.3+0.4*R());
+   c.fillStyle="rgba(190,192,195,0.95)"; c.beginPath(); c.arc(x,y,4.2+R()*1.5,0,7); c.fill();
+   c.fillStyle="#1a1a1a"; c.beginPath(); c.arc(x,y,2.2,0,7); c.fill(); } }
+ c.restore();
+}
+/* 標識の裏 (灰色のアルミ板・外形は表と同じ) */
+function signBackTex(kind,aspect){
+ const A=(kind==="green"||kind==="blue"||kind==="brown")&&aspect? Math.round(Math.min(5,Math.max(1,aspect))*4)/4 : 0;
+ const key="back|"+kind+(A?"|"+A:""); if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
+ let [W,H]=_signWH(kind); if(A) W=Math.round(H*A); const [cv,c]=_cv(W,H);
+ _signShape(c,kind,W,H); c.fillStyle="#b4b8bb"; c.fill();
+ c.save(); c.globalCompositeOperation="source-atop"; for(let y=0;y<H;y+=2){ c.fillStyle=`rgba(${y%6?255:0},${y%6?255:0},${y%6?255:0},0.04)`; c.fillRect(0,y,W,1); } c.restore();
+ _signWear(c,W,H,key,true);
+ const t=_tex(cv,true,8); SIGN_CACHE.set(key,t); return t;
+}
+/* 道路標識の字: Overpass (Highway Gothic 系。豪州 AS 1744 の字に近い)。読み込めたら、それまでに描いた標識を描き直す */
+const SIGN_FONT=(()=>{ if(typeof FontFace==="undefined"||typeof document==="undefined") return null;
+ const f=new FontFace("SignAU","url(assets/fonts/overpass-latin-700-normal.woff2)",{weight:"700"});
+ f.load().then(ff=>{ document.fonts.add(ff);
+  for(const [k,m] of [...SIGN_META]){ const t=SIGN_CACHE.get(k); if(!t) continue;
+   SIGN_CACHE.delete(k); const n=signTex(m[0],m[1],true,m[2]); SIGN_CACHE.set(k,t); t.image=n.image; t.needsUpdate=true; n.dispose(); } }).catch(()=>{});
+ return f; })();
+function signTex(kind,text,wear,aspect){
+const guide=kind==="green"||kind==="blue"||kind==="brown", A=wear&&guide&&aspect? Math.round(Math.min(5,Math.max(1,aspect))*20)/20 : 0;
+const key=kind+"|"+text+(wear?"|w":"")+(A?"|"+A:""); if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
+if(wear) SIGN_META.set(key,[kind,text,aspect]);
+let [W,H]=_signWH(kind); if(A) W=Math.round(H*A);   // 案内板は板の縦横比どおりに描く (字が伸びない)
+const K=wear?2:1;
+const [cv,c]=_cv(W*K,H*K); c.scale(K,K);
+const rr=(x,y,w,h,r)=>_rr(c,x,y,w,h,r);
+const FF=wear? "'SignAU',Arial,Helvetica,sans-serif" : "Arial,Helvetica,sans-serif";
 c.textAlign="center"; c.textBaseline="middle";
 if(kind==="green"||kind==="blue"||kind==="brown"){
  c.fillStyle={green:"#0d6b3c",blue:"#1f4f9c",brown:"#6b3b1f"}[kind]; rr(0,0,W,H,26); c.fill();
  c.strokeStyle="#fff"; c.lineWidth=10; rr(12,12,W-24,H-24,18); c.stroke();
  const lines=text.split("\n"); c.fillStyle="#fff";
  lines.forEach((ln,i)=>{ const parts=ln.split("|");
-  c.font="bold 58px Arial,Helvetica,sans-serif";
-  const y=H/2+(i-(lines.length-1)/2)*72;
+  let fs=A&&lines.length===1? 96 : 58; c.font="bold "+fs+"px "+FF;
+  if(A){ const need=parts.length===2? c.measureText(parts[0]).width+c.measureText(parts[1]).width+50 : c.measureText(ln).width, room=W-88;   // 入らなければ字を小さく
+   if(need>room){ fs=Math.floor(fs*room/need); c.font="bold "+fs+"px "+FF; } }
+  const y=H/2+(i-(lines.length-1)/2)*72+(wear?fs*0.06:0);
   if(parts.length===2){ c.textAlign="left"; c.fillText(parts[0],44,y); c.textAlign="right"; c.fillText(parts[1],W-44,y); c.textAlign="center"; }
   else c.fillText(ln,W/2,y); });
 } else if(kind==="banner"){
  c.fillStyle="#f6c400"; c.fillRect(0,0,W,H); c.strokeStyle="#111"; c.lineWidth=8; c.strokeRect(8,8,W-16,H-16);
- c.fillStyle="#111"; c.font="bold 50px Arial,Helvetica,sans-serif";
+ c.fillStyle="#111"; c.font="bold 50px "+FF;
  text.split("\n").forEach((l,i,a)=>c.fillText(l,W/2,H/2+(i-(a.length-1)/2)*56));
 } else if(kind==="speed"){
  c.fillStyle="#fff"; rr(0,0,W,H,18); c.fill(); c.strokeStyle="#111"; c.lineWidth=8; rr(8,8,W-16,H-16,12); c.stroke();
  c.fillStyle="#d71920"; c.beginPath(); c.arc(W/2,H/2,108,0,7); c.fill();
  c.fillStyle="#fff"; c.beginPath(); c.arc(W/2,H/2,82,0,7); c.fill();
- c.fillStyle="#111"; c.font=`bold ${text.length>2?78:100}px Arial,Helvetica,sans-serif`; c.fillText(text,W/2,H/2+6);
+ c.fillStyle="#111"; c.font=`bold ${text.length>2?78:100}px ${FF}`; c.fillText(text,W/2,H/2+6);
 } else if(kind==="giveway"){   // 逆三角 (赤枠・白地) GIVE WAY
  c.fillStyle="#d71920"; c.beginPath(); c.moveTo(8,14); c.lineTo(W-8,14); c.lineTo(W/2,H-8); c.closePath(); c.fill();
  c.fillStyle="#fff"; c.beginPath(); c.moveTo(56,40); c.lineTo(W-56,40); c.lineTo(W/2,H-58); c.closePath(); c.fill();
- c.fillStyle="#111"; c.font="bold 30px Arial,Helvetica,sans-serif"; c.fillText("GIVE",W/2,76); c.fillText("WAY",W/2,112);
+ c.fillStyle="#111"; c.font="bold 30px "+FF; c.fillText("GIVE",W/2,76); c.fillText("WAY",W/2,112);
 } else if(kind==="warn"&&text==="rab"){   // ラウンドアバウト予告 (黄ひし形・3 本の回る矢印)
  c.save(); c.translate(W/2,H/2); c.rotate(Math.PI/4);
  c.fillStyle="#f6c400"; rr(-86,-86,172,172,14); c.fill(); c.strokeStyle="#111"; c.lineWidth=7; rr(-78,-78,156,156,10); c.stroke(); c.restore();
@@ -216,20 +275,34 @@ if(kind==="green"||kind==="blue"||kind==="brown"){
  c.fillStyle="#f6c400"; rr(-86,-86,172,172,14); c.fill(); c.strokeStyle="#111"; c.lineWidth=7; rr(-78,-78,156,156,10); c.stroke(); c.restore();
  c.fillStyle="#111";
  if(text==="kangaroo"){ // カンガルーのシルエット
-  c.save(); c.translate(W/2-6,H/2+6); c.scale(1.1,1.1);
+  c.save(); c.translate(W/2,H/2+4);
+  if(wear){   // 跳ねるカンガルー (右向き): 前かがみの胴・太い尾・大きな後ろ脚・小さな頭と耳
+   c.beginPath(); c.ellipse(-2,2,34,21,-0.62,0,7); c.fill();
+   c.beginPath(); c.ellipse(18,-22,13,11,-0.9,0,7); c.fill();
+   c.beginPath(); c.ellipse(31,-36,12,7.5,0.35,0,7); c.fill();
+   c.beginPath(); c.moveTo(24,-40); c.lineTo(19,-58); c.lineTo(29,-43); c.fill();
+   c.beginPath(); c.moveTo(28,-41); c.lineTo(26,-59); c.lineTo(33,-42); c.fill();
+   c.beginPath(); c.moveTo(-26,14); c.quadraticCurveTo(-52,26,-78,52); c.quadraticCurveTo(-70,54,-64,50); c.quadraticCurveTo(-42,36,-16,24); c.closePath(); c.fill();
+   c.beginPath(); c.ellipse(-8,20,22,14,0.55,0,7); c.fill();
+   c.beginPath(); c.moveTo(-6,30); c.lineTo(36,50); c.quadraticCurveTo(40,54,34,56); c.lineTo(-12,40); c.closePath(); c.fill();
+   c.lineWidth=5; c.lineCap="round"; c.strokeStyle="#111"; c.beginPath(); c.moveTo(24,-12); c.lineTo(36,0); c.stroke();
+  } else { c.translate(-6,2); c.scale(1.1,1.1);
   c.beginPath(); c.ellipse(0,8,30,20,-0.5,0,7); c.fill();
   c.beginPath(); c.ellipse(24,-22,9,12,0.3,0,7); c.fill();
   c.beginPath(); c.moveTo(26,-34); c.lineTo(22,-50); c.lineTo(30,-36); c.fill();
   c.beginPath(); c.moveTo(-24,16); c.quadraticCurveTo(-60,30,-70,50); c.lineTo(-62,52); c.quadraticCurveTo(-48,34,-18,26); c.fill();
-  c.fillRect(-6,22,30,7); c.fillRect(14,24,30,6);
+  c.fillRect(-6,22,30,7); c.fillRect(14,24,30,6); }
   c.restore();
  } else if(text==="cow"){
   c.save(); c.translate(W/2,H/2+8);
   c.fillRect(-38,-14,62,30); c.fillRect(-34,14,8,22); c.fillRect(12,14,8,22); c.fillRect(24,-24,22,20); c.restore();
  } else {
-  c.font="bold 34px Arial,Helvetica,sans-serif"; text.split("\n").forEach((l,i,a)=>c.fillText(l,W/2,H/2+(i-(a.length-1)/2)*38));
+  if(wear){ c.save(); c.translate(W/2,0); c.scale(0.84,1); c.font="bold 40px "+FF;   // 豪州の警告標識は幅の狭い字 (AS 1744 の C・D 系)
+   text.split("\n").forEach((l,i,a)=>c.fillText(l,0,H/2+3+(i-(a.length-1)/2)*40)); c.restore(); }
+  else { c.font="bold 34px "+FF; text.split("\n").forEach((l,i,a)=>c.fillText(l,W/2,H/2+(i-(a.length-1)/2)*38)); }
  }
 }
+if(wear) _signWear(c,W,H,key,false);
 const t=_tex(cv,true,8); SIGN_CACHE.set(key,t); return t;
 }
 /* ---- 地表マテリアル (頂点カラー=土 / aVeg=植生色+被覆率 / aMisc=野焼き,礫,農地) ---- */
@@ -242,11 +315,14 @@ float gFbm(vec2 p){float v=0.0;float a=0.5;for(int i=0;i<4;i++){v+=a*gVn(p);p=p*
 function makeGroundMaterial(){
 const mat=new THREE.MeshLambertMaterial({vertexColors:true});
 mat.userData.uniforms={uDetail:{value:detailTex()},uGWet:{value:0},uGDry:{value:0}};
+const PH=PHOTO.use()? 1 : 0;
+if(PH){ const S=PHOTO.set(["ground-laterite","ground-dry","ground-laterite-n","ground-dry-n"]);
+ Object.assign(mat.userData.uniforms,{uPhOn:S.on,uPhA:{value:S.t[0]},uPhB:{value:S.t[1]},uPhAN:{value:S.t[2]},uPhBN:{value:S.t[3]},uPhSun:PHOTO.sun}); }
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
  sh.vertexShader="#define ATM_FRAG\nattribute vec4 aVeg;\nattribute vec3 aMisc;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+sh.vertexShader
   .replace("#include <begin_vertex>","#include <begin_vertex>\nvVeg=aVeg; vMisc=aMisc; vWPos=(modelMatrix*vec4(transformed,1.0)).xyz; vCamD=length((modelViewMatrix*vec4(transformed,1.0)).xyz);");
- sh.fragmentShader="uniform sampler2D uDetail;\nuniform float uGWet;\nuniform float uGDry;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+GLSL_NOISE+sh.fragmentShader
+ sh.fragmentShader=(PH? "#define GPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhA;\nuniform sampler2D uPhB;\nuniform sampler2D uPhAN;\nuniform sampler2D uPhBN;\nuniform vec3 uPhSun;\n" : "")+"uniform sampler2D uDetail;\nuniform float uGWet;\nuniform float uGDry;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+GLSL_NOISE+sh.fragmentShader
   .replace("#include <color_fragment>",`#include <color_fragment>
 {
  vec2 q=vWPos.xz;
@@ -270,20 +346,37 @@ mat.onBeforeCompile=(sh)=>{
   fc*=0.9+0.12*sin((h<0.5?q.x:q.y)*2.6)+0.15*(gVn(q*0.05)-0.5);
   c=mix(c,mix(fc,diffuseColor.rgb,edge),vMisc.z);
  }
- float det=texture2D(uDetail,q*0.25).r;
- c*=0.78+0.44*det;
+ float phk=0.0;
+ #ifdef GPHOTO
+ phk=uPhOn;
+ if(phk>0.5){   /* 写真: 2 つの大きさ・向きで重ねて繰り返しを目立たなくする。赤い礫の土と乾いた土を数十 m のむらで混ぜる */
+  vec2 r1=q/3.1, r2=mat2(0.8,-0.6,0.6,0.8)*q/7.7+vec2(0.37,0.11);
+  vec3 a=pow(texture2D(uPhA,r1).rgb,vec3(2.2))*0.6+pow(texture2D(uPhA,r2).rgb,vec3(2.2))*0.4;
+  vec3 b=pow(texture2D(uPhB,r1*1.07+0.5).rgb,vec3(2.2))*0.6+pow(texture2D(uPhB,r2+0.3).rgb,vec3(2.2))*0.4;
+  float wb=smoothstep(0.35,0.65,gFbm(q*0.021+vec2(5.,9.)));
+  vec3 rr=mix(a/vec3(0.1302,0.0451,0.0235),b/vec3(0.3077,0.1765,0.0754),wb);
+  rr=mix(vec3(dot(rr,vec3(0.3,0.59,0.11))),rr,0.5);
+  c*=clamp(rr,0.25,2.6);
+  /* 凹凸: 写真の法線で日の当たり方を変える (平らな地面との比)。石の上は明るく、くぼみ・石の陰は暗い。遠くは平均で 1 に近づく */
+  vec3 nt=normalize(mix(texture2D(uPhAN,r1).xyz*2.0-1.0,texture2D(uPhBN,r1*1.07+0.5).xyz*2.0-1.0,wb)*vec3(1.6,1.6,1.0));
+  vec3 L=normalize(uPhSun), nw=normalize(vec3(nt.x,nt.z,nt.y));   // 写真の u = 世界の x, v = 世界の z
+  float sh2=clamp(max(dot(nw,L),0.0)/max(L.y,0.25),0.45,1.7);
+  c*=mix(1.0,sh2,0.75*smoothstep(0.0,0.12,L.y)*(1.0-smoothstep(40.0,160.0,vCamD)));
+ } else
+ #endif
+ { float det=texture2D(uDetail,q*0.25).r; c*=0.78+0.44*det; }
  /* 広い色のムラ: 赤〜橙〜くすんだ茶 (数百 m の大きさ) */
  { float m=gFbm(q*0.0032+vec2(41.,17.)); c*=mix(vec3(1.07,0.97,0.9),vec3(0.9,0.93,0.98),smoothstep(0.3,0.7,m)); }
  /* 近く (約 70 m まで) だけ: 細かな粒・小石・乾いた土のひび割れ。遠くは薄れる (ちらつかない) */
  { float dist=vCamD, nf=1.0-smoothstep(22.0,70.0,dist);
   if(nf>0.0){
-   float gr=gVn(q*4.0)*0.5+gVn(q*11.0)*0.3+gVn(q*27.0)*0.2; c*=mix(1.0,0.76+0.44*gr,nf);
+   float gr=gVn(q*4.0)*0.5+gVn(q*11.0)*0.3+gVn(q*27.0)*0.2; c*=mix(1.0,0.76+0.44*gr,nf*(1.0-0.7*phk));
    for(int L=0;L<2;L++){   /* 小石: 2 つの大きさの層。明るい石の面 + 下側 (日の当たらない側) の小さな影 */
     float sc= L==0? 1.7 : 4.3; vec2 p=q*sc+float(L)*17.3, ci=floor(p), f=fract(p); vec2 o=vec2(gHash(ci+1.7),gHash(ci+9.2))*0.6+0.2;
     float on=step(0.8-0.35*vMisc.y,gHash(ci+4.4)), pr=0.06+0.12*gHash(ci+5.5), e=0.6+0.8*gHash(ci+2.2);
     vec2 d=(f-o)*vec2(e,1.0/e); float pd=length(d), body=on*(1.0-smoothstep(pr*0.75,pr,pd)), sh=on*(1.0-smoothstep(pr*0.8,pr*1.25,length(d-vec2(0.035,0.05))))*(1.0-body);
     vec3 st=mix(c*vec3(0.78,0.7,0.66),mix(vec3(0.16,0.07,0.035),vec3(0.24,0.18,0.13),gHash(ci+8.8)),0.5);   /* 赤茶〜灰色の石 (土になじむ色) */
-    c=mix(c,c*0.62,sh*0.7*nf); c=mix(c,st*(0.8+0.35*gr),body*0.85*nf); }
+    float pk=nf*(1.0-0.5*phk); c=mix(c,c*0.62,sh*0.7*pk); c=mix(c,st*(0.8+0.35*gr),body*0.85*pk); }   /* 写真があるときは控えめに */
    float pan=smoothstep(0.46,0.58,gFbm(q*0.018+vec2(3.,8.)))*(1.0-vVeg.a*0.6);   /* ひび割れは所々の平らな粘土の所だけ */
    if(pan>0.0){ vec2 cp=q*0.7, cc=floor(cp), cf=fract(cp); float d1=9.0, d2=9.0;
     for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(float(i),float(j)), oo=vec2(gHash(cc+g+0.3),gHash(cc+g+7.1)); float d=length(g+oo-cf); if(d<d1){ d2=d1; d1=d; } else if(d<d2) d2=d; }
@@ -322,17 +415,23 @@ const pbr=typeof GFX!=="undefined"&&GFX.key()!=="low", D=pbr? roadDetail(kind) :
 const mat= pbr? new THREE.MeshStandardMaterial({map:roadTex(kind),vertexColors:true,normalMap:D.normal,normalScale:new THREE.Vector2(0.35,0.35),roughnessMap:D.rough,roughness:1,metalness:0,envMapIntensity:0.5})
  : new THREE.MeshLambertMaterial({map:roadTex(kind),vertexColors:true});
 mat.userData.gfx=pbr?"pbr":"low";
+const RPH=pbr&&PHOTO.use()? 1 : 0;   // 写真の路面 (骨材の粒・小さなひび)
 mat.userData.uniforms={uMirage:{value:0},uSkyCol:{value:new THREE.Color(0.7,0.8,0.9)},uTime:{value:0},uWet:{value:0},uSunDir:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color(0,0,0)},
  uAtm:{value:0},uSkyTop:{value:new THREE.Color(0.4,0.6,0.9)},uSkyHor:{value:new THREE.Color(0.7,0.8,0.9)},uCldCol:{value:new THREE.Color(0.7,0.7,0.72)},uDry:{value:0}};   // uAtm 以下: 物理の空のとき、濡れた路面に空・雲を映す (js/render/atmos.js)
+if(RPH){ const S=PHOTO.set(["asphalt"]); Object.assign(mat.userData.uniforms,{uPhOn:S.on,uPhR:{value:S.t[0]}}); }
 const RURAL=kind==="rural"? 1 : 0, PBR=pbr? 1 : 0;   // 「低」(Lambert) は cameraPosition が来ないので、距離を使う粒と照り返しは入れない
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
  sh.vertexShader="varying vec3 vWPos;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;");
- sh.fragmentShader="uniform float uMirage;uniform vec3 uSkyCol;uniform float uTime;uniform float uWet;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform float uAtm;uniform vec3 uSkyTop;uniform vec3 uSkyHor;uniform vec3 uCldCol;uniform float uDry;varying vec3 vWPos;\n"+GLSL_NOISE+sh.fragmentShader
+ sh.fragmentShader=(RPH? "#define RPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhR;\n" : "")+"uniform float uMirage;uniform vec3 uSkyCol;uniform float uTime;uniform float uWet;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform float uAtm;uniform vec3 uSkyTop;uniform vec3 uSkyHor;uniform vec3 uCldCol;uniform float uDry;varying vec3 vWPos;\n"+GLSL_NOISE+sh.fragmentShader
   .replace("#include <map_fragment>",`#include <map_fragment>
 #ifdef USE_MAP
 { // 路面の変化 (繰り返しの模様の上に、場所ごとに違うものを重ねる)。vUv.x = 車線の横の位置、vUv.y * 12 = 道に沿った距離 m
  float vv=vUv.y*12.0, uu=vUv.x;
+ #ifdef RPHOTO
+ if(uPhOn>0.5){ vec2 rq=vWPos.xz/2.7; float pl=dot(pow(texture2D(uPhR,rq).rgb,vec3(2.2)),vec3(0.3,0.59,0.11))*0.6+dot(pow(texture2D(uPhR,mat2(0.8,-0.6,0.6,0.8)*rq*0.41+0.2).rgb,vec3(2.2)),vec3(0.3,0.59,0.11))*0.4;
+  diffuseColor.rgb*=mix(1.0,clamp(pl/0.0576,0.3,2.4),0.85); }
+ #endif
  // 舗装の打ち替えの区間: 数十〜数百 m ごとに色が少し違う
  float sec=floor(vv/95.0+gVn(vec2(vv*0.003,7.0))*1.6), hs=fract(sin(sec*91.7+3.1)*4375.85);
  diffuseColor.rgb*=0.9+0.2*hs;
@@ -431,6 +530,66 @@ mat.onBeforeCompile=(sh)=>{
 };
 return mat;
 }
+/* ---- 岩 (写真の岩肌を 3 方向から投影: 角ばった岩 = 割れ目の多い岩肌 / 丸い岩 = 花崗岩) ----
+ 色は頂点色 (日焼け・黒い筋・場所の色) のまま、写真の明暗と細かな凹凸 (法線) を重ねる。画質「低」は従来の材質 */
+function makeRockMaterial(kind){
+ if(!PHOTO.use()) return new THREE.MeshLambertMaterial({vertexColors:true});
+ const gran=kind==="boulder", mnd=kind==="mound", S=PHOTO.set(mnd? ["ground-laterite","ground-laterite-n"] : gran? ["rock-gran","rock-gran-n"] : ["rock-frac","rock-frac-n"]);
+ const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:gran?0.9:mnd?0.97:0.92,metalness:0,envMapIntensity:0.55});
+ mat.userData.uniforms={uROn:S.on,uRA:{value:S.t[0]},uRN:{value:S.t[1]}};
+ const SC=mnd? "1.1" : gran? "1.3" : "1.7", AVG=mnd? "vec3(0.1302,0.0451,0.0235)" : gran? "vec3(0.4138,0.2917,0.1677)" : "vec3(0.1428,0.0959,0.0511)", NK=mnd? "0.9" : gran? "0.75" : "0.95";   // mound: アリ塚 (赤土を固めた肌)
+ mat.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,mat.userData.uniforms);
+  sh.vertexShader="varying vec3 vRW;\nvarying vec3 vRN;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvRW=(modelMatrix*vec4(transformed,1.0)).xyz; vRN=normalize(mat3(modelMatrix)*objectNormal);");
+  sh.fragmentShader="uniform float uROn;\nuniform sampler2D uRA;\nuniform sampler2D uRN;\nvarying vec3 vRW;\nvarying vec3 vRN;\n"+sh.fragmentShader
+   .replace("#include <color_fragment>",`#include <color_fragment>
+if(uROn>0.5){ vec3 nW=normalize(vRN), w=pow(abs(nW),vec3(4.0)); w/=w.x+w.y+w.z; vec3 p=vRW/${SC};
+ vec3 a=pow(texture2D(uRA,p.zy).rgb,vec3(2.2))*w.x+pow(texture2D(uRA,p.xz).rgb,vec3(2.2))*w.y+pow(texture2D(uRA,p.xy).rgb,vec3(2.2))*w.z;
+ vec3 r=a/${AVG}; r=mix(vec3(dot(r,vec3(0.3,0.59,0.11))),r,${gran?"0.3":mnd?"0.25":"0.12"});
+ diffuseColor.rgb*=clamp(r,0.15,2.6); }`)
+   .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+if(uROn>0.5){ vec3 nW=normalize(vRN), w=pow(abs(nW),vec3(4.0)); w/=w.x+w.y+w.z; vec3 p=vRW/${SC};
+ vec3 tx=texture2D(uRN,p.zy).xyz*2.0-1.0, ty=texture2D(uRN,p.xz).xyz*2.0-1.0, tz=texture2D(uRN,p.xy).xyz*2.0-1.0;
+ tx=vec3(tx.xy+nW.zy,abs(tx.z)*nW.x); ty=vec3(ty.xy+nW.xz,abs(ty.z)*nW.y); tz=vec3(tz.xy+nW.xy,abs(tz.z)*nW.z);   /* 3 方向の法線を混ぜる (whiteout) */
+ vec3 nn=normalize(mix(nW,normalize(tx.zyx*w.x+ty.xzy*w.y+tz.xyz*w.z),${NK}));
+ normal=normalize((viewMatrix*vec4(nn,0.0)).xyz); }`); };
+ return mat;
+}
+/* ---- 接地の陰 (根元のまわりの地面を丸くぼかして暗く: 岩・木・塚の足元)。遠くは消す ---- */
+function aoBlobTex(){
+ if(TEX.aoblob) return TEX.aoblob;
+ const N=128,[cv,c]=_cv(N,N), g=c.createRadialGradient(N/2,N/2,0,N/2,N/2,N/2);
+ g.addColorStop(0,"rgba(0,0,0,0.75)"); g.addColorStop(0.35,"rgba(0,0,0,0.5)"); g.addColorStop(0.7,"rgba(0,0,0,0.16)"); g.addColorStop(1,"rgba(0,0,0,0)");
+ c.fillStyle=g; c.fillRect(0,0,N,N); return TEX.aoblob=_tex(cv,false,1);
+}
+function makeAoBlobMaterial(){
+ const m=new THREE.MeshBasicMaterial({map:aoBlobTex(),color:0x1a0c06,transparent:true,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+ m.onBeforeCompile=(sh)=>{ sh.vertexShader="varying float vBD;\n"+sh.vertexShader.replace("#include <project_vertex>","#include <project_vertex>\nvBD=-mvPosition.z;");
+  sh.fragmentShader="varying float vBD;\n"+sh.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\ndiffuseColor.a*=0.85*(1.0-smoothstep(70.0,220.0,vBD));"); };
+ return m;
+}
+/* ---- 木の葉 (ユーカリの細長い葉を枝ごとに描いた切り抜き。房 1 つ = 交差した 3 枚の板) ---- */
+function leafTex(kind="euc"){
+ const key="leaf_"+kind; if(TEX[key]) return TEX[key];
+ const N=512,[cv,c]=_cv(N,N), bush=kind==="bush"; let sd=bush?913:777; const R=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
+ c.clearRect(0,0,N,N); c.lineCap="round";
+ const nb=bush? 22 : 15;
+ for(let b=0;b<nb;b++){   // 小枝: 房の中心付近から外へ。葉は小枝に沿って互い違いに付く
+  const a=b/nb*6.283+R()*0.5, L=N*(bush? 0.18+R()*0.22 : 0.26+R()*0.2), r0=N*(bush?0.12:0.06)*R(), x0=N/2+Math.cos(a)*r0, y0=N/2+Math.sin(a)*r0;
+  const x1=x0+Math.cos(a)*L, y1=y0+Math.sin(a)*L+(bush?0:L*0.18);
+  c.strokeStyle=bush?"rgb(150,140,120)":"rgb(110,96,80)"; c.lineWidth=bush?1.4:2.2; c.beginPath(); c.moveTo(x0,y0); c.quadraticCurveTo((x0+x1)/2,(y0+y1)/2-L*0.1,x1,y1); c.stroke();
+  const n=bush? 16+Math.floor(R()*8) : 14+Math.floor(R()*6);
+  for(let i=0;i<n;i++){ const t=0.08+0.92*i/n, px=x0+(x1-x0)*t, py=y0+(y1-y0)*t-L*0.1*4*t*(1-t), side=i%2?1:-1;
+   const la=a+side*(0.45+R()*0.6)+(bush?0:0.3), ll=N*(bush? 0.028+R()*0.02 : 0.085+R()*0.06), lw=ll*(bush? 0.45+R()*0.2 : 0.17+R()*0.07);
+   const l=0.8+R()*0.2, gg=232+R()*23;   // 明暗のばらつき (色は頂点色で付ける。平均は白に近く)
+   c.save(); c.translate(px,py); c.rotate(la); c.fillStyle=`rgb(${Math.round(gg*l*0.93)},${Math.round(gg*l)},${Math.round(gg*l*0.88)})`;
+   c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*0.45,-lw,ll,lw*0.25); c.quadraticCurveTo(ll*0.45,lw*0.9,0,0); c.fill(); c.restore(); } }
+ const t=_tex(cv,true,4); t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; return TEX[key]=t;
+}
+function makeLeafMaterial(kind){
+ const m=new THREE.MeshLambertMaterial({vertexColors:true,map:leafTex(kind),alphaTest:0.4,side:THREE.DoubleSide,color:new THREE.Color(1,1,1).multiplyScalar(kind==="bush"?1.75:1.45)});   // 葉の間の隙間と房の内側の陰の分、明るく
+ m.onBeforeCompile=(sh)=>{ sh.vertexShader=sh.vertexShader.replace("#include <lights_lambert_vertex>","#include <lights_lambert_vertex>\n#ifdef DOUBLE_SIDED\nvLightBack=vLightFront*0.85;\nvIndirectBack=vIndirectFront;\n#endif"); };   // 葉の裏も明るく (透ける感じ)
+ return m;
+}
 /* ---- 共有マテリアル登録 ---- */
 const SceneMats={
 _m:{},
@@ -442,8 +601,14 @@ get(name){
  let def;
  switch(name){
  case "veg": def={mat:L({side:DS}),cast:true}; break;
+ case "rock": def={mat:makeRockMaterial("rock"),cast:true}; break;
+ case "boulder": def={mat:makeRockMaterial("boulder"),cast:true}; break;
+ case "mound": def={mat:makeRockMaterial("mound"),cast:true}; break;
+ case "aoblob": def={mat:makeAoBlobMaterial(),cast:false}; break;
+ case "leafc": def={mat:makeLeafMaterial("euc"),cast:true}; break;
+ case "bushc": def={mat:makeLeafMaterial("bush"),cast:true}; break;
  case "bark": def={mat:L(),cast:true}; break;
- case "solid": def={mat:L(),cast:true}; break;
+ case "solid": case "solidB": def={mat:L(),cast:true}; break;   // solidB: 壊れる物 (標識の柱・ガイドポスト)。タイルに分けない
  case "solidDS": def={mat:L({side:DS}),cast:true}; break;
  case "brick": def={mat:L({map:brickTex()}),cast:true}; break;
  case "corr": def={mat:L({map:corrTex(),side:DS}),cast:true}; break;
