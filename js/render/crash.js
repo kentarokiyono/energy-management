@@ -276,18 +276,11 @@ crumble(grp,x,z,y0,R,kk,fx,fz){
    v.copy(w).applyMatrix4(inv); pa.setXYZ(i,v.x,v.y,v.z); ch=true; }
   if(ch){ pa.needsUpdate=true; geo.computeBoundingSphere(); } });
 },
-/* 欄干 (橋の手すり): 当たった所を外へ曲げる (その場で頂点を動かす) */
+/* 橋の壁 (コンクリート): 曲がらない。欠片と粉 (灰色) が出る */
 bendRail(it,hit,lv,car){
- const grp=it.og; if(!grp||!grp.parent) return; const mats=this.mats(["solid"]), R= lv==="heavy"? 2.2 : lv==="damage"? 1.4 : 0.8, dp= lv==="heavy"? 0.28 : lv==="damage"? 0.1 : 0.03;
- const x=hit.px, z=hit.pz, w=new THREE.Vector3(), inv=new THREE.Matrix4(), v=new THREE.Vector3(), yc=car.y||0;
- grp.traverse(m=>{ if(!m.isMesh||!mats.includes(m.material)) return; const geo=m.geometry, pa=geo.attributes.position;
-  if(geo.boundingSphere==null) geo.computeBoundingSphere(); w.copy(geo.boundingSphere.center).applyMatrix4(m.matrixWorld); if(Math.hypot(w.x-x,w.z-z)>geo.boundingSphere.radius+R) return;
-  inv.copy(m.matrixWorld).invert(); let ch=false;
-  for(let i=0;i<pa.count;i++){ w.fromBufferAttribute(pa,i).applyMatrix4(m.matrixWorld); if(w.y>yc+1.4||w.y<yc-0.3) continue; const d=Math.hypot(w.x-x,w.z-z); if(d>R) continue;
-   const e=1-d/R, k=dp*e*e*(3-2*e)*(0.6+0.4*Math.min(1,(w.y-yc+0.3)/1.2));   // 上ほど大きく曲がる
-   w.x-=hit.nx*k; w.z-=hit.nz*k; v.copy(w).applyMatrix4(inv); pa.setXYZ(i,v.x,v.y,v.z); ch=true; }
-  if(ch){ pa.needsUpdate=true; geo.computeBoundingSphere(); } });
- if(lv!=="light") this.burst("chips",x,yc+0.6,z,-hit.nx,-hit.nz,2,6,[0xc8c6be,0xdedcd4,0x9a9890]);
+ if(lv==="light") return; const yc=car.y||0, n= lv==="heavy"? 14 : 6;
+ this.burst("chips",hit.px,yc+0.7,hit.pz,-hit.nx*0.3,-hit.nz*0.3,lv==="heavy"?6:3,n,[0xc8c6be,0xdedcd4,0xa9a79f],1.3);
+ this.burst("dust",hit.px,yc+0.5,hit.pz,0,0,0,n);
 },
 /* ============ 一般車・伴走車: へこみとハザード ============ */
 hitVehicle(it,hit,lv,car){
