@@ -8,6 +8,10 @@
  ・走行の記録・ドライバー成績・分析画面には残さない */
 const Demo={
  on:false, i:-1, t:0, LEN:40, MAX_PR:2,   // 画面の細かさ: 画質の設定の上限まで (スマホは 1.25 まで)
+ /* 30 コマ/秒に抑える (GPU の負担を下げる) */
+ skip(t){ const F=1000/30;
+  if(this._nt==null||Math.abs(t-this._nt)>250) this._nt=t;
+  if(t<this._nt-2) return true; this._nt+=F; if(this._nt<t) this._nt=t+F*0.5; return false; },
  rateNow:1, dust:false, windK:1, dofV:undefined, clk:0,
  rate(){ return this.rateNow; },   // スロー: 走り・粒の時間をこの倍率で進める
  /* 場面: day = 何日目、h = 時刻、park = 止めたまま (ts 倍で早回し)、camp = 17 時で野営に入り ts 倍で日没・夜へ
