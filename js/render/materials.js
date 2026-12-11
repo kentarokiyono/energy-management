@@ -608,7 +608,7 @@ get(name){
  case "leafc": def={mat:makeLeafMaterial("euc"),cast:true}; break;
  case "bushc": def={mat:makeLeafMaterial("bush"),cast:true}; break;
  case "bark": def={mat:L(),cast:true}; break;
- case "solid": def={mat:L(),cast:true}; break;
+ case "solid": case "solidB": def={mat:L(),cast:true}; break;   // solidB: 壊れる物 (標識の柱・ガイドポスト)。タイルに分けない
  case "solidDS": def={mat:L({side:DS}),cast:true}; break;
  case "brick": def={mat:L({map:brickTex()}),cast:true}; break;
  case "corr": def={mat:L({map:corrTex(),side:DS}),cast:true}; break;

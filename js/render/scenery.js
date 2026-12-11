@@ -471,7 +471,9 @@ rural(ctx){
  const g0=Math.ceil(s0/20)*20;
  for(let s=g0;s<s1;s+=20) for(const sd of [-1,1]){
   if(this.brNear(view,s,0,sd)) continue;
-  const q=this.at(view,s,sd*(W+2.3)); if(!this.roadClear(view,q.x,q.z,s)) continue; PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0);
+  const q=this.at(view,s,sd*(W+2.3)); if(!this.roadClear(view,q.x,q.z,s)) continue;
+  if(typeof Crash!=="undefined"&&typeof Collide!=="undefined"&&Collide.owner!=null){ const pt=Crash.part(bs,"solidB",bn=>PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0,bn)); Crash.regPost(ctx.grp,q.x,q.y+0.03,q.z,[pt],Collide.circle(q.x,q.z,0.09,"solid")); }   // 当たると折れて飛ぶ (止まらない・罰なし)
+  else PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0);
  }
  // 牧場の境界フェンス (農地は常時/内陸は時々)
  const w=this.floraWeights(this.kmOfS(view,(s0+s1)/2));
@@ -707,12 +709,13 @@ signMesh(ctx,q,kind,text,w,h,postH,off){
 },
 /* 標識板: 外形どおりに切り抜いた表 (汚れ・日焼け入り) と同じ形の灰色の裏、亜鉛めっきの丸柱を板の後ろに通し、横の金具で留める */
 _signPlate(ctx,q,kind,text,w,h,postH,ry,posts){
- const {bs}=ctx, bx=-Math.sin(ry), bz=-Math.cos(ry), yc=q.y+postH+h/2-0.1;
- const top=kind==="warn"? yc+h*0.32 : yc+h*0.4;
+ const bx=-Math.sin(ry), bz=-Math.cos(ry), yc=q.y+postH+h/2-0.1, brk=typeof Crash!=="undefined"&&ctx.grp;
+ const B=ctx.bs, bs={get:(n)=>B.get(brk&&n==="solid"?"solidB":n)}, a0=brk? B.get("solidB").p.length/3 : 0;   // 柱・金具は壊れる物の束へ (倒れるとき抜き出す)
+ const top=kind==="warn"? yc+h*0.32 : yc+h*0.4, cols=[];
  for(const px of posts){ const x=q.x+q.nx*px+bx*0.055, z=q.z+q.nz*px+bz*0.055;
   bs.get("solid").add(tpl("cyl8"),M4(x,q.y,z,0.038,top-q.y,0.038,ry),linCol(0xa3a8ab));
   bs.get("solid").add(tpl("cyl8"),M4(x,top,z,0.042,0.02,0.042,ry),linCol(0x8a8f92)); }
- if(typeof Collide!=="undefined"&&Collide.owner!=null) for(const px of posts) Collide.circle(q.x+q.nx*px,q.z+q.nz*px,0.12,"solid");
+ if(typeof Collide!=="undefined"&&Collide.owner!=null) for(const px of posts) cols.push(Collide.circle(q.x+q.nx*px,q.z+q.nz*px,0.12,"solid"));
  const rails= kind==="warn"? [[0.36,0.42],[0.64,0.42]] : [[0.22,0.92],[0.78,0.92]];
  for(const [t,f] of rails) bs.get("solid").add(tpl("box"),M4(q.x+bx*0.03,yc-h/2+h*t-0.03,q.z+bz*0.03,w*f,0.06,0.025,ry),linCol(0x9a9fa2));
  if(!this._signMats) this._signMats=new Map();
@@ -726,6 +729,7 @@ _signPlate(ctx,q,kind,text,w,h,postH,ry,posts){
  m.scale.set(w,h,1); m.position.set(q.x,yc,q.z); m.rotation.y=ry; m.castShadow=true;
  const b=new THREE.Mesh(m.geometry,bm); b.scale.set(w,h,1); b.position.set(q.x+bx*0.012,yc,q.z+bz*0.012); b.rotation.y=ry+Math.PI; b.castShadow=true;
  ctx.signs.push(m,b);
+ if(brk&&cols.length) Crash.regSign(ctx.grp,q.x,q.y,q.z,ry,top-q.y,[m,b],[{bt:B.get("solidB"),a:a0,b:B.get("solidB").p.length/3}],cols);
 },
 roadSigns(ctx){
  const {view,kmA,kmB}=ctx, W=view.ROAD_W;

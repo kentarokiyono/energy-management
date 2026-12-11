@@ -188,7 +188,7 @@ get empty(){ return this.p.length===0; }
 /* 大きな塊 (三角形 8000 個以上) を T m 角のタイルに分けた複数のメッシュにする (三角形の中心で振り分け)。
  画面の外・影の範囲の外のタイルは描かない (見た目は同じで、描く量が減る) */
 meshes(mat,opt,T=200){
- const nT=this.p.length/9; if(nT<8000) return [this.mesh(mat,opt)];
+ const nT=this.p.length/9; if(nT<8000||this.noSplit) return [this.mesh(mat,opt)];
  const tiles=new Map(), P=this.p;
  for(let t=0;t<nT;t++){ const o=t*9, cx=(P[o]+P[o+3]+P[o+6])/3, cz=(P[o+2]+P[o+5]+P[o+8])/3, k=Math.floor(cx/T)+","+Math.floor(cz/T);
   let a=tiles.get(k); if(!a){ a=[]; tiles.set(k,a); } a.push(t); }
@@ -212,13 +212,13 @@ return m;
 /* マテリアル名→GeoBatch の束 */
 class BatchSet{
 constructor(){ this.b={}; }
-get(name){ if(!this.b[name]){ const g=new GeoBatch(BatchSet.AO[name]||0); g.dust=BatchSet.DUST.includes(name); this.b[name]=g; } return this.b[name]; }
+get(name){ if(!this.b[name]){ const g=new GeoBatch(BatchSet.AO[name]||0); g.dust=BatchSet.DUST.includes(name); g.noSplit=name==="solidB"; this.b[name]=g; } return this.b[name]; }
 toGroup(grp){
 for(const k in this.b){ const bt=this.b[k]; if(bt.empty) continue;
  const def=SceneMats.get(k);
- for(const m of bt.meshes(def.mat,{cast:def.cast,receive:true})) grp.add(m); }
+ const ms=bt.meshes(def.mat,{cast:def.cast,receive:true}); if(ms.length===1) bt._mesh=ms[0]; for(const m of ms) grp.add(m); }
 return grp;
 }
 }
-BatchSet.AO={veg:0.4,leafc:0.4,bushc:0.45,bark:0.35,solid:0.32,rock:0.4,boulder:0.38,mound:0.3,solidDS:0.25,brick:0.3,corr:0.25,resi:0.3,shop:0.3,office:0.25};   // 根元の暗さ (材質ごと)
-BatchSet.DUST=["solid","rock","boulder","mound","brick","corr","resi","shop"];   // 根元を赤土の色で汚す材質
+BatchSet.AO={solidB:0.32,veg:0.4,leafc:0.4,bushc:0.45,bark:0.35,solid:0.32,rock:0.4,boulder:0.38,mound:0.3,solidDS:0.25,brick:0.3,corr:0.25,resi:0.3,shop:0.3,office:0.25};   // 根元の暗さ (材質ごと)
+BatchSet.DUST=["solid","solidB","rock","boulder","mound","brick","corr","resi","shop"];   // 根元を赤土の色で汚す材質

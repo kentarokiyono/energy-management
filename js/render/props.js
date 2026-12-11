@@ -408,10 +408,10 @@ solarCar(bs,x,y,z,ry,kind,col){
   const [wx,wz]=L(lx,lz); bs.get("solid").add(tpl("cyl12"),M4(wx,y+0.27,wz,0.27,0.08,0.27,ry,0,Math.PI/2),linCol(0x161616)); }
 },
 /* ---------- 道路付属物 ---------- */
-guidePost(bs,x,y,z,ry,left){ // 白いガイドポスト: 左側=赤反射板 / 右側=白反射板
- bs.get("solid").add(tpl("box"),M4(x,y,z,0.12,1.0,0.07,ry),linCol(0xf2f2ee));
- bs.get("solid").add(tpl("box"),M4(x,y+0.78,z,0.125,0.16,0.075,ry),linCol(left?0xd11a1a:0xf6f6f6));
- bs.get("solid").add(tpl("box"),M4(x,y+0.86,z,0.125,0.03,0.075,ry),linCol(0x1a1a1a));
+guidePost(bs,x,y,z,ry,left,bn="solid"){ // 白いガイドポスト: 左側=赤反射板 / 右側=白反射板
+ bs.get(bn).add(tpl("box"),M4(x,y,z,0.12,1.0,0.07,ry),linCol(0xf2f2ee));
+ bs.get(bn).add(tpl("box"),M4(x,y+0.78,z,0.125,0.16,0.075,ry),linCol(left?0xd11a1a:0xf6f6f6));
+ bs.get(bn).add(tpl("box"),M4(x,y+0.86,z,0.125,0.03,0.075,ry),linCol(0x1a1a1a));
 },
 fencePost(bs,x,y,z,ry){   // 柵の杭: 4 本に 1 本は太い木の杭、ほかは鋼の星形の杭 (Y 字の断面・黒っぽい緑、先が白)。少し傾く
  const h=Math.abs(Math.sin(x*12.9898+z*78.233)*43758.5)%1, lean=(h-0.5)*0.08;
