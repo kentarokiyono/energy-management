@@ -60,7 +60,7 @@ contact(cx,cz,r,it){
 /* 自車 (中心 x,z・向き h・寸法 L,W) と静的障害物 + 動く障害物 dyn[] の最も深い接触 */
 test(x,z,h,L,W,dyn){
  const cs=this.carCircles(x,z,h,L,W); let best=null;
- const consider=(it)=>{ for(const [cx,cz,r] of cs){ const c=this.contact(cx,cz,r,it); if(c&&(!best||c.pen>best.pen)){ best=c; best.it=it; } } };
+ const consider=(it)=>{ for(const [cx,cz,r] of cs){ const c=this.contact(cx,cz,r,it); if(c&&(!best||c.pen>best.pen)){ best=c; best.it=it; best.px=cx-c.nx*r; best.pz=cz-c.nz*r; } } };   // px,pz: 車体側の当たった点 (見た目用)
  const R=L/2+1, CS=this.CS, seen=new Set();
  for(let i=Math.floor((x-R)/CS);i<=Math.floor((x+R)/CS);i++) for(let j=Math.floor((z-R)/CS);j<=Math.floor((z+R)/CS);j++){
   const a=this.grid.get(this.key(i,j)); if(!a) continue; for(const it of a){ if(seen.has(it)||it.w!==this.world||it.soft) continue; seen.add(it); consider(it); } }
@@ -91,7 +91,7 @@ resolve(st,L,W,dyn){
  if(level==="touch") st.v*=0.97;
  else if(level==="light") st.v=Math.max(0,st.v*Math.abs(along)*0.5);
  else st.v=0;
- return {level,kind,vn,it:c.it};
+ return {level,kind,vn,it:c.it,nx:c.nx,nz:c.nz,px:c.px,pz:c.pz};
 },
 };
 /* 自車の寸法 [長さ, 幅] (実車諸元があればその値) */

@@ -122,6 +122,7 @@ replayCam(dtR,vv,hCar){ const R=this.rp||(this.rp={i:-1,t:1e9}), car=this.car.po
  const a=R.t*0.12*R.sd, p=car.clone().addScaledVector(f,-26*Math.cos(a)).addScaledVector(r,26*Math.sin(a)+R.sd*6); p.y+=17; return {pos:p,look,fov:30}; },   // heli
 buildCar(){
 if(this.car) this.scene.remove(this.car);
+if(typeof Crash!=="undefined") Crash.clear();
 const m=this.buildCarModelImpl();
 this.car=m.group; this.carBody=m.body; this.canopyMesh=m.canopy; if(typeof Cockpit!=="undefined") Cockpit.attachRearView(this);
 this.scene.add(this.car);
@@ -149,7 +150,7 @@ if(P.shape==="wadai"){
 // YATA(61) — 車両諸元 (非公開ファイル) があれば実車の形
 const SB=VEH.active?VEH.spec.body:(typeof YATA_PUBLIC_BODY!=="undefined"?YATA_PUBLIC_BODY:null);   // 実車の値が無い端末は公開用の形 (2 cm 単位に丸めた値)
 const Y=buildYATA(SB); this.cockOpening=Y.opening; g.userData.yMesh=Y.mesh? Y : null; g.userData.hatches=Y.group.userData.hatches||null;   // メンテナンスハッチ
-body.add(Y.group);
+body.add(Y.group); g.userData.shell=Y.group;   // 外板 (衝突のへこみ・割れを付ける所)
 if(Y.canopy) canopyWindow(Y.canopy);
 g.userData.canopy=Y.canopy; g.userData.upperTilt=Y.tilt;
 // 車輪 (諸元にある場合): [x, z(車体中心基準, 前方 -), 半径, 幅]
@@ -1104,7 +1105,8 @@ if(P.mode==="race"&&typeof Collide!=="undefined"&&Collide.enabled&&!es.fire&&!(t
  const v0=Math.abs(es.v), hit=Collide.sweep(cx0,cz0,st,L,W,this.dynColliders(es)), cy=this.car? this.car.position.y : 0;
  if(Collide.softHits.length&&typeof Crash!=="undefined") Crash.onSoft(Collide.softHits,{x:st.x,z:st.z,h:this.ch,v:v0,y:cy});   // ガイドポストなど: 折れて飛ぶだけ
  if(hit){ this.cx=st.x; this.cz=st.z; es.v=Math.abs(st.v); Engine.collision(hit); if(this.tire){ this.tire.vy*=0.2; this.tire.r*=0.3; }
-  if(typeof Crash!=="undefined"&&hit.level!=="touch") Crash.onHit(hit,{x:st.x,z:st.z,h:this.ch,v:v0,y:cy}); }
+  if(typeof Crash!=="undefined"&&hit.level!=="touch") Crash.onHit(hit,{x:st.x,z:st.z,h:this.ch,v:v0,y:cy,view:this}); }
+ if(typeof Crash!=="undefined"&&Crash.slide) Crash.slideStep(this,dtR);   // 大破: 弾かれて回り、滑って止まる (見た目だけ)
 }
 const sPrev=this.s;
 const pr=this.project(this.cx,this.cz);
