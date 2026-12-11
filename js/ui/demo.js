@@ -7,7 +7,7 @@
  ・音: ドラムだけのビート (DemoBeat) と走行の環境音 (カメラが遠いと小さく)
  ・走行の記録・ドライバー成績・分析画面には残さない */
 const Demo={
- on:false, i:-1, t:0, LEN:40, MAX_PR:2,   // 画面の細かさ: 端末の最大 (2 倍まで)。重ければ Perf が下げる
+ on:false, i:-1, t:0, LEN:40, MAX_PR:2,   // 画面の細かさ: 画質の設定の上限まで (スマホは 1.25 まで)
  rateNow:1, dust:false, windK:1, dofV:undefined, clk:0,
  rate(){ return this.rateNow; },   // スロー: 走り・粒の時間をこの倍率で進める
  /* 場面: day = 何日目、h = 時刻、park = 止めたまま (ts 倍で早回し)、camp = 17 時で野営に入り ts 倍で日没・夜へ
@@ -87,7 +87,7 @@ const Demo={
   { const g=typeof Post!=="undefined"&&!Post.want(); if(g!==this._cg){ this._cg=g; document.body.classList.toggle("dm-grade",g); } }   // 後処理のない画質: 色は CSS で軽く締める
   const es=Engine.st, S=this.S; if(!es||!S) return; this.t+=raw;
   if(Test.active) this.driveHV(dtR);
-  else if(S.park||(S.camp&&es.camp)){ es.throttleSet=0; es.brakePhys=1; Input.steer=0; if(S.park&&!this.placed) this.place(); this.faceSun(raw); }
+  else if(S.park||(S.camp&&es.camp)){ es.signal=0; es.throttleSet=0; es.brakePhys=1; Input.steer=0; if(S.park&&!this.placed) this.place(); this.faceSun(raw); }
   else if(S.camp) this.pullOff(dtR,raw);
   else this.driveRoad(dtR);
   if(!Test.active){ this.shotTick(raw);
@@ -261,7 +261,7 @@ const Demo={
   const v=Math.max(es.v,1), look=clamp(v*1.6,7,18), sa=P0.s-50, ss=Math.min(V.s+look,P0.s+20), k=clamp((ss-sa)/38,0,1), lat=lerp(-2.4,P0.lat,k*k*(3-2*k)), [tx,tz]=this.xz(ss,lat);
   const yawFull=(typeof steerFullAccel==="function"? steerFullAccel(v) : v*clamp(6.5/Math.max(v,4),0.12,1))/v;
   Input.steer=this.steerTo(V.cx,V.cz,V.ch,tx,tz,v,yawFull);
-  const d=P0.s-V.s; this.speed(es,es.v,d<0.5? 0 : Math.min(11,Math.sqrt(2*1.1*d)));
+  const d=P0.s-V.s; es.signal= es.v>1? -1 : 0; this.speed(es,es.v,d<0.5? 0 : Math.min(11,Math.sqrt(2*1.1*d),this.follow(dtR)));
   if(d<0.5) es.throttleSet=0;
   if((es.v<0.15&&d<4)||P0.t>18) es.hour=17;   // 止まったら野営へ (17 時)
  },
@@ -272,6 +272,15 @@ const Demo={
  sunH(){ const V=View, d=V.sun.position.clone().sub(V.car.position); return Math.atan2(d.z,d.x); },   // 車の右 (cos h, sin h) を太陽の方角へ
  faceSun(raw){ const V=View; if(!V.sun||!V.car||V.ch===undefined) return; const dh=Math.atan2(Math.sin(this.sunH()-V.ch),Math.cos(this.sunH()-V.ch));
   V.ch+= this.S&&this.S.park&&this.t<1.5? dh : clamp(dh,-0.3*raw,0.3*raw); },   // 朝はもう向けてある   // ゆっくり押して向きを変える
+ /* 前の車について行く: 同じ車線で前にいる車両 (他チーム・誘導車・一般車・動物) との間をあけ、近づいたら合わせて減速 */
+ follow(dtR){ const V=View, es=Engine.st; if(typeof V.dynColliders!=="function") return 99;
+  const fx=Math.sin(V.ch), fz=-Math.cos(V.ch), rx=Math.cos(V.ch), rz=Math.sin(V.ch); let gap=1e9;
+  for(const o of V.dynColliders(es)){ const dx=o.x-V.cx, dz=o.z-V.cz, d=dx*fx+dz*fz, l=dx*rx+dz*rz; if(d<=0||d>260||Math.abs(l)>2.6) continue;
+   gap=Math.min(gap,d-(o.L||5)/2-2.4); }
+  if(gap>=1e8){ this._gap=null; return 99; }
+  const vr= this._gap!=null&&dtR>0? (this._gap-gap)/dtR : 0; this._gap=gap;   // 近づく速さ
+  const vo=Math.max(0,es.v-clamp(vr,-15,40));   // 前の車の速さ (推定)
+  return Math.max(0,Math.min(vo+0.45*(gap-20), vo+Math.sqrt(2*3*Math.max(0,gap-8)))); },
  driveRoad(dtR){ const es=Engine.st, V=View, v=Math.max(es.v,1); if(!V.road||V.cx===undefined) return;
   const look=clamp(v*1.1,7,30), p=V.roadPoint(Math.min(V.s+look,V.road.builtS-1)), lat=-2.4, tx=p.x+Math.cos(p.h)*lat, tz=p.z+Math.sin(p.h)*lat;
   const yawFull=(typeof steerFullAccel==="function"? steerFullAccel(v) : v*clamp(6.5/Math.max(v,4),0.12,1))/v;
@@ -279,7 +288,8 @@ const Demo={
   // 先の曲がり具合を見て減速 (横 2.6 m/s² まで)。制限速度より少し下
   let kmax=0; const h0=V.roadPoint(V.s).h; for(let d=10;d<=Math.max(60,v*7);d+=10){ const q=V.roadPoint(Math.min(V.s+d,V.road.builtS-1)), dh=Math.abs(Math.atan2(Math.sin(q.h-h0),Math.cos(q.h-h0))); kmax=Math.max(kmax,dh/d); }
   const lim=typeof speedLimitAt==="function"? Math.min(speedLimitAt(es.km),speedLimitAt(es.km+0.3)) : 100;
-  this.speed(es,es.v,Math.min((Math.min(82,lim-4))/3.6, Math.sqrt(2.6/Math.max(kmax,1e-4))));
+  es.signal=0;   // ウインカーは出さない (リレーの音が続くため)
+  this.speed(es,es.v,Math.min((Math.min(82,lim-4))/3.6, Math.sqrt(2.6/Math.max(kmax,1e-4)), this.follow(dtR)));
   if(Math.abs(V.lateral-lat)>4) this.fail+=dtR; else this.fail=Math.max(0,this.fail-dtR); },
  driveHV(dtR){ const T=HV.track(), es=Engine.st, t=Test, v=Math.max(t.v,1), n=T.n, i0=t.lastIdx;
   let j=i0, d=0; const look=clamp(v*0.9,8,26); while(d<look){ const a=T.pts[j], b=T.pts[(j+1)%n]; d+=Math.hypot(b.x-a.x,b.z-a.z); j=(j+1)%n; }
