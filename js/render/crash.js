@@ -59,6 +59,8 @@ damageCar(view,hit,lv,car){
  const y=g.position.y+0.45, P=new THREE.Vector3(hit.px+g.position.x-car.x,y,hit.pz+g.position.z-car.z), D=new THREE.Vector3(-hit.nx,0,-hit.nz);   // D: 車の内側へ。車の形は前のフレームの位置にあるので、そのずれを足す
  const loc=new THREE.Vector3(), dir=new THREE.Vector3(), inv=new THREE.Matrix4(), nm=new THREE.Matrix3(), sc=new THREE.Vector3(), v=new THREE.Vector3(), n=new THREE.Vector3();
  let moved=0;
+ const sR= heavy? 0.32+0.2*Math.random() : (f>0.5? 0.08+0.08*f : 0);   // 砕けて外れる範囲 (大破は大きく、強めの破損は角が欠ける程度)
+ if(sR>0) this.shatter(view,g,shell,P,sR,car,heavy);
  shell.traverse(m=>{ if(!m.isMesh||!m.geometry||!m.geometry.attributes.position||m.userData.crashDecal) return;
   const geo=m.geometry; if(geo.boundingSphere==null) geo.computeBoundingSphere();
   inv.copy(m.matrixWorld).invert(); loc.copy(P).applyMatrix4(inv); m.getWorldScale(sc); const s=(Math.abs(sc.x)+Math.abs(sc.y)+Math.abs(sc.z))/3||1, Rl=R/s, dl=depth/s;
@@ -99,6 +101,59 @@ crackMat(glass){ const k=glass?"g":"b"; this._cm=this._cm||{}; if(this._cm[k]) r
  if(glass){ c.fillStyle="rgba(255,255,255,0.55)"; c.beginPath(); c.arc(C,C,7,0,7); c.fill(); }
  const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding;
  return this._cm[k]=new THREE.MeshLambertMaterial({map:t,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}); },   // 日の当たり方は車体と同じ
+/* ============ 砕ける: 当たった所の外板を小さな破片に割って外し、飛ばす ============
+ 当たった点から sR 以内 (縁はでこぼこ) の三角形を外板から消し (中の骨組み・操縦席が見える)、
+ 18 cm 角ほどの升ごとにまとめて 1 枚の破片にする。破片は車の勢いの向きへ飛び、地面で跳ねて止まり、そのまま残る */
+shatter(view,g,shell,P,sR,car,heavy){
+ const fx=Math.sin(car.h), fz=-Math.cos(car.h), CELL= heavy? 0.17 : 0.09, cells=new Map(), cp=g.userData.canopy;
+ const hsh=(a,b,c)=>{ const t=Math.sin(a*127.1+b*311.7+c*74.7)*43758.5453; return t-Math.floor(t); };
+ const a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3(), ct=new THREE.Vector3(), na=new THREE.Vector3(), nb=new THREE.Vector3(), nc=new THREE.Vector3(), nmat=new THREE.Matrix3(), inv=new THREE.Matrix4(), loc=new THREE.Vector3();
+ shell.traverse(m=>{ if(!m.isMesh||!m.geometry||!m.geometry.attributes.position||m.userData.crashDecal) return;
+  let geo=m.geometry; if(geo.boundingSphere==null) geo.computeBoundingSphere();
+  inv.copy(m.matrixWorld).invert(); loc.copy(P).applyMatrix4(inv); const sc=m.getWorldScale(new THREE.Vector3()), s=(Math.abs(sc.x)+Math.abs(sc.y)+Math.abs(sc.z))/3||1;
+  if(geo.boundingSphere&&geo.boundingSphere.center.distanceTo(loc)>geo.boundingSphere.radius+sR*1.4/s) return;
+  if(!m.userData._dentOwn){ m.geometry=geo=geo.clone(); m.userData._dentOwn=true; }
+  const pa=geo.attributes.position, nrm=geo.attributes.normal, uv=geo.attributes.uv, col=geo.attributes.color, ix=geo.index, nT=(ix?ix.count:pa.count)/3;
+  const glass= m===cp || (Array.isArray(m.material)? m.material.some(q=>q&&q.userData&&q.userData.canopyMask!=null) : !!(m.material&&m.material.userData&&m.material.userData.canopyMask!=null));
+  const mats=Array.isArray(m.material)? m.material : null; nmat.getNormalMatrix(m.matrixWorld); let ch=false;
+  for(let t=0;t<nT;t++){ const i0=ix?ix.getX(t*3):t*3, i1=ix?ix.getX(t*3+1):t*3+1, i2=ix?ix.getX(t*3+2):t*3+2; if(i0===i1&&i1===i2) continue;
+   a.fromBufferAttribute(pa,i0); b.fromBufferAttribute(pa,i1); c.fromBufferAttribute(pa,i2); ct.copy(a).add(b).add(c).multiplyScalar(1/3).applyMatrix4(m.matrixWorld);
+   const d=ct.distanceTo(P); if(d>sR*1.4) continue;
+   const kx=Math.floor(ct.x/CELL), ky=Math.floor(ct.y/CELL), kz=Math.floor(ct.z/CELL);
+   if(d>sR*(0.7+0.7*hsh(kx,ky,kz))) continue;   // 縁をでこぼこに (升ごとに届く距離を変える)
+   let mi=0; if(mats&&geo.groups.length){ for(const gr of geo.groups) if(t*3>=gr.start&&t*3<gr.start+gr.count){ mi=gr.materialIndex; break; } }
+   const key=kx+","+ky+","+kz+"|"+m.id+"|"+mi; let F=cells.get(key);
+   if(!F){ F={p:[],n:[],uv:uv?[]:null,c:col?[]:null,mat:glass? this.glassMat() : (mats? mats[mi] : m.material)}; cells.set(key,F); }
+   for(const [i,v] of [[i0,a],[i1,b],[i2,c]]){ const w=v.clone().applyMatrix4(m.matrixWorld); F.p.push(w.x,w.y,w.z);
+    const nn=nrm? na.fromBufferAttribute(nrm,i).applyMatrix3(nmat).normalize() : na.set(0,1,0); F.n.push(nn.x,nn.y,nn.z);
+    if(F.uv) F.uv.push(uv.getX(i),uv.getY(i)); if(F.c) F.c.push(col.getX(i),col.getY(i),col.getZ(i)); }
+   if(ix){ ix.setX(t*3+1,i0); ix.setX(t*3+2,i0); } else { pa.setXYZ(i1,a.x,a.y,a.z); pa.setXYZ(i2,a.x,a.y,a.z); }   // 外板から消す (潰す)
+   ch=true; }
+  if(ch){ if(ix) ix.needsUpdate=true; pa.needsUpdate=true; } });
+ // 破片を作って飛ばす (多すぎるときは大きい順)
+ const list=[...cells.values()].sort((p,q)=>q.p.length-p.p.length).slice(0,heavy?48:8), gy=g.position.y+0.03, v0=car.v||0;
+ for(const F of list){ const n=F.p.length/3; let cx=0,cy=0,cz=0; for(let i=0;i<n;i++){ cx+=F.p[i*3]; cy+=F.p[i*3+1]; cz+=F.p[i*3+2]; } cx/=n; cy/=n; cz/=n;
+  for(let i=0;i<n;i++){ F.p[i*3]-=cx; F.p[i*3+1]-=cy; F.p[i*3+2]-=cz; }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.Float32BufferAttribute(F.p,3)); geo.setAttribute("normal",new THREE.Float32BufferAttribute(F.n,3));
+  if(F.uv) geo.setAttribute("uv",new THREE.Float32BufferAttribute(F.uv,2)); if(F.c) geo.setAttribute("color",new THREE.Float32BufferAttribute(F.c,3)); geo.computeBoundingSphere();
+  const mesh=new THREE.Mesh(geo,this.dsMat(F.mat)); mesh.castShadow=true; mesh.position.set(cx,cy,cz); view.scene.add(mesh);
+  let ox=cx-P.x, oz=cz-P.z; const ol=Math.hypot(ox,oz)||1; ox/=ol; oz/=ol; const R=Math.random, sp=v0*(heavy? 0.25+0.45*R() : 0.05+0.1*R());
+  this.frags.push({o:mesh,vx:fx*sp+ox*(0.5+1.5*R()),vy:(heavy?1.2:0.3)+R()*(heavy?3:1),vz:fz*sp+oz*(0.5+1.5*R()),wx:(R()-0.5)*16,wy:(R()-0.5)*10,wz:(R()-0.5)*16,gy:gy+0.01+0.01*R(),rest:false,age:0}); }
+ while(this.frags.length>160){ const o=this.frags.shift().o; if(o.parent) o.parent.remove(o); o.geometry.dispose(); }
+ if(this._dbg) console.error("[crash] shatter tris->frags",cells.size,list.length);
+},
+frags:[],
+dsMat(m){ if(!m||m.side===THREE.DoubleSide) return m; const M=this._ds||(this._ds=new Map()); let d=M.get(m); if(!d){ d=m.clone(); d.side=THREE.DoubleSide; M.set(m,d); } return d; },   // 破片は裏も描く (回って裏返っても消えない)
+glassMat(){ return this._gm||(this._gm=new THREE.MeshPhongMaterial({color:0x0a1015,shininess:200,specular:0x99ccff,side:THREE.DoubleSide})); },
+tickFrags(dt){ const q=new THREE.Quaternion(), e=new THREE.Euler();
+ for(const F of this.frags){ if(F.rest) continue; F.age+=dt; const o=F.o;
+  F.vy-=9.8*dt; o.position.x+=F.vx*dt; o.position.y+=F.vy*dt; o.position.z+=F.vz*dt;
+  e.set(F.wx*dt,F.wy*dt,F.wz*dt); q.setFromEuler(e); o.quaternion.multiply(q);
+  if(o.position.y<F.gy){ o.position.y=F.gy;
+   if(Math.abs(F.vy)>1.0){ F.vy*=-0.25; F.vx*=0.5; F.vz*=0.5; F.wx*=0.5; F.wy*=0.5; F.wz*=0.5; }
+   else { F.vy=0; const k=Math.pow(0.03,dt); F.vx*=k; F.vz*=k; F.wx*=k*k; F.wy*=k; F.wz*=k*k;
+    if(Math.hypot(F.vx,F.vz)<0.03&&F.age>1.5) F.rest=true; } } }
+},
 /* 車の傷を消す (新しい車・やり直し) */
 resetCar(view){ const g=view&&view.car; if(!g) return; for(const d of g.userData.decals||[]){ if(d.parent) d.parent.remove(d); d.geometry.dispose(); } g.userData.decals=[]; },
 /* ============ 大破: 弾かれて回り、滑って止まる ============
@@ -166,7 +221,7 @@ update(view,dt){
  }
  if(this.shake>0.001&&view.camera){ const a=this.shake; view.camera.position.x+=(Math.random()-0.5)*a; view.camera.position.y+=(Math.random()-0.5)*a; view.camera.position.z+=(Math.random()-0.5)*a; this.shake*=Math.pow(0.004,dt); } else this.shake=0;   // 画面の揺れ (少し)
  if(this.P&&view.camera&&view.renderer){ const u=view.renderer.domElement.height/(2*Math.tan(view.camera.fov*Math.PI/360)); this.P.dust.material.uniforms.uScale.value=u; this.P.sparks.material.uniforms.uScale.value=u; }
- this.tickParts(dt);
+ this.tickParts(dt); this.tickFrags(dt);
 },
 /* ============ 粒: 破片 (箱)・土煙 (やわらかい点)・火花 (光る点) ============ */
 init(scene){
@@ -193,7 +248,8 @@ init(scene){
  this.P={chips,dust,sparks,C:[],D:[],S:[],NC,ND:260,NS:200};
 },
 dispose(){ if(this.P&&this.scene){ for(const k of ["chips","dust","sparks"]){ const o=this.P[k]; this.scene.remove(o); o.geometry.dispose(); o.material.dispose(); } } this.P=null; this.scene=null; this.live.length=0; },
-clear(){ if(this.P){ this.P.C.length=this.P.D.length=this.P.S.length=0; } this.live.length=0; this.slide=null; this.shake=0; },
+clear(){ if(this.P){ this.P.C.length=this.P.D.length=this.P.S.length=0; } this.live.length=0; this.slide=null; this.shake=0;
+ for(const F of this.frags){ if(F.o.parent) F.o.parent.remove(F.o); F.o.geometry.dispose(); } this.frags=[]; },
 /* 粒を出す: 種類・場所・ぶつかった向き (fx,fz)・速さ v・数 */
 burst(type,x,y,z,fx,fz,v,n,cols){
  const P=this.P; if(!P||!(n>0)) return; n=Math.max(1,Math.round(n*this.Q)); const R=Math.random;
