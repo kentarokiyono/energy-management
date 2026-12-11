@@ -15,6 +15,10 @@ _detail(bs,L,ry,x,y,z,w,d,h,ew,ed,opt={}){
   bs.get("solid").add(tpl("box"),M4(ax+Math.cos(ry)*sx*0.17,y+0.42,az-Math.sin(ry)*sx*0.17,0.02,0.45,0.45,ry),linCol(0x4a4c4e)); }
 },
 _frame(bs,wx,wy,wz,ry,fw,fh){ bs.get("solid").add(tpl("box"),M4(wx,wy-0.08,wz,fw+0.16,fh+0.16,0.07,ry),linCol(0xeeeeea)); },   // 窓枠 (ガラスの後ろの白い枠)
+/* 葉の房: 画質「標準」以上は切り抜きの葉 (細長い葉と小枝)、「低」は従来の板の房 */
+_leaf(bs,m,col){ if(PHOTO.use()) bs.get("leafc").add(tpl("leafcard"),m,col); else bs.get("veg").add(tpl("leaves"),m,col); },
+/* 接地の陰 (足元の地面を丸く暗く)。乱数 rnd() は使わない (景色の並びを変えない) */
+_blob(bs,x,y,z,R){ if(!PHOTO.use()||R<0.25) return; const a=Math.abs(Math.sin(x*3.7+z*5.3))*6.28; bs.get("aoblob").add(tpl("aoblob"),M4(x,y+0.03,z,R,1,R*0.85,a),_gbC.setRGB(1,1,1)); },
 /* ---------- 植物 ---------- */
 tree(bs,x,y,z,kind,sc=1,lod=0){
  const ry=rnd()*6.28;
@@ -30,6 +34,7 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  const H=rndr(cfg.h[0],cfg.h[1])*sc, tr=rndr(cfg.tr[0],cfg.tr[1])*sc;
  const lean=(rnd()-0.5)*0.12;
  bs.get("bark").add(tpl("trunk"),M4(x,y,z,tr,H*cfg.top+0.6,tr,ry,lean,0),linCol(cfg.bark,0.08));
+ PR._blob(bs,x,y,z,Math.min(4.5,1.0+H*0.22));
  // 近い木: 幹の上から 3〜4 本の枝が斜めに伸び、枝先ごとに小さな葉の房を 2〜4 個ずらして重ねる (房の下側は暗く、上は明るい)
  if(!lod){
   const nB= cfg.n>=8? 5 : 4, hb=H*cfg.top*rndr(0.8,0.95);
@@ -39,16 +44,16 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
    const tx=x+len*Math.sin(t)*Math.sin(a), ty=y+hb+len*Math.cos(t), tz=z+len*Math.sin(t)*Math.cos(a);
    const k=5+Math.floor(rnd()*3);
    { const r=rndr(cfg.cr[0],cfg.cr[1])*sc*0.32;   // 枝の途中にも房 (枝がむき出しに見えない)
-    bs.get("veg").add(tpl("leaves"),M4(x+(tx-x)*0.55,y+hb+(ty-y-hb)*0.6,z+(tz-z)*0.55,r,r*0.7,r,rnd()*6,rnd()*0.4,0),linCol(cfg.crown,0.16).clone().multiplyScalar(0.8)); }
+    PR._leaf(bs,M4(x+(tx-x)*0.55,y+hb+(ty-y-hb)*0.6,z+(tz-z)*0.55,r,r*0.7,r,rnd()*6,rnd()*0.4,0),linCol(cfg.crown,0.16).clone().multiplyScalar(0.8)); }
    for(let j=0;j<k;j++){
     const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango"?0.6:0.38), ox=(rnd()-0.5)*r*4.2, oz=(rnd()-0.5)*r*4.2, oy=(rnd()-0.35)*r*1.8;
     const col=linCol(cfg.crown,0.18).clone().multiplyScalar(oy<0? 0.78 : 1.06);
-    bs.get("veg").add(tpl("leaves"),M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6),col);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
+    PR._leaf(bs,M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6),col);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
    }
   }
   // 幹のまわりの小さな房 (中が透けすぎない)
   const r0=rndr(cfg.cr[0],cfg.cr[1])*sc*0.35;
-  bs.get("veg").add(tpl("leaves"),M4(x,y+hb+H*0.12,z,r0*1.2,r0*0.7,r0*1.2,rnd()*6),linCol(cfg.crown,0.14).clone().multiplyScalar(0.85));
+  PR._leaf(bs,M4(x,y+hb+H*0.12,z,r0*1.2,r0*0.7,r0*1.2,rnd()*6),linCol(cfg.crown,0.14).clone().multiplyScalar(0.85));
   return;
  }
  const nC=Math.max(2,Math.ceil(cfg.n/3));
@@ -64,14 +69,14 @@ desertoak(bs,x,y,z,sc=1){   // デザートオーク: 細長い柱のような�
  bs.get("bark").add(tpl("trunk"),M4(x,y,z,0.2*sc,H*0.8,0.2*sc,rnd()*6),linCol(0x3d332c,0.1));
  const n=5+Math.floor(rnd()*3);
  for(let i=0;i<n;i++){ const f=i/(n-1), a=rnd()*6.28, d=(0.15+rnd()*0.5)*sc*(1-f*0.5), w=(1.15-0.55*f)*sc*rndr(0.8,1.1);
-  bs.get("veg").add(tpl("leaves"),M4(x+Math.cos(a)*d,y+H*(0.35+0.6*f),z+Math.sin(a)*d,w*1.2,w*rndr(1.4,1.9),w*1.2,rnd()*6,rnd()*0.3,0),linCol(0x56604f,0.12).clone().multiplyScalar(0.85+0.25*f)); }
+  PR._leaf(bs,M4(x+Math.cos(a)*d,y+H*(0.35+0.6*f),z+Math.sin(a)*d,w*1.2,w*rndr(1.4,1.9),w*1.2,rnd()*6,rnd()*0.3,0),linCol(0x56604f,0.12).clone().multiplyScalar(0.85+0.25*f)); }
 },
 mulga(bs,x,y,z,sc=1){   // マルガ: 根元から何本も V 字に分かれる低木。平たい灰緑の房
  const H=rndr(2.5,5)*sc, n=3+Math.floor(rnd()*3);
  for(let i=0;i<n;i++){ const a=rnd()*6.28, t=0.25+rnd()*0.3, L=H*rndr(0.65,0.85);
   bs.get("bark").add(tpl("cyl5"),M4(x,y,z,0.06*sc,L,0.06*sc,a,t,0),linCol(0x3a2e25,0.1));
   const tx=x+L*Math.sin(t)*Math.sin(a), ty=y+L*Math.cos(t), tz=z+L*Math.sin(t)*Math.cos(a), r=rndr(0.7,1.1)*sc;
-  bs.get("veg").add(tpl("leaves"),M4(tx,ty,tz,r*1.5,r*0.7,r*1.5,rnd()*6),linCol(0x6e7452,0.14).clone().multiplyScalar(rndr(0.85,1.08))); }
+  PR._leaf(bs,M4(tx,ty,tz,r*1.5,r*0.7,r*1.5,rnd()*6),linCol(0x6e7452,0.14).clone().multiplyScalar(rndr(0.85,1.08))); }
 },
 spinifex(bs,x,y,z,sc=1){
  const r=rndr(0.4,0.95)*sc;
@@ -84,10 +89,12 @@ grass(bs,x,y,z,sc=1){ // 乾季の枯れ草の株(ソルガム/ミッチェル�
  for(let i=0;i<4;i++){ const a=rnd()*6.28;
   bs.get("veg").add(tpl("blade"),M4(x+Math.cos(a)*0.12,y,z+Math.sin(a)*0.12,0.16*sc,h*rndr(0.7,1),0.16*sc,a,0.25+rnd()*0.3,0),linCol(col,0.12)); }
 },
-saltbush(bs,x,y,z,sc=1){ // ソルトブッシュ/ブルーブッシュ: 低い灰緑の株
- const r=rndr(0.5,1.0)*sc, c=rnd()<0.55?0x7d8a6c:0x8a9590;
- bs.get("veg").add(tpl("ico0"),M4(x,y+r*0.3,z,r,r*0.75,r*rndr(0.8,1.2),rnd()*6),linCol(c,0.1));
- if(rnd()<0.6){ const a=rnd()*6.28; bs.get("veg").add(tpl("ico0"),M4(x+Math.cos(a)*r*0.8,y+r*0.2,z+Math.sin(a)*r*0.8,r*0.6,r*0.5,r*0.6,rnd()*6),linCol(c,0.12)); }
+saltbush(bs,x,y,z,sc=1){ // ソルトブッシュ/ブルーブッシュ: 低い灰緑の株 (画質「標準」以上は小さな葉の茂み。乱数の使う回数は前と同じ)
+ const r=rndr(0.5,1.0)*sc, c=rnd()<0.55?0x7d8a6c:0x8a9590, leafy=PHOTO.use();
+ const bush=(m,col)=>{ if(leafy) bs.get("bushc").add(tpl("leafcard"),m,col); else bs.get("veg").add(tpl("ico0"),m,col); };
+ bush(M4(x,y+r*(leafy?0.55:0.3),z,r*(leafy?1.15:1),r*(leafy?0.9:0.75),r*rndr(0.8,1.2)*(leafy?1.15:1),rnd()*6),linCol(c,0.1));
+ PR._blob(bs,x,y,z,r*1.3);
+ if(rnd()<0.6){ const a=rnd()*6.28; bush(M4(x+Math.cos(a)*r*0.8,y+r*(leafy?0.4:0.2),z+Math.sin(a)*r*0.8,r*0.7,r*0.6,r*0.7,rnd()*6),linCol(c,0.12)); }
 },
 pandanus(bs,x,y,z,sc=1){
  const H=rndr(2.5,4)*sc;
@@ -106,36 +113,39 @@ palm(bs,x,y,z,sc=1){
 termite(bs,x,y,z,sc=1){
  const H=rndr(1.2,4.2)*sc, r=rndr(0.45,0.9)*sc, col=rnd()<0.6?0xa2552d:0x8d7d6a;
  bs.get("solid").add(tpl("cone7"),M4(x,y-0.1,z,r,H,r*rndr(0.8,1.1),rnd()*6),linCol(col,0.08));
+ PR._blob(bs,x,y,z,r*2.2);
  for(let i=0;i<2;i++){ const a=rnd()*6.28;
   bs.get("solid").add(tpl("cone5"),M4(x+Math.cos(a)*r*0.6,y-0.1,z+Math.sin(a)*r*0.6,r*0.55,H*rndr(0.4,0.75),r*0.55,rnd()*6),linCol(col,0.1)); }
 },
 rock(bs,x,y,z,sc=1,col=0x8b4426){   // 割れて角ばった岩 (4 種の形)。乱数の使う回数は前と同じ (景色の並びを変えない)。大きい岩のまわりに小さな欠片
  const r=rndr(0.3,1.4)*sc, sx=rndr(0.9,1.5), sy=rndr(0.5,0.9), ry=rnd()*6, rx=rnd(), rz=rnd();
  const h=Math.abs(Math.sin(x*12.9898+z*78.233)*43758.5453)%1, kind="rock"+Math.floor(h*4);
- bs.get("solid").add(tpl(kind),M4(x,y+r*0.25,z,r*sx,r*sy*1.1,r,ry,(rx-0.5)*0.25,(rz-0.5)*0.25),PR._rockCol(col,h));
+ bs.get("rock").add(tpl(kind),M4(x,y+r*0.25,z,r*sx,r*sy*1.1,r,ry,(rx-0.5)*0.25,(rz-0.5)*0.25),PR._rockCol(col,h));
+ PR._blob(bs,x,y,z,r*sx*1.5);
  if(r>0.7){ const n=1+Math.floor(h*7)%3;
   for(let i=0;i<n;i++){ const a=h*40+i*2.3, d=r*(1.3+0.5*((h*(i+3)*17)%1)), q=r*(0.15+0.15*((h*(i+5)*13)%1));
-   bs.get("solid").add(tpl("rock"+((Math.floor(h*4)+i+1)%4)),M4(x+Math.cos(a)*d,y+q*0.2,z+Math.sin(a)*d,q*1.2,q*0.7,q,a,0,0),PR._rockCol(col,h)); } }
+   bs.get("rock").add(tpl("rock"+((Math.floor(h*4)+i+1)%4)),M4(x+Math.cos(a)*d,y+q*0.2,z+Math.sin(a)*d,q*1.2,q*0.7,q,a,0,0),PR._rockCol(col,h)); } }
 },
 _rockCol(col,h,dk=1){ const c=linCol(col,0.1), l=(c.r+c.g+c.b)/3, k=(0.3+0.3*((h*31)%1))*dk; c.r+=(l-c.r)*k; c.g+=(l-c.g)*k; c.b+=(l-c.b)*k; return c.multiplyScalar(l<0.05? 1.7 : 1.3); },   // 型の陰で暗くなる分を戻す (黒っぽい岩は黒くつぶれないように)   // 岩の色をくすませる (岩ごとに少し違う)
 marbles(bs,x,y,z,sc=1){ // デビルズマーブルズ: 丸く風化した花崗岩の群れ。大小の丸い塊・まっぷたつに割れた塊・積み重なった塊・地面に出た平たい岩盤・まわりの欠片
  const cols=[0xb4532a,0xa44a24,0xbb6232,0x9c4626,0xb4683c];
  for(let i=0;i<2;i++){ const a=rnd()*6.28, d=rnd()*4*sc;   // 平たい岩盤
-  bs.get("solid").add(tpl("rock"+(i*2)),M4(x+Math.cos(a)*d,y-0.08,z+Math.sin(a)*d,rndr(2,4.5)*sc,0.22*sc,rndr(1.8,3.5)*sc,rnd()*6),PR._rockCol(0x9a4a2a,rnd())); }
+  bs.get("rock").add(tpl("rock"+(i*2)),M4(x+Math.cos(a)*d,y-0.08,z+Math.sin(a)*d,rndr(2,4.5)*sc,0.22*sc,rndr(1.8,3.5)*sc,rnd()*6),PR._rockCol(0x9a4a2a,rnd())); }
  const n=3+Math.floor(rnd()*8);
  for(let i=0;i<n;i++){
   const r=(i===0? rndr(1.6,3.0) : rndr(0.45,1.9))*sc, a=rnd()*6.28, d= i===0? 0 : rndr(1.2,6.5)*sc;
   const px=x+Math.cos(a)*d, pz=z+Math.sin(a)*d, ry=rnd()*6.28, col=PR._rockCol(cols[Math.floor(rnd()*cols.length)],rnd(),0.5).clone();
   const sx=r*rndr(1,1.35), sy=r*rndr(0.68,0.95), sz=r*rndr(0.85,1.15), u=rnd();
+  PR._blob(bs,px,y,pz,r*1.6);
   if(u<0.2&&r>1){ const g=0.06*r, cx=Math.cos(ry), cz=-Math.sin(ry);   // まっぷたつに割れた塊 (半分ずつ少し開く)
-   for(const sd of [-1,1]) bs.get("solid").add(tpl("boulderH"),M4(px+cx*sd*g,y+sy*0.35,pz+cz*sd*g,sx,sy,sz,ry+(sd>0?Math.PI:0),0,-0.07),col);
+   for(const sd of [-1,1]) bs.get("boulder").add(tpl("boulderH"),M4(px+cx*sd*g,y+sy*0.35,pz+cz*sd*g,sx,sy,sz,ry+(sd>0?Math.PI:0),0,-0.07),col);
   } else {
-   bs.get("solid").add(tpl("boulder"+Math.floor(rnd()*3)),M4(px,y+sy*0.35,pz,sx,sy,sz,ry,rndr(-0.12,0.12),rndr(-0.12,0.12)),col);
+   bs.get("boulder").add(tpl("boulder"+Math.floor(rnd()*3)),M4(px,y+sy*0.35,pz,sx,sy,sz,ry,rndr(-0.12,0.12),rndr(-0.12,0.12)),col);
    if(u>0.78&&r>0.9){ const r2=r*rndr(0.45,0.75);   // 上に載った塊
-    bs.get("solid").add(tpl("boulder"+Math.floor(rnd()*3)),M4(px+rndr(-0.2,0.2)*r,y+sy*1.25+r2*0.2,pz+rndr(-0.2,0.2)*r,r2*1.2,r2*0.85,r2,rnd()*6,rndr(-0.2,0.2),rndr(-0.2,0.2)),PR._rockCol(cols[Math.floor(rnd()*cols.length)],rnd(),0.5)); }
+    bs.get("boulder").add(tpl("boulder"+Math.floor(rnd()*3)),M4(px+rndr(-0.2,0.2)*r,y+sy*1.25+r2*0.2,pz+rndr(-0.2,0.2)*r,r2*1.2,r2*0.85,r2,rnd()*6,rndr(-0.2,0.2),rndr(-0.2,0.2)),PR._rockCol(cols[Math.floor(rnd()*cols.length)],rnd(),0.5)); }
   } }
  for(let i=0;i<5;i++){ const a=rnd()*6.28, d=rndr(2,8)*sc, q=rndr(0.12,0.35)*sc;   // 欠片
-  bs.get("solid").add(tpl("rock"+(i%4)),M4(x+Math.cos(a)*d,y+q*0.15,z+Math.sin(a)*d,q*1.3,q*0.7,q,rnd()*6),PR._rockCol(0xa04c2a,rnd())); }
+  bs.get("rock").add(tpl("rock"+(i%4)),M4(x+Math.cos(a)*d,y+q*0.15,z+Math.sin(a)*d,q*1.3,q*0.7,q,rnd()*6),PR._rockCol(0xa04c2a,rnd())); }
 },
 mullock(bs,x,y,z,sc=1){ // クーバーペディのオパール採掘ズリ山
  const r=rndr(3,7)*sc, h=rndr(2.5,5.5)*sc;

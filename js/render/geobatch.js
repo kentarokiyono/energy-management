@@ -9,17 +9,22 @@ return { p:g.attributes.position.array, n:g.attributes.normal.array, uv:g.attrib
  頂点の明るさ: 上は日に焼けて明るく、下と割れ面のくぼみは暗く、黒っぽい筋 (砂漠の岩の表面の黒い膜)。round=1 は丸く風化した花崗岩 (なめらか) */
 function _rockGeo(seed,round,half=0){
  let sd=seed*7919+13; const R=()=>((sd=(sd*16807)%2147483647)/2147483647);
- const g0=new THREE.IcosahedronGeometry(1,round?3:2), P=g0.attributes.position, v=new THREE.Vector3();
- const ph=[R()*9,R()*9,R()*9], planes=[]; if(!round) for(let k=0;k<3;k++){ const n=new THREE.Vector3(R()-0.5,R()*0.6-0.1,R()-0.5).normalize(); planes.push([n,0.45+R()*0.35]); }
+ const g0=new THREE.IcosahedronGeometry(1,typeof GFX!=="undefined"&&GFX.key()==="high"? 3 : 2), P=g0.attributes.position, v=new THREE.Vector3();   // 細かく (写真の凹凸を載せても輪郭がカクカクしない)
+ const ph=[R()*9,R()*9,R()*9], planes=[]; if(!round) for(let k=0;k<5;k++){ const n=new THREE.Vector3(R()-0.5,R()*0.6-0.1,R()-0.5).normalize(); planes.push([n,0.45+R()*0.35]); }
  const nz=(x,y,z)=>Math.sin(x*2.1+ph[0])*Math.sin(y*2.7+ph[1])*Math.sin(z*2.3+ph[2])+0.5*Math.sin(x*5.3+ph[1])*Math.sin(y*4.9+ph[2])*Math.sin(z*5.7+ph[0]);
  for(let i=0;i<P.count;i++){ v.fromBufferAttribute(P,i);
   if(round){ const q=Math.pow(Math.pow(Math.abs(v.x),3)+Math.pow(Math.abs(v.y),3)+Math.pow(Math.abs(v.z),3),1/3); v.multiplyScalar(1/q); }   // 丸みのある箱形 (風化した花崗岩の塊)
-  v.multiplyScalar(1+(round?0.07:0.22)*nz(v.x,v.y,v.z)+(round?0:0.06*Math.sin(v.x*11+v.z*9)));
+  v.multiplyScalar(1+(round?0.07:0.22)*nz(v.x,v.y,v.z)+(round?0.015:0.05)*nz(v.x*3.1+1,v.y*3.3,v.z*2.9)+(round?0:0.04*Math.sin(v.x*11+v.z*9)));
   if(half&&v.x>-0.05) v.x=-0.05-(v.x+0.05)*0.02;   // 割れた岩の半分 (割れ面は平ら)
   for(const [n,d] of planes){ const t=v.dot(n); if(t>d) v.addScaledVector(n,d-t); }
   if(v.y<-0.35) v.y=-0.35-(v.y+0.35)*0.1;
   P.setXYZ(i,v.x,v.y,v.z); }
- const g=g0.toNonIndexed(); if(round) { const gi=g0.clone(); gi.computeVertexNormals(); const gn=gi.toNonIndexed(); g.setAttribute("normal",gn.attributes.normal); } else g.computeVertexNormals();
+ const g=g0.index? g0.toNonIndexed() : g0;
+ g.computeVertexNormals();
+ if(round||PHOTO.use()){   // なめらかな法線: 同じ位置の頂点の面の法線を平均 (割れ面の平らさは形のまま。輪郭のカクカクが消える)
+  const Q=g.attributes.position, N=g.attributes.normal, acc=new Map(), key=i=>Math.round(Q.getX(i)*1e4)+","+Math.round(Q.getY(i)*1e4)+","+Math.round(Q.getZ(i)*1e4);
+  for(let i=0;i<Q.count;i++){ const k=key(i); let a=acc.get(k); if(!a){ a=[0,0,0]; acc.set(k,a); } a[0]+=N.getX(i); a[1]+=N.getY(i); a[2]+=N.getZ(i); }
+  for(let i=0;i<Q.count;i++){ const a=acc.get(key(i)), l=Math.hypot(a[0],a[1],a[2])||1; N.setXYZ(i,a[0]/l,a[1]/l,a[2]/l); } }   // 写真の岩肌のときはなめらかな法線 (割れ面の平らさは形のまま)
  const Q=g.attributes.position, col=new Float32Array(Q.count*3);
  for(let i=0;i<Q.count;i++){ const x=Q.getX(i), y=Q.getY(i), z=Q.getZ(i);
   let k=0.62+0.45*Math.min(1,Math.max(0,(y+0.35)/1.2));
@@ -69,6 +74,14 @@ case "leaves": { // 葉の房: 細長い葉 (ひし形) を半径 1 の球の中
  }
  g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));
  TPL[name]=_tpl(g,false); return TPL[name]; }
+case "leafcard": { // 葉の房 (切り抜き): 縦に交差する 2 枚 + 寝た 1 枚の板 (半径 1)。法線は房の外向き (ふんわり明暗)
+ const pos=[],nor=[],uv=[];
+ const quad=(P)=>{ const idx=[0,1,2,0,2,3], U=[[0,0],[1,0],[1,1],[0,1]]; for(const k of idx){ const p=P[k]; pos.push(...p); const l=Math.hypot(p[0],p[1]+0.5,p[2])||1; nor.push(p[0]/l,(p[1]+0.5)/l,p[2]/l); uv.push(...U[k]); } };
+ for(const a of [0.3,0.3+Math.PI/2]){ const c=Math.cos(a), s=Math.sin(a); quad([[-c,-0.75,-s],[c,-0.75,s],[c,0.75,s],[-c,0.75,-s]]); }
+ { const t=0.35; quad([[-1,-t,-1],[1,t,-1],[1,t,1],[-1,-t,1]]); }   // 少し傾けた横の板 (上から見ても透け過ぎない)
+ g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+ TPL[name]=_tpl(g,false); return TPL[name]; }
+case "aoblob": g=new THREE.PlaneGeometry(2,2); g.rotateX(-Math.PI/2); break;
 case "frond": { // 垂れ下がるヤシの葉(先端に向かって細く下がる)
  const pos=[],uv=[]; const N=5;
  for(let i=0;i<N;i++){
@@ -180,5 +193,5 @@ for(const k in this.b){ const bt=this.b[k]; if(bt.empty) continue;
 return grp;
 }
 }
-BatchSet.AO={veg:0.4,bark:0.35,solid:0.32,solidDS:0.25,brick:0.3,corr:0.25,resi:0.3,shop:0.3,office:0.25};   // 根元の暗さ (材質ごと)
-BatchSet.DUST=["solid","brick","corr","resi","shop"];   // 根元を赤土の色で汚す材質
+BatchSet.AO={veg:0.4,leafc:0.4,bushc:0.45,bark:0.35,solid:0.32,rock:0.4,boulder:0.38,solidDS:0.25,brick:0.3,corr:0.25,resi:0.3,shop:0.3,office:0.25};   // 根元の暗さ (材質ごと)
+BatchSet.DUST=["solid","rock","boulder","brick","corr","resi","shop"];   // 根元を赤土の色で汚す材質

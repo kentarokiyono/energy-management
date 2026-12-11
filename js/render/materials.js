@@ -10,11 +10,15 @@ return t;
 const TEX={};
 /* 写真の地面・路面 (Poly Haven, CC0。assets/tex)。画質「標準」以上。読み込み終わるまでは手続きの模様だけ (on=0)
  使い方: 写真の色 ÷ 写真全体の平均色 を元の色に掛ける (場所ごとの土の色は今まで通り、細かい粒・石・ひびだけ写真から) */
-const PHOTO={on:{value:0}, n:0,
+const PHOTO={sun:{value:new THREE.Vector3(0,1,0)}, _sets:[],   // sun: 太陽の向き (View が毎フレーム更新)
  use(){ return typeof GFX==="undefined"||GFX.key()!=="low"; },
  tex(name){ const k="ph_"+name; if(TEX[k]) return TEX[k];
-  const t=new THREE.TextureLoader().load("assets/tex/"+name+".jpg?v=1",()=>{ if(++PHOTO.n>=3) PHOTO.on.value=1; });
-  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; return TEX[k]=t; }};
+  const t=new THREE.TextureLoader().load("assets/tex/"+name+".jpg?v=2",()=>{ t._ok=true; PHOTO._chk(); });
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; return TEX[k]=t; },
+ /* 一緒に使う写真の組。全部読めたら on=1 (シェーダーはそれまで写真を使わない) */
+ set(names){ const key="set_"+names.join(","); if(TEX[key]) return TEX[key]; const s={on:{value:0},t:names.map(n=>this.tex(n))}; this._sets.push(s); this._chk(); return TEX[key]=s; },
+ _chk(){ for(const s of this._sets) if(!s.on.value&&s.t.every(t=>t._ok)) s.on.value=1; },
+ ready(){ return this._sets.every(s=>s.on.value>0); }};
 /* 色調 (全画質): ACES の後に、暗い所を少し青く・明るい所を少し暖かく、明暗をわずかに締めて、鮮やかさを少し上げる (乾いた強い日差しの感じ) */
 THREE.ShaderChunk.tonemapping_pars_fragment=THREE.ShaderChunk.tonemapping_pars_fragment
  .replace(/vec3 ACESFilmicToneMapping\( vec3 color \) \{/,`vec3 gradeCol(vec3 c){
@@ -250,12 +254,13 @@ function makeGroundMaterial(){
 const mat=new THREE.MeshLambertMaterial({vertexColors:true});
 mat.userData.uniforms={uDetail:{value:detailTex()},uGWet:{value:0},uGDry:{value:0}};
 const PH=PHOTO.use()? 1 : 0;
-if(PH) Object.assign(mat.userData.uniforms,{uPhOn:PHOTO.on,uPhA:{value:PHOTO.tex("ground-laterite")},uPhB:{value:PHOTO.tex("ground-dry")}});
+if(PH){ const S=PHOTO.set(["ground-laterite","ground-dry","ground-laterite-n","ground-dry-n"]);
+ Object.assign(mat.userData.uniforms,{uPhOn:S.on,uPhA:{value:S.t[0]},uPhB:{value:S.t[1]},uPhAN:{value:S.t[2]},uPhBN:{value:S.t[3]},uPhSun:PHOTO.sun}); }
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
  sh.vertexShader="#define ATM_FRAG\nattribute vec4 aVeg;\nattribute vec3 aMisc;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+sh.vertexShader
   .replace("#include <begin_vertex>","#include <begin_vertex>\nvVeg=aVeg; vMisc=aMisc; vWPos=(modelMatrix*vec4(transformed,1.0)).xyz; vCamD=length((modelViewMatrix*vec4(transformed,1.0)).xyz);");
- sh.fragmentShader=(PH? "#define GPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhA;\nuniform sampler2D uPhB;\n" : "")+"uniform sampler2D uDetail;\nuniform float uGWet;\nuniform float uGDry;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+GLSL_NOISE+sh.fragmentShader
+ sh.fragmentShader=(PH? "#define GPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhA;\nuniform sampler2D uPhB;\nuniform sampler2D uPhAN;\nuniform sampler2D uPhBN;\nuniform vec3 uPhSun;\n" : "")+"uniform sampler2D uDetail;\nuniform float uGWet;\nuniform float uGDry;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+GLSL_NOISE+sh.fragmentShader
   .replace("#include <color_fragment>",`#include <color_fragment>
 {
  vec2 q=vWPos.xz;
@@ -286,9 +291,15 @@ mat.onBeforeCompile=(sh)=>{
   vec2 r1=q/3.1, r2=mat2(0.8,-0.6,0.6,0.8)*q/7.7+vec2(0.37,0.11);
   vec3 a=pow(texture2D(uPhA,r1).rgb,vec3(2.2))*0.6+pow(texture2D(uPhA,r2).rgb,vec3(2.2))*0.4;
   vec3 b=pow(texture2D(uPhB,r1*1.07+0.5).rgb,vec3(2.2))*0.6+pow(texture2D(uPhB,r2+0.3).rgb,vec3(2.2))*0.4;
-  vec3 rr=mix(a/vec3(0.1302,0.0451,0.0235),b/vec3(0.3077,0.1765,0.0754),smoothstep(0.35,0.65,gFbm(q*0.021+vec2(5.,9.))));
+  float wb=smoothstep(0.35,0.65,gFbm(q*0.021+vec2(5.,9.)));
+  vec3 rr=mix(a/vec3(0.1302,0.0451,0.0235),b/vec3(0.3077,0.1765,0.0754),wb);
   rr=mix(vec3(dot(rr,vec3(0.3,0.59,0.11))),rr,0.5);
   c*=clamp(rr,0.25,2.6);
+  /* 凹凸: 写真の法線で日の当たり方を変える (平らな地面との比)。石の上は明るく、くぼみ・石の陰は暗い。遠くは平均で 1 に近づく */
+  vec3 nt=normalize(mix(texture2D(uPhAN,r1).xyz*2.0-1.0,texture2D(uPhBN,r1*1.07+0.5).xyz*2.0-1.0,wb)*vec3(1.6,1.6,1.0));
+  vec3 L=normalize(uPhSun), nw=normalize(vec3(nt.x,nt.z,nt.y));   // 写真の u = 世界の x, v = 世界の z
+  float sh2=clamp(max(dot(nw,L),0.0)/max(L.y,0.25),0.45,1.7);
+  c*=mix(1.0,sh2,0.75*smoothstep(0.0,0.12,L.y)*(1.0-smoothstep(40.0,160.0,vCamD)));
  } else
  #endif
  { float det=texture2D(uDetail,q*0.25).r; c*=0.78+0.44*det; }
@@ -345,7 +356,7 @@ mat.userData.gfx=pbr?"pbr":"low";
 const RPH=pbr&&PHOTO.use()? 1 : 0;   // 写真の路面 (骨材の粒・小さなひび)
 mat.userData.uniforms={uMirage:{value:0},uSkyCol:{value:new THREE.Color(0.7,0.8,0.9)},uTime:{value:0},uWet:{value:0},uSunDir:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color(0,0,0)},
  uAtm:{value:0},uSkyTop:{value:new THREE.Color(0.4,0.6,0.9)},uSkyHor:{value:new THREE.Color(0.7,0.8,0.9)},uCldCol:{value:new THREE.Color(0.7,0.7,0.72)},uDry:{value:0}};   // uAtm 以下: 物理の空のとき、濡れた路面に空・雲を映す (js/render/atmos.js)
-if(RPH) Object.assign(mat.userData.uniforms,{uPhOn:PHOTO.on,uPhR:{value:PHOTO.tex("asphalt")}});
+if(RPH){ const S=PHOTO.set(["asphalt"]); Object.assign(mat.userData.uniforms,{uPhOn:S.on,uPhR:{value:S.t[0]}}); }
 const RURAL=kind==="rural"? 1 : 0, PBR=pbr? 1 : 0;   // 「低」(Lambert) は cameraPosition が来ないので、距離を使う粒と照り返しは入れない
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
@@ -457,6 +468,66 @@ mat.onBeforeCompile=(sh)=>{
 };
 return mat;
 }
+/* ---- 岩 (写真の岩肌を 3 方向から投影: 角ばった岩 = 割れ目の多い岩肌 / 丸い岩 = 花崗岩) ----
+ 色は頂点色 (日焼け・黒い筋・場所の色) のまま、写真の明暗と細かな凹凸 (法線) を重ねる。画質「低」は従来の材質 */
+function makeRockMaterial(kind){
+ if(!PHOTO.use()) return new THREE.MeshLambertMaterial({vertexColors:true});
+ const gran=kind==="boulder", S=PHOTO.set(gran? ["rock-gran","rock-gran-n"] : ["rock-frac","rock-frac-n"]);
+ const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:gran?0.9:0.92,metalness:0,envMapIntensity:0.55});
+ mat.userData.uniforms={uROn:S.on,uRA:{value:S.t[0]},uRN:{value:S.t[1]}};
+ const SC=gran? "1.3" : "1.7", AVG=gran? "vec3(0.4138,0.2917,0.1677)" : "vec3(0.1428,0.0959,0.0511)", NK=gran? "0.75" : "0.95";
+ mat.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,mat.userData.uniforms);
+  sh.vertexShader="varying vec3 vRW;\nvarying vec3 vRN;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvRW=(modelMatrix*vec4(transformed,1.0)).xyz; vRN=normalize(mat3(modelMatrix)*objectNormal);");
+  sh.fragmentShader="uniform float uROn;\nuniform sampler2D uRA;\nuniform sampler2D uRN;\nvarying vec3 vRW;\nvarying vec3 vRN;\n"+sh.fragmentShader
+   .replace("#include <color_fragment>",`#include <color_fragment>
+if(uROn>0.5){ vec3 nW=normalize(vRN), w=pow(abs(nW),vec3(4.0)); w/=w.x+w.y+w.z; vec3 p=vRW/${SC};
+ vec3 a=pow(texture2D(uRA,p.zy).rgb,vec3(2.2))*w.x+pow(texture2D(uRA,p.xz).rgb,vec3(2.2))*w.y+pow(texture2D(uRA,p.xy).rgb,vec3(2.2))*w.z;
+ vec3 r=a/${AVG}; r=mix(vec3(dot(r,vec3(0.3,0.59,0.11))),r,${gran?"0.3":"0.12"});
+ diffuseColor.rgb*=clamp(r,0.15,2.6); }`)
+   .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+if(uROn>0.5){ vec3 nW=normalize(vRN), w=pow(abs(nW),vec3(4.0)); w/=w.x+w.y+w.z; vec3 p=vRW/${SC};
+ vec3 tx=texture2D(uRN,p.zy).xyz*2.0-1.0, ty=texture2D(uRN,p.xz).xyz*2.0-1.0, tz=texture2D(uRN,p.xy).xyz*2.0-1.0;
+ tx=vec3(tx.xy+nW.zy,abs(tx.z)*nW.x); ty=vec3(ty.xy+nW.xz,abs(ty.z)*nW.y); tz=vec3(tz.xy+nW.xy,abs(tz.z)*nW.z);   /* 3 方向の法線を混ぜる (whiteout) */
+ vec3 nn=normalize(mix(nW,normalize(tx.zyx*w.x+ty.xzy*w.y+tz.xyz*w.z),${NK}));
+ normal=normalize((viewMatrix*vec4(nn,0.0)).xyz); }`); };
+ return mat;
+}
+/* ---- 接地の陰 (根元のまわりの地面を丸くぼかして暗く: 岩・木・塚の足元)。遠くは消す ---- */
+function aoBlobTex(){
+ if(TEX.aoblob) return TEX.aoblob;
+ const N=128,[cv,c]=_cv(N,N), g=c.createRadialGradient(N/2,N/2,0,N/2,N/2,N/2);
+ g.addColorStop(0,"rgba(0,0,0,0.75)"); g.addColorStop(0.35,"rgba(0,0,0,0.5)"); g.addColorStop(0.7,"rgba(0,0,0,0.16)"); g.addColorStop(1,"rgba(0,0,0,0)");
+ c.fillStyle=g; c.fillRect(0,0,N,N); return TEX.aoblob=_tex(cv,false,1);
+}
+function makeAoBlobMaterial(){
+ const m=new THREE.MeshBasicMaterial({map:aoBlobTex(),color:0x1a0c06,transparent:true,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+ m.onBeforeCompile=(sh)=>{ sh.vertexShader="varying float vBD;\n"+sh.vertexShader.replace("#include <project_vertex>","#include <project_vertex>\nvBD=-mvPosition.z;");
+  sh.fragmentShader="varying float vBD;\n"+sh.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\ndiffuseColor.a*=0.85*(1.0-smoothstep(70.0,220.0,vBD));"); };
+ return m;
+}
+/* ---- 木の葉 (ユーカリの細長い葉を枝ごとに描いた切り抜き。房 1 つ = 交差した 3 枚の板) ---- */
+function leafTex(kind="euc"){
+ const key="leaf_"+kind; if(TEX[key]) return TEX[key];
+ const N=512,[cv,c]=_cv(N,N), bush=kind==="bush"; let sd=bush?913:777; const R=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
+ c.clearRect(0,0,N,N); c.lineCap="round";
+ const nb=bush? 22 : 15;
+ for(let b=0;b<nb;b++){   // 小枝: 房の中心付近から外へ。葉は小枝に沿って互い違いに付く
+  const a=b/nb*6.283+R()*0.5, L=N*(bush? 0.18+R()*0.22 : 0.26+R()*0.2), r0=N*(bush?0.12:0.06)*R(), x0=N/2+Math.cos(a)*r0, y0=N/2+Math.sin(a)*r0;
+  const x1=x0+Math.cos(a)*L, y1=y0+Math.sin(a)*L+(bush?0:L*0.18);
+  c.strokeStyle=bush?"rgb(150,140,120)":"rgb(110,96,80)"; c.lineWidth=bush?1.4:2.2; c.beginPath(); c.moveTo(x0,y0); c.quadraticCurveTo((x0+x1)/2,(y0+y1)/2-L*0.1,x1,y1); c.stroke();
+  const n=bush? 16+Math.floor(R()*8) : 14+Math.floor(R()*6);
+  for(let i=0;i<n;i++){ const t=0.08+0.92*i/n, px=x0+(x1-x0)*t, py=y0+(y1-y0)*t-L*0.1*4*t*(1-t), side=i%2?1:-1;
+   const la=a+side*(0.45+R()*0.6)+(bush?0:0.3), ll=N*(bush? 0.028+R()*0.02 : 0.085+R()*0.06), lw=ll*(bush? 0.45+R()*0.2 : 0.17+R()*0.07);
+   const l=0.8+R()*0.2, gg=232+R()*23;   // 明暗のばらつき (色は頂点色で付ける。平均は白に近く)
+   c.save(); c.translate(px,py); c.rotate(la); c.fillStyle=`rgb(${Math.round(gg*l*0.93)},${Math.round(gg*l)},${Math.round(gg*l*0.88)})`;
+   c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*0.45,-lw,ll,lw*0.25); c.quadraticCurveTo(ll*0.45,lw*0.9,0,0); c.fill(); c.restore(); } }
+ const t=_tex(cv,true,4); t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; return TEX[key]=t;
+}
+function makeLeafMaterial(kind){
+ const m=new THREE.MeshLambertMaterial({vertexColors:true,map:leafTex(kind),alphaTest:0.4,side:THREE.DoubleSide,color:new THREE.Color(1,1,1).multiplyScalar(kind==="bush"?1.75:1.45)});   // 葉の間の隙間と房の内側の陰の分、明るく
+ m.onBeforeCompile=(sh)=>{ sh.vertexShader=sh.vertexShader.replace("#include <lights_lambert_vertex>","#include <lights_lambert_vertex>\n#ifdef DOUBLE_SIDED\nvLightBack=vLightFront*0.85;\nvIndirectBack=vIndirectFront;\n#endif"); };   // 葉の裏も明るく (透ける感じ)
+ return m;
+}
 /* ---- 共有マテリアル登録 ---- */
 const SceneMats={
 _m:{},
@@ -468,6 +539,11 @@ get(name){
  let def;
  switch(name){
  case "veg": def={mat:L({side:DS}),cast:true}; break;
+ case "rock": def={mat:makeRockMaterial("rock"),cast:true}; break;
+ case "boulder": def={mat:makeRockMaterial("boulder"),cast:true}; break;
+ case "aoblob": def={mat:makeAoBlobMaterial(),cast:false}; break;
+ case "leafc": def={mat:makeLeafMaterial("euc"),cast:true}; break;
+ case "bushc": def={mat:makeLeafMaterial("bush"),cast:true}; break;
  case "bark": def={mat:L(),cast:true}; break;
  case "solid": def={mat:L(),cast:true}; break;
  case "solidDS": def={mat:L({side:DS}),cast:true}; break;
