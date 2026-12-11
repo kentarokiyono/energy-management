@@ -137,7 +137,8 @@ rock(bs,x,y,z,sc=1,col=0x8b4426){   // 割れて角ばった岩 (4 種の形)。
   for(let i=0;i<n;i++){ const a=h*40+i*2.3, d=r*(1.3+0.5*((h*(i+3)*17)%1)), q=r*(0.15+0.15*((h*(i+5)*13)%1));
    bs.get("rock").add(tpl("rock"+((Math.floor(h*4)+i+1)%4)),M4(x+Math.cos(a)*d,y+q*0.2,z+Math.sin(a)*d,q*1.2,q*0.7,q,a,0,0),PR._rockCol(col,h)); } }
 },
-_rockCol(col,h,dk=1){ const c=linCol(col,0.1), l=(c.r+c.g+c.b)/3, k=(0.3+0.3*((h*31)%1))*dk; c.r+=(l-c.r)*k; c.g+=(l-c.g)*k; c.b+=(l-c.b)*k; return c.multiplyScalar(l<0.05? 1.7 : 1.3); },   // 型の陰で暗くなる分を戻す (黒っぽい岩は黒くつぶれないように)   // 岩の色をくすませる (岩ごとに少し違う)
+_rockCol(col,h,dk=1){ const c=linCol(col,0.1), l=(c.r+c.g+c.b)/3, k=(0.3+0.3*((h*31)%1))*dk; c.r+=(l*1.12-c.r)*k; c.g+=(l*0.98-c.g)*k; c.b+=(l*0.72-c.b)*k;   // 灰色へ寄せるときも暖色寄り (青を足すと紫に見える)
+ return c.multiplyScalar(l<0.05? 1.7 : 1.3); },   // 型の陰で暗くなる分を戻す (黒っぽい岩は黒くつぶれないように)   // 岩の色をくすませる (岩ごとに少し違う)
 marbles(bs,x,y,z,sc=1){ // デビルズマーブルズ: 丸く風化した花崗岩の群れ。大小の丸い塊・まっぷたつに割れた塊・積み重なった塊・地面に出た平たい岩盤・まわりの欠片
  const cols=[0xb4532a,0xa44a24,0xbb6232,0x9c4626,0xb4683c];
  for(let i=0;i<2;i++){ const a=rnd()*6.28, d=rnd()*4*sc;   // 平たい岩盤
