@@ -1296,7 +1296,9 @@ if(this.farRidge){ const b=biomeAt(es.km), fu=this.farRidge.material.uniforms; t
  fu.uHaze.value.copy(hor); fu.uCol.value.setHex(b.soil).multiplyScalar(0.55*clamp(0.25+dayK,0,1)); }
 this.hemiLight.intensity=clamp(0.14+0.66*dayK+0.12*t1,0.12,0.8)*(1-0.4*WX);
 { const sp=this.car.userData.headSpot; if(sp){ const amb=dayK*(1-0.65*WX), dk=clamp((0.45-amb)/0.4,0,1);   // 暗さ: 夜は 1、ひどい荒天で少し
-  sp.intensity= this.car.userData.headLit? 3*dk : 0; }
+  sp.intensity= this.car.userData.headLit? 3*dk : 0;
+  if(typeof RetroU!=="undefined"){ const c=this.car, h=this.ch, fx=Math.sin(h), fz=-Math.cos(h); RetroU.uHK.value= c.userData.headLit? dk : 0;   // 再帰反射 (標識・ガイドポスト)
+   RetroU.uHP.value.set(c.position.x+fx*2.2,c.position.y+0.55,c.position.z+fz*2.2); RetroU.uHD.value.set(fx,-0.03,fz).normalize(); } }
   if(typeof Glare!=="undefined"){ const amb=dayK*(1-0.65*WX); const gdk=clamp((0.6-amb)/0.55,0,1); Glare.update(this.car,this.camera,es,gdk); Glare.updateExt(this.camera,gdk); } }
 // 空からの光の色: 空そのものの色で照らす (朝夕は暖かく、曇りは灰色、昼は青み)。白を混ぜて色が付きすぎないように
 this.hemiLight.color.copy(top).lerp(hor,0.35).lerp(_WHITE,0.45);

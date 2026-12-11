@@ -411,7 +411,7 @@ solarCar(bs,x,y,z,ry,kind,col){
 /* ---------- 道路付属物 ---------- */
 guidePost(bs,x,y,z,ry,left,bn="solid"){ // 白いガイドポスト: 左側=赤反射板 / 右側=白反射板
  bs.get(bn).add(tpl("box"),M4(x,y,z,0.12,1.0,0.07,ry),linCol(0xf2f2ee));
- bs.get(bn).add(tpl("box"),M4(x,y+0.78,z,0.125,0.16,0.075,ry),linCol(left?0xd11a1a:0xf6f6f6));
+ bs.get(bn==="solidB"?"retroB":"retro").add(tpl("box"),M4(x,y+0.78,z,0.125,0.16,0.075,ry),linCol(left?0xd11a1a:0xf6f6f6));   // 反射板 (夜に前照灯で光る)
  bs.get(bn).add(tpl("box"),M4(x,y+0.86,z,0.125,0.03,0.075,ry),linCol(0x1a1a1a));
 },
 fencePost(bs,x,y,z,ry){   // 柵の杭: 4 本に 1 本は太い木の杭、ほかは鋼の星形の杭 (Y 字の断面・黒っぽい緑、先が白)。少し傾く

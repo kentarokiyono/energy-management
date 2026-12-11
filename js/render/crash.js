@@ -13,17 +13,16 @@ scene:null, live:[], _dbg:false,
 part(bs,name,fn){ const bt=bs.get(name), a=bt.p.length/3; fn(name); return {bt,a,b:bt.p.length/3}; },
 /* 抜き出す: 頂点を新しい形へ写し、元は 1 点に潰す。戻り値は世界座標のメッシュ (抜けなければ null) */
 extract(parts){
- const P=[],N=[],C=[];
+ const grp=new THREE.Group(); let any=false;
  for(const pr of parts){ const m=pr.bt._mesh; if(!m||pr.b<=pr.a) continue;
-  const g=m.geometry, pa=g.attributes.position, na=g.attributes.normal, ca=g.attributes.color;
+  const P=[],N=[],C=[], g=m.geometry, pa=g.attributes.position, na=g.attributes.normal, ca=g.attributes.color;
   for(let i=pr.a;i<pr.b;i++){ P.push(pa.getX(i),pa.getY(i),pa.getZ(i)); N.push(na.getX(i),na.getY(i),na.getZ(i)); C.push(ca.getX(i),ca.getY(i),ca.getZ(i)); }
   const x=pa.getX(pr.a),y=pa.getY(pr.a),z=pa.getZ(pr.a); for(let i=pr.a;i<pr.b;i++) pa.setXYZ(i,x,y,z);
-  pa.needsUpdate=true; pr.b=pr.a; }
- if(!P.length) return null;
- const g=new THREE.BufferGeometry();
- g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); g.setAttribute("normal",new THREE.Float32BufferAttribute(N,3)); g.setAttribute("color",new THREE.Float32BufferAttribute(C,3));
- g.computeBoundingSphere();
- const m=new THREE.Mesh(g,parts[0].bt._mesh.material); m.castShadow=true; m.receiveShadow=true; return m;
+  pa.needsUpdate=true; pr.b=pr.a;
+  const ng=new THREE.BufferGeometry();
+  ng.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); ng.setAttribute("normal",new THREE.Float32BufferAttribute(N,3)); ng.setAttribute("color",new THREE.Float32BufferAttribute(C,3));
+  ng.computeBoundingSphere(); const o=new THREE.Mesh(ng,m.material); o.castShadow=true; o.receiveShadow=true; grp.add(o); any=true; }
+ return any? grp : null;   // 材質ごとに 1 つの形 (反射板は反射板の材質のまま)
 },
 /* ---- 標識 (Scenery._signPlate から) ---- */
 regSign(grp,x,y,z,ry,h,meshes,parts,items){
