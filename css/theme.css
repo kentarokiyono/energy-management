@@ -711,6 +711,7 @@ body.mon-meter #mon{ max-width:none; }
 body.demo-on #game-container>*:not(#three-canvas){ visibility:hidden!important; }
 body.demo-on #toast{ visibility:hidden!important; }
 body.demo-on{ cursor:none; }
+body.demo-on.dm-grade #three-canvas{ filter:contrast(1.06) saturate(1.08); }   /* 後処理のない画質 (スマホ) の映画の色の代わり */
 #demo .dm-bar{ position:absolute; left:0; right:0; height:var(--lb); background:#000; }
 #demo .dm-top{ top:0; } #demo .dm-bot{ bottom:0; }
 #demo .dm-mark{ position:absolute; top:calc(var(--lb) + 16px); right:28px; display:flex; gap:8px; align-items:center; opacity:.55; font-size:11px; letter-spacing:.18em; }

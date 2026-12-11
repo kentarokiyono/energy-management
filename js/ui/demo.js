@@ -84,6 +84,7 @@ const Demo={
  /* 毎フレーム (main.js の loop から): 自動で運転し、カットと場面を進める。dtR はスローを掛けた後、raw は実際の経過 */
  frame(dtR,raw){ try{ this._frame(dtR,raw); }catch(e){ console.error(e); } },
  _frame(dtR,raw){ if(!this.on) return; raw=raw==null? dtR : raw; if(!(raw>=0)) raw=0; if(!Number.isFinite(this.clk)) this.clk=0; this.clk+=raw; this._raw=raw;
+  { const g=typeof Post!=="undefined"&&!Post.want(); if(g!==this._cg){ this._cg=g; document.body.classList.toggle("dm-grade",g); } }   // 後処理のない画質: 色は CSS で軽く締める
   const es=Engine.st, S=this.S; if(!es||!S) return; this.t+=raw;
   if(Test.active) this.driveHV(dtR);
   else if(S.park||(S.camp&&es.camp)){ es.throttleSet=0; es.brakePhys=1; Input.steer=0; if(S.park&&!this.placed) this.place(); this.faceSun(raw); }
@@ -299,7 +300,7 @@ const Demo={
  stop(){ if(!this.on) return; this.on=false; removeEventListener("pointerdown",this._tap,true); removeEventListener("keydown",this._key,true);
   clearTimeout(this._c1); clearTimeout(this._c2); this.cardOff(); this.S=null; this.sh=null; this.rateNow=1; this.dust=false; this.windK=1; this.dofV=undefined; this._nt=null;
   DemoBeat.stop(); this.roll=0; if(View.rearMon) View.rearMon.visible=true; if(typeof Snd!=="undefined"&&Snd.started&&Snd.master) Snd.master.gain.setTargetAtTime(0.55,Snd.ctx.currentTime,0.2);
-  document.body.classList.remove("demo-on"); this.el().classList.remove("on");
+  document.body.classList.remove("demo-on","dm-grade"); this._cg=undefined; this.el().classList.remove("on");
   const k=this.keep||{}; Object.assign(P,{mode:k.mode,testKind:k.testKind,event:k.event,crewProc:k.crewProc,raceStorm:k.raceStorm,orders:k.orders,tts:k.tts,realWeather:k.realWeather,fcErr:k.fcErr,rearHud:k.rearHud});
   document.getElementById("time-scale").value=k.ts||"60"; if(k.chap!=null) document.getElementById("chapter").value=k.chap; const sc=document.getElementById("scenario"); if(sc&&k.scn!=null) sc.value=k.scn;
   if(typeof RunLog!=="undefined") RunLog.rows=[];   // 分析画面に「今回の走行」として出さない

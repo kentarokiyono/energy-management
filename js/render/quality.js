@@ -29,7 +29,7 @@ const GFX={
  down:0,   // 自動のとき、描画が重くて下げた段数 (0〜2)
  ultra(){ return P.gfx==="ultra"; },
  /* 画質の段 (最高は「高」と同じ扱いで、追加の効果は ultra() で見る) */
- key(){ const dm=typeof Demo!=="undefined"&&Demo.on, m=dm&&P.gfx!=="ultra"? "auto" : P.gfx||"auto"; let k= m==="auto"? (this.mobile()&&!dm?"mid":"high") : m==="ultra"? "high" : m;   // デモ映像: 端末によらず「高」から (重ければ自動で下げる)
+ key(){ const dm=typeof Demo!=="undefined"&&Demo.on, m=dm&&P.gfx!=="ultra"? "auto" : P.gfx||"auto"; let k= m==="auto"? (this.mobile()&&!(dm&&/[?&]hq\b/.test(location.search))?"mid":"high") : m==="ultra"? "high" : m;   // デモ映像: PC は「高」(重ければ自動で下げる)。スマホは「標準」(「高」の後処理が iPhone で崩れたため。URL に ?hq で「高」)
   if(m==="auto"&&this.down){ const L=["high","mid","low"]; k=L[Math.min(2,L.indexOf(k)+this.down)]; } return k; },
  cur(){ return this.ultra()? this.PRESET.ultra : this.PRESET[this.key()]||this.PRESET.high; },
  auto(){ return (P.gfx||"auto")==="auto"||(typeof Demo!=="undefined"&&Demo.on&&P.gfx!=="ultra"); },
