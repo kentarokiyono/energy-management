@@ -691,6 +691,7 @@ signMesh(ctx,q,kind,text,w,h,postH,off){
  if(kind!=="banner"&&this._guard&&this.surfHit(this._guard,q.x,q.z,0.4)) return;   // 先に通った/後で通る区間の路面の上
  const ry=-q.h;
  const posts= w>2.2? [-w*0.35,w*0.35] : [0];
+ if(kind!=="banner"){ this._signPlate(ctx,q,kind,text,w,h,postH,ry,posts); return; }
  for(const px of posts) bs.get("solid").add(tpl("box"),M4(q.x+q.nx*px,q.y,q.z+q.nz*px,0.08,postH,0.08,ry),linCol(0x9a9da0));
  if(typeof Collide!=="undefined"&&Collide.owner!=null&&kind!=="banner") for(const px of posts) Collide.circle(q.x+q.nx*px,q.z+q.nz*px,0.12,"solid");
  if(!this._signMats) this._signMats=new Map();
@@ -703,6 +704,28 @@ signMesh(ctx,q,kind,text,w,h,postH,off){
   bs.get("solid").add(tpl("box"),M4(q.x+bx,y0,q.z+bz,w,h,0.018,ry),linCol(0x8d9093));
   for(const t of [0.22,0.78]) bs.get("solid").add(tpl("box"),M4(q.x+bx*2.6,y0+h*t-0.03,q.z+bz*2.6,w*0.92,0.06,0.03,ry),linCol(0x6f7275)); }
  ctx.signs.push(m);
+},
+/* 標識板: 外形どおりに切り抜いた表 (汚れ・日焼け入り) と同じ形の灰色の裏、亜鉛めっきの丸柱を板の後ろに通し、横の金具で留める */
+_signPlate(ctx,q,kind,text,w,h,postH,ry,posts){
+ const {bs}=ctx, bx=-Math.sin(ry), bz=-Math.cos(ry), yc=q.y+postH+h/2-0.1;
+ const top=kind==="warn"? yc+h*0.32 : yc+h*0.4;
+ for(const px of posts){ const x=q.x+q.nx*px+bx*0.055, z=q.z+q.nz*px+bz*0.055;
+  bs.get("solid").add(tpl("cyl8"),M4(x,q.y,z,0.038,top-q.y,0.038,ry),linCol(0xa3a8ab));
+  bs.get("solid").add(tpl("cyl8"),M4(x,top,z,0.042,0.02,0.042,ry),linCol(0x8a8f92)); }
+ if(typeof Collide!=="undefined"&&Collide.owner!=null) for(const px of posts) Collide.circle(q.x+q.nx*px,q.z+q.nz*px,0.12,"solid");
+ const rails= kind==="warn"? [[0.36,0.42],[0.64,0.42]] : [[0.22,0.92],[0.78,0.92]];
+ for(const [t,f] of rails) bs.get("solid").add(tpl("box"),M4(q.x+bx*0.03,yc-h/2+h*t-0.03,q.z+bz*0.03,w*f,0.06,0.025,ry),linCol(0x9a9fa2));
+ if(!this._signMats) this._signMats=new Map();
+ const key=kind+"|"+text+"|w"; let mat=this._signMats.get(key);
+ if(!mat){ const map=signTex(kind,text,true);
+  mat=PHOTO.use()? new THREE.MeshStandardMaterial({map,alphaTest:0.5,roughness:0.42,metalness:0.0}) : new THREE.MeshLambertMaterial({map,alphaTest:0.5});
+  this._signMats.set(key,mat); }
+ const bk="back|"+kind; let bm=this._signMats.get(bk);
+ if(!bm){ bm=new THREE.MeshLambertMaterial({map:signBackTex(kind),alphaTest:0.5}); this._signMats.set(bk,bm); }
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);
+ m.scale.set(w,h,1); m.position.set(q.x,yc,q.z); m.rotation.y=ry; m.castShadow=true;
+ const b=new THREE.Mesh(m.geometry,bm); b.scale.set(w,h,1); b.position.set(q.x+bx*0.012,yc,q.z+bz*0.012); b.rotation.y=ry+Math.PI; b.castShadow=true;
+ ctx.signs.push(m,b);
 },
 roadSigns(ctx){
  const {view,kmA,kmB}=ctx, W=view.ROAD_W;

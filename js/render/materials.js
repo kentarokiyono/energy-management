@@ -185,11 +185,45 @@ TEX.shop=_tex(cv); return TEX.shop;
 }
 /* ---- 標識(キャンバス文字) ---- */
 const SIGN_CACHE=new Map();
-function signTex(kind,text){
-const key=kind+"|"+text; if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
-let W=512,H=256; if(kind==="speed"){W=256;H=320;} if(kind==="banner"){W=512;H=160;} if(kind==="warn"){W=256;H=256;} if(kind==="giveway"){W=256;H=230;}
-const [cv,c]=_cv(W,H);
-const rr=(x,y,w,h,r)=>{ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); };
+function _signWH(kind){ let W=512,H=256; if(kind==="speed"){W=256;H=320;} if(kind==="banner"){W=512;H=160;} if(kind==="warn"){W=256;H=256;} if(kind==="giveway"){W=256;H=230;} return [W,H]; }
+function _rr(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+/* 標識板の外形 (表・裏の切り抜き用) */
+function _signShape(c,kind,W,H){
+ if(kind==="warn"){ c.save(); c.translate(W/2,H/2); c.rotate(Math.PI/4); _rr(c,-86,-86,172,172,14); c.restore(); }
+ else if(kind==="giveway"){ c.beginPath(); c.moveTo(8,14); c.lineTo(W-8,14); c.lineTo(W/2,H-8); c.closePath(); }
+ else if(kind==="banner"){ c.beginPath(); c.rect(0,0,W,H); }
+ else _rr(c,0,0,W,H,kind==="speed"?18:26);
+}
+/* 汚れ・日焼け (板の上だけ): 下ほど赤土のほこり、細かい点、雨だれの筋、ときどき弾痕 (奥地の標識によくある) */
+function _signWear(c,W,H,key,back){
+ let sd=7; for(let i=0;i<key.length;i++) sd=(sd*31+key.charCodeAt(i))>>>0;
+ const R=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
+ c.save(); c.globalCompositeOperation="source-atop";
+ c.fillStyle=`rgba(255,246,228,${0.05+0.07*R()})`; c.fillRect(0,0,W,H);
+ const g=c.createLinearGradient(0,H*0.45,0,H); g.addColorStop(0,"rgba(160,80,40,0)"); g.addColorStop(1,`rgba(150,72,34,${(back?0.1:0.2)+0.12*R()})`); c.fillStyle=g; c.fillRect(0,0,W,H);
+ for(let i=0;i<14;i++){ const x=R()*W, w=1+R()*3, l=H*(0.15+0.5*R()); const gs=c.createLinearGradient(0,0,0,l); gs.addColorStop(0,"rgba(110,80,55,0.10)"); gs.addColorStop(1,"rgba(110,80,55,0)"); c.fillStyle=gs; c.fillRect(x,0,w,l); }
+ for(let i=0;i<900;i++){ const x=R()*W, y=Math.pow(R(),0.7)*H, r=0.4+R()*1.1; c.fillStyle=R()<0.75?`rgba(120,62,30,${0.08+0.22*R()})`:`rgba(255,255,255,${0.06+0.1*R()})`; c.fillRect(x,y,r,r); }
+ for(let i=0;i<5;i++){ const x=R()*W, y=R()*H, a=R()*6.28, l=8+R()*30; c.strokeStyle=`rgba(255,255,255,${0.08+0.1*R()})`; c.lineWidth=0.8; c.beginPath(); c.moveTo(x,y); c.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l); c.stroke(); }
+ if(!back&&/^warn\|/.test(key)&&R()<0.4){ const n=1+Math.floor(R()*4);
+  for(let i=0;i<n;i++){ const x=W*(0.3+0.4*R()), y=H*(0.3+0.4*R());
+   c.fillStyle="rgba(190,192,195,0.95)"; c.beginPath(); c.arc(x,y,4.2+R()*1.5,0,7); c.fill();
+   c.fillStyle="#1a1a1a"; c.beginPath(); c.arc(x,y,2.2,0,7); c.fill(); } }
+ c.restore();
+}
+/* 標識の裏 (灰色のアルミ板・外形は表と同じ) */
+function signBackTex(kind){
+ const key="back|"+kind; if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
+ const [W,H]=_signWH(kind), [cv,c]=_cv(W,H);
+ _signShape(c,kind,W,H); c.fillStyle="#b4b8bb"; c.fill();
+ c.save(); c.globalCompositeOperation="source-atop"; for(let y=0;y<H;y+=2){ c.fillStyle=`rgba(${y%6?255:0},${y%6?255:0},${y%6?255:0},0.04)`; c.fillRect(0,y,W,1); } c.restore();
+ _signWear(c,W,H,key,true);
+ const t=_tex(cv,true,8); SIGN_CACHE.set(key,t); return t;
+}
+function signTex(kind,text,wear){
+const key=kind+"|"+text+(wear?"|w":""); if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
+const [W,H]=_signWH(kind), K=wear?2:1;
+const [cv,c]=_cv(W*K,H*K); c.scale(K,K);
+const rr=(x,y,w,h,r)=>_rr(c,x,y,w,h,r);
 c.textAlign="center"; c.textBaseline="middle";
 if(kind==="green"||kind==="blue"||kind==="brown"){
  c.fillStyle={green:"#0d6b3c",blue:"#1f4f9c",brown:"#6b3b1f"}[kind]; rr(0,0,W,H,26); c.fill();
@@ -227,12 +261,23 @@ if(kind==="green"||kind==="blue"||kind==="brown"){
  c.fillStyle="#f6c400"; rr(-86,-86,172,172,14); c.fill(); c.strokeStyle="#111"; c.lineWidth=7; rr(-78,-78,156,156,10); c.stroke(); c.restore();
  c.fillStyle="#111";
  if(text==="kangaroo"){ // カンガルーのシルエット
-  c.save(); c.translate(W/2-6,H/2+6); c.scale(1.1,1.1);
+  c.save(); c.translate(W/2,H/2+4);
+  if(wear){   // 跳ねるカンガルー (右向き): 前かがみの胴・太い尾・大きな後ろ脚・小さな頭と耳
+   c.beginPath(); c.ellipse(-2,2,34,21,-0.62,0,7); c.fill();
+   c.beginPath(); c.ellipse(18,-22,13,11,-0.9,0,7); c.fill();
+   c.beginPath(); c.ellipse(31,-36,12,7.5,0.35,0,7); c.fill();
+   c.beginPath(); c.moveTo(24,-40); c.lineTo(19,-58); c.lineTo(29,-43); c.fill();
+   c.beginPath(); c.moveTo(28,-41); c.lineTo(26,-59); c.lineTo(33,-42); c.fill();
+   c.beginPath(); c.moveTo(-26,14); c.quadraticCurveTo(-52,26,-78,52); c.quadraticCurveTo(-70,54,-64,50); c.quadraticCurveTo(-42,36,-16,24); c.closePath(); c.fill();
+   c.beginPath(); c.ellipse(-8,20,22,14,0.55,0,7); c.fill();
+   c.beginPath(); c.moveTo(-6,30); c.lineTo(36,50); c.quadraticCurveTo(40,54,34,56); c.lineTo(-12,40); c.closePath(); c.fill();
+   c.lineWidth=5; c.lineCap="round"; c.strokeStyle="#111"; c.beginPath(); c.moveTo(24,-12); c.lineTo(36,0); c.stroke();
+  } else { c.translate(-6,2); c.scale(1.1,1.1);
   c.beginPath(); c.ellipse(0,8,30,20,-0.5,0,7); c.fill();
   c.beginPath(); c.ellipse(24,-22,9,12,0.3,0,7); c.fill();
   c.beginPath(); c.moveTo(26,-34); c.lineTo(22,-50); c.lineTo(30,-36); c.fill();
   c.beginPath(); c.moveTo(-24,16); c.quadraticCurveTo(-60,30,-70,50); c.lineTo(-62,52); c.quadraticCurveTo(-48,34,-18,26); c.fill();
-  c.fillRect(-6,22,30,7); c.fillRect(14,24,30,6);
+  c.fillRect(-6,22,30,7); c.fillRect(14,24,30,6); }
   c.restore();
  } else if(text==="cow"){
   c.save(); c.translate(W/2,H/2+8);
@@ -241,6 +286,7 @@ if(kind==="green"||kind==="blue"||kind==="brown"){
   c.font="bold 34px Arial,Helvetica,sans-serif"; text.split("\n").forEach((l,i,a)=>c.fillText(l,W/2,H/2+(i-(a.length-1)/2)*38));
  }
 }
+if(wear) _signWear(c,W,H,key,false);
 const t=_tex(cv,true,8); SIGN_CACHE.set(key,t); return t;
 }
 /* ---- 地表マテリアル (頂点カラー=土 / aVeg=植生色+被覆率 / aMisc=野焼き,礫,農地) ---- */
