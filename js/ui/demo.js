@@ -23,8 +23,8 @@ const Demo={
   {day:1, place:"DARWIN",            km:1.3,    h:8.62,   beat:1, shots:["hand","low","tele","cockpit"], sub:"8 時 30 分、スタート。アデレードまで 3,027 km、使えるのは太陽の光だけ。"},
   {day:1, place:"TOP END",           km:262,    h:11.6,   beat:2, wind:1.8, shots:["grass","tele","drone","grass2"], sub:"サバンナを貫く一本道。草の揺れる向きが、そのまま車への向かい風・横風になる。"},
   {day:1, place:"KATHERINE",         km:345,    h:13.4,   beat:2, shots:["oncoming","cockpitRT","wheel","oncoming"], sub:"対向車線をロードトレインが過ぎる。全長 50 m を超える車の風圧に、軽い車体が揺さぶられる。"},
-  {day:1, place:"DALY WATERS",       km:588,    h:16.9975, camp:true, ts:300, len:42, beat:0, shots:["sunTele","campWide","campDrone"], sub:"17 時、その日の走行はここまで。その場で野営し、日没まで車体を太陽に向けて充電する。"},
-  {day:2, place:"DALY WATERS",       km:596,    h:6.0,    park:true, ts:95, len:38, beat:0, shots:["sunrise","sunDrone","sunrise2"], sub:"午前 6 時。夜明けとともに、車体の太陽電池が光を受けはじめる。"},
+  {day:1, place:"DALY WATERS",       km:588,    h:16.9975, camp:true, ts:300, len:34, beat:0, shots:["sunTele","campWide","campDrone"], sub:"17 時、その日の走行はここまで。その場で野営し、日没まで車体を太陽に向けて充電する。"},
+  {day:2, place:"DALY WATERS",       km:596,    h:6.0,    park:true, ts:95, len:30, beat:0, shots:["sunrise","sunDrone","sunrise2"], sub:"午前 6 時。夜明けとともに、車体の太陽電池が光を受けはじめる。"},
   {day:2, place:"BARKLY TABLELAND",  km:820,    h:9.3,    beat:3, shots:["slowdust","low","droneTop","slowdust2"], sub:"乾いた高原。路肩の赤い土が、通り過ぎる車ごとに舞い上がる。"},
   {day:2, place:"KARLU KARLU",       km:1087.9, h:16.1,   beat:2, tag:"DEVILS MARBLES", shots:["droneOrbit","tele","hand","droneRise"], sub:"丸い花崗岩が積み重なる聖地。西に傾いた日差しで、岩が赤く染まる。"},
   {day:3, place:"MACDONNELL RANGES", km:1478,   h:10.2,   beat:2, shots:["tele","drone","wheel","hand"], sub:"アリス・スプリングスの手前で、ルートは初めて山並みを越える。"},
@@ -50,8 +50,8 @@ const Demo={
    e.querySelector(".dm-grain").style.backgroundImage=`url(${c.toDataURL()})`; }
   return e; },
  /* 始める: 設定を一時的に変え、最初の場面へ */
- start(){ if(this.on) return; this.on=true; this.keep={mode:P.mode,testKind:P.testKind,event:P.event,crewProc:P.crewProc,raceStorm:P.raceStorm,orders:P.orders,tts:P.tts,realWeather:P.realWeather,fcErr:P.fcErr,ts:document.getElementById("time-scale").value,chap:(document.getElementById("chapter")||{}).value,scn:(document.getElementById("scenario")||{}).value};
-  Object.assign(P,{mode:"race",event:false,crewProc:false,raceStorm:false,orders:false,tts:"off",realWeather:true,fcErr:"off"});
+ start(){ if(this.on) return; this.on=true; this.keep={mode:P.mode,testKind:P.testKind,event:P.event,crewProc:P.crewProc,raceStorm:P.raceStorm,orders:P.orders,tts:P.tts,realWeather:P.realWeather,fcErr:P.fcErr,rearHud:P.rearHud,ts:document.getElementById("time-scale").value,chap:(document.getElementById("chapter")||{}).value,scn:(document.getElementById("scenario")||{}).value};
+  Object.assign(P,{mode:"race",event:false,crewProc:false,raceStorm:false,orders:false,tts:"off",realWeather:true,fcErr:"off",rearHud:false});   // 運転席のカットにバックビューを重ねない
   document.getElementById("time-scale").value="1"; const sc=document.getElementById("scenario"); if(sc) sc.value="";
   document.body.classList.add("demo-on"); this.el().classList.add("on"); this.i=-1; this.S=null;
   setTimeout(()=>{ this.t0=performance.now(); },0);
@@ -66,11 +66,11 @@ const Demo={
  /* 次の場面: 黒地の章タイトルを出し、その裏で走りを作り直す */
  next(){ this.i=(this.i+1)%this.SCENES.length; const S=this.SCENES[this.i];
   clearTimeout(this._c1); clearTimeout(this._c2); this.t=-1e9;
-  this.card(S); DemoBeat.level(-1); DemoBeat.boom();
+  this.card(S); DemoBeat.boom();   // 音楽は止めない (章の頭に低い一打だけ)
   if(S.card){ this._c2=setTimeout(()=>{ if(this.on) this.next(); },S.len*1000); return; }   // 文字だけの場面 (始まり・終わり)
-  this._c1=setTimeout(()=>{ if(!this.on) return; this.go(S);
+  this._c1=setTimeout(()=>{ if(!this.on) return; DemoBeat.prefill(4); this.go(S);   // 作り直しの間 (重い処理で数百 ms 止まる) も音が途切れないよう、先に 4 秒分を予約
    this._c2=setTimeout(()=>{ if(!this.on) return; this.cardOff(); this.caption(S); DemoBeat.level(S.beat); },1900); },700); },
- go(S){ this.S=S; this.fail=0; this.t=0; this.sh=null; this.si=-1; this.rateNow=1; this.dust=false; this.windK=S.wind||1; this.dofV=undefined;
+ go(S){ this.S=S; this.fail=0; this.t=0; this.sh=null; this.si=-1; this.seq=S.hv? null : this.plan(S); this.roll=0; this.rateNow=1; this.dust=false; this.windK=S.wind||1; this.dofV=undefined;
   if(S.hv){ // ヒドゥンバレー: 予選コースを自動で 1 周 (記録は残さない)
    P.mode="test"; P.testKind="circuit"; startGame(); modalPause=false; show("test-result",false);
    if(typeof HVRec!=="undefined") HVRec.cur=null;
@@ -91,7 +91,8 @@ const Demo={
  cardOff(){ this.cardOn=false; this.el().querySelector(".dm-card").classList.remove("on"); },
  caption(S){ const s=this.el().querySelector(".dm-subt"); s.classList.remove("show"); void s.offsetWidth; s.textContent=S.sub||""; if(S.sub) s.classList.add("show"); },
  /* 毎フレーム (main.js の loop から): 自動で運転し、カットと場面を進める。dtR はスローを掛けた後、raw は実際の経過 */
- frame(dtR,raw){ if(!this.on) return; raw=raw==null? dtR : raw; this.clk+=raw; this._raw=raw;
+ frame(dtR,raw){ try{ this._frame(dtR,raw); }catch(e){ console.error(e); } },
+ _frame(dtR,raw){ if(!this.on) return; raw=raw==null? dtR : raw; if(!(raw>=0)) raw=0; if(!Number.isFinite(this.clk)) this.clk=0; this.clk+=raw; this._raw=raw;
   { const g=this.el().querySelector(".dm-grain"); g.style.backgroundPosition=`${(Math.random()*160)|0}px ${(Math.random()*160)|0}px`; }
   const es=Engine.st, S=this.S; if(!es||!S) return; this.t+=raw;
   if(Test.active) this.driveHV(dtR);
@@ -116,14 +117,24 @@ const Demo={
   if(this.cardOn) k=0.06;
   else if(Test.active) k=0.7;
   else if(V.camera&&V.car){ const near=this.sh&&/cockpit|wheel/.test(this.sh.kind); k=(near? 1 : clamp(1.15-V.camera.position.distanceTo(V.car.position)/70,0.22,1))*(this.rateNow<0.7?0.45:1); }
-  Snd.master.gain.setTargetAtTime(0.55*k,Snd.ctx.currentTime,0.25); },
+  if(Number.isFinite(k)) Snd.master.gain.setTargetAtTime(0.55*k,Snd.ctx.currentTime,0.25); },
  /* ---- カット ---- */
- shotTick(raw){ const S=this.S, V=View; if(!S||!S.shots||!V.road||V.cx===undefined) return;
+ /* カットの並び: 場面ごとの決めカット (shots) と、ほかの撮り方を交互に。同じ系統 (望遠・空撮…) は続けない。場面の長さ ÷ 6 秒 + 1 本 */
+ POOL:["tele","teleLow","low","grass","hand","wheel","tireMacro","drone","droneOrbit","droneTop","droneRise","flyover","oncoming","cockpit","frontTrack","sideTrack","chaseLow","craneUp","panelGlide","dutch","topSpin"],
+ PARK:["panelGlide","tireMacro","topSpin","dutch","droneRise","campWide"],   // 止まっている車
+ FAM:{tele:"t",teleLow:"t",sunTele:"t",low:"l",grass:"l",grass2:"l",slowdust2:"l",craneUp:"l",hand:"h",dutch:"h",slowdust:"h",chaseLow:"c",frontTrack:"c",sideTrack:"c",wheel:"w",tireMacro:"w",
+  drone:"d",droneOrbit:"d",droneTop:"d",droneRise:"d",flyover:"d",topSpin:"d",sunDrone:"d",campDrone:"d",oncoming:"o",cockpit:"k",cockpitRT:"k",panelGlide:"p",sunrise:"s",sunrise2:"s",campWide:"s"},
+ plan(S){ const need=Math.ceil(this.len(S)/6)+1, a=(S.shots||[]).slice();
+  const b=(S.park||S.camp? this.PARK : this.POOL).filter(k=>!a.includes(k)).sort(()=>Math.random()-0.5), seq=[];
+  while(seq.length<need&&(a.length||b.length)){ const src=(seq.length%2===0&&a.length)||!b.length? a : b;
+   let j=src.findIndex(k=>!seq.length||this.FAM[k]!==this.FAM[seq[seq.length-1]]); if(j<0) j=0; seq.push(src.splice(j,1)[0]); }
+  return seq; },
+ shotTick(raw){ const S=this.S, V=View; if(!S||!this.seq||!this.seq.length||!V.road||V.cx===undefined) return;
   let sh=this.sh;
   if(sh){ sh.t+=raw;
    const passed=sh.s0!=null&&V.s>sh.s0+(sh.after||1.5)*Math.max(Engine.st.v,3);
    if(sh.t>=sh.dur||(sh.endPass&&passed)||(sh.kind==="oncoming"&&sh.cs<V.s-45)) sh=null; }
-  if(!sh){ this.si=(this.si+1)%S.shots.length; sh=this.sh=this.shot(V,S.shots[this.si]); }
+  if(!sh){ this.si=(this.si+1)%this.seq.length; sh=this.sh=this.shot(V,this.seq[this.si]); }
   if(sh.slowAt!=null){ const near=sh.s0-V.s<sh.slowAt; this.rateNow+=((near? sh.rate : 1)-this.rateNow)*clamp(raw*4,0,1); }   // 近づいたらスローへ
   else if(sh.rate<1) this.rateNow+=(sh.rate-this.rateNow)*clamp(raw*3,0,1);
   else this.rateNow=1;
@@ -133,32 +144,44 @@ const Demo={
   const rp=(ss)=>V.roadPoint(clamp(ss,0,B)), at=(ss,off,dy)=>{ const q=typeof Scenery!=="undefined"? Scenery.at(V,clamp(ss,0,B),off) : rp(ss); const p=rp(ss);
    if(q.y==null) return new THREE.Vector3(p.x+Math.cos(p.h)*off,p.y+dy,p.z+Math.sin(p.h)*off); return new THREE.Vector3(q.x,q.y+dy,q.z); };
   const left=(ss)=>-((rp(ss).L)||5);
-  this.dust=false; V.cam=4;
+  this.dust=false; V.cam=4; if(V.rearMon) V.rearMon.visible=!/cockpit/.test(kind);   // 運転席のカット: バックビューの画面を消す (前が見えるように)
+  const wh=(V.car.userData.wheels||[]); sh.sd=Math.random()<0.5?-1:1;
   switch(kind){
-   case "tele": { const ss=Math.min(s+clamp(vv*13,180,420),B); sh.s0=ss; sh.p=at(ss,left(ss)-15,2.6); sh.dur=12; sh.endPass=true; sh.after=0.5; break; }
-   case "low": { const ss=Math.min(s+clamp(vv*3,45,90),B); sh.s0=ss; sh.p=at(ss,left(ss)-0.6,0.22); sh.dur=9; sh.endPass=true; sh.after=1.2; break; }
-   case "grass": case "grass2": { const ss=Math.min(s+clamp(vv*3.6,60,110),B); sh.s0=ss; sh.p=at(ss,left(ss)-(kind==="grass"?4.5:9),0.45); sh.dur=10; sh.endPass=true; sh.after=1.6; sh.pull=2.2; break; }
-   case "hand": sh.dur=9; sh.back=8+Math.random()*4; sh.side=1.4+Math.random(); sh.up=1.6; sh.pull=0.6; break;
-   case "wheel": sh.dur=7; sh.sd=Math.random()<0.5?-1:1; break;
-   case "drone": sh.dur=10; sh.a0=Math.random()*6.28; sh.R=30; sh.H=18; sh.w=0.08; break;
-   case "droneOrbit": sh.dur=12; sh.a0=Math.random()*6.28; sh.R=46; sh.H=26; sh.w=0.12; break;
-   case "droneTop": sh.dur=8; break;
-   case "droneRise": sh.dur=12; break;
-   case "oncoming": sh.dur=12; sh.cs=Math.min(s+clamp(vv*5,130,220),B); sh.cv=21; break;
-   case "cockpit": case "cockpitRT": sh.dur=9; V.cam=2;
+   case "tele": { const ss=Math.min(s+clamp(vv*13,180,420),B); sh.s0=ss; sh.p=at(ss,left(ss)-15,2.6); sh.dur=9; sh.endPass=true; sh.after=0.5; break; }
+   case "low": { const ss=Math.min(s+clamp(vv*3,45,90),B); sh.s0=ss; sh.p=at(ss,left(ss)-0.6,0.22); sh.dur=7; sh.endPass=true; sh.after=1.2; break; }
+   case "grass": case "grass2": { const ss=Math.min(s+clamp(vv*3.6,60,110),B); sh.s0=ss; sh.p=at(ss,left(ss)-(kind==="grass"?4.5:9),0.45); sh.dur=8; sh.endPass=true; sh.after=1.6; sh.pull=2.2; break; }
+   case "hand": sh.dur=7; sh.back=8+Math.random()*4; sh.side=1.4+Math.random(); sh.up=1.6; sh.pull=0.6; break;
+   case "wheel": sh.dur=5; break;
+   case "drone": sh.dur=7; sh.a0=Math.random()*6.28; sh.R=30; sh.H=18; sh.w=0.08; break;
+   case "droneOrbit": sh.dur=9; sh.a0=Math.random()*6.28; sh.R=46; sh.H=26; sh.w=0.12; break;
+   case "droneTop": sh.dur=6; break;
+   case "droneRise": sh.dur=9; break;
+   case "oncoming": sh.dur=10; sh.cs=Math.min(s+clamp(vv*5,130,220),B); sh.cv=21; break;
+   case "cockpit": case "cockpitRT": sh.dur=7; V.cam=2;
     if(kind==="cockpitRT"&&V.mkRoadTrain){ const t=V.mkRoadTrain(); V.scene.add(t); V.roadTrains.push({mesh:t,sVis:V.s+330,warned:true,ev:true}); }   // 対向のロードトレイン (風圧で揺れる)
     break;
-   case "slowdust": sh.dur=11; sh.rate=0.33; this.dust=true; break;
+   case "slowdust": sh.dur=9; sh.rate=0.33; this.dust=true; break;
    case "slowdust2": { const ss=Math.min(s+clamp(vv*3,50,90),B); sh.s0=ss; sh.p=at(ss,left(ss)-1.2,0.3); sh.dur=11; sh.endPass=true; sh.after=2.5; sh.rate=0.3; sh.slowAt=25; this.dust=true; break; }
-   case "sunrise": case "sunrise2": sh.dur=13; break;
-   case "sunTele": { const ss=Math.min(s+clamp(vv*11,160,360),B); sh.s0=ss; sh.p=at(ss,left(ss)-13,1.4); sh.dur=12; sh.endPass=true; sh.after=0.6; break; }
-   case "sunDrone": sh.dur=12; sh.a0=0; break;
-   case "campWide": sh.dur=14; break;
-   case "campDrone": sh.dur=16; break;
+   case "sunrise": case "sunrise2": sh.dur=10; break;
+   case "sunTele": { const ss=Math.min(s+clamp(vv*11,160,360),B); sh.s0=ss; sh.p=at(ss,left(ss)-13,1.4); sh.dur=9; sh.endPass=true; sh.after=0.6; break; }
+   case "sunDrone": sh.dur=9; sh.a0=0; break;
+   case "campWide": sh.dur=10; break;
+   case "campDrone": sh.dur=11; break;
+   case "teleLow": { const ss=Math.min(s+clamp(vv*10,160,330),B); sh.s0=ss; sh.p=at(ss,left(ss)-9,0.35); sh.dur=8; sh.endPass=true; sh.after=0.5; break; }   // 地面すれすれの望遠 (陽炎の向こうから)
+   case "tireMacro": sh.dur=5; sh.wi=wh.length? Math.floor(Math.random()*wh.length) : -1; break;   // タイヤの寄り
+   case "flyover": sh.dur=5; break;   // 正面から来て頭上を越える空撮
+   case "frontTrack": sh.dur=7; sh.d=10+Math.random()*4; break;   // 前を走る撮影車から振り返る
+   case "sideTrack": sh.dur=7; break;   // 対向車線を並走して真横から
+   case "chaseLow": sh.dur=6; break;   // 低く後ろを追う小型ドローン
+   case "craneUp": { const ss=Math.min(s+clamp(vv*2.6,45,80),B); sh.s0=ss; sh.p=at(ss,left(ss)-6,0); sh.dur=8; sh.endPass=true; sh.after=2.2; break; }   // 道ばたのクレーンが上がる
+   case "panelGlide": { sh.dur=6; const bb=new THREE.Box3().setFromObject(V.car); sh.top=Number.isFinite(bb.max.y)? bb.max.y-V.car.position.y : 1.1; break; }   // 太陽電池の面すれすれ
+   case "dutch": sh.dur=6; break;   // 傾けた低い位置から
+   case "topSpin": sh.dur=7; break;   // 真上から回りながら上がる
   }
   return sh; },
  /* カメラの位置 (view.js の中継視点から呼ぶ)。null なら従来の中継カメラ */
- cam(V,dtR,vv,hCar){ const sh=this.sh; if(!sh||!this.S||!this.S.shots||V.cam!==4){ this.dofV=undefined; return null; }
+ cam(V,dtR,vv,hCar){ try{ return this._cam(V,dtR,vv,hCar); }catch(e){ console.error(e); this.dofV=undefined; this.roll=0; return null; } },   // 失敗しても走りの描画は止めない
+ _cam(V,dtR,vv,hCar){ const sh=this.sh, wh=V.car.userData.wheels||[]; this.roll=0; if(!sh||!this.S||!this.seq||V.cam!==4){ this.dofV=undefined; return null; }
   const car=V.car.position, f=new THREE.Vector3(Math.sin(hCar),0,-Math.cos(hCar)), r=new THREE.Vector3(Math.cos(hCar),0,Math.sin(hCar)); let look=car.clone(); look.y+=0.5;
   const T=sh.t, ease=(x)=>x*x*(3-2*x), sun=V.sun? V.sun.position.clone().sub(car) : new THREE.Vector3(1,0.2,0), sH=new THREE.Vector3(sun.x,0,sun.z).normalize();
   let pos, fov=40, dof=null;
@@ -181,12 +204,24 @@ const Demo={
    case "sunTele": { pos=sh.p.clone(); const d=fixedFov(pos,2.6); dof={focus:d,k:0.4}; break; }   // 夕方の低い望遠
    case "sunDrone": case "campDrone": { const a=T*0.06, R=sh.kind==="campDrone"?26:34; pos=car.clone().addScaledVector(sH,-R*Math.cos(a)).addScaledVector(new THREE.Vector3(-sH.z,0,sH.x),R*Math.sin(a)); pos.y+=(sh.kind==="campDrone"?12:8)+T*0.9; fov=40; break; }
    case "campWide": { if(!sh.p){ sh.p=car.clone().addScaledVector(r,-14).addScaledVector(f,12); sh.p.y+=3.2; } pos=sh.p.clone(); fov=44; break; }
+   case "teleLow": { pos=sh.p.clone(); const d=fixedFov(pos,2.4); dof={focus:d,k:0.5}; break; }
+   case "tireMacro": { const w=sh.wi>=0&&wh[sh.wi]; const wp=w? w.g.getWorldPosition(new THREE.Vector3()) : car.clone().addScaledVector(r,sh.sd*0.7).addScaledVector(f,-1.3);
+    const sd=w? (Math.sign(w.g.position.x)||sh.sd) : sh.sd; pos=wp.clone().addScaledVector(r,sd*0.62).addScaledVector(f,0.95); pos.y=wp.y-0.02; look=wp.clone(); fov=50; dof={focus:pos.distanceTo(wp),k:1.8}; break; }
+   case "flyover": { const k=T/sh.dur; pos=car.clone().addScaledVector(f,26-36*k).addScaledVector(r,-1.6); pos.y+=5.5-1.5*Math.sin(k*Math.PI); look.y=car.y+0.3; fov=58; break; }
+   case "frontTrack": { pos=car.clone().addScaledVector(f,sh.d).addScaledVector(r,sh.sd*1.2); pos.y+=1.3; fov=30; dof={focus:pos.distanceTo(car),k:0.8}; break; }
+   case "sideTrack": { pos=car.clone().addScaledVector(r,4.6).addScaledVector(f,0.4+Math.sin(T*0.35)*1.6); pos.y+=0.95; fov=34; dof={focus:pos.distanceTo(car),k:0.9}; break; }
+   case "chaseLow": { pos=car.clone().addScaledVector(f,-4.8).addScaledVector(r,Math.sin(T*0.6)*0.8); pos.y+=0.55; look.copy(car).addScaledVector(f,8); look.y=car.y+0.4; fov=72; break; }
+   case "craneUp": { pos=sh.p.clone(); pos.y+=1+11*ease(clamp(T/sh.dur,0,1)); const d=pos.distanceTo(car); fov=clamp(2*Math.atan(5/Math.max(d,2))*180/Math.PI,14,55); dof={focus:d,k:0.6}; break; }
+   case "panelGlide": { const top=car.y+sh.top; pos=car.clone().addScaledVector(f,-2.4+T*0.6).addScaledVector(r,0.45); pos.y=top+0.2; look.copy(car).addScaledVector(f,0.8+T*0.6).addScaledVector(r,-0.3); look.y=top-0.05; fov=60; dof={focus:2.4,k:1.2}; break; }
+   case "dutch": { pos=car.clone().addScaledVector(r,-3.0).addScaledVector(f,2.6+T*0.15); pos.y+=0.35; look.copy(car).addScaledVector(f,-0.5); look.y=car.y+0.55; fov=40; this.roll=0.16*sh.sd; dof={focus:pos.distanceTo(car),k:1}; break; }
+   case "topSpin": { pos=car.clone().addScaledVector(f,-0.6); pos.y+=22+T*1.4; look.copy(car); fov=38; this.roll=T*0.09*sh.sd; break; }
    default: this.dofV=undefined; return null;
   }
   if(sh.cut){ sh.cut=false; V.camera.fov=fov; V.camera.updateProjectionMatrix(); }   // カットの切り替えは画角もすぐに
   this.dofV=dof; return {pos,look,fov}; },
  /* 揺れ: 手持ち (ゆっくり大きく)・車載 (細かく速く、速さで強く)・空撮 (ふわっと)。view.js でカメラの位置が決まった直後に呼ぶ */
- shake(pos,look,V){ const sh=this.sh; if(!sh||!pos||!look) return; const t=this.clk, n=sh.n, d=pos.distanceTo(look);
+ shake(pos,look,V){ try{ this._shake(pos,look,V); }catch(e){ console.error(e); } },
+ _shake(pos,look,V){ const sh=this.sh; if(!sh||!pos||!look) return; const t=this.clk, n=sh.n, d=pos.distanceTo(look);
   const N=(a,b,c)=>Math.sin(t*a+n)*0.5+Math.sin(t*b+n*1.7)*0.3+Math.sin(t*c+n*2.3)*0.2;
   let pa=0, la=0, fa=1;
   switch(sh.kind){
@@ -195,8 +230,13 @@ const Demo={
    case "tele": case "sunTele": pa=0; la=0.0012; fa=0.7; break;   // 望遠の三脚: わずかな揺らぎ
    case "cockpit": case "cockpitRT": { const v=Math.max(Engine.st.v,0); pa=0.004+0.012*clamp(v/25,0,1.3); la=0.004+0.006*clamp(v/25,0,1.3); fa=9; break; }
    case "oncoming": pa=0.012; la=0.004; fa=5; break;
-   case "wheel": pa=0.006; la=0.003; fa=8; break;
-   case "drone": case "droneOrbit": case "droneTop": case "droneRise": case "sunDrone": case "campDrone": pa=0.12; la=0.002; fa=0.25; break;
+   case "wheel": case "tireMacro": pa=0.006; la=0.003; fa=8; break;
+   case "frontTrack": case "sideTrack": pa=0.01; la=0.003; fa=4; break;   // 撮影車の揺れ
+   case "dutch": pa=0.03; la=0.007; fa=1.2; break;
+   case "chaseLow": case "flyover": pa=0.05; la=0.003; fa=1.5; break;
+   case "craneUp": pa=0.01; la=0.001; fa=0.6; break;
+   case "panelGlide": pa=0.008; la=0.002; fa=1; break;
+   case "drone": case "droneOrbit": case "droneTop": case "droneRise": case "sunDrone": case "campDrone": case "topSpin": pa=0.12; la=0.002; fa=0.25; break;
    default: return;
   }
   pos.x+=N(1.3*fa,2.9*fa,6.1*fa)*pa; pos.y+=N(1.7*fa,3.7*fa,7.3*fa)*pa*0.8; pos.z+=N(1.1*fa,2.3*fa,5.3*fa)*pa;
@@ -233,9 +273,9 @@ const Demo={
   const p=car.clone().addScaledVector(f,-24*Math.cos(a)).addScaledVector(rr,24*Math.sin(a)+5); p.y+=15; return {pos:p,look,fov:32,focus:p.distanceTo(car),k:1}; },
  stop(){ if(!this.on) return; this.on=false; removeEventListener("pointerdown",this._tap,true); removeEventListener("keydown",this._key,true);
   clearTimeout(this._c1); clearTimeout(this._c2); this.cardOff(); this.S=null; this.sh=null; this.rateNow=1; this.dust=false; this.windK=1; this.dofV=undefined; this._nt=null;
-  DemoBeat.stop(); if(typeof Snd!=="undefined"&&Snd.started&&Snd.master) Snd.master.gain.setTargetAtTime(0.55,Snd.ctx.currentTime,0.2);
+  DemoBeat.stop(); this.roll=0; if(View.rearMon) View.rearMon.visible=true; if(typeof Snd!=="undefined"&&Snd.started&&Snd.master) Snd.master.gain.setTargetAtTime(0.55,Snd.ctx.currentTime,0.2);
   document.body.classList.remove("demo-on"); this.el().classList.remove("on");
-  const k=this.keep||{}; Object.assign(P,{mode:k.mode,testKind:k.testKind,event:k.event,crewProc:k.crewProc,raceStorm:k.raceStorm,orders:k.orders,tts:k.tts,realWeather:k.realWeather,fcErr:k.fcErr});
+  const k=this.keep||{}; Object.assign(P,{mode:k.mode,testKind:k.testKind,event:k.event,crewProc:k.crewProc,raceStorm:k.raceStorm,orders:k.orders,tts:k.tts,realWeather:k.realWeather,fcErr:k.fcErr,rearHud:k.rearHud});
   document.getElementById("time-scale").value=k.ts||"60"; if(k.chap!=null) document.getElementById("chapter").value=k.chap; const sc=document.getElementById("scenario"); if(sc&&k.scn!=null) sc.value=k.scn;
   if(typeof RunLog!=="undefined") RunLog.rows=[];   // 分析画面に「今回の走行」として出さない
   if(typeof Standby!=="undefined"&&Standby.lock){ Standby.lock.release().catch(()=>{}); Standby.lock=null; }
@@ -253,23 +293,25 @@ const DemoBeat={
   const x=this.c; this.out=x.createGain(); this.out.gain.value=0;
   const comp=x.createDynamicsCompressor(); comp.threshold.value=-16; comp.ratio.value=4; comp.attack.value=0.004; comp.release.value=0.15; this.out.connect(comp); comp.connect(x.destination);
   this.bus=x.createGain(); this.bus.connect(this.out);
+  this.sbus=x.createGain(); this.sbus.connect(this.out);   // ストリングス (響きを多めに)
   const rv=x.createConvolver(), n=Math.floor(x.sampleRate*1.2), ir=x.createBuffer(2,n,x.sampleRate);   // 小さな部屋の響き
   for(let ch=0;ch<2;ch++){ const d=ir.getChannelData(ch); for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3.2); }
   rv.buffer=ir; const rg=x.createGain(); rg.gain.value=0.16; this.bus.connect(rv); rv.connect(rg); rg.connect(this.out);
+  const sg=x.createGain(); sg.gain.value=2.2; this.sbus.connect(sg); sg.connect(rv);
   const b=x.createBuffer(1,x.sampleRate,x.sampleRate), d=b.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; this.nz=b;
   return true; },
  start(){ if(!this.init()) return; const x=this.c; if(x.state==="suspended") x.resume().catch(()=>{});
-  this.on=true; this.step=0; this.bar=0; this.lv=-1; this.lvNext=null; this.nt=x.currentTime+0.15; this.out.gain.cancelScheduledValues(x.currentTime); this.out.gain.setTargetAtTime(0.5,x.currentTime,0.4);
+  this.on=true; this.step=0; this.bar=0; this.lv=0; this.lvNext=null; this.ahead=0.15; this.nt=x.currentTime+0.15; this.out.gain.cancelScheduledValues(x.currentTime); this.out.gain.setTargetAtTime(0.5,x.currentTime,0.4);
   clearInterval(this.iv); this.iv=setInterval(()=>this.sched(),25); },
  stop(){ if(!this.c) return; this.on=false; clearInterval(this.iv); this.out.gain.setTargetAtTime(0,this.c.currentTime,0.2); },
- level(l){ if(l===-1){ this.lv=-1; this.lvNext=null; } else this.lvNext=l; },   // 章タイトルはすぐ、場面の強さは次の小節の頭から
+ level(l){ this.lvNext=l; },   // 強さは次の小節の頭から (曲は止めずに続ける)
+ prefill(sec){ if(!this.on) return; this.ahead=sec; this.sched(); this.ahead=0.15; },
  sched(){ if(!this.on) return; const x=this.c, sp=60/this.bpm/4;
   if(this.nt<x.currentTime-0.2) this.nt=x.currentTime+0.05;   // タブが裏にあった後など
-  while(this.nt<x.currentTime+0.15){ const i=this.step%16;
-   if(i===0){ if(this.lvNext!=null){ this.lv=this.lvNext; this.lvNext=null; } this.bar++; }
+  while(this.nt<x.currentTime+this.ahead){ const i=this.step%16;
+   if(i===0){ if(this.lvNext!=null){ this.lv=this.lvNext; this.lvNext=null; } this.bar++; if(this.bar%2===1) this.strings(this.nt); }
    this.play(i,this.nt,this.bar); this.nt+=sp*(i%2? 0.9 : 1.1); this.step++; } },
  play(i,t,bar){ const L=this.lv, half=Demo.rateNow<0.7;
-  if(L<0){ if(i===0) this.kick(t,0.55); if(i===3) this.kick(t,0.3); return; }   // 鼓動
   if(half){ if(i===0) this.kick(t,1); if(i===8) this.snare(t,0.9,true); if(i%4===2) this.hat(t,0.22); if(i===14) this.hat(t,0.3,true); return; }
   if(L>=2&&bar%4===0&&i>=12){ this.tom(t,[210,170,135,105][i-12],0.75); if(i===12) this.kick(t,0.8); return; }   // 4 小節ごとのフィル
   const K=[[0,10],[0,7,10],[0,3,8,10],[0,3,6,8,10,13]][L];
@@ -289,5 +331,15 @@ const DemoBeat={
  hat(t,v,open){ this.noise(t,open?0.26:0.04,8200,"highpass",0.2*v); },
  shaker(t,v){ this.noise(t,0.07,6400,"bandpass",0.16*v,1.2,0.022); },
  tom(t,f,v){ this.osc(t,"sine",f,f*0.62,0.25,0.003,0.36,0.75*v); },
+ /* ストリングス: 2 小節ごとに和音 (Dm → B♭ → F → C)。のこぎり波 3 本を少しずつずらして重ね、ゆっくり立ち上げて次の和音へ重ねて消す。低音はチェロの音域 */
+ CH:[[50,57,62,65],[46,53,58,62],[53,57,60,65],[48,55,60,64]],
+ strings(t){ const ch=this.CH[((this.bar-1)/2|0)%4], v=[0.022,0.028,0.032,0.036][clamp(this.lv,0,3)], dur=60/this.bpm*8;
+  for(const m of ch) this.pad(t,m,dur,v); this.pad(t,ch[0]-12,dur,v*1.1); },
+ pad(t,m,dur,v){ const x=this.c, f=440*Math.pow(2,(m-69)/12), g=x.createGain(), lp=x.createBiquadFilter(), end=t+dur+1.8;
+  lp.type="lowpass"; lp.Q.value=0.6; lp.frequency.setValueAtTime(700,t); lp.frequency.linearRampToValueAtTime(1700,t+dur*0.5); lp.frequency.linearRampToValueAtTime(900,t+dur);
+  g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(v,t+1.4); g.gain.setValueAtTime(v,t+dur-0.3); g.gain.linearRampToValueAtTime(0.0001,end);
+  const lfo=x.createOscillator(), lg=x.createGain(); lfo.frequency.value=4.8+Math.random()*0.8; lg.gain.value=f*0.003; lfo.connect(lg);   // ビブラート
+  for(const d of [-9,0,8]){ const o=x.createOscillator(); o.type="sawtooth"; o.frequency.value=f; o.detune.value=d; lg.connect(o.frequency); o.connect(lp); o.start(t); o.stop(end); }
+  lfo.start(t); lfo.stop(end); lp.connect(g); g.connect(this.sbus); },
  boom(){ if(!this.on||!this.c) return; const t=this.c.currentTime+0.02; this.osc(t,"sine",78,46,0.5,0.004,1.2,0.9); this.noise(t,0.7,320,"lowpass",0.22,0.7); },   // 章タイトルの頭: 大太鼓のような低い一打
 };
