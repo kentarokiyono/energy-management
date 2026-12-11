@@ -716,12 +716,12 @@ _signPlate(ctx,q,kind,text,w,h,postH,ry,posts){
  const rails= kind==="warn"? [[0.36,0.42],[0.64,0.42]] : [[0.22,0.92],[0.78,0.92]];
  for(const [t,f] of rails) bs.get("solid").add(tpl("box"),M4(q.x+bx*0.03,yc-h/2+h*t-0.03,q.z+bz*0.03,w*f,0.06,0.025,ry),linCol(0x9a9fa2));
  if(!this._signMats) this._signMats=new Map();
- const key=kind+"|"+text+"|w"; let mat=this._signMats.get(key);
- if(!mat){ const map=signTex(kind,text,true);
+ const key=kind+"|"+text+"|w|"+(w/h).toFixed(2); let mat=this._signMats.get(key);
+ if(!mat){ const map=signTex(kind,text,true,w/h);
   mat=PHOTO.use()? new THREE.MeshStandardMaterial({map,alphaTest:0.5,roughness:0.42,metalness:0.0}) : new THREE.MeshLambertMaterial({map,alphaTest:0.5});
   this._signMats.set(key,mat); }
- const bk="back|"+kind; let bm=this._signMats.get(bk);
- if(!bm){ bm=new THREE.MeshLambertMaterial({map:signBackTex(kind),alphaTest:0.5}); this._signMats.set(bk,bm); }
+ const bk="back|"+kind+"|"+(w/h).toFixed(1); let bm=this._signMats.get(bk);
+ if(!bm){ bm=new THREE.MeshLambertMaterial({map:signBackTex(kind,w/h),alphaTest:0.5}); this._signMats.set(bk,bm); }
  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);
  m.scale.set(w,h,1); m.position.set(q.x,yc,q.z); m.rotation.y=ry; m.castShadow=true;
  const b=new THREE.Mesh(m.geometry,bm); b.scale.set(w,h,1); b.position.set(q.x+bx*0.012,yc,q.z+bz*0.012); b.rotation.y=ry+Math.PI; b.castShadow=true;

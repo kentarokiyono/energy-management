@@ -184,7 +184,7 @@ c.fillStyle="#7a5a3a"; c.fillRect(110,60,36,H-64);
 TEX.shop=_tex(cv); return TEX.shop;
 }
 /* ---- 標識(キャンバス文字) ---- */
-const SIGN_CACHE=new Map();
+const SIGN_CACHE=new Map(), SIGN_META=new Map();
 function _signWH(kind){ let W=512,H=256; if(kind==="speed"){W=256;H=320;} if(kind==="banner"){W=512;H=160;} if(kind==="warn"){W=256;H=256;} if(kind==="giveway"){W=256;H=230;} return [W,H]; }
 function _rr(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
 /* 標識板の外形 (表・裏の切り抜き用) */
@@ -211,42 +211,56 @@ function _signWear(c,W,H,key,back){
  c.restore();
 }
 /* 標識の裏 (灰色のアルミ板・外形は表と同じ) */
-function signBackTex(kind){
- const key="back|"+kind; if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
- const [W,H]=_signWH(kind), [cv,c]=_cv(W,H);
+function signBackTex(kind,aspect){
+ const A=(kind==="green"||kind==="blue"||kind==="brown")&&aspect? Math.round(Math.min(5,Math.max(1,aspect))*4)/4 : 0;
+ const key="back|"+kind+(A?"|"+A:""); if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
+ let [W,H]=_signWH(kind); if(A) W=Math.round(H*A); const [cv,c]=_cv(W,H);
  _signShape(c,kind,W,H); c.fillStyle="#b4b8bb"; c.fill();
  c.save(); c.globalCompositeOperation="source-atop"; for(let y=0;y<H;y+=2){ c.fillStyle=`rgba(${y%6?255:0},${y%6?255:0},${y%6?255:0},0.04)`; c.fillRect(0,y,W,1); } c.restore();
  _signWear(c,W,H,key,true);
  const t=_tex(cv,true,8); SIGN_CACHE.set(key,t); return t;
 }
-function signTex(kind,text,wear){
-const key=kind+"|"+text+(wear?"|w":""); if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
-const [W,H]=_signWH(kind), K=wear?2:1;
+/* 道路標識の字: Overpass (Highway Gothic 系。豪州 AS 1744 の字に近い)。読み込めたら、それまでに描いた標識を描き直す */
+const SIGN_FONT=(()=>{ if(typeof FontFace==="undefined"||typeof document==="undefined") return null;
+ const f=new FontFace("SignAU","url(assets/fonts/overpass-latin-700-normal.woff2)",{weight:"700"});
+ f.load().then(ff=>{ document.fonts.add(ff);
+  for(const [k,m] of [...SIGN_META]){ const t=SIGN_CACHE.get(k); if(!t) continue;
+   SIGN_CACHE.delete(k); const n=signTex(m[0],m[1],true,m[2]); SIGN_CACHE.set(k,t); t.image=n.image; t.needsUpdate=true; n.dispose(); } }).catch(()=>{});
+ return f; })();
+function signTex(kind,text,wear,aspect){
+const guide=kind==="green"||kind==="blue"||kind==="brown", A=wear&&guide&&aspect? Math.round(Math.min(5,Math.max(1,aspect))*20)/20 : 0;
+const key=kind+"|"+text+(wear?"|w":"")+(A?"|"+A:""); if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
+if(wear) SIGN_META.set(key,[kind,text,aspect]);
+let [W,H]=_signWH(kind); if(A) W=Math.round(H*A);   // 案内板は板の縦横比どおりに描く (字が伸びない)
+const K=wear?2:1;
 const [cv,c]=_cv(W*K,H*K); c.scale(K,K);
 const rr=(x,y,w,h,r)=>_rr(c,x,y,w,h,r);
+const FF=wear? "'SignAU',Arial,Helvetica,sans-serif" : "Arial,Helvetica,sans-serif";
 c.textAlign="center"; c.textBaseline="middle";
 if(kind==="green"||kind==="blue"||kind==="brown"){
  c.fillStyle={green:"#0d6b3c",blue:"#1f4f9c",brown:"#6b3b1f"}[kind]; rr(0,0,W,H,26); c.fill();
  c.strokeStyle="#fff"; c.lineWidth=10; rr(12,12,W-24,H-24,18); c.stroke();
  const lines=text.split("\n"); c.fillStyle="#fff";
  lines.forEach((ln,i)=>{ const parts=ln.split("|");
-  c.font="bold 58px Arial,Helvetica,sans-serif";
-  const y=H/2+(i-(lines.length-1)/2)*72;
+  let fs=A&&lines.length===1? 96 : 58; c.font="bold "+fs+"px "+FF;
+  if(A){ const need=parts.length===2? c.measureText(parts[0]).width+c.measureText(parts[1]).width+50 : c.measureText(ln).width, room=W-88;   // 入らなければ字を小さく
+   if(need>room){ fs=Math.floor(fs*room/need); c.font="bold "+fs+"px "+FF; } }
+  const y=H/2+(i-(lines.length-1)/2)*72+(wear?fs*0.06:0);
   if(parts.length===2){ c.textAlign="left"; c.fillText(parts[0],44,y); c.textAlign="right"; c.fillText(parts[1],W-44,y); c.textAlign="center"; }
   else c.fillText(ln,W/2,y); });
 } else if(kind==="banner"){
  c.fillStyle="#f6c400"; c.fillRect(0,0,W,H); c.strokeStyle="#111"; c.lineWidth=8; c.strokeRect(8,8,W-16,H-16);
- c.fillStyle="#111"; c.font="bold 50px Arial,Helvetica,sans-serif";
+ c.fillStyle="#111"; c.font="bold 50px "+FF;
  text.split("\n").forEach((l,i,a)=>c.fillText(l,W/2,H/2+(i-(a.length-1)/2)*56));
 } else if(kind==="speed"){
  c.fillStyle="#fff"; rr(0,0,W,H,18); c.fill(); c.strokeStyle="#111"; c.lineWidth=8; rr(8,8,W-16,H-16,12); c.stroke();
  c.fillStyle="#d71920"; c.beginPath(); c.arc(W/2,H/2,108,0,7); c.fill();
  c.fillStyle="#fff"; c.beginPath(); c.arc(W/2,H/2,82,0,7); c.fill();
- c.fillStyle="#111"; c.font=`bold ${text.length>2?78:100}px Arial,Helvetica,sans-serif`; c.fillText(text,W/2,H/2+6);
+ c.fillStyle="#111"; c.font=`bold ${text.length>2?78:100}px ${FF}`; c.fillText(text,W/2,H/2+6);
 } else if(kind==="giveway"){   // 逆三角 (赤枠・白地) GIVE WAY
  c.fillStyle="#d71920"; c.beginPath(); c.moveTo(8,14); c.lineTo(W-8,14); c.lineTo(W/2,H-8); c.closePath(); c.fill();
  c.fillStyle="#fff"; c.beginPath(); c.moveTo(56,40); c.lineTo(W-56,40); c.lineTo(W/2,H-58); c.closePath(); c.fill();
- c.fillStyle="#111"; c.font="bold 30px Arial,Helvetica,sans-serif"; c.fillText("GIVE",W/2,76); c.fillText("WAY",W/2,112);
+ c.fillStyle="#111"; c.font="bold 30px "+FF; c.fillText("GIVE",W/2,76); c.fillText("WAY",W/2,112);
 } else if(kind==="warn"&&text==="rab"){   // ラウンドアバウト予告 (黄ひし形・3 本の回る矢印)
  c.save(); c.translate(W/2,H/2); c.rotate(Math.PI/4);
  c.fillStyle="#f6c400"; rr(-86,-86,172,172,14); c.fill(); c.strokeStyle="#111"; c.lineWidth=7; rr(-78,-78,156,156,10); c.stroke(); c.restore();
@@ -283,7 +297,9 @@ if(kind==="green"||kind==="blue"||kind==="brown"){
   c.save(); c.translate(W/2,H/2+8);
   c.fillRect(-38,-14,62,30); c.fillRect(-34,14,8,22); c.fillRect(12,14,8,22); c.fillRect(24,-24,22,20); c.restore();
  } else {
-  c.font="bold 34px Arial,Helvetica,sans-serif"; text.split("\n").forEach((l,i,a)=>c.fillText(l,W/2,H/2+(i-(a.length-1)/2)*38));
+  if(wear){ c.save(); c.translate(W/2,0); c.scale(0.84,1); c.font="bold 40px "+FF;   // 豪州の警告標識は幅の狭い字 (AS 1744 の C・D 系)
+   text.split("\n").forEach((l,i,a)=>c.fillText(l,0,H/2+3+(i-(a.length-1)/2)*40)); c.restore(); }
+  else { c.font="bold 34px "+FF; text.split("\n").forEach((l,i,a)=>c.fillText(l,W/2,H/2+(i-(a.length-1)/2)*38)); }
  }
 }
 if(wear) _signWear(c,W,H,key,false);
