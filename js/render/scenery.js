@@ -661,7 +661,7 @@ dataBuildings(ctx){
  const endS=view.road.builtS-1, tail=P.mode==="race"&&typeof RP_FINISH_PARK!=="undefined"&&s1>=endS-0.5&&view.kmOfS(endS)>=TOTAL_KM-0.001;
  let fx=0, fz=0; if(tail){ const a=view.roadPoint(endS-5), b=view.roadPoint(endS), d=Math.hypot(b.x-a.x,b.z-a.z)||1; fx=(b.x-a.x)/d; fz=(b.z-a.z)/d; }
  for(let i=lo;i<B.length&&(B[i][0]<kmB||tail);i++){
-  const [km,off,L,W,rel,hd]=B[i]; if(Math.abs(off)>MAX||!this.realBld(Math.min(km,TOTAL_KM))) continue;
+  const [km,off,L,W,rel,hd]=B[i], cls=B[i][6]||0, roof=B[i][7]||0, parts=B[i][8]; if(Math.abs(off)>MAX||!this.realBld(Math.min(km,TOTAL_KM))) continue;
   const s=view.sOfKm(km), past=tail&&s>=endS; if(s<s0||(!past&&(s>=s1||s>=endS))) continue;
   if(this.pavedSite(view,s,off)||this.waterSite(view,s,off)||this.csZone(km,off)||this.salt(km,off)) continue;
   const q=past? this.at(view,endS,off) : this.at(view,s,off), sg=Math.sign(off)||1;
@@ -674,15 +674,28 @@ dataBuildings(ctx){
    if(this.surfHit(ctx,px,pz,1.0)||this.inRab(view,px,pz)||this.ovalHit(view,px,pz)){ hit=true; break; } }
   if(hit||!this.roadClear(view,q.x,q.z,s)) continue;
   const R=Math.min(L,W)/2; if(led.some(b=>!b.data&&(b.x-q.x)**2+(b.z-q.z)**2<(R+b.r)**2*0.72)) continue;   // CS の会場などの建物と重ならない
-  const A=L*W, h=hd>0? hd : -1;
-  const kind= A<28? "small" : (h>11&&A>150)? "tall" : (A>320||L/W>3.2)? "big" : "house";
-  const H= kind==="small"? 2.3 : kind==="tall"? clamp(h,10,90) : kind==="big"? clamp(h>0?h-0.8:5.5,3.6,12) : (h>7.2? 5.6 : 2.7);
+  const A=L*W, h=hd>0? hd : -1, tallH=h>11&&A>150;
+  // 種類 (OSM の building=*): 1 家 2 物置・車庫 3 倉庫・工場 4 店・事務所 5 学校・教会など 6 集合住宅 7 屋根だけ。0 = 不明 (大きさ・高さから)
+  const kind= cls===1? (A<28?"small":A>400?"big":"house") : cls===2? (A<80?"small":"big") : cls===3? (A<28?"small":"big")
+   : cls===4? (tallH?"tall":A<60?"house":"big") : cls===5? (tallH?"tall":"big") : cls===6? ((h>8||A>300)?"tall":"house") : cls===7? "canopy"
+   : A<28? "small" : tallH? "tall" : (A>320||L/W>3.2)? "big" : "house";
+  const H= kind==="small"? 2.3 : kind==="canopy"? clamp(h>0?h:4.5,3,8) : kind==="tall"? clamp(h>0?h:9,8,90) : kind==="big"? clamp(h>0?h-0.8:5.5,3.6,12) : (h>7.2? 5.6 : 2.7);
   const reg= km>2900? "adl" : km<60? "dwn" : "out", det=Math.abs(off)<220;
-  const shop= kind==="big"&&Math.abs(off)-W/2<26&&A<2500&&(OsmRoute.townAt(km)||km<60||km>2900);
-  PR.footprint(bs,q.x,q.y-0.05,q.z,ry,L,W,H,{kind,reg,det,shop});
+  // 部分 (L 字などを分けた四角): それぞれ道の km・横の距離で置く。無ければ全体を 1 つの四角で
+  const pc=[]; if(parts&&parts.length>=8) for(let j=0;j+3<parts.length;j+=4){ const sp=view.sOfKm(km+parts[j]/1000), op=off+parts[j+1];
+   const qp=past? this.at(view,endS,op) : this.at(view,Math.max(0,Math.min(sp,endS)),op); if(past){ qp.x+=fx*(sp-endS); qp.z+=fz*(sp-endS); }
+   pc.push({x:qp.x,y:qp.y,z:qp.z,L:parts[j+2],W:parts[j+3],d:Math.abs(op)-parts[j+3]/2}); }
+  if(!pc.length) pc.push({x:q.x,y:q.y,z:q.z,L,W,d:Math.abs(off)-W/2});
+  const yb=Math.min(...pc.map(p=>p.y)), front=pc.reduce((m,p)=>p.d<m.d?p:m,pc[0]);
+  const shop= kind==="big"&&front.d<26&&A<2500&&(cls===4||OsmRoute.townAt(km)||km<60||km>2900);
+  for(const p of pc){
+   const one=p===front;
+   PR.footprint(bs,p.x,yb-0.05,p.z,ry,p.L,p.W,H,{kind,reg,det:det&&one,shop:shop&&one,roof,part:pc.length>1});
+   if(typeof Collide!=="undefined"&&Collide.owner!=null&&kind!=="small"&&kind!=="canopy") Collide.box(p.x,p.z,Math.PI/2-ry,p.L,p.W);
+   const P3=(lx,lz)=>[p.x+lx*c+lz*sn, p.z-lx*sn+lz*c];
+   for(let a=-p.L/2;a<=p.L/2+0.01;a+=Math.min(CS,p.L/2)) for(let b=-p.W/2;b<=p.W/2+0.01;b+=Math.min(CS,p.W/2)){ const [px,pz]=P3(a,b); cells.add(Math.floor(px/CS)+","+Math.floor(pz/CS)); }   // 木・草を建物の中に置かない
+  }
   led.push({x:q.x,z:q.z,r:R,o:ctx.grp,data:true});
-  if(typeof Collide!=="undefined"&&Collide.owner!=null&&kind!=="small") Collide.box(q.x,q.z,Math.PI/2-ry,L,W);
-  for(let a=-L/2;a<=L/2+0.01;a+=Math.min(CS,L/2)) for(let b=-W/2;b<=W/2+0.01;b+=Math.min(CS,W/2)){ const [px,pz]=P2(a,b); cells.add(Math.floor(px/CS)+","+Math.floor(pz/CS)); }   // 木・草を建物の中に置かない
  }
 },
 townOverlay(ctx){

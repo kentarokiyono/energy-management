@@ -298,12 +298,21 @@ midrise(bs,x,y,z,ry){ // ダーウィン中心部に多い 3〜8 階の建物 (�
  for(let k=0;k<=4;k++){ const [px,pz]=L(-w/2+k*w/4,-d/2-3.2); bs.get("solid").add(tpl("box"),M4(px,y,pz,0.14,3.45,0.14,ry),linCol(0x2e3a35)); }
 },
 /* 衛星画像の建物の形 (js/data/route-buildings.js) に合わせた建物。長さ L (ローカル x)・幅 W (ローカル z)、ローカル -z が道の側。
- H: 壁の高さ。o: {kind:'house'|'small'|'big'|'tall', reg:'adl'|'dwn'|'out', det: 細部, shop: 店の前面}。乱数は位置から (rnd() は使わない) */
+ H: 壁の高さ。o: {kind:'house'|'small'|'big'|'tall'|'canopy', reg:'adl'|'dwn'|'out', det: 細部, shop: 店の前面, roof: 0 形から 1 平 2 切妻 3 寄棟 4 片流れ}。乱数は位置から (rnd() は使わない) */
 footprint(bs,x,y,z,ry,L,W,H,o){
  let sd=(Math.abs(Math.floor(x*7.3+z*13.1))%9973)+1; const r=()=>((sd=(sd*16807)%2147483647)/2147483647), pick=a=>a[Math.floor(r()*a.length)];
- const cos=Math.cos(ry), sin=Math.sin(ry), Lf=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos], k=o.kind, y0=y-0.6;
+ const cos=Math.cos(ry), sin=Math.sin(ry), Lf=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos], k=o.kind, y0=y-0.6, rf=o.roof||0;
+ const flat=(col,ov=0.3)=>bs.get("corr").add(tpl("box"),M4(x,y+H,z,L+ov,0.3,W+ov,ry),linCol(col,0.04));   // 平らな屋根
+ const skil=(col,ov)=>bs.get("corr").add(tpl("box"),M4(x,y+H,z,L+ov,0.2,W+ov,ry,Math.atan(Math.min(1.2,W*0.12)/W),0),linCol(col,0.04));   // 片流れ (幅の向きに傾く)
+ if(k==="canopy"){   // 屋根だけ (給油所・駐車場のひさし): 屋根と柱
+  bs.get("solid").add(tpl("box"),M4(x,y+H,z,L,0.45,W,ry),linCol(pick([0xe9e6df,0xd9d6c8,0xc4c7c6])));
+  const nx=Math.max(1,Math.round(L/8)), nz=Math.max(1,Math.round(W/8));
+  for(let i=0;i<=nx;i++) for(let j=0;j<=nz;j++){ if(i>0&&i<nx&&j>0&&j<nz) continue; const [px,pz]=Lf(-L/2+0.4+i*(L-0.8)/nx,-W/2+0.4+j*(W-0.8)/nz);
+   bs.get("solid").add(tpl("box"),M4(px,y,pz,0.3,H,0.3,ry),linCol(0xd0d0cc)); }
+  return; }
  if(k==="small"){   // 物置・車庫
   bs.get("corr").add(boxMetric(L,H+0.6,W,1,1),M4(x,y0,z,1,1,1,ry),linCol(pick([0xc4c7c6,0x9aa39b,0xd9d6c8,0x6f7d6e,0xb7a589])));
+  if(rf===1||rf===4){ rf===1? flat(0xb7b9b4,0.2) : skil(0xb7b9b4,0.3); return; }
   bs.get("corr").add(tpl("gable"),M4(x,y+H,z,W+0.3,Math.min(0.6,W*0.12),L+0.3,ry+Math.PI/2),linCol(0xb7b9b4,0.04),2); return; }
  if(k==="tall"){   // 高い建物 (事務所・集合住宅)
   const resi=r()<0.5;
@@ -313,7 +322,10 @@ footprint(bs,x,y,z,ry,L,W,H,o){
   return; }
  if(k==="big"){   // 倉庫・店・学校など (低い大きな建物)
   bs.get("corr").add(boxMetric(L,H+0.6,W,1,1),M4(x,y0,z,1,1,1,ry),linCol(pick([0xd9d6c8,0x9aa39b,0xb7b9b4,0xe4e2d5,0xc9c4b6,0xd6c7a8]),0.04));
-  bs.get("corr").add(tpl("gable"),M4(x,y+H,z,W+0.4,Math.min(1.8,W*0.07),L+0.4,ry+Math.PI/2),linCol(pick([0xc4c7c6,0xb7b9b4,0xd9d6c8,0x8d3b2a]),0.04),6);
+  const rc=pick([0xc4c7c6,0xb7b9b4,0xd9d6c8,0x8d3b2a]);
+  if(rf===1){ flat(0xa9aba6,0.1); bs.get("corr").add(boxMetric(L+0.3,0.7,W+0.3,1,1),M4(x,y+H-0.2,z,1,1,1,ry),linCol(0xd9d6c8,0.04)); }   // 平らな屋根 + 低い縁 (パラペット)
+  else if(rf===4) skil(rc,0.4);
+  else bs.get("corr").add(tpl(rf===3?"hiproof":"gable"),M4(x,y+H,z,W+0.4,Math.min(1.8,W*0.07),L+0.4,ry+Math.PI/2),linCol(rc,0.04),6);
   if(!o.det) return;
   if(o.shop){   // 通り沿いの店: ガラスの前面・看板・歩道の上のひさし
    const n=Math.max(1,Math.round(L/9)), bw=L/n;
@@ -329,8 +341,9 @@ footprint(bs,x,y,z,ry,L,W,H,o){
  const adl=o.reg==="adl", wc= adl? pick([0xb6644a,0xc98a62,0xd8c3a0,0x9a5640,0xc4b59a]) : pick([0xe6dccb,0xd8cbb2,0xc9d2c8,0xe2d4bd,0xf1eee4,0xdfe8e2]);
  bs.get(adl?"brick":"solid").add(adl?boxMetric(L,H+0.6,W,2,2):tpl("box"),adl?M4(x,y0,z,1,1,1,ry):M4(x,y0,z,L,H+0.6,W,ry),linCol(wc,0.04));
  const tile=adl&&r()<0.5, ov=o.reg==="out"?1.6:0.6;
- bs.get(tile?"tile":"corr").add(tpl("hiproof"),M4(x,y+H,z,W+ov,Math.min(2.4,W*(o.reg==="dwn"?0.12:0.22)),L+ov,ry+Math.PI/2),
-  linCol(tile? pick([0xa64b2c,0x8f3e24,0xb35a34]) : pick([0xb7b9b4,0xa9aba6,0x8d3b2a,0x55635a,0x4d4f48,0xd9d6c8,0x6c7a83]),0.05),4);
+ const hc=tile? pick([0xa64b2c,0x8f3e24,0xb35a34]) : pick([0xb7b9b4,0xa9aba6,0x8d3b2a,0x55635a,0x4d4f48,0xd9d6c8,0x6c7a83]);
+ if(rf===1) flat(hc,ov*0.5); else if(rf===4) skil(hc,ov);
+ else bs.get(tile?"tile":"corr").add(tpl(rf===2?"gable":"hiproof"),M4(x,y+H,z,W+ov,Math.min(2.4,W*(o.reg==="dwn"?0.12:0.22)),L+ov,ry+Math.PI/2),linCol(hc,0.05),4);
  if(!o.det) return;
  const nw=Math.max(1,Math.min(4,Math.floor(L/4.5)));
  for(let i=0;i<nw;i++){ const lx=-L/2+L*(i+0.5)/nw; if(nw>1&&Math.abs(lx)<0.9) continue; const [wx,wz]=Lf(lx,-W/2-0.05);
