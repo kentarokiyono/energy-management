@@ -214,7 +214,7 @@ raceTex(){
 },
 /* コース・ピットレーンの舗装: 画質「標準」以上は骨材の凹凸 (法線) と粗さ (走行ラインは磨かれる) を入れた物理ベース */
 asphMat(o={}){
- const pbr=typeof GFX!=="undefined"&&GFX.key()!=="low"&&typeof roadDetail==="function";
+ const pbr=typeof GFX!=="undefined"&&GFX.pbr()&&typeof roadDetail==="function";
  if(!pbr) return new THREE.MeshLambertMaterial(Object.assign({map:this.raceTex()},o));
  const D=roadDetail("rural");   // 粗さのマップ (轍の筋) はレーシングラインと合わないので使わない
  return new THREE.MeshStandardMaterial(Object.assign({map:this.raceTex(),normalMap:D.normal,normalScale:new THREE.Vector2(0.3,0.3),roughness:0.93,metalness:0,envMapIntensity:0.25},o));

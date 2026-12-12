@@ -11,7 +11,7 @@ const TEX={};
 /* 写真の地面・路面 (Poly Haven, CC0。assets/tex)。画質「標準」以上。読み込み終わるまでは手続きの模様だけ (on=0)
  使い方: 写真の色 ÷ 写真全体の平均色 を元の色に掛ける (場所ごとの土の色は今まで通り、細かい粒・石・ひびだけ写真から) */
 const PHOTO={sun:{value:new THREE.Vector3(0,1,0)}, _sets:[],   // sun: 太陽の向き (View が毎フレーム更新)
- use(){ return typeof GFX==="undefined"||GFX.key()!=="low"; },
+ use(){ return typeof GFX==="undefined"||GFX.pbr(); },
  tex(name){ const k="ph_"+name; if(TEX[k]) return TEX[k];
   const t=new THREE.TextureLoader().load("assets/tex/"+name+".jpg?v=2",()=>{ t._ok=true; PHOTO._chk(); });
   t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; return TEX[k]=t; },
@@ -57,7 +57,7 @@ THREE.ShaderChunk.fog_fragment=`#ifdef USE_FOG
 #endif`;
 /* 道路: 横方向=全幅(2*ROAD_W) / 縦方向=12m (白線3m+間隔9m) */
 function roadTex(kind){
-const gk=typeof GFX!=="undefined"? GFX.key() : "high", F= gk==="low"? 1 : gk==="mid"? 2 : 4;   // 画質で解像度 (高: 1024×2048 = 全幅で約 1 cm/画素)
+const gk=typeof GFX!=="undefined"? GFX.key() : "high", F= gk==="low"||(typeof GFX!=="undefined"&&!GFX.pbr())? 1 : gk==="mid"? 2 : 4;   // 画質で解像度 (高: 1024×2048 = 全幅で約 1 cm/画素)
 const key="road_"+kind+"_"+F; if(TEX[key]) return TEX[key];
 const W=256*F,H=512*F, [cv,c]=_cv(W,H);
 const urban=kind==="urban";
@@ -411,7 +411,7 @@ function roadDetail(kind){
 }
 function makeRoadMaterial(kind){
 // 画質「標準」以上は物理ベース (凹凸と粗さで光が散らばる)。「低」は軽い材質
-const pbr=typeof GFX!=="undefined"&&GFX.key()!=="low", D=pbr? roadDetail(kind) : null;
+const pbr=typeof GFX!=="undefined"&&GFX.pbr(), D=pbr? roadDetail(kind) : null;
 const mat= pbr? new THREE.MeshStandardMaterial({map:roadTex(kind),vertexColors:true,normalMap:D.normal,normalScale:new THREE.Vector2(0.35,0.35),roughnessMap:D.rough,roughness:1,metalness:0,envMapIntensity:0.5})
  : new THREE.MeshLambertMaterial({map:roadTex(kind),vertexColors:true});
 mat.userData.gfx=pbr?"pbr":"low";
@@ -631,7 +631,7 @@ function makeLeafMaterial(kind){
 const SceneMats={
 _m:{},
 get(name){
- if(this._m[name]&&name.startsWith("road_")&&typeof GFX!=="undefined"&&this._m[name].mat.userData.gfx!==(GFX.key()!=="low"?"pbr":"low")) delete this._m[name];   // 画質を変えたら作り直す
+ if(this._m[name]&&name.startsWith("road_")&&typeof GFX!=="undefined"&&this._m[name].mat.userData.gfx!==(GFX.pbr()?"pbr":"low")) delete this._m[name];   // 画質を変えたら作り直す
  if(this._m[name]) return this._m[name];
  const L=(o)=>new THREE.MeshLambertMaterial(Object.assign({vertexColors:true},o));
  const DS=THREE.DoubleSide;
