@@ -1310,7 +1310,6 @@ this.hemiLight.color.copy(top).lerp(hor,0.35).lerp(_WHITE,0.45);
 // 車体などに映る空 (時刻・天気・土地の色に合わせて作り直す。画質「低」は作らない)
 EnvLight.update(this.renderer,this.scene,top,hor,new THREE.Color(biomeAt(es.km).soil),this.sun.position.clone().sub(this.car.position).normalize(),clamp(Math.sin(alt)*1.3,0,1)*(1-0.8*WX),this.sunLight.color);
 this.updateEnvironment(es,pHere,alt,hor);
-if(typeof Grass!=="undefined") Grass.update(this,es,dtR);   // 近くの草 (js/render/grass.js)
 if(typeof Rain!=="undefined") Rain.update(this,es,dtR);
 if(typeof Crash!=="undefined") Crash.update(this,dtR);   // 衝突の見た目 (倒れる標識・破片・土煙・火花)   // 雨 (雨筋・しぶき・濡れた路面・視界・音・雷)
 if(typeof Atmos!=="undefined"){ Atmos.post(this,es,dtR); Spray.update(this,es,dtR); CarWet.update(this,es,dtR); }   // 雲・雲の影・霧の色、水しぶき・砂ぼこり、濡れた車体
@@ -1370,6 +1369,8 @@ if(typeof Traffic!=="undefined") Traffic.update(this,es,dtR);   // 一般車両 
 if(typeof Wildlife!=="undefined") Wildlife.update(this,es,dtR);   // 動物・路上の死骸 (js/render/wildlife.js)
 const fovT= this.cam===4&&this.replayFov? this.replayFov : this.cam===2&&typeof Demo!=="undefined"&&Demo.on? 2*Math.atan(Math.tan(41*Math.PI/180)/Math.max(1,this.camera.aspect))*180/Math.PI : 70+clamp((es.v*3.6-55)/120,0,1)*8;   // デモの運転席: 横長の画面でもキャノピーの外が映らないよう、横の画角を 82° に
 if(Math.abs(fovT-this.camera.fov)>0.15){this.camera.fov=lerp(this.camera.fov,fovT,this.cam===4?0.25:0.12);this.camera.updateProjectionMatrix();}
+for(const chunk of this.road.chunks) MoundBatch.update(chunk.mesh,this.camera);
+if(typeof Grass!=="undefined") Grass.update(this,es,dtR);   // 近くの草 (js/render/grass.js)
 const sInt=0
 this.speedLines.forEach((pl,i)=>{
   if(sInt<=0){pl.visible=false;return;}

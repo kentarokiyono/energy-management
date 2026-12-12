@@ -54,11 +54,20 @@ function _moundGeo(seed,slim=0){
    const k=(0.72+0.38*t)*(0.9+0.2*Math.sin(a*nf+ph[0]+t*1.5)); col.push(k,k*0.97,k*0.93); }
   ring.push(row); }
  const top=pos.length/3; pos.push(lx,1.02,lz); col.push(1.1,1.06,1.0);
- const idx=[];
- for(let j=0;j<NH;j++) for(let i=0;i<NA;i++){ const a=ring[j][i], b=ring[j][(i+1)%NA], c=ring[j+1][i], d=ring[j+1][(i+1)%NA]; idx.push(a,c,b, b,c,d); }
- for(let i=0;i<NA;i++) idx.push(ring[NH][i],top,ring[NH][(i+1)%NA]);
- const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("color",new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx);
- g.computeVertexNormals(); return g.toNonIndexed();
+ // 同じ頂点を近景・遠景で共有。遠くでは縦横 1 つおきに結ぶ。
+ const indices=step=>{
+  const idx=[];
+  for(let j=0;j<NH;j+=step) for(let i=0;i<NA;i+=step){
+   const next=(i+step)%NA, a=ring[j][i], b=ring[j][next], c=ring[j+step][i], d=ring[j+step][next];
+   idx.push(a,c,b, b,c,d);
+  }
+  for(let i=0;i<NA;i+=step) idx.push(ring[NH][i],top,ring[NH][(i+step)%NA]);
+  return idx;
+ };
+ const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+ const near=indices(1);
+ g.setIndex(near); g.computeVertexNormals();
+ return {p:g.attributes.position.array,n:g.attributes.normal.array,c:new Float32Array(col),near,far:indices(2)};
 }
 const TPL={};
 function tpl(name){
@@ -81,8 +90,8 @@ case "plane": g=new THREE.PlaneGeometry(1,1); break;
 case "rock0": case "rock1": case "rock2": case "rock3": TPL[name]=_tpl(_rockGeo(+name[4]+1,0),false); return TPL[name];
 case "boulder0": case "boulder1": case "boulder2": TPL[name]=_tpl(_rockGeo(+name[7]+11,1),false); return TPL[name];
 case "boulderH": TPL[name]=_tpl(_rockGeo(17,1,1),false); return TPL[name];
-case "mound0": case "mound1": case "mound2": TPL[name]=_tpl(_moundGeo(+name[5]+3),false); return TPL[name];
-case "moundS": TPL[name]=_tpl(_moundGeo(41,1),false); return TPL[name];
+case "mound0": case "mound1": case "mound2": TPL[name]=_moundGeo(+name[5]+3); return TPL[name];
+case "moundS": TPL[name]=_moundGeo(41,1); return TPL[name];
 case "cabin": { // 車の客室: 幅 1・高さ 1・長さ 1 の箱の上面を前後左右にすぼめた形 (前のガラスは寝て、後ろは少し立つ)。底面中心が原点
  const B=[[-0.5,0,-0.5],[0.5,0,-0.5],[0.5,0,0.5],[-0.5,0,0.5]], T=[[-0.42,1,-0.1],[0.42,1,-0.1],[0.42,1,0.32],[-0.42,1,0.32]], pos=[];
  const q=(a,b,c,d)=>pos.push(...a,...b,...c,...a,...c,...d);
@@ -209,14 +218,58 @@ const m=new THREE.Mesh(g,mat); m.castShadow=cast; m.receiveShadow=receive; m.mat
 return m;
 }
 }
+/* アリ塚は物体単位で区画に入れ、近景・遠景の索引を一度だけ作る。
+   変形は従来どおり Crash.crumble が位置を直接更新。距離が変わっても崩れた形を保つ。 */
+class MoundBatch{
+ constructor(){ this.tiles=new Map(); }
+ get empty(){ return !this.tiles.size; }
+ add(t,m,col){
+  const e=m.elements, key=Math.floor(e[12]/200)+","+Math.floor(e[14]/200);
+  let tile=this.tiles.get(key);
+  if(!tile){
+   const batch=new GeoBatch(BatchSet.AO.mound); batch.dust=true;
+   tile={batch,near:[],far:[]}; this.tiles.set(key,tile);
+  }
+  const {batch,near,far}=tile, base=batch.p.length/3;
+  batch.add(t,m,col);
+  if(t.near){
+   for(const i of t.near) near.push(base+i);
+   for(const i of t.far) far.push(base+i);
+  }else{
+   // 根元の小石は近くでだけ描く
+   for(let i=0;i<t.p.length/3;i++) near.push(base+i);
+  }
+ }
+ meshes(mat,opt){
+  const out=[];
+  for(const {batch,near,far} of this.tiles.values()){
+   const mesh=batch.mesh(mat,opt), g=mesh.geometry;
+   g.setIndex(near.concat(far));
+   g.setDrawRange(0,near.length);
+   g.userData.nearCount=near.length;
+   out.push(mesh);
+  }
+  return out;
+ }
+ static update(group,camera){
+  if(!group.mounds) return;
+  for(const mesh of group.mounds){
+   const g=mesh.geometry, n=g.userData.nearCount, b=g.boundingSphere;
+   // 区画の手前までの距離。望遠では精細な範囲を広げ、境界では 20 m の余裕を持たせる
+   const limit=b.radius+180*Math.max(1,camera.projectionMatrix.elements[5]/1.43)+(g.drawRange.start===0?20:0);
+   const far=n<g.index.count&&camera.position.distanceToSquared(b.center)>limit*limit;
+   g.setDrawRange(far?n:0,far?g.index.count-n:n);
+  }
+ }
+}
 /* マテリアル名→GeoBatch の束 */
 class BatchSet{
 constructor(){ this.b={}; }
-get(name){ if(!this.b[name]){ const g=new GeoBatch(BatchSet.AO[name]||0); g.dust=BatchSet.DUST.includes(name); g.noSplit=name==="solidB"||name==="retroB"; this.b[name]=g; } return this.b[name]; }
+get(name){ if(!this.b[name]){ const g=name==="mound"? new MoundBatch() : new GeoBatch(BatchSet.AO[name]||0); g.dust=BatchSet.DUST.includes(name); g.noSplit=name==="solidB"||name==="retroB"; this.b[name]=g; } return this.b[name]; }
 toGroup(grp){
 for(const k in this.b){ const bt=this.b[k]; if(bt.empty) continue;
  const def=SceneMats.get(k);
- const ms=bt.meshes(def.mat,{cast:def.cast,receive:true}); if(ms.length===1) bt._mesh=ms[0]; for(const m of ms) grp.add(m); }
+ const ms=bt.meshes(def.mat,{cast:def.cast,receive:true}); if(k==="mound") grp.mounds=ms; if(ms.length===1) bt._mesh=ms[0]; for(const m of ms) grp.add(m); }
 return grp;
 }
 }
