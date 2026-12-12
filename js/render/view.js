@@ -857,7 +857,7 @@ if(g.curvRemain<=0){
 g.curv+=clamp(g.targetCurv-g.curv,-0.00002,0.00002)*this.SEG;
 return {grade:g.grade,curv:g.curv};
 },
-ensureRoad(upTo){
+ensureRoad(upTo,stream=false){
 const r=this.road, CHUNK=200;
 // OSM の町区間では、町の終わりまで道路の形を先に作る (ループ・往復で後から通る区間の上に景観を置かないため)
 let ahead=upTo+CHUNK+900;
@@ -895,6 +895,8 @@ const e1= tail? Math.min(lastEnd+CHUNK,r.builtS) : lastEnd+CHUNK;
 const mesh=this.buildRoadChunk(lastEnd,e1);
 r.chunks.push({startS:lastEnd,endS:e1,mesh,branches:mesh.userData.branches||[]});
 this.scene.add(mesh);
+// 通常走行での先読みは 1 フレーム 1 区画。開始・ジャンプ直後と近くの当たり判定を優先。
+if(stream&&e1>=this.s+1000) break;
 }
 while(r.chunks.length&&r.chunks[0].endS<this.s-400){
 const c=r.chunks.shift();
@@ -1115,7 +1117,7 @@ const pr=this.project(this.cx,this.cz);
 this.iProj=pr.i; this.s=pr.s; this.lateral=pr.lat;
 this.relHeading=Math.atan2(Math.sin(this.ch-pr.h),Math.cos(this.ch-pr.h));
 es.progRate= vv>0.3? clamp((this.s-sPrev)/(vv*dtR),-1,1) : 1;
-this.ensureRoad(this.s+GFX.cur().ahead);
+this.ensureRoad(this.s+GFX.cur().ahead,true);
 const pHere=this.roadPoint(this.s), pHere0=pHere;
 // 分岐道路 (脇道・曲がり損ね)
 const onMain=this.lateral>=-(pHere0.L+0.4)&&this.lateral<=pHere0.R+0.4;

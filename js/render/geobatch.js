@@ -203,16 +203,18 @@ meshes(mat,opt,T=200){
   let a=tiles.get(k); if(!a){ a=[]; tiles.set(k,a); } a.push(t); }
  if(tiles.size<2) return [this.mesh(mat,opt)];
  const out=[];
- for(const list of tiles.values()){ const g=new GeoBatch(); g.p=new Array(list.length*9); g.n=new Array(list.length*9); g.c=new Array(list.length*9); g.uv=new Array(list.length*6);
+ for(const list of tiles.values()){ const g=new GeoBatch(); g.p=new Float32Array(list.length*9); g.n=new Float32Array(list.length*9); g.c=new Float32Array(list.length*9); g.uv=new Float32Array(list.length*6);
   let i=0; for(const t of list){ for(let k=0;k<9;k++){ g.p[i*9+k]=P[t*9+k]; g.n[i*9+k]=this.n[t*9+k]; g.c[i*9+k]=this.c[t*9+k]; } for(let k=0;k<6;k++) g.uv[i*6+k]=this.uv[t*6+k]; i++; }
   out.push(g.mesh(mat,opt)); }
  return out; }
 mesh(mat,{cast=false,receive=true}={}){
+// 分割済みタイルは描画用の配列に直接格納。Float32BufferAttribute の再コピーを避ける
+const asFloat=a=>a instanceof Float32Array?a:new Float32Array(a);
 const g=new THREE.BufferGeometry();
-g.setAttribute("position",new THREE.Float32BufferAttribute(this.p,3));
-g.setAttribute("normal",new THREE.Float32BufferAttribute(this.n,3));
-g.setAttribute("color",new THREE.Float32BufferAttribute(this.c,3));
-g.setAttribute("uv",new THREE.Float32BufferAttribute(this.uv,2));
+g.setAttribute("position",new THREE.BufferAttribute(asFloat(this.p),3));
+g.setAttribute("normal",new THREE.BufferAttribute(asFloat(this.n),3));
+g.setAttribute("color",new THREE.BufferAttribute(asFloat(this.c),3));
+g.setAttribute("uv",new THREE.BufferAttribute(asFloat(this.uv),2));
 g.computeBoundingSphere();
 const m=new THREE.Mesh(g,mat); m.castShadow=cast; m.receiveShadow=receive; m.matrixAutoUpdate=false;
 return m;
