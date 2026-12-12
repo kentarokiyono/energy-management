@@ -42,14 +42,14 @@ const GFX={
  解像度を下げる前に、空と雲 (js/render/atmos.js) の細かさ・しぶきの粒の数を 1 段ずつ下げる (見た目の変化が小さい順) */
 const Perf={acc:0,fr:0,lv:0,good:0,bad:0,mAcc:0,mFr:0,fps:0,
   mob(){ return GFX.mobile(); },
-  steps(){ const d=Math.min(devicePixelRatio||1,GFX.cur().pr,typeof Demo!=="undefined"&&Demo.on?(this.mob()?1.25:Demo.MAX_PR):9);    return [d,1.5,1.25,1.0].filter((x,i,a)=>x<=d&&a.indexOf(x)===i); },
+  steps(){ const q=/[?&]pr=([\d.]+)/.exec(location.search), d=Math.min(devicePixelRatio||1,GFX.cur().pr,typeof Demo!=="undefined"&&Demo.on?(this.mob()?1.25:Demo.MAX_PR):9,q?Math.max(0.5,+q[1]):9); /* ?pr=1: 切り分け用に解像度の上限 */    return [d,1.5,1.25,1.0].filter((x,i,a)=>x<=d&&a.indexOf(x)===i); },
   apply(){ const r=View.renderer; if(!r) return; const st=this.steps(), pr=st[Math.min(this.lv,st.length-1)];
     if(Math.abs(r.getPixelRatio()-pr)>0.01){ r.setPixelRatio(pr); r.setSize(innerWidth,innerHeight); }
     r.shadowMap.enabled= GFX.cur().shadow>0&&this.lv<2; },
   reset(){ this.acc=0; this.fr=0; this.lv=0; this.good=0; this.bad=0; GFX.down=0; if(typeof Atmos!=="undefined") Atmos.cut=0; this.apply(); },
   /* fps の表示 (OPTIONS の「fps を表示」) */
   meter(){ const now=performance.now(); if(!this.mT) this.mT=now; this.mFr++; const el0=(now-this.mT)/1000; if(el0<0.5) return; this.fps=this.mFr/el0; this.mT=now; this.mFr=0;
-    const el=document.getElementById("fps-meter"); if(!el) return; el.style.display=P.showFps?"block":"none"; if(!P.showFps) return;
+    const el=document.getElementById("fps-meter"); if(!el) return; const sf=P.showFps||/[?&]fps\b/.test(location.search); el.style.display=sf?"block":"none"; if(!sf) return;
     const r=View.renderer; el.textContent=`${this.fps.toFixed(this.fps<10?1:0)} fps ・ 画質 ${GFX.ultra()?"最高":({high:"高",mid:"標準",low:"低"})[GFX.key()]}${GFX.down?" (自動で下げた)":""}${typeof Atmos!=="undefined"&&Atmos.cut?` ・ 空と雲を${Atmos.cut}段軽く`:""} ・ 解像度 ${r?r.getPixelRatio().toFixed(2):"-"}${r&&r.shadowMap.enabled?"":" ・ 影なし"}`; },
   tick(dt){ this.meter(); if(!GFX.auto()) return; this.acc+=dt; this.fr++;
     if(this.acc<3) return; const fps=this.fr/this.acc; this.acc=0; this.fr=0;
