@@ -1065,13 +1065,14 @@ const raceW=P.mode==="race"&&!P.event, gT=raceW? this.gustTurb(es,dtR) : 0; es.g
 const shieldW=raceW&&(this.stillT||0)>8, crossR=-((es.lastCross||0)+gT)*(shieldW?0.5:1);
 /* 車が横に滑っている分 (T.vy) も横から風を受けるのと同じ (スピン・横すべりで横を向くと空気の力が大きく、滑りを止める向き。風の力の中心も後ろへ) */
 const crossE=(raceW? crossR : 0)-(T.vy||0), useW=raceW||Math.abs(T.vy||0)>0.3, uA=Math.abs(u);
-const wind=useW? VehDyn.aeroSide(crossE,uA,es.lastRho||1.17) : null;
-if(wind){ if(raceW) wind.Fy+=this.trainWake(es,vv); wind.beta=Math.atan2(Math.abs(crossE),Math.max(1,uA+(raceW? es.lastHead||0 : 0))); }   // beta: 車から見た風の角度
+const head=raceW? (es.lastHead||0)*(shieldW?0.5:1) : 0;
+const wind=useW? VehDyn.aeroSide(crossE,uA,es.lastRho||1.17,head) : null;
+if(wind&&raceW) wind.Fy+=this.trainWake(es,vv);
 /* サスペンション: 実際の加速度 (速度の変化) とタイヤの横力 (前のフレーム) から車体の動きと車輪ごとの荷重・キャンバー。
  止まっているときはタイヤが横風とつり合う (動かない)。風上側の浮き上がりは左右の傾きの力に、クルーが押さえる力は荷重に */
 const moving=vv>0.05, Wd=carDims()[1];
 Susp.step(S,{ax:(es.gPitch||0)*GRAV,Fy:moving? (this.lastFyT||0) : -(wind?wind.Fy:0),FxR:moving? (this.lastFxR||0) : 0,FxF:moving? (this.lastFxF||0) : 0,Fside:wind?wind.Fy:0,lift:wind?wind.L:0,
- Mx:wind? Math.sign(crossE)*wind.L*Wd/4 : 0,hold:shieldW? ROLL_DEF.hold : 0,flat:es.burst? this.flatWheel(es) : -1,road:this.roadFn(es,u*dtR)},dtR);
+ hcp:wind? Susp.params().h*wind.cpK : undefined, Mx:wind? Math.sign(crossE)*wind.L*Wd/4 : 0,hold:shieldW? ROLL_DEF.hold : 0,flat:es.burst? this.flatWheel(es) : -1,road:this.roadFn(es,u*dtR)},dtR);
 if(vv>0.05||Math.abs(T.vy)>0.05||T.ub){
  const rq=es.tireReq||{};
  T.ax=(es.gLong||0)*GRAV;

@@ -54,9 +54,11 @@ const VehDyn={
  cpAt(beta){ const c0=(typeof Tire!=="undefined"? Tire.params().cpX : 0.1); return c0-0.6*clamp((Math.abs(beta||0)-0.17)/0.45,0,1); },
  /* 横風の力: Fy 横力 [N, 右 +] (車の速度と合わせた相対風。横すべり角の分 CyBeta も)・L 浮き上がり [N] (パネルを横切る風の揚力)。
   タイヤの計算 (Tire) と横転の危険度の両方で使う */
- aeroSide(crossR,v,rho){
-  const A=Object.assign({},ROLL_DEF.aero,(VEH.spec&&VEH.spec.aero)||{}), c=Math.abs(crossR), vr=Math.hypot(v,c);
-  return {Fy:Math.sign(crossR)*0.5*rho*A.sideArea*(c*vr*A.Cy+A.CyBeta*c*Math.max(0,v)), L:0.5*rho*A.ClCross*(A.topArea||P.arrayArea)*c*c};
+ aeroSide(crossR,v,rho,head=0){
+  const A=Object.assign({},ROLL_DEF.aero,(VEH.spec&&VEH.spec.aero)||{}), c=Math.abs(crossR);
+  // 車速と向かい風を同じ軸に合成。強い追い風で流れが反転したら前向き流れの CyBeta 項は使わない
+  const axial=v+head, vr=Math.hypot(axial,c), beta=Math.atan2(c,Math.abs(axial));
+  return {beta,cpK:A.cpK,Fy:Math.sign(crossR)*0.5*rho*A.sideArea*(c*vr*A.Cy+A.CyBeta*c*Math.max(0,axial)), L:0.5*rho*A.ClCross*(A.topArea||P.arrayArea)*c*c};
  },
  /* 横転の危険度 (1 で片側の車輪が浮く = 横転)。転倒させるモーメント ÷ 踏ん張るモーメント
   ・横風の横力: 車の速度と合わせた相対風で計算 (走っているほど大きい → 減速・停車が効く)。力のかかる高さ = 重心より上
@@ -70,7 +72,7 @@ const VehDyn={
   if(!(VEH.active&&VEH.spec.chassis)&&typeof Tire!=="undefined"){ const tp=Tire.params(); C.cgHeight=tp.h; C.cgTread=0; C.ssf=ROLL_DEF.ssf; C.wheels=tp.wh.length; }
   const g=GRAV, m=massTotal(), rho=es.lastRho||1.17, h=C.cgHeight, half= C.cgTread? C.cgTread/2 : (C.ssf||ROLL_DEF.ssf)*h;
   const W=carDims()[1], hold=shield? ROLL_DEF.hold : 0;   // 風よけ: 誘導車・追走車が風上で風を弱める (風速半分)。クルーが押さえる力 [N]
-  const {Fy,L}=this.aeroSide(crossR*(shield?0.5:1),v,rho);
+  const {Fy,L}=this.aeroSide(crossR*(shield?0.5:1),v,rho,(es.lastHead||0)*(shield?0.5:1));
   const Mw=Fy*h*A.cpK+Math.sign(crossR)*L*W/4;   // 横風: 横力 + 風上側の浮き上がり
   const Mc=-m*(es.gLat||0)*g*h;   // 旋回の遠心力 (右 +)
   const R=Math.max(1,m*g+hold-L)*half*clamp(1-(C.wheels===3?0.6:0.25)*Math.abs(es.gLong||0),0.4,1);

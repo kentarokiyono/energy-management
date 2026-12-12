@@ -218,6 +218,19 @@ const T0=Date.now();
  check("ゆっくり横に滑っても、タイヤの摩擦でなめらかに止まる (急に止まらない)",slow.t>0.1&&slow.t<1.5&&Math.abs(slow.vy)<0.05,`横 1.5 m/s が ${slow.t.toFixed(2)} 秒で止まる`);
  const soil=R(`(()=>{ const z=[0,2,8,20].map(v=>{ let z=0; for(let t=0;t<5;t+=0.05) z=Tire.sinkStep(z,v,1,0.05); return z; }); return {z,crr0:Tire.soilCrr(3,z[0]),crr20:Tire.soilCrr(3,z[3]),gravel:Tire.soilCrr(1,0),Fm:motorModel(48,0.5,0.8,"normal").F,m:massTotal()}; })()`);
  check("道の外: 柔らかい砂は遅いほど深く沈み、止まると埋まって動けない・速ければ抜けられる",soil.z[0]>soil.z[1]&&soil.z[1]>soil.z[3]&&soil.crr0*soil.m*9.79>soil.Fm&&soil.crr20*soil.m*9.79<soil.Fm&&soil.gravel<0.03,`沈み ${soil.z.map(x=>(x*100).toFixed(1)).join("・")} cm (0/2/8/20 m/s)、抵抗 ${(soil.crr0*soil.m*9.79).toFixed(0)} N / ${(soil.crr20*soil.m*9.79).toFixed(0)} N (モーター ${soil.Fm.toFixed(0)} N)`);
+ const contact=R(`(()=>{
+  const p=Tire.params(), z=p.Fz0;
+  function slip(n){ const ws={ss:0}; for(let k=0;k<n;k++) Tire.wheel(p,20,1,z,1,0,ws,0,1,.02/n); return ws.ss; }
+  const ws={ss:.5}, off=Tire.wheel(p,20,1,0,1,100,ws,0,1,.004);
+  const f=Tire.wheel(p,.4,.2,z,.5,z*2,{},0,1,.004);
+  const a=Susp.init(),b=Susp.init(), inp={ax:2,Fy:300};
+  Susp.step(a,inp,.1); for(let i=0;i<10;i++) Susp.step(b,inp,.01);
+  return [slip(5),slip(20),off.fx,off.fy,ws.ss,Math.hypot(f.fx,f.fy)/z, Math.abs(a.ph-b.ph)+Math.abs(a.th-b.th)];
+ })()`);
+ check("横力の立ち上がりと車体姿勢が時間分割に依存しない",near(contact[0],contact[1],1e-10)&&contact[6]<1e-9);
+ check("離地で横変形が解け、低速の駆動力も摩擦円に収まる",contact.slice(2,5).every(x=>x===0)&&contact[5]<=.500001);
+ const windAxial=R(`[-10,0,10].map(h=>VehDyn.aeroSide(5,20,1.17,h))`);
+ check("同じ横風でも向かい風が強まると横力が増し、見かけの角度は小さくなる",windAxial.slice(1).every((w,i)=>w.Fy>windAxial[i].Fy&&w.beta<windAxial[i].beta&&w.L===windAxial[i].L));
  const sair=R(`(()=>{ const a=VehDyn.aeroSide(-20,0,1.17), b=VehDyn.aeroSide(-0.2,20,1.17); return {side:a.Fy, small:b.Fy}; })()`);
  check("横に滑ると空気の力が滑りを止める向きに大きくかかる (真横 20 m/s で数百 N、普通の走りの横すべりでは小さい)",sair.side<-300&&Math.abs(sair.small)<30,`真横 ${sair.side.toFixed(0)} N・横すべり 0.2 m/s で ${sair.small.toFixed(0)} N`);
  const btz=R(`(()=>{ const f=()=>{ Tire._p=null; return Tire.params().wh.filter(w=>w.front).reduce((a,w)=>a+w.share,0); }, z0=Tire.BATTERY.z, a=f(); Tire.BATTERY.z=z0+1; const b=f(); Tire.BATTERY.z=z0; f(); return {a,b}; })()`);

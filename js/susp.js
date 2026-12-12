@@ -112,8 +112,8 @@ const Susp={
   車体 (ばね上) と車輪 (ばね下: アップライト・ブレーキ・タイヤ・後ろはモーター) を別々に動かす。路面の凸凹は タイヤの縦のばね → 車輪 → ばね・ダンパー → 車体 と伝わる */
  step(st,inp,dt){
   const fin=x=>Number.isFinite(x)? x : 0;   // 入力が壊れても計算全体を道連れにしない
-  const p=this.params(), n=Math.max(1,Math.min(30,Math.ceil(fin(dt)/this.H))), h=Math.min(fin(dt)/n,0.003), ax=fin(inp.ax), Fy=fin(inp.Fy), Fw=fin(inp.Fside), hcp=inp.hcp!=null? inp.hcp : p.h*1.25, L=fin(inp.lift);
-  if(!(h>0)) return st;   // (フレームが長いとき (0.09 秒超) はその分だけ遅れて動く: 刻みを 3 ms 以下に保って発散させない)
+  const p=this.params(), n=Math.max(1,Math.min(50,Math.ceil(fin(dt)/this.H))), h=Math.min(fin(dt)/n,this.H), ax=fin(inp.ax), Fy=fin(inp.Fy), Fw=fin(inp.Fside), hcp=inp.hcp!=null? inp.hcp : p.h*1.25, L=fin(inp.lift);
+  if(!(h>0)) return st;   // ゲーム側の最長 0.1 s までタイヤと同じ時間を進め、刻みは 2 ms 以下
   const Mpitch=p.m*ax*p.h;                                  // 加速で機首上げ (+)。ばね下の分も含めて重心の高さで (釣り合いの式と同じ)
   const Mroll=-Fy*(p.h-p.hRA)+Fw*(hcp-p.h)+fin(inp.Mx);      // 右へ曲がる (右向きの力) と左 (外) へ傾く。Mx: そのほか (風上側の浮き上がり、右が下がる +)
   const hold=fin(inp.hold), flat=inp.flat==null? -1 : inp.flat;   // hold: クルーが車体を押さえる力 [N]、flat: パンクした車輪 (空気が抜けて低く柔らかい)
@@ -132,7 +132,9 @@ const Susp={
     const xb=Math.abs(c)-(p.travel-0.01); if(xb>0) F+=Math.sign(c)*w.k*(6*xb+600*xb*xb);   // バンプストッパー (ストロークの端の 10 mm 手前から、ゴムが潰れるほど急に硬く)
     if(F<-w.F0) F=-w.F0;                                                         // ばねは引っ張れない
     const fl=i===flat, kt=fl? w.kt*0.2 : w.kt, zf=fl? -0.03 : 0;                // パンク: タイヤが潰れて約 3 cm 低く、縦にとても柔らかい
-    const Ft=Math.max(0,w.F0+kt*(zr+zf-st.zu[i])+w.ct*(zrd-st.zud[i]));         // タイヤの縦のばね (路面から離れると 0)
+    // 空中では路面が上昇しても触れるまで減衰力を伝えない
+    const elastic=w.F0+kt*(zr+zf-st.zu[i]);
+    const Ft=elastic>0? Math.max(0,elastic+w.ct*(zrd-st.zud[i])) : 0;         // タイヤの縦のばね (路面から離れると 0)
     st.zud[i]+=((Ft-w.F0)-F-geoZ[i]-w.lat*geoM)/w.mu*h; st.zu[i]+=st.zud[i]*h;
     st.c[i]=c; st.cd[i]=cd; st.Fs[i]=F; st.Ft[i]=Ft; Fz+=F+geoZ[i]; My+=(F+geoZ[i])*w.px; Mx+=-F*w.py; }
    st.zd+=((Fz+L-hold)/p.ms)*h; st.thd+=((My+Mpitch)/p.Iy)*h; st.phd+=((Mx+Mroll)/p.Ix)*h;   // hold: 押さえる力は車体を下へ (ばね → 車輪 → タイヤと伝わって荷重が増える)
