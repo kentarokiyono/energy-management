@@ -184,7 +184,7 @@ buildChunk(view,s0,s1){
  srand(Math.floor(kmA*1000)+Math.floor(s0)*7+13);
  const W=view.ROAD_W, SH=view.SHOULDER;
  // ---- 分岐道路を先に作る (周囲の地形をその高さに合わせるため) ----
- const bs=new BatchSet();
+ const bs=!urban&&s0>view.s+1000? new StreamBatch() : new BatchSet();
  const signs=[];
  const ctx={view,grp,bs,signs,s0,s1,kmA,kmB,branches:[]};
  if(this._bld&&this._bld.length>400) this._bld=this._bld.filter(b=>b.o&&b.o.parent);   // 捨てたチャンクの建物を台帳から外す

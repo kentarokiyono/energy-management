@@ -84,6 +84,18 @@ case "cyl8": g=new THREE.CylinderGeometry(1,1,1,8,1); g.translate(0,0.5,0); brea
 case "cyl12": g=new THREE.CylinderGeometry(1,1,1,12,1); g.translate(0,0.5,0); break;
 case "trunk": g=new THREE.CylinderGeometry(0.55,1,1,6,1,true); g.translate(0,0.5,0); break;
 case "blade": g=new THREE.ConeGeometry(1,1,3,1,true); g.translate(0,0.5,0); break;
+case "bodyPanel": { // 面取りした一般車の車体。底面を原点とし、外寸は box と同じ
+ const outline=[[-.42,-.5],[.42,-.5],[.5,-.46],[.5,.46],[.42,.5],[-.42,.5],[-.5,.46],[-.5,-.46]];
+ const pos=[],ring=(i,y,k)=>{ const [x,z]=outline[i%8]; return [x*k,y,z*k]; };
+ for(let i=0;i<8;i++){
+  for(const [y0,y1,k0,k1] of [[0,.12,.94,1],[.12,.86,1,1],[.86,1,1,.95]]){
+   const a=ring(i,y0,k0), b=ring(i+1,y0,k0), c=ring(i,y1,k1), d=ring(i+1,y1,k1);
+   pos.push(...a,...c,...b,...b,...c,...d);
+  }
+  pos.push(0,0,0,...ring(i,0,.94),...ring(i+1,0,.94),0,1,0,...ring(i+1,1,.95),...ring(i,1,.95));
+ }
+ g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); break;
+}
 case "box": g=new THREE.BoxGeometry(1,1,1); g.translate(0,0.5,0); break;
 case "boxC": g=new THREE.BoxGeometry(1,1,1); break;
 case "plane": g=new THREE.PlaneGeometry(1,1); break;
@@ -203,16 +215,18 @@ meshes(mat,opt,T=200){
   let a=tiles.get(k); if(!a){ a=[]; tiles.set(k,a); } a.push(t); }
  if(tiles.size<2) return [this.mesh(mat,opt)];
  const out=[];
- for(const list of tiles.values()){ const g=new GeoBatch(); g.p=new Array(list.length*9); g.n=new Array(list.length*9); g.c=new Array(list.length*9); g.uv=new Array(list.length*6);
+ for(const list of tiles.values()){ const g=new GeoBatch(); g.p=new Float32Array(list.length*9); g.n=new Float32Array(list.length*9); g.c=new Float32Array(list.length*9); g.uv=new Float32Array(list.length*6);
   let i=0; for(const t of list){ for(let k=0;k<9;k++){ g.p[i*9+k]=P[t*9+k]; g.n[i*9+k]=this.n[t*9+k]; g.c[i*9+k]=this.c[t*9+k]; } for(let k=0;k<6;k++) g.uv[i*6+k]=this.uv[t*6+k]; i++; }
   out.push(g.mesh(mat,opt)); }
  return out; }
 mesh(mat,{cast=false,receive=true}={}){
+// 分割済みタイルは描画用の配列に直接格納。Float32BufferAttribute の再コピーを避ける
+const asFloat=a=>a instanceof Float32Array?a:new Float32Array(a);
 const g=new THREE.BufferGeometry();
-g.setAttribute("position",new THREE.Float32BufferAttribute(this.p,3));
-g.setAttribute("normal",new THREE.Float32BufferAttribute(this.n,3));
-g.setAttribute("color",new THREE.Float32BufferAttribute(this.c,3));
-g.setAttribute("uv",new THREE.Float32BufferAttribute(this.uv,2));
+g.setAttribute("position",new THREE.BufferAttribute(asFloat(this.p),3));
+g.setAttribute("normal",new THREE.BufferAttribute(asFloat(this.n),3));
+g.setAttribute("color",new THREE.BufferAttribute(asFloat(this.c),3));
+g.setAttribute("uv",new THREE.BufferAttribute(asFloat(this.uv),2));
 g.computeBoundingSphere();
 const m=new THREE.Mesh(g,mat); m.castShadow=cast; m.receiveShadow=receive; m.matrixAutoUpdate=false;
 return m;
@@ -251,12 +265,12 @@ class MoundBatch{
   }
   return out;
  }
- static update(group,camera){
+ static update(group,camera,range=180){
   if(!group.mounds) return;
   for(const mesh of group.mounds){
    const g=mesh.geometry, n=g.userData.nearCount, b=g.boundingSphere;
    // 区画の手前までの距離。望遠では精細な範囲を広げ、境界では 20 m の余裕を持たせる
-   const limit=b.radius+180*Math.max(1,camera.projectionMatrix.elements[5]/1.43)+(g.drawRange.start===0?20:0);
+   const limit=b.radius+range*Math.max(1,camera.projectionMatrix.elements[5]/1.43)+(g.drawRange.start===0?20:0);
    const far=n<g.index.count&&camera.position.distanceToSquared(b.center)>limit*limit;
    g.setDrawRange(far?n:0,far?g.index.count-n:n);
   }
@@ -275,3 +289,50 @@ return grp;
 }
 BatchSet.AO={solidB:0.32,veg:0.4,leafc:0.4,bushc:0.45,bark:0.35,solid:0.32,rock:0.4,boulder:0.38,mound:0.3,solidDS:0.25,brick:0.3,corr:0.25,resi:0.3,shop:0.3,office:0.25};   // 根元の暗さ (材質ごと)
 BatchSet.DUST=["solid","solidB","rock","boulder","mound","brick","corr","resi","shop"];   // 根元を赤土の色で汚す材質
+
+/* 遠方の植生・岩は配置と当たり判定を確定してから、頂点展開を数フレームに分ける。
+   行列と色は M4/linCol が使い回すため、呼んだ時点で保存。乱数は後で使わない。
+   キューは道路区画だけが所有し、リセットや区画廃棄のとき一緒に消える。 */
+class StreamBatch extends BatchSet{
+ constructor(){ super(); this.jobs=new Map(); }
+ get(name){
+  if(!StreamBatch.deferred.has(name)) return super.get(name);
+  if(!this.jobs.has(name)){
+   const ops=[];
+   this.jobs.set(name,{ops,add(t,m,c,uv){ ops.push(t,m.clone(),c.clone(),uv); }});
+  }
+  return this.jobs.get(name);
+ }
+ toGroup(group){
+  super.toGroup(group);
+  if(this.jobs.size) group.buildSteps=this.expand(group);
+  return group;
+ }
+ *expand(group){
+  for(const [name,{ops}] of this.jobs){
+   const bs=new BatchSet(), batch=bs.get(name);
+   let vertices=0;
+   for(let i=0;i<ops.length;i+=4){
+    batch.add(ops[i],ops[i+1],ops[i+2],ops[i+3]);
+    vertices+=ops[i].p.length/3;
+    if(vertices>=4096){ vertices=0; yield; }
+   }
+   ops.length=0;
+   bs.toGroup(group);
+   yield;
+  }
+ }
+ static advance(road,s,budgetMs=2){
+  const until=performance.now()+budgetMs;
+  for(const chunk of road.chunks){
+   const group=chunk.mesh;
+   if(!group.buildSteps) continue;
+   // 遠方では時間を分け、位置が飛んで近づいたらそのフレームで仕上げる
+   while(chunk.startS<s+650||performance.now()<until){
+    if(group.buildSteps.next().done){ delete group.buildSteps; break; }
+   }
+   if(group.buildSteps) break;
+  }
+ }
+}
+StreamBatch.deferred=new Set(["mound","rock","boulder","leafc","bushc","veg","bark"]);

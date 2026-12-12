@@ -117,21 +117,22 @@ const Tire={
   → {fx, fy, slide (横に滑っている), lock (ロック・空転), use (グリップの使い方 0〜1), sat (ハンドルを戻すモーメント [N·m])} */
  wheel(p,vl,vt,Fz,mu,Fxd,ws,gam,kC,h){
   const r0=Fz/p.Fz0-1, muE=mu*Math.max(0.5,1-this.LS*r0), Fmax=muE*Fz;
-  if(Fmax<1){ ws.lock=false; return {fx:0,fy:0,slide:Fz>0,lock:false,use:Fz>0?1:0,sat:0}; }
+  if(Fmax<1){ ws.lock=false; ws.ss=0; return {fx:0,fy:0,slide:Fz>0,lock:false,use:Fz>0?1:0,sat:0}; }
   const brakeReq= Fxd*Math.sign(vl||1)<0;   // 動いている向きと逆の力 = ブレーキ
   if(!ws.lock&&Math.abs(Fxd)>Fmax&&Math.abs(vl)>0.5) ws.lock=true;
   else if(ws.lock&&(Math.abs(Fxd)<this.SLIDE*Fmax*0.98||Math.abs(vl)<0.3)) ws.lock=false;
   if(ws.lock){
+   ws.ss=0;   // ロック前の横変形を解放後に持ち越さない
    const k=this.SLIDE*Fmax;
    if(brakeReq){ const s=Math.hypot(vl,vt)||1; return {fx:-k*vl/s,fy:-k*vt/s,slide:true,lock:true,use:1,sat:0}; }   // ロック: 滑る向きと逆に摩擦
    const th=Math.atan2(Math.abs(vt),0.3*Math.max(Math.abs(vl),1));                                                     // 空転
    return {fx:Math.sign(Fxd)*k*Math.cos(th),fy:-Math.sign(vt)*k*Math.sin(th),slide:true,lock:true,use:1,sat:0};
   }
-  const fx=Fxd, fyMax=Math.sqrt(Math.max(0,Fmax*Fmax-fx*fx));
+  const fx=clamp(Fxd,-Fmax,Fmax), fyMax=Math.sqrt(Math.max(0,Fmax*Fmax-fx*fx));
   // 横すべり + キャンバー (車輪が傾いた向きへ押す力 = CAMBER·荷重·傾き) を合わせた滑りの量
   const C=p.cornK*(kC||1)*Fz*Math.max(0.3,1-0.5*this.LS*r0), ss0=vt/Math.max(Math.abs(vl),0.5)-(gam? this.CAMBER*Fz*gam/Math.max(C,1) : 0);
-  /* タイヤの力の立ち上がりの遅れ: 横すべりは、タイヤが RELAX [m] ほど転がる間に追いつく (切った瞬間・突風の直後は力が少し遅れる) */
-  if(!Number.isFinite(ws.ss)||!h) ws.ss=ss0; else ws.ss+=clamp(Math.hypot(vl,vt)*h/this.RELAX,0,1)*(ss0-ws.ss);   // 真横に滑っていても追いつく
+  /* 1 次遅れを区間内の速さ一定で厳密積分し、時間刻みによる差を抑える。 横すべりは、タイヤが RELAX [m] ほど転がる間に追いつく (切った瞬間・突風の直後は力が少し遅れる) */
+  if(!Number.isFinite(ws.ss)||!h) ws.ss=ss0; else ws.ss+=-Math.expm1(-Math.hypot(vl,vt)*h/Math.max(this.RELAX,1e-6))*(ss0-ws.ss);   // 真横に滑っていても追いつく
   const ss=ws.ss, ta=Math.abs(ss);
   let fy=0, z=0;
   if(fyMax>1e-6){ z=C*ta/(3*fyMax);

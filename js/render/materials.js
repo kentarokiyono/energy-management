@@ -150,6 +150,15 @@ for(let fl=0;fl<2;fl++) for(let b=0;b<2;b++){
  const g=c.createLinearGradient(x,y,x+w*0.6,y+h); g.addColorStop(0,"#9fc0d8"); g.addColorStop(0.5,"#4a6c86"); g.addColorStop(1,"#2c4558");
  c.fillStyle=g; c.fillRect(x,y,w,h);
  c.fillStyle="rgba(255,255,255,0.18)"; c.beginPath(); c.moveTo(x,y+h*0.7); c.lineTo(x+w*0.5,y); c.lineTo(x+w*0.65,y); c.lineTo(x,y+h); c.fill();
+ // 窓の奥のブラインド、外枠の陰と水切り。繰り返しの単位と描画回数はそのまま
+ for(let pane=0;pane<3;pane++){
+  const slats=(fl*7+b*3+pane*5)%11;
+  c.fillStyle="rgba(221,214,192,.32)";
+  for(let k=0;k<slats;k++) c.fillRect(x+pane*w/3,y+k*5,w/3,3);
+ }
+ c.fillStyle="rgba(11,25,34,.38)"; c.fillRect(x,y,w,5); c.fillRect(x,y,4,h);
+ c.fillStyle="#6c7479"; c.fillRect(x-2,y+h,w+4,4);
+ c.fillStyle="#f1efea"; c.fillRect(x-2,y+h,w+4,1);
  c.fillStyle="#c8ccd0"; for(let m=1;m<3;m++) c.fillRect(x+w*m/3-2,y,4,h);
 }
 TEX.office=_tex(cv); return TEX.office;
@@ -394,18 +403,12 @@ return mat;
 /* 路面の凹凸 (骨材の粒) の法線マップと、粗さのマップ (轍は磨かれて少しつるつる)。roadTex と同じ大きさ・同じ並びで繰り返す */
 function roadDetail(kind){
  const F=typeof GFX!=="undefined"&&GFX.key()==="mid"? 1 : 2;   // 高: 512×1024
- const key="roadN_"+kind+"_"+F; if(TEX[key]) return TEX[key];
- const W=256*F,H=512*F, hgt=new Float32Array(W*H), urban=kind==="urban";
- let seed=kind.length*7919+17; const rnd=()=>((seed=(seed*1103515245+12345)>>>0)/4294967296);
- for(let i=0;i<(urban?14000:22000)*F*F;i++){ const x=Math.floor(rnd()*W), y=Math.floor(rnd()*H), r=rnd()<0.75?1:2, h=0.4+rnd()*0.6;
-  for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++){ if(dx*dx+dy*dy>r*r) continue; const k=((y+dy+H)%H)*W+((x+dx+W)%W); hgt[k]=Math.max(hgt[k],h*(1-(dx*dx+dy*dy)/(r*r+1))); } }
- const [nc,n]=_cv(W,H), [rc,rg]=_cv(W,H), ni=n.createImageData(W,H), ri=rg.createImageData(W,H), S=urban?2.2:3.0;
- const at=(x,y)=>hgt[((y+H)%H)*W+((x+W)%W)];
- for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const dx=(at(x+1,y)-at(x-1,y))*S, dy=(at(x,y+1)-at(x,y-1))*S, L=Math.hypot(dx,dy,1), o=(y*W+x)*4;
-  ni.data[o]=(-dx/L*0.5+0.5)*255; ni.data[o+1]=(dy/L*0.5+0.5)*255; ni.data[o+2]=(1/L*0.5+0.5)*255; ni.data[o+3]=255;
-  const u=x/W, rut=[0.14,0.36,0.64,0.86].some(c=>Math.abs(u-c)<0.04), r=(urban?0.78:0.88)-(rut?0.2:0)-at(x,y)*0.08;
-  ri.data[o]=ri.data[o+1]=ri.data[o+2]=Math.round(clamp(r,0,1)*255); ri.data[o+3]=255; }
- n.putImageData(ni,0,0); rg.putImageData(ri,0,0);
+ const key=roadPixelKey(kind,F); if(TEX[key]) return TEX[key];
+ const {W,H,ni,ri}=preparedRoads.get(key)||roadPixels(kind,F);
+ preparedRoads.delete(key);
+ const [nc,n]=_cv(W,H), [rc,rg]=_cv(W,H);
+ n.putImageData(new ImageData(ni,W,H),0,0);
+ rg.putImageData(new ImageData(ri,W,H),0,0);
  const mk=(cv)=>{ const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; return t; };
  return TEX[key]={normal:mk(nc),rough:mk(rc)};
 }
@@ -504,14 +507,24 @@ mat.onBeforeCompile=(sh)=>{
     diffuseColor.rgb*=1.0-0.42*m; } } }
 }
 #endif`)
+  .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+#ifdef USE_ROUGHNESSMAP
+ // 近くの濡れた骨材は反射が鋭くなる。遠景でハイライトが点滅しないよう滑らかに戻す
+ roughnessFactor=mix(roughnessFactor,max(0.32,roughnessFactor*0.64),
+  uWet*(1.0-smoothstep(20.0,85.0,length(vWPos-cameraPosition))));
+#endif`)
   .replace("#include <fog_fragment>",`{ // 照り返し: 太陽の方を向いて見ると路面が白っぽく光る (逆光・浅い角度で強い)。粗い路面なので広くぼやける
- vec3 V=normalize(cameraPosition-vWPos), Rf=reflect(-V,vec3(0.0,1.0,0.0));
- float sp=pow(max(dot(Rf,uSunDir),0.0),10.0), fr=pow(1.0-clamp(V.y,0.0,1.0),5.0);   // 広がり・強さは控えめ (5 乗・0.55 では朝夕に道全体が白く飛んだ)
+ vec3 roadN=vec3(0.0,1.0,0.0);
+ #if ${PBR}==1
+ roadN=inverseTransformDirection(geometryNormal,viewMatrix);
+ #endif
+ vec3 V=normalize(cameraPosition-vWPos), Rf=reflect(-V,roadN);
+ float sp=pow(max(dot(Rf,uSunDir),0.0),10.0), fr=pow(1.0-clamp(dot(V,roadN),0.0,1.0),5.0);   // 広がり・強さは控えめ (5 乗・0.55 では朝夕に道全体が白く飛んだ)
  if(${PBR}==1) gl_FragColor.rgb+=uSunCol*sp*(0.03+0.28*fr)*(1.0-0.6*uWet);
 }
 #include <fog_fragment>
 {
- float d=length(vWPos.xz-cameraPosition.xz);
+ float d=max(0.01,length(vWPos.xz-cameraPosition.xz));
  float hgt=max(cameraPosition.y-vWPos.y,0.5);
  float graz=1.0-smoothstep(0.005,0.03,hgt/d);
  float patchy=smoothstep(0.35,0.75,gVn(vWPos.xz*0.012+vec2(0.,uTime*0.05)));
@@ -534,14 +547,14 @@ mat.onBeforeCompile=(sh)=>{
   vec3 skyR=uSkyCol*0.8;
   #if ${PBR}==1
   if(uAtm>0.5){   // 映る空: 反射の向きの空の色と雲 (雲の層と同じ形)。太陽は路面に縦に伸びるぎらつき
-   vec3 Vw=normalize(cameraPosition-vWPos), Rr=reflect(-Vw,vec3(0.0,1.0,0.0)); float ry=max(Rr.y,0.0);
+   vec3 Vw=normalize(cameraPosition-vWPos), Rr=reflect(-Vw,inverseTransformDirection(geometryNormal,viewMatrix)); float ry=max(Rr.y,0.0);
    skyR=mix(uSkyHor,uSkyTop,pow(ry,0.5));
    if(atmA.x>0.01){ vec2 cp=Rr.xz/(ry+0.03)*2.7+atmB.xy; float cc=max(atmCloud(cp,3,atmA.x*0.97),smoothstep(0.55,0.9,atmA.x)); skyR=mix(skyR,uCldCol,cc*smoothstep(0.004,0.08,ry)); }
    skyR*=0.8;
    vec3 sd=normalize(uSunDir); vec2 rh=normalize(Rr.xz+1e-5), shh=normalize(sd.xz+1e-5);
    float dh=1.0-dot(rh,shh), dv=Rr.y-sd.y;
    float gl=exp(-dh/0.0025-dv*dv/0.02)*step(0.0,sd.y)*(0.4+0.6*pud)*wl*atmShadow;   // 横に狭く縦に長い
-   gl_FragColor.rgb+=uSunCol*gl*1.6*near;
+   skyR+=uSunCol*gl*1.6;   // 下の合成で消えないよう反射側へ加える
   }
   #endif
   gl_FragColor.rgb=mix(base,skyR*rip,k);
@@ -602,7 +615,12 @@ function leafTex(kind="euc"){
    const la=a+side*(0.45+R()*0.6)+(bush?0:0.3), ll=N*(bush? 0.028+R()*0.02 : 0.085+R()*0.06), lw=ll*(bush? 0.45+R()*0.2 : 0.17+R()*0.07);
    const l=0.8+R()*0.2, gg=232+R()*23;   // 明暗のばらつき (色は頂点色で付ける。平均は白に近く)
    c.save(); c.translate(px,py); c.rotate(la); c.fillStyle=`rgb(${Math.round(gg*l*0.93)},${Math.round(gg*l)},${Math.round(gg*l*0.88)})`;
-   c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*0.45,-lw,ll,lw*0.25); c.quadraticCurveTo(ll*0.45,lw*0.9,0,0); c.fill(); c.restore(); } }
+   c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*0.45,-lw,ll,lw*0.25); c.quadraticCurveTo(ll*0.45,lw*0.9,0,0); c.fill();
+   if(!bush){ // 葉脈は葉の内側だけ。遠くではミップマップで平均される
+    c.clip(); c.strokeStyle="rgba(255,246,192,.55)"; c.lineWidth=.95;
+    c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*.45,-lw*.08,ll,lw*.25); c.stroke();
+   }
+   c.restore(); } }
  const t=_tex(cv,true,4); t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; return TEX[key]=t;
 }
 /* 再帰反射 (標識の板・ガイドポストの反射板): 前照灯の光が光源の方へ戻る。カメラは車のすぐ後ろなので、照らされた所が光って見える。

@@ -57,7 +57,7 @@ this.hemiLight=new THREE.HemisphereLight(0xbfe6ff,0x8a5a33,0.9);
 this.scene.add(this.hemiLight);
 this.sunLight=new THREE.DirectionalLight(0xfff3d6,1.2);
 this.scene.add(this.sunLight);
-this.renderer.shadowMap.enabled=true; Perf.reset();
+this.renderer.shadowMap.enabled=true; Perf.reset(); SceneBudget.clear();
 this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 { const sz=GFX.cur().shadow||1024; this.sunLight.castShadow=GFX.cur().shadow>0; this.sunLight.shadow.mapSize.set(sz,sz); if(this.sunLight.shadow.map){ this.sunLight.shadow.map.dispose(); this.sunLight.shadow.map=null; } }
 { const e=GFX.ultra()?70:45; Object.assign(this.sunLight.shadow.camera,{left:-e,right:e,top:e,bottom:-e,near:800,far:2600}); this.sunLight.shadow.camera.updateProjectionMatrix(); }
@@ -857,7 +857,7 @@ if(g.curvRemain<=0){
 g.curv+=clamp(g.targetCurv-g.curv,-0.00002,0.00002)*this.SEG;
 return {grade:g.grade,curv:g.curv};
 },
-ensureRoad(upTo){
+ensureRoad(upTo,stream=false){
 const r=this.road, CHUNK=200;
 // OSM の町区間では、町の終わりまで道路の形を先に作る (ループ・往復で後から通る区間の上に景観を置かないため)
 let ahead=upTo+CHUNK+900;
@@ -895,6 +895,8 @@ const e1= tail? Math.min(lastEnd+CHUNK,r.builtS) : lastEnd+CHUNK;
 const mesh=this.buildRoadChunk(lastEnd,e1);
 r.chunks.push({startS:lastEnd,endS:e1,mesh,branches:mesh.userData.branches||[]});
 this.scene.add(mesh);
+// 通常走行での先読みは 1 フレーム 1 区画。開始・ジャンプ直後と近くの当たり判定を優先。
+if(stream&&e1>=this.s+1000) break;
 }
 while(r.chunks.length&&r.chunks[0].endS<this.s-400){
 const c=r.chunks.shift();
@@ -1063,13 +1065,14 @@ const raceW=P.mode==="race"&&!P.event, gT=raceW? this.gustTurb(es,dtR) : 0; es.g
 const shieldW=raceW&&(this.stillT||0)>8, crossR=-((es.lastCross||0)+gT)*(shieldW?0.5:1);
 /* 車が横に滑っている分 (T.vy) も横から風を受けるのと同じ (スピン・横すべりで横を向くと空気の力が大きく、滑りを止める向き。風の力の中心も後ろへ) */
 const crossE=(raceW? crossR : 0)-(T.vy||0), useW=raceW||Math.abs(T.vy||0)>0.3, uA=Math.abs(u);
-const wind=useW? VehDyn.aeroSide(crossE,uA,es.lastRho||1.17) : null;
-if(wind){ if(raceW) wind.Fy+=this.trainWake(es,vv); wind.beta=Math.atan2(Math.abs(crossE),Math.max(1,uA+(raceW? es.lastHead||0 : 0))); }   // beta: 車から見た風の角度
+const head=raceW? (es.lastHead||0)*(shieldW?0.5:1) : 0;
+const wind=useW? VehDyn.aeroSide(crossE,uA,es.lastRho||1.17,head) : null;
+if(wind&&raceW) wind.Fy+=this.trainWake(es,vv);
 /* サスペンション: 実際の加速度 (速度の変化) とタイヤの横力 (前のフレーム) から車体の動きと車輪ごとの荷重・キャンバー。
  止まっているときはタイヤが横風とつり合う (動かない)。風上側の浮き上がりは左右の傾きの力に、クルーが押さえる力は荷重に */
 const moving=vv>0.05, Wd=carDims()[1];
 Susp.step(S,{ax:(es.gPitch||0)*GRAV,Fy:moving? (this.lastFyT||0) : -(wind?wind.Fy:0),FxR:moving? (this.lastFxR||0) : 0,FxF:moving? (this.lastFxF||0) : 0,Fside:wind?wind.Fy:0,lift:wind?wind.L:0,
- Mx:wind? Math.sign(crossE)*wind.L*Wd/4 : 0,hold:shieldW? ROLL_DEF.hold : 0,flat:es.burst? this.flatWheel(es) : -1,road:this.roadFn(es,u*dtR)},dtR);
+ hcp:wind? Susp.params().h*wind.cpK : undefined, Mx:wind? Math.sign(crossE)*wind.L*Wd/4 : 0,hold:shieldW? ROLL_DEF.hold : 0,flat:es.burst? this.flatWheel(es) : -1,road:this.roadFn(es,u*dtR)},dtR);
 if(vv>0.05||Math.abs(T.vy)>0.05||T.ub){
  const rq=es.tireReq||{};
  T.ax=(es.gLong||0)*GRAV;
@@ -1115,7 +1118,8 @@ const pr=this.project(this.cx,this.cz);
 this.iProj=pr.i; this.s=pr.s; this.lateral=pr.lat;
 this.relHeading=Math.atan2(Math.sin(this.ch-pr.h),Math.cos(this.ch-pr.h));
 es.progRate= vv>0.3? clamp((this.s-sPrev)/(vv*dtR),-1,1) : 1;
-this.ensureRoad(this.s+GFX.cur().ahead);
+this.ensureRoad(this.s+GFX.cur().ahead,true);
+StreamBatch.advance(this.road,this.s);
 const pHere=this.roadPoint(this.s), pHere0=pHere;
 // 分岐道路 (脇道・曲がり損ね)
 const onMain=this.lateral>=-(pHere0.L+0.4)&&this.lateral<=pHere0.R+0.4;
@@ -1275,7 +1279,7 @@ this.sunLight.intensity=clamp(1.25*dayK,0.02,1.2)*(1-0.65*WX);
 { const warm=clamp(alt/0.3,0,1); this.sunLight.color.setRGB(1.0,0.62+0.33*warm,0.38+0.5*warm); }
 this.sunLight.target.position.copy(this.car.position);
 this.sunLight.position.sub(this.car.position).normalize().multiplyScalar(1400).add(this.car.position);
-if(this.farSun&&(++this._fsN>=120||!this._fsP||this.car.position.distanceToSquared(this._fsP)>225)){ this._fsN=0; this._fsP=this.car.position.clone(); /* 遠くの影: 15 m 進んだら (止まっていても 120 コマごとに太陽の動きを入れる) */ const f=this.farSun, c=this.car.position.clone().add(new THREE.Vector3(Math.sin(this.ch),0,-Math.cos(this.ch)).multiplyScalar(f.shadow.camera.right*0.45));
+if(this.farSun&&(++this._fsN>=120||!this._fsP||this.car.position.distanceToSquared(this._fsP)>SceneBudget.current().shadow**2)){ this._fsN=0; this._fsP=this.car.position.clone(); /* 遠くの影: 通常 15 m 進んだら (止まっていても 120 コマごとに太陽の動きを入れる) */ const f=this.farSun, c=this.car.position.clone().add(new THREE.Vector3(Math.sin(this.ch),0,-Math.cos(this.ch)).multiplyScalar(f.shadow.camera.right*0.45));
  f.target.position.copy(c); f.position.copy(this.sunLight.position).sub(this.car.position).add(c); f.target.updateMatrixWorld(); f.updateMatrixWorld(); f.shadow.needsUpdate=true; }
 const dayTop=new THREE.Color(0x2f7fc4),dayHor=new THREE.Color(0xbdd7ea);
 const setTop=new THREE.Color(0x27356b),setHor=new THREE.Color(0xe8814f);
@@ -1369,7 +1373,7 @@ if(typeof Traffic!=="undefined") Traffic.update(this,es,dtR);   // 一般車両 
 if(typeof Wildlife!=="undefined") Wildlife.update(this,es,dtR);   // 動物・路上の死骸 (js/render/wildlife.js)
 const fovT= this.cam===4&&this.replayFov? this.replayFov : this.cam===2&&typeof Demo!=="undefined"&&Demo.on? 2*Math.atan(Math.tan(41*Math.PI/180)/Math.max(1,this.camera.aspect))*180/Math.PI : 70+clamp((es.v*3.6-55)/120,0,1)*8;   // デモの運転席: 横長の画面でもキャノピーの外が映らないよう、横の画角を 82° に
 if(Math.abs(fovT-this.camera.fov)>0.15){this.camera.fov=lerp(this.camera.fov,fovT,this.cam===4?0.25:0.12);this.camera.updateProjectionMatrix();}
-for(const chunk of this.road.chunks) MoundBatch.update(chunk.mesh,this.camera);
+for(const chunk of this.road.chunks) MoundBatch.update(chunk.mesh,this.camera,SceneBudget.current().mound);
 if(typeof Grass!=="undefined") Grass.update(this,es,dtR);   // 近くの草 (js/render/grass.js)
 const sInt=0
 this.speedLines.forEach((pl,i)=>{
@@ -1388,8 +1392,15 @@ if(this._camCls!==this.cam){ this._camCls=this.cam; document.body.classList.togg
 Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/36,0,1);
 Post.dof= this.cam===4&&this.rp&&this.rp.kind!=="wheel"? {focus:this.camera.position.distanceTo(this.car.position),k:this.rp.kind==="side"||this.rp.kind==="low"||this.rp.kind==="crane"? 0.4 : 1} : null;   /* 道ばたの望遠カメラは弱めに */   // リプレイ: 車にピント (車載カメラは掛けない)   // 速度のぶれ (最高画質。リプレイの固定カメラ・後ろ向きでは掛けない)
 if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=/[?&]nodof\b/.test(location.search)? null : Demo.dofV;   // ?nodof: 切り分け用   // デモ映像: カットごとのピント (ピント送り)
-if(typeof VR!=="undefined"&&VR.on()){ VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera); }   // VR: ヘッドセットに描く (ポストプロセスなし)
-else Post.render(this.renderer,this.scene,this.camera);   // 画質「高」はブルーム・周辺減光つき
+if(typeof VR!=="undefined"&&VR.on()){
+ if(SceneBudget.frames||SceneBudget.gl) SceneBudget.clear();
+ VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera);
+}   // VR: ヘッドセットに描く (ポストプロセスなし)
+else {
+ const timed=SceneBudget.begin(this.renderer);
+ try{ Post.render(this.renderer,this.scene,this.camera); }
+ finally{ if(timed) SceneBudget.end(); }
+}   // 画質「高」はブルーム・周辺減光つき
 if(typeof Tele!=="undefined"&&Tele.conns.length) Tele.cam(this.renderer.domElement);   // 監視画面の「車載カメラ」(描いた直後に縮めて送る)
 Cockpit.rearHud(this);
 },
