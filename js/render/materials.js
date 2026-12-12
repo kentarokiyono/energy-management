@@ -150,6 +150,15 @@ for(let fl=0;fl<2;fl++) for(let b=0;b<2;b++){
  const g=c.createLinearGradient(x,y,x+w*0.6,y+h); g.addColorStop(0,"#9fc0d8"); g.addColorStop(0.5,"#4a6c86"); g.addColorStop(1,"#2c4558");
  c.fillStyle=g; c.fillRect(x,y,w,h);
  c.fillStyle="rgba(255,255,255,0.18)"; c.beginPath(); c.moveTo(x,y+h*0.7); c.lineTo(x+w*0.5,y); c.lineTo(x+w*0.65,y); c.lineTo(x,y+h); c.fill();
+ // 窓の奥のブラインド、外枠の陰と水切り。繰り返しの単位と描画回数はそのまま
+ for(let pane=0;pane<3;pane++){
+  const slats=(fl*7+b*3+pane*5)%11;
+  c.fillStyle="rgba(221,214,192,.32)";
+  for(let k=0;k<slats;k++) c.fillRect(x+pane*w/3,y+k*5,w/3,3);
+ }
+ c.fillStyle="rgba(11,25,34,.38)"; c.fillRect(x,y,w,5); c.fillRect(x,y,4,h);
+ c.fillStyle="#6c7479"; c.fillRect(x-2,y+h,w+4,4);
+ c.fillStyle="#f1efea"; c.fillRect(x-2,y+h,w+4,1);
  c.fillStyle="#c8ccd0"; for(let m=1;m<3;m++) c.fillRect(x+w*m/3-2,y,4,h);
 }
 TEX.office=_tex(cv); return TEX.office;
@@ -606,7 +615,12 @@ function leafTex(kind="euc"){
    const la=a+side*(0.45+R()*0.6)+(bush?0:0.3), ll=N*(bush? 0.028+R()*0.02 : 0.085+R()*0.06), lw=ll*(bush? 0.45+R()*0.2 : 0.17+R()*0.07);
    const l=0.8+R()*0.2, gg=232+R()*23;   // 明暗のばらつき (色は頂点色で付ける。平均は白に近く)
    c.save(); c.translate(px,py); c.rotate(la); c.fillStyle=`rgb(${Math.round(gg*l*0.93)},${Math.round(gg*l)},${Math.round(gg*l*0.88)})`;
-   c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*0.45,-lw,ll,lw*0.25); c.quadraticCurveTo(ll*0.45,lw*0.9,0,0); c.fill(); c.restore(); } }
+   c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*0.45,-lw,ll,lw*0.25); c.quadraticCurveTo(ll*0.45,lw*0.9,0,0); c.fill();
+   if(!bush){ // 葉脈は葉の内側だけ。遠くではミップマップで平均される
+    c.clip(); c.strokeStyle="rgba(255,246,192,.55)"; c.lineWidth=.95;
+    c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*.45,-lw*.08,ll,lw*.25); c.stroke();
+   }
+   c.restore(); } }
  const t=_tex(cv,true,4); t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; return TEX[key]=t;
 }
 /* 再帰反射 (標識の板・ガイドポストの反射板): 前照灯の光が光源の方へ戻る。カメラは車のすぐ後ろなので、照らされた所が光って見える。

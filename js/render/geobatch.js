@@ -84,6 +84,18 @@ case "cyl8": g=new THREE.CylinderGeometry(1,1,1,8,1); g.translate(0,0.5,0); brea
 case "cyl12": g=new THREE.CylinderGeometry(1,1,1,12,1); g.translate(0,0.5,0); break;
 case "trunk": g=new THREE.CylinderGeometry(0.55,1,1,6,1,true); g.translate(0,0.5,0); break;
 case "blade": g=new THREE.ConeGeometry(1,1,3,1,true); g.translate(0,0.5,0); break;
+case "bodyPanel": { // 面取りした一般車の車体。底面を原点とし、外寸は box と同じ
+ const outline=[[-.42,-.5],[.42,-.5],[.5,-.46],[.5,.46],[.42,.5],[-.42,.5],[-.5,.46],[-.5,-.46]];
+ const pos=[],ring=(i,y,k)=>{ const [x,z]=outline[i%8]; return [x*k,y,z*k]; };
+ for(let i=0;i<8;i++){
+  for(const [y0,y1,k0,k1] of [[0,.12,.94,1],[.12,.86,1,1],[.86,1,1,.95]]){
+   const a=ring(i,y0,k0), b=ring(i+1,y0,k0), c=ring(i,y1,k1), d=ring(i+1,y1,k1);
+   pos.push(...a,...c,...b,...b,...c,...d);
+  }
+  pos.push(0,0,0,...ring(i,0,.94),...ring(i+1,0,.94),0,1,0,...ring(i+1,1,.95),...ring(i,1,.95));
+ }
+ g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); break;
+}
 case "box": g=new THREE.BoxGeometry(1,1,1); g.translate(0,0.5,0); break;
 case "boxC": g=new THREE.BoxGeometry(1,1,1); break;
 case "plane": g=new THREE.PlaneGeometry(1,1); break;
