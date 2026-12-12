@@ -260,7 +260,7 @@ buildChunk(view,s0,s1){
  this.buildOcc(ctx); this._ctxOcc=ctx.occ;
  this.buildSurf(ctx); this.guardPR(); this._guard=ctx;
  if(P.mode==="race"){ this.sites(ctx); this.bridges(ctx); }
- this.dataBuildings(ctx); this._bOcc=ctx.bOcc;
+ this.dataBuildings(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
  this.townOverlay(ctx);
  this.features(ctx);
@@ -420,6 +420,16 @@ floraWeights(km){
 },
 rural(ctx){
  const {view,bs,s0,s1}=ctx, SH=view.SHOULDER, W=view.ROAD_W;
+ // 道から 150 m 以内の木は、実際の木のデータ (js/treedata.js) があればそれで置く。読み込み中なら後で足す (treeOverlay)
+ const TD=typeof TreeData!=="undefined"&&TreeData.on()? TreeData : null; if(TD){ TD.need(ctx.kmA); TD.need(ctx.kmB); }
+ const tdSt= TD? TD.state(ctx.kmA,ctx.kmB) : "none";
+ this.flora(ctx,tdSt==="none"?"all":"far");
+ if(tdSt==="ok") this.dataTrees(ctx); else if(tdSt==="load") ctx.grp.userData.treeMiss=true;
+ this.ruralRest(ctx);
+},
+/* 植物・岩・アリ塚を決まり (biome・土地の種類) で置く。mode: "all" / "far" (道から 150 m 以内の木を除く) / "near" (その木だけ) */
+flora(ctx,mode){
+ const {view,bs,s0,s1}=ctx, SH=view.SHOULDER, TREE_SP={woodland:1,ghost:1,redgum:1,mango:1,desertoak:1,mulga:1,palm:1,pandanus:1}, NEAR=typeof TreeData!=="undefined"?TreeData.NEAR:150;
  const PER={spinifex:260,grass:300,saltbush:300,termite:40,woodland:120,mulga:55,rock:30,ghost:12,redgum:10,desertoak:20,pandanus:16,palm:10,mango:6,jacaranda:0,windbreak:0,fence:0};
  for(const sd of [-1,1]){
   for(const sp in PER){
@@ -432,6 +442,7 @@ rural(ctx){
     const minOff= small? 2.5 : 9;
     const maxOff= sp==="grass"? 90 : small? 170 : 560;
     const off=sd*(SH+minOff+Math.pow(rnd(),small?1.7:1.3)*(maxOff-minOff));
+    if(mode!=="all"&&(mode==="far")===(!!TREE_SP[sp]&&Math.abs(off)<NEAR)) continue;
     if(u>w*(typeof LandCover!=="undefined"&&LandCover.OF[sp]? LandCover.k(km,sd,off,LandCover.OF[sp]) : 1)) continue;   // 衛星画像の土地の種類 (この側・この距離で多いか少ないか)
     if((sp==="spinifex"||sp==="grass")&&Math.abs(off)<SH+Grass.OFF1&&typeof Grass!=="undefined") continue;   // 近くの草は js/render/grass.js が細かく置く
     const q=this.at(view,s,off);
@@ -458,6 +469,9 @@ rural(ctx){
    }
   }
  }
+},
+ruralRest(ctx){
+ const {view,bs,s0,s1}=ctx, SH=view.SHOULDER, W=view.ROAD_W;
  // 道ばたの小石・岩 (画質「標準」以上): 路肩の外 1.5〜35 m に、土地の石の多さ (biome の stone・岩の植生) に応じて。
  // 専用の乱数 (区間の位置から決まる) を使い、ほかの景色の並びは変えない
  if(PHOTO.use()){ let sd=(Math.floor(s0)*2654435761+97)>>>0; const R=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
@@ -576,6 +590,45 @@ skyline(ctx,sf){
   const H=(kind==="tall"? clamp(h,10,90) : kind==="big"? clamp(h>0?h-0.8:5.5,3.6,12) : (h>7.2? 5.6 : 2.7))+3;
   PR.footprint(ctx.bs,x,y,z,ry,L,Wd,H,{kind,reg:"adl",det:false,shop:false});
  }
+},
+/* 実際の木 (js/treedata.js): 道から 150 m 以内の木を、実際の位置・高さで置く。種類は高さと土地の決まり (biome の植生) から */
+dataTrees(ctx){
+ const {view,bs,s0,s1,kmA,kmB}=ctx, SH=view.SHOULDER;
+ const NOM={woodland:12,ghost:8.5,redgum:14,mango:7.5,desertoak:9.5,mulga:3.75,pandanus:3.25,palm:10};
+ const TALL=["woodland","ghost","redgum","mango","desertoak","palm"], MID=["woodland","ghost","desertoak","mulga","pandanus","mango"], LOW=["mulga","pandanus"];
+ let wk=-1, w=null;
+ // 時間を縮めた区間 (道 1 m で実際の何 m も進む) は、チャンクの真ん中の実際の道 (チャンクと同じ長さ) の木をそのまま並べる (木の密度・並びは実際どおり)
+ const L=(s1-s0)/1000, cmp=(kmB-kmA)>L*1.2, wA= cmp? (kmA+kmB)/2-L/2 : kmA, wB= cmp? wA+L : kmB;
+ TreeData.each(wA,wB,(km,off,h)=>{
+  if(Math.abs(off)<SH+2.5) return;
+  const s= cmp? s0+(km-wA)*1000 : view.sOfKm(km); if(!(s>=s0&&s<s1)) return;
+  if(Math.floor(km*10)!==wk){ wk=Math.floor(km*10); w=this.floraWeights(km); }
+  if(this.salt(km,off)) return;
+  const q=this.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)) return;
+  // 種類: 高さに合うものの中から、その土地の植生の重みで (位置から決まる値で選ぶ。乱数の並びを変えない)
+  const set= h>=7? TALL : h>=3.5? MID : LOW; let tot=0; for(const k of set) tot+=w[k]||0;
+  const u=Math.abs(Math.sin(km*12345.67+off*7.13)*43758.5453)%1; let sp=null;
+  if(tot>0){ let a=u*tot; for(const k of set){ a-=w[k]||0; if(a<=0){ sp=k; break; } } sp=sp||set[0]; }
+  else sp= h>=3.5? "woodland" : "mulga";
+  const sc=clamp(h/NOM[sp],0.3,1.9), y=q.y-0.05, lod=Math.abs(off)>45?1:0;
+  switch(sp){
+   case "woodland": case "ghost": case "redgum": case "mango": PR.tree(bs,q.x,y,q.z,sp,sc,lod); break;
+   case "desertoak": PR.desertoak(bs,q.x,y,q.z,sc); break;
+   case "mulga": PR.mulga(bs,q.x,y,q.z,sc); break;
+   case "pandanus": PR.pandanus(bs,q.x,y,q.z,sc); break;
+   case "palm": PR.palm(bs,q.x,y,q.z,sc); break;
+  }
+ });
+},
+/* 実際の木のデータが後から読めたとき: 木なしで作ったチャンクに木を足す */
+treeOverlay(view,chunk){
+ const grp=chunk.mesh, u=grp.userData; if(!u.treeMiss) return; u.treeMiss=false;
+ const bs=new BatchSet(), ctx={view,grp,bs,signs:[],s0:chunk.startS,s1:chunk.endS,kmA:u.kmA,kmB:u.kmB,branches:[]};
+ this.buildOcc(ctx); this._ctxOcc=ctx.occ; this.buildSurf(ctx); this.guardPR(); this._guard=ctx; this._bOcc=u.bOcc||null;
+ if(typeof Collide!=="undefined") Collide.owner=grp;
+ srand(Math.floor(u.kmA*1000)+Math.floor(chunk.startS)*7+29);
+ try{ if(TreeData.state(u.kmA,u.kmB)==="ok") this.dataTrees(ctx); else this.flora(ctx,"near"); } finally{ this._ctxOcc=null; this._guard=null; this._bOcc=null; if(typeof Collide!=="undefined") Collide.owner=null; }
+ const g=new THREE.Group(); bs.toGroup(g); grp.add(g);
 },
 /* 衛星画像の建物 (js/data/route-buildings.js) を使う所か: 実寸で描く区間 (町・等倍ゾーン・時間 ×1) */
 realBld(km){ return typeof ROUTE_BUILDINGS!=="undefined"&&ROUTE_BUILDINGS.length>0&&P.mode==="race"&&(Route.real(km)||Route.base<=1)
