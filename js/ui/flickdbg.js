@@ -25,7 +25,7 @@ const FlickDbg={
   btn("影",()=>{ const r=View.renderer; this.forceSM= this.forceSM==null? !r.shadowMap.enabled : !this.forceSM; r.shadowMap.enabled=this.forceSM; r.shadowMap.needsUpdate=true; mats(); return this.forceSM?"on":"off"; });
   btn("霧",()=>{ this.fogOff=!this.fogOff; return this.fogOff?"off":"on"; });   // 描く間だけ遠くへ (ほかの処理は霧があるものとして動く)
   btn("30コマ制限",()=>{ window.__noskip=!window.__noskip; return window.__noskip?"off":"on"; });
-  btn("GPU計測",()=>{ this.noTimer=!this.noTimer; return this.noTimer?"off":"on"; });
+  btn("解像度自動",()=>{ P.dynRes= P.dynRes===false; return P.dynRes===false?"off":"on"; });
   btn("縮小画像",()=>{ this.noThumb=!this.noThumb; return this.noThumb?"off":"on"; });
   const fc=document.createElement("div"); fc.id="fdbg-n"; fc.style.cssText="position:fixed;left:6px;bottom:6px;z-index:100000;font:bold 22px monospace;color:#ff0;text-shadow:0 0 3px #000;pointer-events:none";
   document.body.appendChild(fc); this.fc=fc;
@@ -59,7 +59,7 @@ const FlickDbg={
  /* 1 コマ: 描く処理 (Post.render) を包む */
  frame(fn,cam){
   const gl=this.gl, R=this._R, tq=this.tq; let q=null;
-  if(tq&&!this.noTimer&&R&&R.capabilities.isWebGL2){ try{ q=gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT,q); }catch(e){ q=null; } }
+  if(tq&&typeof DynRes==="undefined"&&R&&R.capabilities.isWebGL2){   /* GPU の時間は解像度の自動調整 (DynRes) が測る (二重に測れない) */ try{ q=gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT,q); }catch(e){ q=null; } }
   if(R){ R.info.autoReset=false; R.info.reset(); }
   const fg=this.fogOff&&this.scene&&this.scene.fog, f0=fg? [fg.near,fg.far] : null; if(fg){ fg.near=1e6; fg.far=1e6+1; }   // 後処理の何回もの描画をまとめて数える
   const c0=performance.now(); let r;
@@ -86,11 +86,11 @@ const FlickDbg={
   const light=[SL?+SL.intensity.toFixed(3):0,HL?+HL.intensity.toFixed(3):0,sd?+sd.x.toFixed(3):0,sd?+sd.y.toFixed(3):0,sd?+sd.z.toFixed(3):0,R.shadowMap.enabled?1:0,SL&&SL.castShadow?1:0,+R.toneMappingExposure.toFixed(3),typeof ATM_U!=="undefined"?ATM_U.atmA.w:-1,this.scene&&this.scene.fog?Math.round(this.scene.fog.far):0];
   // 状態の変化を拾う
   const st={pr:R.getPixelRatio(),w:R.domElement.width,h:R.domElement.height,sm:R.shadowMap.enabled,prog,tex:inf.memory.textures,geo:inf.memory.geometries,gk:GFX.key(),down:GFX.down,far:Math.round(cam.far),near:+cam.near.toFixed(2),
-   env:this.scene&&this.scene.environment? (this.scene.environment.uuid||"").slice(0,6) : "-",dof:!!(Post.dofP&&Post.dofP.enabled),post:Post.want(),sig:es?es.signal:0,cam:V.cam};
+   env:this.scene&&this.scene.environment? (this.scene.environment.uuid||"").slice(0,6) : "-",dof:!!(Post.dofP&&Post.dofP.enabled),post:Post.want(),sig:es?es.signal:0,cam:V.cam,res:typeof DynRes!=="undefined"?DynRes.s:1};
   const p=this._st||{}; for(const k of Object.keys(st)){ if(p[k]!==st[k]&&this._st) this.ev.push(k+" "+p[k]+"→"+st[k]); } this._st=st;
   let gv=0; const gl0=V.car&&V.car.userData.glare; if(gl0) for(const g of gl0) if(g.sp.visible) gv++;
   const sh=typeof Demo!=="undefined"&&Demo.on&&Demo.sh? Demo.sh.kind : "";
-  const row=[i,Math.round(now),dt,+(c1-c0).toFixed(1),null,lum,lmin,inf.render.calls,inf.render.triangles,V.cam,sh,+cam.fov.toFixed(1),gv,es?+(es.v*3.6).toFixed(0):0,this.ev.length? this.ev.join(" | ") : "",light];
+  const row=[i,Math.round(now),dt,+(c1-c0).toFixed(1),typeof DynRes!=="undefined"&&DynRes.tq? +DynRes.last.toFixed(2) : null,lum,lmin,inf.render.calls,inf.render.triangles,V.cam,sh,+cam.fov.toFixed(1),gv,es?+(es.v*3.6).toFixed(0):0,this.ev.length? this.ev.join(" | ") : "",light];
   this.ev=[];
   this.rows.push(row); if(this.rows.length>this.MAX) this.rows.splice(0,this.rows.length-this.MAX);
   // 急に暗くなったコマ: 直前 10 コマの中央値の 6 割を切ったら印。前後の縮小画像を残す

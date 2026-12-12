@@ -142,7 +142,8 @@ const Post={
   u.tDepth.value=this.dRT.texture; u.uNear.value=cam.near; u.uFar.value=cam.far; u.uFocus.value=this.dof.focus; u.uK.value=0.18*fl*(this.dof.k||1); u.uRes.value.set(w,h); u.uMax.value=Math.max(3,h/120); },
  dispose(){ if(!this.comp) return; this.comp.renderTarget1.dispose(); this.comp.renderTarget2.dispose(); if(this.bloom) this.bloom.dispose&&this.bloom.dispose(); this.comp=null; },
  /* 描画: 高 = ポストプロセス、それ以外 = そのまま */
- render(r,scene,cam){
+ render(r,scene,cam){ DynRes.pre(r); try{ this._render(r,scene,cam); } finally{ DynRes.post(); } },   // 解像度の自動調整 (quality.js)
+ _render(r,scene,cam){
   if(!this.want()){ r.render(scene,cam); return; }
   if(!this.comp||this.renderer!==r){ this.dispose(); this.build(r); }
   const w=innerWidth, h=innerHeight, pr=r.getPixelRatio();
