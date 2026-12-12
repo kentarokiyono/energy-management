@@ -50,7 +50,7 @@ const Demo={
   document.getElementById("time-scale").value="1"; const sc=document.getElementById("scenario"); if(sc) sc.value="";
   document.body.classList.add("demo-on"); this.el().classList.add("on"); this.i=-1; this.S=null;
   setTimeout(()=>{ this.t0=performance.now(); },0);
-  addEventListener("pointerdown",this._tap=()=>{ if(performance.now()-(this.t0||0)>800) this.stop(); },true);
+  addEventListener("pointerdown",this._tap=(ev)=>{ if(ev&&ev.target&&ev.target.closest&&ev.target.closest("#fdbg")) return; if(performance.now()-(this.t0||0)>800) this.stop(); },true);   // 調査用の窓 (?debug) を押しても止めない
   addEventListener("keydown",this._key=(ev)=>{ if(performance.now()-(this.t0||0)>800){ ev.preventDefault(); ev.stopPropagation(); this.stop(); } },true);
   if(typeof Standby!=="undefined"&&Standby.wake) Standby.wake.call(Standby);
   if(typeof Snd!=="undefined"&&Snd.ctx&&Snd.ctx.state==="suspended") Snd.ctx.resume().catch(()=>{});
