@@ -106,8 +106,10 @@ const Grass={
   const a=Math.floor((view.s-this.BACK)/this.CELL), b=Math.floor((view.s+this.AHEAD)/this.CELL);
   for(const key of [...this.cells.keys()]) if(key<a||key>b){ this.cells.delete(key); this.dirty=true; }
   let made=0; for(let i=a;i<=b&&made<8;i++) if(!this.cells.has(i)){ this.cells.set(i,this.cell(view,i)); made++; this.dirty=true; }   // 1 フレームに 8 区画まで (重くならない)
+  const radius=SceneBudget.current().grass;
+  if(this._radius!==radius){ this._radius=radius; this.dirty=true; }
   this._setView(view);
-  if(this.dirty){ this.dirty=false; const Ms=[this.mesh,this.meshFar], cnt=[0,0], cx=view.camera.position.x, cz=view.camera.position.z, R2=70*70;
+  if(this.dirty){ this.dirty=false; const Ms=[this.mesh,this.meshFar], cnt=[0,0], cx=view.camera.position.x, cz=view.camera.position.z, R2=radius*radius;
    for(const arr of this.cells.values()) for(let j=0;j<arr.length;j+=9){
     if(this._cull&&this._outside(arr[j],arr[j+1],arr[j+2])) continue;
     const dx=arr[j]-cx, dz=arr[j+2]-cz, w=dx*dx+dz*dz<R2? 0 : 1, M=Ms[w], n=cnt[w]; if(n>=this.MAX) continue; const cl=M.instanceColor.array;

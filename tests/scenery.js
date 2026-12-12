@@ -47,3 +47,40 @@ view.cam=0; ctx.VR.on=()=>true;
 Grass._setView(view);
 assert.equal(Grass._cull,false);
 console.log("PASS アリ塚の距離切替・変形、草の視野判定・後方カメラ・VR");
+
+// GPU 時間の外れ値・非同期読み取り・固定画質への復帰
+vm.runInContext(fs.readFileSync(require.resolve("../js/render/scene-budget.js"),"utf8"),ctx);
+const budget=vm.runInContext("SceneBudget",ctx);
+for(const ms of [11,10,11,100,10,10,10,10,10]) budget.sample(ms);
+assert.equal(budget.level,0);
+for(let i=0;i<18;i++) budget.sample(23);
+assert.equal(budget.level,2);
+for(let i=0;i<26;i++) budget.sample(9);
+assert.equal(budget.level,2);
+budget.sample(9);
+assert.equal(budget.level,1);
+budget.clear();
+let ready=false,disjoint=false,reads=0,active=false;
+ctx.VR.on=()=>false;
+ctx.GFX.auto=()=>true;
+const gl={
+ QUERY_RESULT_AVAILABLE:1,QUERY_RESULT:2,
+ getExtension:()=>({TIME_ELAPSED_EXT:3,GPU_DISJOINT_EXT:4}),
+ isContextLost:()=>false,getParameter:()=>disjoint,getQuery:()=>active,
+ createQuery:()=>({}),deleteQuery(){},beginQuery(){active=true;},endQuery(){active=false;},
+ getQueryParameter(q,k){ if(k===1) return ready; reads++; return 21000000; }
+};
+const frame=()=>{ if(budget.begin({getContext:()=>gl,capabilities:{isWebGL2:true}})) budget.end(); };
+for(let i=0;i<24;i++) frame();
+assert.equal(reads,0);
+ready=true;
+for(let i=0;i<72;i++) frame();
+assert.equal(budget.level,1);
+disjoint=true;
+for(let i=0;i<8;i++) frame();
+assert.equal(budget.pending,null);
+ctx.GFX.auto=()=>false;
+frame();
+assert.equal(budget.level,0);
+assert.equal(active,false);
+console.log("PASS 自動画質の負荷判定・非同期計測・固定画質");

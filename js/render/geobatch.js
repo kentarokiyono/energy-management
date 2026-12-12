@@ -265,12 +265,12 @@ class MoundBatch{
   }
   return out;
  }
- static update(group,camera){
+ static update(group,camera,range=180){
   if(!group.mounds) return;
   for(const mesh of group.mounds){
    const g=mesh.geometry, n=g.userData.nearCount, b=g.boundingSphere;
    // 区画の手前までの距離。望遠では精細な範囲を広げ、境界では 20 m の余裕を持たせる
-   const limit=b.radius+180*Math.max(1,camera.projectionMatrix.elements[5]/1.43)+(g.drawRange.start===0?20:0);
+   const limit=b.radius+range*Math.max(1,camera.projectionMatrix.elements[5]/1.43)+(g.drawRange.start===0?20:0);
    const far=n<g.index.count&&camera.position.distanceToSquared(b.center)>limit*limit;
    g.setDrawRange(far?n:0,far?g.index.count-n:n);
   }

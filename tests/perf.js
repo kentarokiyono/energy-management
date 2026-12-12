@@ -49,11 +49,18 @@ function pageTools(){
  const b=await chromium.launch({args:["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist","--enable-precise-memory-info","--js-flags=--expose-gc"]});
  try{
   const p=await b.newPage({viewport:{width:960,height:540}}); const errs=[]; p.on("pageerror",e=>errs.push(e.message));
+  p.on("console",msg=>{ if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|Shader failed to compile/i.test(msg.text())) errs.push(msg.text().slice(0,900)); });
   await p.goto(base+"index.html"); await p.waitForFunction(()=>typeof startGame==="function"&&typeof View!=="undefined"); await p.waitForTimeout(500);
   await p.evaluate(()=>{ P.gfx="high"; P.coffee=false; if(typeof Settings!=="undefined"&&Settings.apply) try{ Settings.apply(); }catch(e){} });
   await p.evaluate(pageTools);
 
   if(ARG.includes("--scene")){
+   await p.waitForFunction(()=>preparedRoads.size===2,null,{timeout:10000});
+   const identical=await p.evaluate(()=>[...preparedRoads].every(([key,pixels])=>{
+    const [,kind,F]=key.split("_"), fallback=roadPixels(kind,+F);
+    return ["ni","ri"].every(k=>pixels[k].every((v,i)=>fallback[k][i]===v));
+   }));
+   check("路面 Worker と同期生成が全画素で一致",identical);
    for(const km of [1,400]){
     const stats=await p.evaluate(async k=>{
      window.requestAnimationFrame=()=>0;
@@ -67,6 +74,7 @@ function pageTools(){
        if(a) buffers.add((a.data||a).array.buffer);
       }
      });
+     if(k===400) SceneMats.eachRoad(u=>{ u.uWet.value=.85; });
      PF.noRender=false;
      r.render(View.scene,View.camera);
      PF.noRender=true;
