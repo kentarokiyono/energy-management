@@ -152,7 +152,7 @@ const Atmos={
  /* 重いときに下げる段 (自動の画質のときだけ、quality.js の Perf から)。0〜2 */
  cut:0,
  canCut(){ return this.on&&this.lv()>1; },
- base(){ const k=GFX.key(); return k==="low"? 0 : GFX.ultra()? 3 : k==="high"? 2 : 1; },
+ base(){ const k=GFX.key(); return k==="low"||/[?&]noatmos\b/.test(location.search)? 0 : GFX.ultra()? 3 : k==="high"? 2 : 1; },
  setCut(n){ n=Math.max(0,Math.min(2,n)); if(n===this.cut) return false; this.cut=n; if(this.view) this.build(this.view); Spray.reset(); Steam.dispose(); return true; },
  dispose(){ Shafts.dispose(); for(const m of [this.sky,this.clouds]) if(m){ if(m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }
   this.sky=this.clouds=null; this.on=false; ATM_U.atmA.w=0; ATM_U.atmB.w=0; },
