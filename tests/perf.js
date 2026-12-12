@@ -5,6 +5,7 @@
     実機と比べられず、1 枚 1 秒近くかかるため。描画の重さは実機で画質設定ごとに測る。
  2) ルート全体: 同じページのまま 0〜3,000 km を 150 km おきに走り直し、各地点で数秒走らせてから
     JS のメモリ・GPU のジオメトリ/テクスチャ数・シーンの物体数を記録する。地点を進むほど増え続けるなら解放漏れ。
+ 3) npm run test:perf -- --scene で、同じシード・画質「高」の本描画のみ比較 (影・ポスト処理を除く)。
  実行: npm run test:perf  (数分〜十数分) */
 const http=require("http"), fs=require("fs"), path=require("path");
 const {chromium}=require("playwright");
@@ -52,6 +53,30 @@ function pageTools(){
   await p.evaluate(()=>{ P.gfx="high"; P.coffee=false; if(typeof Settings!=="undefined"&&Settings.apply) try{ Settings.apply(); }catch(e){} });
   await p.evaluate(pageTools);
 
+  if(ARG.includes("--scene")){
+   for(const km of [1,400]){
+    const stats=await p.evaluate(async k=>{
+     window.requestAnimationFrame=()=>0;
+     Rng.next=12345;
+     await PFgo(k);
+     PFrun(180);
+     const r=View.renderer, buffers=new Set();
+     View.scene.traverse(o=>{
+      if(!o.geometry) return;
+      for(const a of [...Object.values(o.geometry.attributes),o.geometry.index,o.instanceMatrix,o.instanceColor]){
+       if(a) buffers.add((a.data||a).array.buffer);
+      }
+     });
+     PF.noRender=false;
+     r.render(View.scene,View.camera);
+     PF.noRender=true;
+     const {calls,triangles}=r.info.render;
+     return {calls,triangles,bytes:[...buffers].reduce((n,b)=>n+b.byteLength,0),km:Engine.st.km};
+    },km);
+    check(km+" km: 描画できた",stats.calls>0&&stats.triangles>0&&Math.abs(stats.km-km)<1,
+     stats.calls+" draws, "+stats.triangles+" triangles, 頂点・索引・インスタンス配列 "+(stats.bytes/1048576).toFixed(1)+" MiB");
+   }
+  }else{
   // 1) 連続走行
   for(const [km,tag] of [[1,"Darwin 市街地"],[400,"郊外 (400 km)"]]){
    await p.evaluate(k=>PFgo(k),km); for(let i=0;i<6;i++) await p.evaluate(()=>PFrun(30));   // 景色の作り始め (3 秒分) は数えない
@@ -78,6 +103,7 @@ function pageTools(){
   check("ルート全体: JS メモリが増え続けない (後半 − 前半 < 100 MB)",dHeap<100*1048576,`前半 ${MB(avg(head,x=>x.heap))} MB → 後半 ${MB(avg(tail,x=>x.heap))} MB・最大 ${MB(Math.max(...M.map(x=>x.heap)))} MB`);
   check("ルート全体: GPU のジオメトリが増え続けない (後半 − 前半 < 前半の 50%)",dGeo<0.5*avg(head,x=>x.geo),`前半 ${avg(head,x=>x.geo).toFixed(0)} → 後半 ${avg(tail,x=>x.geo).toFixed(0)}`);
   check("ルート全体: GPU のテクスチャが増え続けない (後半 − 前半 < 前半の 50%)",dTex<0.5*Math.max(1,avg(head,x=>x.tex)),`前半 ${avg(head,x=>x.tex).toFixed(0)} → 後半 ${avg(tail,x=>x.tex).toFixed(0)}`);
+  }
   check("ページのエラーなし",errs.length===0,errs.slice(0,3).join(" | "));
   await p.close();
  } catch(e){ check("テスト実行",false,e.message); }
