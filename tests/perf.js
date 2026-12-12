@@ -67,6 +67,9 @@ function pageTools(){
      Rng.next=12345;
      await PFgo(k);
      PFrun(180);
+     // 環境ごとのフレーム内の余り時間に依存せず、先読み完了後の同じ範囲を比較
+     StreamBatch.advance(View.road,View.s,Infinity);
+     for(const c of View.road.chunks) MoundBatch.update(c.mesh,View.camera);
      const r=View.renderer, buffers=new Set();
      View.scene.traverse(o=>{
       if(!o.geometry) return;

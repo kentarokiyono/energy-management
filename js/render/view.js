@@ -1392,7 +1392,10 @@ if(this._camCls!==this.cam){ this._camCls=this.cam; document.body.classList.togg
 Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/36,0,1);
 Post.dof= this.cam===4&&this.rp&&this.rp.kind!=="wheel"? {focus:this.camera.position.distanceTo(this.car.position),k:this.rp.kind==="side"||this.rp.kind==="low"||this.rp.kind==="crane"? 0.4 : 1} : null;   /* 道ばたの望遠カメラは弱めに */   // リプレイ: 車にピント (車載カメラは掛けない)   // 速度のぶれ (最高画質。リプレイの固定カメラ・後ろ向きでは掛けない)
 if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=/[?&]nodof\b/.test(location.search)? null : Demo.dofV;   // ?nodof: 切り分け用   // デモ映像: カットごとのピント (ピント送り)
-if(typeof VR!=="undefined"&&VR.on()){ if(SceneBudget.frames||SceneBudget.gl) SceneBudget.clear(); VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera); }   // VR: ヘッドセットに描く (ポストプロセスなし)
+if(typeof VR!=="undefined"&&VR.on()){
+ if(SceneBudget.frames||SceneBudget.gl) SceneBudget.clear();
+ VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera);
+}   // VR: ヘッドセットに描く (ポストプロセスなし)
 else {
  const timed=SceneBudget.begin(this.renderer);
  try{ Post.render(this.renderer,this.scene,this.camera); }

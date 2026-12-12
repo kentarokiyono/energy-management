@@ -8,7 +8,10 @@ const SceneBudget={
   {grass:34,mound:110,shadow:30}
  ],
  level:0, samples:[], fast:0, median:0, frames:0, gl:null, ext:null, pending:null,
- current(){ return this.tiers[this.level]; },
+ current(){
+  if(!GFX.auto()||(typeof VR!=="undefined"&&VR.on())) return this.tiers[0];
+  return this.tiers[this.level];
+ },
  clear(){
   if(this.pending) this.gl.deleteQuery(this.pending);
   this.pending=null; this.gl=null; this.ext=null; this.frames=0;
