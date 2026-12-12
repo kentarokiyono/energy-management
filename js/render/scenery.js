@@ -341,7 +341,7 @@ guardPR(){
    if(g&&BR[k]){ const rr= k==="shopStrip"? 5+4.5*(r[1]||3) : k==="mullock"||k==="marbles"? BR[k]*(r[0]||1) : BR[k]; if(!Scenery.bldFree(x,z,rr,g.grp)) return; }   // 建物どうしが重ならない
    if(decor&&typeof GFX!=="undefined"&&GFX.skip(x,z)) return;
    const bo=Scenery._bOcc; if(bo&&(decor||BR[k])&&bo.cells.has(Math.floor(x/bo.CS)+","+Math.floor(z/bo.CS))) return;   // 衛星画像の建物の中には置かない   // 画質設定で景観の小物を間引く
-   if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.addPR(k,x,z);   // 当たり判定に登録
+   if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.addPR(k,x,z,y,typeof r[0]==="number"?r[0]:typeof r[1]==="number"?r[1]:1);   // 当たり判定に登録
    return f.call(this,bs,x,y,z,...r); }; }
 },
 /* 分岐道路の入口付近か (街灯・ガイドポスト・フェンスを置かない) */
@@ -472,7 +472,7 @@ rural(ctx){
  for(let s=g0;s<s1;s+=20) for(const sd of [-1,1]){
   if(this.brNear(view,s,0,sd)) continue;
   const q=this.at(view,s,sd*(W+2.3)); if(!this.roadClear(view,q.x,q.z,s)) continue;
-  if(typeof Crash!=="undefined"&&typeof Collide!=="undefined"&&Collide.owner!=null){ const pt=Crash.part(bs,"solidB",bn=>PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0,bn)); Crash.regPost(ctx.grp,q.x,q.y+0.03,q.z,[pt],Collide.circle(q.x,q.z,0.09,"solid")); }   // 当たると折れて飛ぶ (止まらない・罰なし)
+  if(typeof Crash!=="undefined"&&typeof Collide!=="undefined"&&Collide.owner!=null){ const r0=bs.get("retroB").p.length/3, pt=Crash.part(bs,"solidB",bn=>PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0,bn)), pr={bt:bs.get("retroB"),a:r0,b:bs.get("retroB").p.length/3}; Crash.regPost(ctx.grp,q.x,q.y+0.03,q.z,[pt,pr],Collide.circle(q.x,q.z,0.09,"solid")); }   // 当たると折れて飛ぶ (止まらない・罰なし)
   else PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0);
  }
  // 牧場の境界フェンス (農地は常時/内陸は時々)
@@ -721,7 +721,7 @@ _signPlate(ctx,q,kind,text,w,h,postH,ry,posts){
  if(!this._signMats) this._signMats=new Map();
  const key=kind+"|"+text+"|w|"+(w/h).toFixed(2); let mat=this._signMats.get(key);
  if(!mat){ const map=signTex(kind,text,true,w/h);
-  mat=PHOTO.use()? new THREE.MeshStandardMaterial({map,alphaTest:0.5,roughness:0.42,metalness:0.0}) : new THREE.MeshLambertMaterial({map,alphaTest:0.5});
+  mat=addRetro(PHOTO.use()? new THREE.MeshStandardMaterial({map,alphaTest:0.5,roughness:0.42,metalness:0.0}) : new THREE.MeshLambertMaterial({map,alphaTest:0.5}),3.5);   // 板は反射シート
   this._signMats.set(key,mat); }
  const bk="back|"+kind+"|"+(w/h).toFixed(1); let bm=this._signMats.get(bk);
  if(!bm){ bm=new THREE.MeshLambertMaterial({map:signBackTex(kind,w/h),alphaTest:0.5}); this._signMats.set(bk,bm); }

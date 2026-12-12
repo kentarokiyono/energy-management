@@ -481,7 +481,27 @@ mat.onBeforeCompile=(sh)=>{
   float gm=1.0-smoothstep(rag,rag+0.003,ed);
   vec3 grav=vec3(0.26,0.15,0.085)*(0.75+0.5*gVn(vWPos.xz*25.0));
   diffuseColor.rgb=mix(diffuseColor.rgb,grav,gm);
-  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.1,0.92,0.8),(1.0-smoothstep(rag,rag+0.035,ed))*(1.0-gm)*0.6); }
+  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.1,0.92,0.8),(1.0-smoothstep(rag,rag+0.035,ed))*(1.0-gm)*0.6);
+  float em=ed*9.0, sd2=uu>0.5? 1.0 : 0.0;   // em: 端からの距離 [m] (道幅 約 9 m として)
+  // 大きな欠け: 所々で端が 10〜40 cm 削れて砂利が入り、縁が黒ずむ
+  float bc=mod(floor(vv/7.0+sd2*0.5),1009.0), bh=gHash(vec2(bc,sd2*7.0+3.0));
+  if(bh<0.4){ float x=(fract(vv/7.0+sd2*0.5)-0.15)/(0.3+0.5*fract(bh*31.7));
+   if(x>0.0&&x<1.0){ float dp=(0.15+0.4*fract(bh*17.3))*sin(3.1416*x)*(0.75+0.5*gVn(vec2(vv*3.0,sd2*5.0+uu*40.0)));
+    float bm=1.0-smoothstep(dp,dp+0.03,em); diffuseColor.rgb=mix(diffuseColor.rgb,grav,bm);
+    diffuseColor.rgb*=1.0-0.3*(1.0-bm)*(1.0-smoothstep(dp+0.02,dp+0.12,em)); } }
+  // 端に沿ったひび (舗装の縁が沈んで割れた筋。途切れ途切れ)
+  float cl=0.32+0.14*gVn(vec2(vv*0.07,sd2*3.0)), cm=(1.0-smoothstep(0.004,0.016,abs(em-cl)))*step(0.45,gVn(vec2(vv*0.045,sd2*11.0)));
+  diffuseColor.rgb=mix(diffuseColor.rgb,SEAL*3.0,cm*0.85);
+  // 吹き寄せた赤土の粉: 端から 0.3〜0.8 m がまだらに赤い
+  float dw=(1.0-smoothstep(0.05,0.35+0.45*gVn(vec2(vv*0.15,sd2*2.0)),em))*smoothstep(0.35,0.75,gVn(vWPos.xz*2.2));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.30,0.15,0.08),dw*0.45); }
+ // ブレーキの跡: 所々に 2 本の黒い筋 (8〜33 m。急に止まった車の跡)
+ { float kc=mod(floor(vv/160.0),997.0), kh=gHash(vec2(kc,11.0));
+  if(kh<0.3){ float k0=floor(vv/160.0)*160.0+20.0+80.0*fract(kh*7.7), kl=8.0+25.0*fract(kh*13.1), t=(vv-k0)/kl;
+   if(t>0.0&&t<1.0){ float uc=step(0.5,fract(kh*23.3))*0.5+0.25+(fract(kh*41.0)-0.5)*0.08+t*(fract(kh*5.3)-0.5)*0.04, hw=0.82/9.0;
+    float m=max(1.0-smoothstep(0.005,0.015,abs(uu-uc+hw)),1.0-smoothstep(0.005,0.015,abs(uu-uc-hw)));
+    m*=smoothstep(0.0,0.12,t)*(1.0-smoothstep(0.6,1.0,t))*(0.55+0.45*gVn(vec2(vv*2.0,uu*90.0)));
+    diffuseColor.rgb*=1.0-0.42*m; } } }
 }
 #endif`)
   .replace("#include <fog_fragment>",`{ // 照り返し: 太陽の方を向いて見ると路面が白っぽく光る (逆光・浅い角度で強い)。粗い路面なので広くぼやける
@@ -535,7 +555,7 @@ return mat;
 function makeRockMaterial(kind){
  if(!PHOTO.use()) return new THREE.MeshLambertMaterial({vertexColors:true});
  const gran=kind==="boulder", mnd=kind==="mound", S=PHOTO.set(mnd? ["ground-laterite","ground-laterite-n"] : gran? ["rock-gran","rock-gran-n"] : ["rock-frac","rock-frac-n"]);
- const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:gran?0.9:mnd?0.97:0.92,metalness:0,envMapIntensity:0.55});
+ const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:gran?0.9:mnd?0.97:0.92,metalness:0,envMapIntensity:mnd?0.55:0.3});   // 空の青い映り込みを弱く (赤い岩が紫に見えない)
  mat.userData.uniforms={uROn:S.on,uRA:{value:S.t[0]},uRN:{value:S.t[1]}};
  const SC=mnd? "1.1" : gran? "1.3" : "1.7", AVG=mnd? "vec3(0.1302,0.0451,0.0235)" : gran? "vec3(0.4138,0.2917,0.1677)" : "vec3(0.1428,0.0959,0.0511)", NK=mnd? "0.9" : gran? "0.75" : "0.95";   // mound: アリ塚 (赤土を固めた肌)
  mat.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,mat.userData.uniforms);
@@ -585,9 +605,26 @@ function leafTex(kind="euc"){
    c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*0.45,-lw,ll,lw*0.25); c.quadraticCurveTo(ll*0.45,lw*0.9,0,0); c.fill(); c.restore(); } }
  const t=_tex(cv,true,4); t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; return TEX[key]=t;
 }
+/* 再帰反射 (標識の板・ガイドポストの反射板): 前照灯の光が光源の方へ戻る。カメラは車のすぐ後ろなので、照らされた所が光って見える。
+ uHK = 前照灯の強さ × 暗さ (毎フレーム View が入れる), uHP = 前照灯の位置, uHD = 前照灯の向き */
+const RetroU={uHK:{value:0},uHP:{value:new THREE.Vector3()},uHD:{value:new THREE.Vector3(0,0,-1)}};
+function addRetro(mat,K){ const prev=mat.onBeforeCompile;
+ mat.onBeforeCompile=(sh,r)=>{ if(prev) prev.call(mat,sh,r); Object.assign(sh.uniforms,RetroU);
+  sh.vertexShader="varying vec3 vRtW;\nvarying vec3 vRtN;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvRtW=(modelMatrix*vec4(transformed,1.0)).xyz; vRtN=normalize(mat3(modelMatrix)*objectNormal);");
+  sh.fragmentShader="uniform float uHK;\nuniform vec3 uHP;\nuniform vec3 uHD;\nvarying vec3 vRtW;\nvarying vec3 vRtN;\n"+sh.fragmentShader.replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+  if(uHK>0.001){ vec3 d=uHP-vRtW; float dist=length(d); vec3 L=d/max(dist,0.01); float face=abs(dot(normalize(vRtN),L));
+   float cone=smoothstep(0.86,0.985,dot(-L,uHD)), fall=1.0/(1.0+dist*dist/2500.0);   /* 光の当たる範囲 (前方 ±30°)・遠いほど暗い */
+   totalEmissiveRadiance+=diffuseColor.rgb*uHK*face*face*cone*fall*${K.toFixed(2)}; }`); };
+ mat.customProgramCacheKey=()=>"retro"+K; mat.needsUpdate=true; return mat; }
+/* 風 (草・葉のそよぎ): 毎フレーム Grass.update が天気の風から入れる。uWind = 風の吹いて行く向き × 強さ (世界の xz) */
+const WindU={uTime:{value:0},uWind:{value:new THREE.Vector2(0.3,0)}};
 function makeLeafMaterial(kind){
  const m=new THREE.MeshLambertMaterial({vertexColors:true,map:leafTex(kind),alphaTest:0.4,side:THREE.DoubleSide,color:new THREE.Color(1,1,1).multiplyScalar(kind==="bush"?1.75:1.45)});   // 葉の間の隙間と房の内側の陰の分、明るく
- m.onBeforeCompile=(sh)=>{ sh.vertexShader=sh.vertexShader.replace("#include <lights_lambert_vertex>","#include <lights_lambert_vertex>\n#ifdef DOUBLE_SIDED\nvLightBack=vLightFront*0.85;\nvIndirectBack=vIndirectFront;\n#endif"); };   // 葉の裏も明るく (透ける感じ)
+ m.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,WindU); const amp=kind==="bush"? "0.45" : "1.0";
+  sh.vertexShader="uniform float uTime;\nuniform vec2 uWind;\n"+sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+  { vec3 wp=(modelMatrix*vec4(transformed,1.0)).xyz; float ph=dot(wp.xz,vec2(0.11,0.07));   /* 房ごとにゆっくり揺れ、葉先は細かく震える */
+    float sw=sin(uTime*1.3+ph)*0.55+sin(uTime*2.3+ph*1.7)*0.25+0.35, fl=sin(uTime*7.0+dot(wp,vec3(3.1,2.3,2.7)))*0.35;
+    float g=length(uWind); transformed.xz+=uWind*(sw*0.09+fl*0.035)*${amp}; transformed.y+=fl*0.02*g*${amp}; }`).replace("#include <lights_lambert_vertex>","#include <lights_lambert_vertex>\n#ifdef DOUBLE_SIDED\nvLightBack=vLightFront*0.85;\nvIndirectBack=vIndirectFront;\n#endif"); };   // 葉の裏も明るく (透ける感じ)
  return m;
 }
 /* ---- 共有マテリアル登録 ---- */
@@ -608,7 +645,8 @@ get(name){
  case "leafc": def={mat:makeLeafMaterial("euc"),cast:true}; break;
  case "bushc": def={mat:makeLeafMaterial("bush"),cast:true}; break;
  case "bark": def={mat:L(),cast:true}; break;
- case "solid": case "solidB": def={mat:L(),cast:true}; break;   // solidB: 壊れる物 (標識の柱・ガイドポスト)。タイルに分けない
+ case "solid": case "solidB": def={mat:L(),cast:true}; break;
+ case "retro": case "retroB": def={mat:addRetro(L(),9.0),cast:true}; break;   // ガイドポストの反射板 (retroB: 壊れる物)   // solidB: 壊れる物 (標識の柱・ガイドポスト)。タイルに分けない
  case "solidDS": def={mat:L({side:DS}),cast:true}; break;
  case "brick": def={mat:L({map:brickTex()}),cast:true}; break;
  case "corr": def={mat:L({map:corrTex(),side:DS}),cast:true}; break;

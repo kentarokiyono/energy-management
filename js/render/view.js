@@ -533,8 +533,10 @@ const bs=new BatchSet();
 srand(Math.floor(lm.km*997)+7);
 const lam=(c)=>new THREE.MeshLambertMaterial({color:new THREE.Color(c).convertSRGBToLinear()});
 const signBoard=(kind,text,x,y,z,w,h)=>{
- const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:signTex(kind,text),side:THREE.DoubleSide}));
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:signTex(kind,text)}));   // 表だけ
  m.position.set(x,y,z); g.add(m);
+ bs.get("solid").add(tpl("box"),M4(x,y-h/2,z-0.012,w,h,0.018),linCol(0x8d9093));   // 裏: 灰色のアルミ板
+ for(const t of [0.22,0.78]) bs.get("solid").add(tpl("box"),M4(x,y-h/2+h*t-0.03,z-0.035,w*0.92,0.06,0.03),linCol(0x6f7275));
  bs.get("solid").add(tpl("box"),M4(x,0,z-0.05,0.08,y-h/2+0.1,0.08),linCol(0x9a9da0));
 };
 if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
@@ -1188,7 +1190,8 @@ View.updateDash(es);
 if(es.gridShake>0){ es.gridShake-=dtR; if(es.v>1) this.car.position.y+=(Math.random()-0.5)*0.13; }
 if(es.camp){
 this.pitGroup.visible=true;
-this.pitGroup.position.set(this.car.position.x+nx*-11,pHere.y,this.car.position.z+nz*-11);
+const pk=typeof Demo!=="undefined"&&Demo.on? -9 : -11; if(this.pitGroup.children[0]) this.pitGroup.children[0].visible=pk===-11;   // デモ映像: 道の外の野営地 (床の板なし、テントは車の横)
+this.pitGroup.position.set(this.car.position.x+nx*pk,pk===-11? pHere.y : this.car.position.y,this.car.position.z+nz*pk);
 this.pitGroup.rotation.y=-pHere.h;
 } else this.pitGroup.visible=false;
 this.bayGroup.visible=false;
@@ -1220,12 +1223,13 @@ const E0=(this.cockE0||(VEH.active&&VEH.spec.eye)||[0,.84,-.45]).slice(); E0[1]-
 eye.applyMatrix4(this.car.matrixWorld);
 const aim=new THREE.Vector3(this.lookX,.76,-30).applyMatrix4(this.car.matrixWorld);
 camPos=eye; lookAt=aim;
-} else if(this.cam===4){ const R=this.replayCam(dtR,vv,hCar); camPos=R.pos; lookAt=R.look; this.replayFov=R.fov;
+} else if(this.cam===4){ const R=(typeof Demo!=="undefined"&&Demo.on&&Demo.cam(this,dtR,vv,hCar))||this.replayCam(dtR,vv,hCar); camPos=R.pos; lookAt=R.look; this.replayFov=R.fov;
 } else {
 const cx=this.car.position.x, cy=this.car.position.y, cz=this.car.position.z;
 camPos=new THREE.Vector3(cx+Math.sin(hCar)*0.3, cy+2.2, cz-Math.cos(hCar)*0.3);
 lookAt=new THREE.Vector3(cx-Math.sin(hCar)*60, cy+1.2, cz+Math.cos(hCar)*60);
 }
+if(typeof Demo!=="undefined"&&Demo.on) Demo.shake(camPos,lookAt,this);   // デモ映像: 手持ち・車載・空撮の揺れ
 if(this.canopyMesh){ // ドライバー視点: キャノピーを内側から見る (前窓はほぼ透明、屋根は濃いスモーク。照り返しなし)
  const inside=this.cam===2&&(typeof Crew==="undefined"||Crew.inCar()), cm=this.canopyMesh;
  if(!cm.userData.extMat){ cm.userData.extMat=cm.material;
@@ -1240,6 +1244,7 @@ else { if(this.cam>=2) this.camera.position.copy(camPos);
 else this.camera.position.lerp(camPos,clamp(dtR*(this.cam===0?5:12),0,1));
 if(!Number.isFinite(this.camera.position.x+this.camera.position.y+this.camera.position.z)&&Number.isFinite(camPos.x+camPos.y+camPos.z)) this.camera.position.copy(camPos);   // 一度でも壊れた値になると補間で戻らない (画面が真っ黒のまま) ため
 this.camera.lookAt(lookAt); }
+if(typeof Demo!=="undefined"&&Demo.on&&Demo.roll&&this.cam===4) this.camera.rotateZ(Demo.roll);   // デモ映像: 傾けたカット
 // 予備の地面: OSM の町区間 (平坦) では路面のすぐ下に置き、急な右左折の内側で地形の帯が縮んでできる隙間を塞ぐ
 const flatTown=P.mode==="race"&&Route.real(es.km)&&OsmRoute.townAt(es.km);
 const nearWater=flatTown&&[-0.3,-0.15,0,0.15,0.3,0.45].some(d=>OsmRoute.waterAt(es.km+d));   // 水面の橋の近くでは川底より下へ
@@ -1296,7 +1301,9 @@ if(this.farRidge){ const b=biomeAt(es.km), fu=this.farRidge.material.uniforms; t
  fu.uHaze.value.copy(hor); fu.uCol.value.setHex(b.soil).multiplyScalar(0.55*clamp(0.25+dayK,0,1)); }
 this.hemiLight.intensity=clamp(0.14+0.66*dayK+0.12*t1,0.12,0.8)*(1-0.4*WX);
 { const sp=this.car.userData.headSpot; if(sp){ const amb=dayK*(1-0.65*WX), dk=clamp((0.45-amb)/0.4,0,1);   // 暗さ: 夜は 1、ひどい荒天で少し
-  sp.intensity= this.car.userData.headLit? 3*dk : 0; }
+  sp.intensity= this.car.userData.headLit? 3*dk : 0;
+  if(typeof RetroU!=="undefined"){ const c=this.car, h=this.ch, fx=Math.sin(h), fz=-Math.cos(h); RetroU.uHK.value= c.userData.headLit? dk : 0;   // 再帰反射 (標識・ガイドポスト)
+   RetroU.uHP.value.set(c.position.x+fx*2.2,c.position.y+0.55,c.position.z+fz*2.2); RetroU.uHD.value.set(fx,-0.03,fz).normalize(); } }
   if(typeof Glare!=="undefined"){ const amb=dayK*(1-0.65*WX); const gdk=clamp((0.6-amb)/0.55,0,1); Glare.update(this.car,this.camera,es,gdk); Glare.updateExt(this.camera,gdk); } }
 // 空からの光の色: 空そのものの色で照らす (朝夕は暖かく、曇りは灰色、昼は青み)。白を混ぜて色が付きすぎないように
 this.hemiLight.color.copy(top).lerp(hor,0.35).lerp(_WHITE,0.45);
@@ -1361,7 +1368,7 @@ this.escortChase.visible=(P.mode==="race"&&!es.camp&&es.stopTimer<=0&&this.s>45)
 this.updateAITeams(es,dtR);
 if(typeof Traffic!=="undefined") Traffic.update(this,es,dtR);   // 一般車両 (js/render/traffic.js)
 if(typeof Wildlife!=="undefined") Wildlife.update(this,es,dtR);   // 動物・路上の死骸 (js/render/wildlife.js)
-const fovT= this.cam===4&&this.replayFov? this.replayFov : 70+clamp((es.v*3.6-55)/120,0,1)*8;
+const fovT= this.cam===4&&this.replayFov? this.replayFov : this.cam===2&&typeof Demo!=="undefined"&&Demo.on? 2*Math.atan(Math.tan(41*Math.PI/180)/Math.max(1,this.camera.aspect))*180/Math.PI : 70+clamp((es.v*3.6-55)/120,0,1)*8;   // デモの運転席: 横長の画面でもキャノピーの外が映らないよう、横の画角を 82° に
 if(Math.abs(fovT-this.camera.fov)>0.15){this.camera.fov=lerp(this.camera.fov,fovT,this.cam===4?0.25:0.12);this.camera.updateProjectionMatrix();}
 const sInt=0
 this.speedLines.forEach((pl,i)=>{
@@ -1379,6 +1386,7 @@ Cockpit.renderRear(this);
 if(this._camCls!==this.cam){ this._camCls=this.cam; document.body.classList.toggle("cam-drv",this.cam===2); }   // 運転席視点: ハンドルの液晶を隠さないよう、指示の欄を上へ
 Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/36,0,1);
 Post.dof= this.cam===4&&this.rp&&this.rp.kind!=="wheel"? {focus:this.camera.position.distanceTo(this.car.position),k:this.rp.kind==="side"||this.rp.kind==="low"||this.rp.kind==="crane"? 0.4 : 1} : null;   /* 道ばたの望遠カメラは弱めに */   // リプレイ: 車にピント (車載カメラは掛けない)   // 速度のぶれ (最高画質。リプレイの固定カメラ・後ろ向きでは掛けない)
+if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=/[?&]nodof\b/.test(location.search)? null : Demo.dofV;   // ?nodof: 切り分け用   // デモ映像: カットごとのピント (ピント送り)
 if(typeof VR!=="undefined"&&VR.on()){ VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera); }   // VR: ヘッドセットに描く (ポストプロセスなし)
 else Post.render(this.renderer,this.scene,this.camera);   // 画質「高」はブルーム・周辺減光つき
 if(typeof Tele!=="undefined"&&Tele.conns.length) Tele.cam(this.renderer.domElement);   // 監視画面の「車載カメラ」(描いた直後に縮めて送る)
@@ -1442,7 +1450,7 @@ dynColliders(es){
    const q=m.position.clone(), r=m.rotation.y; m.position.set(0,0,0); m.rotation.y=0; m.updateMatrixWorld(true);
    const b=new THREE.Box3().setFromObject(m); m.userData._cz=[(b.min.x+b.max.x)/2,(b.min.z+b.max.z)/2]; m.position.copy(q); m.rotation.y=r; m.updateMatrixWorld(true); }
   const [ox,oz]=m.userData._cz, c=Math.cos(m.rotation.y), sn=Math.sin(m.rotation.y);
-  out.push({t:2,x:m.position.x+ox*c+oz*sn,z:m.position.z-ox*sn+oz*c,h:-m.rotation.y,L,W,v,kind}); };
+  out.push({t:2,x:m.position.x+ox*c+oz*sn,z:m.position.z-ox*sn+oz*c,h:-m.rotation.y,L,W,v,kind,m}); };   // m: 見た目 (へこみ・ハザード) 用
  for(const sl of this.aiPool||[]) if(sl.team&&sl.mesh){ const v=(sl.team.vNow||0)/3.6; add(sl.mesh,4.9,2.0,v,"vehicle"); add(sl.lead,5.6,2.0,v,"vehicle"); add(sl.chase,5.6,2.0,v,"vehicle"); }
  add(this.escortLead,5.6,2.0,es.v,"vehicle"); add(this.escortChase,5.6,2.0,es.v,"vehicle");
  for(const rt of this.roadTrains) add(rt.mesh,53,2.6,-27,"vehicle");

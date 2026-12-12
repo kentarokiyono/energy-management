@@ -22,7 +22,7 @@ const Grass={
   return g; },
  build(view){
   const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
-  mat.userData.u={uTime:{value:0},uWind:{value:new THREE.Vector2(1,0)}};
+  mat.userData.u=WindU;   // 葉と同じ風 (js/render/materials.js)
   mat.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,mat.userData.u);
    sh.vertexShader="attribute float aT;\nuniform float uTime;\nuniform vec2 uWind;\n"+sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
    #ifdef USE_INSTANCING
@@ -66,6 +66,11 @@ const Grass={
   return out; },
  _m:new THREE.Matrix4(), _q:new THREE.Quaternion(), _e:new THREE.Euler(), _p:new THREE.Vector3(), _s:new THREE.Vector3(),
  update(view,es,dtR){
+  // 風: 天気の風の向き・強さでそよぐ (車から見た向かい風・横風を世界の向きへ戻す)。強いときは突風で揺れ幅が変わる
+  this.t+=dtR; const u=WindU; u.uTime.value=this.t;
+  const hd=es.lastHead||0, cr=es.lastCross||0, ms=Math.hypot(hd,cr), fx=Math.sin(view.ch), fz=-Math.cos(view.ch), rx=Math.cos(view.ch), rz=Math.sin(view.ch);
+  const w=Math.min(1.8,0.25+ms/7)*(1+0.25*Math.sin(this.t*0.7)*Math.min(1,ms/8))*(typeof Demo!=="undefined"&&Demo.on?Demo.windK:1), ux=ms>0.05? (-hd*fx-cr*rx)/ms : rx, uz=ms>0.05? (-hd*fz-cr*rz)/ms : rz;
+  u.uWind.value.set(ux*w,uz*w);
   const on=P.mode==="race"&&view.road&&view.scene&&!P.event;
   if(!on){ if(this.mesh) this.mesh.visible=false; if(this.meshFar) this.meshFar.visible=false; return; }
   if(!this.mesh||this.scene!==view.scene) this.build(view);
@@ -83,8 +88,5 @@ const Grass={
     this._e.set(0,arr[j+3],0); this._q.setFromEuler(this._e); this._p.set(arr[j],arr[j+1],arr[j+2]); this._s.set(arr[j+4],arr[j+5],arr[j+4]);
     this._m.compose(this._p,this._q,this._s); M.setMatrixAt(n,this._m); cl[n*3]=arr[j+6]; cl[n*3+1]=arr[j+7]; cl[n*3+2]=arr[j+8]; cnt[w]++; }
    for(let w=0;w<2;w++){ const M=Ms[w]; M.count=cnt[w]; M.instanceMatrix.needsUpdate=true; M.instanceColor.needsUpdate=true; } }
-  // 風: 横風の向きと強さでそよぐ
-  this.t+=dtR; const u=this.mat.userData.u; u.uTime.value=this.t;
-  const w=Math.min(1.6,0.4+Math.abs(es.lastCross||0)/8); u.uWind.value.set(Math.cos(view.ch)*w,Math.sin(view.ch)*w);
  },
 };

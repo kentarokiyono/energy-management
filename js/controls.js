@@ -34,6 +34,7 @@ let modalPause=false;
 const TiltDecide={
 open(){
 const s=Engine.st; if(!s) return;
+if(typeof Demo!=="undefined"&&Demo.on){ s.tiltLocked=true; return; }   // デモ映像: 角度の画面を出さずにそのまま (止まらない)
 modalPause=true;
 document.getElementById("td-slider").value=s.tiltDeg;
 this.preview(s.tiltDeg);

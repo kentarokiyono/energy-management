@@ -22,7 +22,10 @@ const EnvLight={
   const k=GFX.key(); if(k==="low"||!scene) return;
   this.build(renderer);
   const now=performance.now(), iv= GFX.ultra()? 350 : k==="high"? 1000 : 4000;
-  if(this.rt&&now-this.t<iv) return; this.t=now;
+  if(typeof Demo!=="undefined"&&Demo.on&&this.rt){ const fast=Demo.S&&Demo.S.ts&&Demo.ts(1,Engine.st)>1;   // デモ映像: カットの変わり目だけ (早回しの朝夕は 3 秒ごと)
+   if(!Demo.envCut&&!(fast&&now-this.t>3000)) return; Demo.envCut=false; }
+  else if(this.rt&&now-this.t<iv) return;
+  this.t=now;
   const T=new THREE.Color().copy(top).convertSRGBToLinear(), Hc=new THREE.Color().copy(hor).convertSRGBToLinear(), G=new THREE.Color().copy(gnd).convertSRGBToLinear().multiplyScalar(0.6);
   const ok=sunDir&&Number.isFinite(sunDir.x+sunDir.y+sunDir.z)&&sunDir.lengthSq()>1e-8, I=Number.isFinite(sunI)? clamp(sunI,0,1) : 0;   // 長さ 0・壊れた値は使わない
   const d=ok? sunDir.clone().normalize() : new THREE.Vector3(0,1,0), S=new THREE.Color().copy(sunCol||new THREE.Color(1,1,1)).convertSRGBToLinear();
@@ -57,22 +60,53 @@ const Post={
      float ci=coc(dist(uv)); float k=smoothstep(r-1.5,r+0.5,ci+0.5); s+=texture2D(tDiffuse,uv).rgb*k; w+=k; }
     gl_FragColor=vec4(s/w,col.a); }`},
  /* 仕上げ: 周辺減光 + 画面用の色への変換。最高画質ではさらに、速度のぶれ (画面の中心から外へ流れる)・レンズの色のにじみ・フィルムの粒・色の締まり */
- VIG:{uniforms:{tDiffuse:{value:null},uVig:{value:0.32},uBlur:{value:0},uFx:{value:0},uTime:{value:0}},
+ VIG:{uniforms:{tDiffuse:{value:null},uVig:{value:0.32},uBlur:{value:0},uFx:{value:0},uTime:{value:0},uSun:{value:new THREE.Vector2(-9,-9)},uSunK:{value:0},uAsp:{value:1.78},uSunC:{value:new THREE.Vector3(1,0.9,0.75)},uRay:{value:0},uGrade:{value:0}},
   vertexShader:"varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
   fragmentShader:`uniform sampler2D tDiffuse; uniform float uVig; uniform float uBlur; uniform float uFx; uniform float uTime; varying vec2 vUv;
+   uniform vec2 uSun; uniform float uSunK; uniform float uAsp; uniform vec3 uSunC; uniform float uRay; uniform float uGrade;
    float h21(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+   float bri(vec2 uv){ if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) return 0.0; vec3 c=texture2D(tDiffuse,uv).rgb; return smoothstep(0.86,0.97,max(c.r,max(c.g,c.b))); }
+   /* 太陽が見えている割合 (太陽のまわりを調べる: 木・車・雲に隠れると減る) */
+   float sunVis(){ float v=0.0; for(int i=0;i<12;i++){ float a=float(i)*0.5236; v+=bri(uSun+vec2(cos(a)/uAsp,sin(a))*0.006*(1.0+float(i-i/2*2))); } return v/12.0; }
    void main(){ vec2 c0=vec2(0.5,0.54), d=vUv-c0; float r=length(d*vec2(1.25,1.0));
     vec3 col;
     if(uBlur>0.001){ float a=uBlur*0.085*smoothstep(0.10,0.75,r); float j=h21(vUv*917.0+uTime)-0.5; vec3 s=vec3(0.0);
      for(int i=0;i<10;i++){ float t=(float(i)+j)/10.0; s+=texture2D(tDiffuse,vUv-d*a*t).rgb; } col=s/10.0; }
     else col=texture2D(tDiffuse,vUv).rgb;
     if(uFx>0.5){ float ca=0.0016*smoothstep(0.2,0.9,r); col.r=mix(col.r,texture2D(tDiffuse,vUv+d*ca).r,0.6); col.b=mix(col.b,texture2D(tDiffuse,vUv-d*ca).b,0.6); }
+    if(uSunK>0.001){ float k=uSunK*sunVis();   /* 逆光: 太陽のまわりのにじみ・光の筋 (6 本)・レンズの中の反射 (画面の中心をはさんだ反対側に並ぶ輪) */
+     if(k>0.001){ vec2 dv=vUv-uSun; dv.x*=uAsp; float rr=length(dv), an=atan(dv.y,dv.x);
+      col+=uSunC*k*(0.22*exp(-rr*6.0)+0.10*exp(-rr*1.8));
+      float st=pow(abs(cos(an*3.0+0.3)),60.0)+0.5*pow(abs(cos(an*3.0+1.35)),90.0); col+=uSunC*k*st*0.5*exp(-rr*4.5);
+      vec2 ax=vec2(0.5)-uSun;
+      /* レンズフレア: 絞りの形 (六角形) の光の像が、太陽から画面の中心を通る線の上に並ぶ。縁は色が分かれる */
+      for(int i=0;i<7;i++){ float fi=float(i), t= i==0? 0.55 : i==1? 0.8 : i==2? 1.15 : i==3? 1.45 : i==4? 1.75 : i==5? 2.1 : 2.6;
+       float sz= i==0? 0.02 : i==1? 0.045 : i==2? 0.03 : i==3? 0.075 : i==4? 0.025 : i==5? 0.11 : 0.05;
+       vec2 gd=vUv-(uSun+ax*t); gd.x*=uAsp; gd=mat2(0.966,-0.259,0.259,0.966)*gd;
+       vec2 q=abs(gd); float hx=max(q.x*0.866+q.y*0.5,q.y);   /* 六角形までの距離 */
+       float body=smoothstep(sz,sz*0.82,hx), rim=smoothstep(sz*0.75,sz*0.95,hx)*body;
+       vec3 gc= i==1? vec3(0.45,0.85,0.6) : i==3? vec3(0.55,0.5,1.0) : i==5? vec3(0.4,0.65,1.0) : i==2? vec3(1.0,0.55,0.3) : vec3(1.0,0.8,0.5);
+       float a= i==5? 0.12 : i==3? 0.16 : 0.24;
+       col+=gc*k*a*(body*0.55+rim*0.9);
+       col.r+=k*a*0.5*smoothstep(sz*1.06,sz*0.98,hx)*(1.0-body); col.b+=k*a*0.5*(smoothstep(sz*0.88,sz*0.8,hx)-smoothstep(sz*0.8,sz*0.7,hx)); }
+      { vec2 hd=vUv-(uSun+ax*1.0); hd.x*=uAsp; float hr=length(hd), R0=0.32;   /* 大きな光の輪 (虹色) */
+        float ring=exp(-pow((hr-R0)/0.012,2.0)); col+=k*0.05*ring*vec3(0.6+0.4*sin(hr*60.0),0.6+0.4*sin(hr*60.0+2.1),0.6+0.4*sin(hr*60.0+4.2)); }
+      { vec2 g=vUv*vec2(uAsp,1.0)*7.0, c=floor(g), f=fract(g)-0.5; float h=h21(c), dd=length(f-vec2(h-0.5,fract(h*13.7)-0.5)*0.6);   /* レンズの汚れ (太陽の近くで光る) */
+        float dirt=smoothstep(0.18+0.15*fract(h*7.3),0.0,dd)*step(0.55,h); col+=uSunC*k*0.06*dirt*exp(-rr*2.2); }
+      col+=uSunC*k*0.06*exp(-abs(dv.y)*60.0)*exp(-abs(dv.x)*2.5); } }
+    if(uRay>0.001){ vec2 dir=uSun-vUv; float j=h21(vUv*531.0+uTime), sh=0.0;   /* 光の筋 (夕方など低い太陽が木の間から差す): 明るい所を太陽の方へたどって足す */
+     for(int i=0;i<16;i++){ float t=(float(i)+j)/16.0; sh+=bri(vUv+dir*t*0.85)*(1.0-t*0.5); }
+     col+=uSunC*uRay*sh/16.0*0.35*smoothstep(1.3,0.0,length(dir*vec2(uAsp,1.0))); }
     vec2 p=vUv-0.5; float v=1.0-uVig*smoothstep(0.25,0.85,length(p*vec2(1.25,1.0)));
     vec4 o=linearToOutputTexel(vec4(col*v,1.0));
     if(uFx>0.5){ float l=dot(o.rgb,vec3(0.299,0.587,0.114)); o.rgb=mix(vec3(l),o.rgb,1.08); o.rgb=mix(o.rgb,o.rgb*o.rgb*(3.0-2.0*o.rgb),0.22);   /* 少し鮮やかに・明暗を締める */
      o.rgb+=(h21(vUv*vec2(1387.0,911.0)+fract(uTime)*7.0)-0.5)*0.022; }
+    if(uGrade>0.001){ vec3 g=o.rgb; float l=dot(g,vec3(0.2126,0.7152,0.0722));   /* デモ映像の色: 暗部は青緑、明部は暖色 (映画の色)。中間の明暗を締め、彩度を少し上げる */
+     g+=uGrade*(vec3(-0.035,0.006,0.03)*(1.0-smoothstep(0.0,0.55,l))+vec3(0.035,0.012,-0.03)*smoothstep(0.45,1.0,l));
+     g=mix(g,g*g*(3.0-2.0*g),0.28*uGrade); float l2=dot(g,vec3(0.2126,0.7152,0.0722)); g=mix(vec3(l2),g,1.0+0.1*uGrade);
+     o.rgb=g; }
     gl_FragColor=vec4(clamp(o.rgb,0.0,1.0),1.0); }`},
- want(){ return GFX.key()==="high"&&typeof THREE.EffectComposer==="function"&&typeof THREE.UnrealBloomPass==="function"; },
+ want(){ return GFX.key()==="high"&&!/[?&]nopost\b/.test(location.search)&&typeof THREE.EffectComposer==="function"&&typeof THREE.UnrealBloomPass==="function"; },
  build(r){
   const w=innerWidth, h=innerHeight, pr=r.getPixelRatio();
   let rt; const W=Math.floor(w*pr), H=Math.floor(h*pr);
@@ -85,6 +119,17 @@ const Post={
   this.fin=new THREE.ShaderPass(this.VIG); c.addPass(this.fin);
   this.comp=c; this.renderer=r; this.w=w; this.h=h; this.pr=pr;
  },
+ /* 太陽の画面上の位置と、逆光の強さ (低い太陽ほど強く橙。曇り・かすみで弱く) */
+ sunUni(u,cam,w,h){ u.uSunK.value=0; u.uRay.value=0; u.uAsp.value=w/Math.max(1,h);
+  const V=typeof View!=="undefined"? View : null; if(!V||!V.sun) return;   // 太陽の球は描かない (空が描く)。位置だけ使う
+  const p=(this._sp||(this._sp=new THREE.Vector3())).copy(V.sun.position), f=new THREE.Vector3(); cam.getWorldDirection(f);
+  const to=p.clone().sub(cam.position).normalize(), fr=to.dot(f); if(fr<0.2) return;
+  const alt=Math.asin(Math.max(-1,Math.min(1,to.y))); if(alt<-0.02) return;
+  p.project(cam); const sx=p.x*0.5+0.5, sy=p.y*0.5+0.5; u.uSun.value.set(sx,sy);
+  const off=Math.max(0,Math.max(Math.abs(p.x),Math.abs(p.y))-1), atm=typeof Atmos!=="undefined"&&Atmos.glareK? Atmos.glareK() : 1;
+  const low=Math.max(0,1-alt/0.6), K=Math.max(0,1-off*4)*atm;
+  u.uSunK.value=K*(0.55+0.45*low); u.uRay.value=K*Math.pow(low,1.5)*(GFX.ultra()?1:0.6);
+  u.uSunC.value.set(1.0,0.86-0.18*low,0.68-0.35*low); },
  /* 深度を縮小した画面に描く (被写界深度のとき) */
  depth(r,scene,cam,w,h){ const W=Math.max(2,Math.floor(w*0.5)), H=Math.max(2,Math.floor(h*0.5));
   if(!this.dRT||this.dRT.width!==W||this.dRT.height!==H){ if(this.dRT) this.dRT.dispose(); this.dRT=new THREE.WebGLRenderTarget(W,H,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}); }
@@ -103,7 +148,7 @@ const Post={
   if(w!==this.w||h!==this.h||pr!==this.pr){ this.comp.setPixelRatio(pr); this.comp.setSize(w,h); this.w=w; this.h=h; this.pr=pr; }
   this.rp.scene=scene; this.rp.camera=cam;
   { const on=!!(this.dof&&this.dof.focus>0); this.dofP.enabled=on; this._df=(this._df||0)+1; if(on&&(this._df%2===0||!this.dRT)) this.depth(r,scene,cam,w,h); }   /* 深度は 2 コマに 1 回 */
-  { const U=GFX.ultra(), u=this.fin.uniforms; u.uBlur.value= U? this.blur||0 : 0; u.uFx.value= U?1:0; u.uTime.value=(performance.now()/1000)%100; if(this.bloom) this.bloom.strength= U?0.42:0.32; }
+  { const U=GFX.ultra(), u=this.fin.uniforms; u.uBlur.value= U? this.blur||0 : 0; const DM=typeof Demo!=="undefined"&&Demo.on; u.uFx.value= U&&!DM?1:0; u.uGrade.value= DM? 1 : 0; u.uTime.value=(performance.now()/1000)%100; if(this.bloom) this.bloom.strength= U?0.42:0.32; this.sunUni(u,cam,w,h); }
   this.comp.render();
  },
 };

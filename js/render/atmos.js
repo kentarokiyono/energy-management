@@ -140,7 +140,7 @@ const Atmos={
   ATM_U.atmA.w=0; ATM_U.atmB.w=0;
   if(view.skyDome&&view.skyDome.material.uniforms.uPhys) view.skyDome.material.uniforms.uPhys.value=this.on?1:0;
   if(!this.on) return;
-  const R=GFX.cur().far;
+  const R=Math.min(GFX.cur().far,view.camera&&view.camera.far||1e9);   // カメラの描画距離の内側に (画質を自動で下げ戻したときに空の球が外に出ると、中央が円く欠ける)
   this.su=this.skyUniforms(); this.sky=new THREE.Mesh(new THREE.SphereGeometry(R*0.93,48,24),this.skyMat(this.su));
   this.sky.frustumCulled=false; this.sky.renderOrder=-3; view.scene.add(this.sky);
   this.cu={uSun:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color()},uAmb:{value:new THREE.Color()},uCover:{value:0},uRain:{value:0},uFog:this.su.uFog,
@@ -291,10 +291,11 @@ const Spray={
  update(view,es,dtR){
   if(!view.scene||!view.car) return;
   { const g=SceneMats.get("ground"); if(g&&g.mat.userData.uniforms.uGWet) g.mat.userData.uniforms.uGWet.value=typeof Rain!=="undefined"? Rain.wet||0 : 0; }   // 濡れた土
-  const wet=typeof Rain!=="undefined"? (Rain.wet||0) : 0, t=performance.now()/1000, px=innerHeight*0.5/Math.tan(view.camera.fov*Math.PI/360);
+  this.clk=(this.clk||0)+dtR;   // 粒の時間 (デモ映像のスローでゆっくりになる)
+  const wet=typeof Rain!=="undefined"? (Rain.wet||0) : 0, t=this.clk, px=innerHeight*0.5/Math.tan(view.camera.fov*Math.PI/360);
   const dry=wet<0.08, colW=this.col(view,false,es), colD=this.col(view,true,es);
   this.ensureOwn(view);
-  { const u=this.own.pts.material.uniforms, v=Math.abs(es.v||0), off=!!es.offroad;
+  { const u=this.own.pts.material.uniforms, v=Math.abs(es.v||0), off=!!es.offroad||(typeof Demo!=="undefined"&&Demo.on&&Demo.dust);   // デモ映像の砂煙のカット
    u.uT.value=t; u.uV.value=v; u.uPx.value=px;
    if(!dry){ u.uDust.value=0; u.uI.value=Math.min(1,wet*1.2)*Math.min(1,v/6); u.uCol.value.copy(colW); }
    else { u.uDust.value=1; u.uI.value= off? Math.min(1,v/8)*0.9 : 0; u.uCol.value.copy(colD); } }

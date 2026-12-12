@@ -29,7 +29,7 @@ const GFX={
  down:0,   // 自動のとき、描画が重くて下げた段数 (0〜2)
  ultra(){ return P.gfx==="ultra"; },
  /* 画質の段 (最高は「高」と同じ扱いで、追加の効果は ultra() で見る) */
- key(){ const m=P.gfx||"auto"; let k= m==="auto"? (this.mobile()?"mid":"high") : m==="ultra"? "high" : m;
+ key(){ const m=P.gfx||"auto"; let k= m==="auto"? (this.mobile()?"mid":"high") : m==="ultra"? "high" : m;   
   if(m==="auto"&&this.down){ const L=["high","mid","low"]; k=L[Math.min(2,L.indexOf(k)+this.down)]; } return k; },
  cur(){ return this.ultra()? this.PRESET.ultra : this.PRESET[this.key()]||this.PRESET.high; },
  auto(){ return (P.gfx||"auto")==="auto"; },
@@ -41,7 +41,8 @@ const GFX={
  解像度は端末の画素密度の範囲で 2.0 → 1.5 → 1.25 → 1.0 まで (1.0 未満には下げない)。影は 2 段階下げたら切る。
  解像度を下げる前に、空と雲 (js/render/atmos.js) の細かさ・しぶきの粒の数を 1 段ずつ下げる (見た目の変化が小さい順) */
 const Perf={acc:0,fr:0,lv:0,good:0,bad:0,mAcc:0,mFr:0,fps:0,
-  steps(){ const d=Math.min(devicePixelRatio||1,GFX.cur().pr,typeof Demo!=="undefined"&&Demo.on?Demo.MAX_PR:9);   /* デモ映像中は細かさを控えめに */ return [d,1.5,1.25,1.0].filter((x,i,a)=>x<=d&&a.indexOf(x)===i); },
+  mob(){ return GFX.mobile(); },
+  steps(){ const d=Math.min(devicePixelRatio||1,GFX.cur().pr,typeof Demo!=="undefined"&&Demo.on?(this.mob()?1.25:Demo.MAX_PR):9);    return [d,1.5,1.25,1.0].filter((x,i,a)=>x<=d&&a.indexOf(x)===i); },
   apply(){ const r=View.renderer; if(!r) return; const st=this.steps(), pr=st[Math.min(this.lv,st.length-1)];
     if(Math.abs(r.getPixelRatio()-pr)>0.01){ r.setPixelRatio(pr); r.setSize(innerWidth,innerHeight); }
     r.shadowMap.enabled= GFX.cur().shadow>0&&this.lv<2; },
