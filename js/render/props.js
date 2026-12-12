@@ -72,10 +72,11 @@ desertoak(bs,x,y,z,sc=1){   // デザートオーク: 細長い柱のような�
  for(let i=0;i<n;i++){ const f=i/(n-1), a=rnd()*6.28, d=(0.15+rnd()*0.5)*sc*(1-f*0.5), w=(1.15-0.55*f)*sc*rndr(0.8,1.1);
   PR._leaf(bs,M4(x+Math.cos(a)*d,y+H*(0.35+0.6*f),z+Math.sin(a)*d,w*1.2,w*rndr(1.4,1.9),w*1.2,rnd()*6,rnd()*0.3,0),linCol(0x56604f,0.12).clone().multiplyScalar(0.85+0.25*f)); }
 },
-mulga(bs,x,y,z,sc=1){   // マルガ: 根元から何本も V 字に分かれる低木。平たい灰緑の房
+mulga(bs,x,y,z,sc=1,lod=0){   // マルガ: 根元から何本も V 字に分かれる低木。平たい灰緑の房。lod: 遠く (幹を省き、房を 2 つまで)
  const H=rndr(2.5,5)*sc, n=3+Math.floor(rnd()*3);
  for(let i=0;i<n;i++){ const a=rnd()*6.28, t=0.25+rnd()*0.3, L=H*rndr(0.65,0.85);
-  bs.get("bark").add(tpl("cyl5"),M4(x,y,z,0.06*sc,L,0.06*sc,a,t,0),linCol(0x3a2e25,0.1));
+  if(lod&&i>=2){ rnd(); rnd(); rnd(); continue; }
+  if(!lod) bs.get("bark").add(tpl("cyl5"),M4(x,y,z,0.06*sc,L,0.06*sc,a,t,0),linCol(0x3a2e25,0.1));
   const tx=x+L*Math.sin(t)*Math.sin(a), ty=y+L*Math.cos(t), tz=z+L*Math.sin(t)*Math.cos(a), r=rndr(0.7,1.1)*sc;
   PR._leaf(bs,M4(tx,ty,tz,r*1.5,r*0.7,r*1.5,rnd()*6),linCol(0x6e7452,0.14).clone().multiplyScalar(rndr(0.85,1.08))); }
 },

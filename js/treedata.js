@@ -31,7 +31,12 @@ const TreeData={
    const r0=Math.max(0,Math.ceil((kmA-d.km0)/rk-1e-9)), r1=Math.min(d.R,Math.ceil((kmB-d.km0)/rk-1e-9)), half=(d.C-1)/2;
    for(let r=r0;r<r1;r++){ const lo=d.lo[r], hi=d.hi[r]; if(!lo&&!hi) continue; const km=d.km0+r*rk;
     for(let j=0;j<d.C;j++){ const v= j<16? (lo>>>(2*j))&3 : (hi>>>(2*(j-16)))&3; if(v) fn(km,(j-half)*d.cell,v,d.cell); } } } },
+ /* km・横の距離 off の点のマスの種類 (0 裸地など / 1 木 / 2 低木 / 3 草)。読めていなければ -1 */
+ cls(km,off){ const fi=Math.floor(km/this.FILE_KM), e=this.files.get(fi); if(!e||e.st!=="ok") return -1; const d=e.d;
+  const r=Math.round((km-d.km0)*1000/d.row), j=Math.round(off/d.cell+(d.C-1)/2); if(r<0||r>=d.R||j<0||j>=d.C) return -1;
+  return j<16? (d.lo[r]>>>(2*j))&3 : (d.hi[r]>>>(2*(j-16)))&3; },
  /* 読めたとき (または無かったとき): 読み込み中に作ったチャンクに足す */
  arrived(){ if(typeof View==="undefined"||!View.road||typeof Scenery==="undefined") return;
-  for(const c of View.road.chunks){ const u=c.mesh&&c.mesh.userData; if(u&&u.treeMiss&&this.state(u.kmA,u.kmB)!=="load") Scenery.treeOverlay(View,c); } },
+  for(const c of View.road.chunks){ const u=c.mesh&&c.mesh.userData; if(u&&u.treeMiss&&this.state(u.kmA,u.kmB)!=="load") Scenery.treeOverlay(View,c); }
+  if(typeof Grass!=="undefined"&&Grass.reset) Grass.reset(); },   // 近くの草も作り直す
 };

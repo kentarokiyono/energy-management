@@ -8,7 +8,7 @@
 const Grass={
  CELL:6, BACK:40, AHEAD:220, OFF0:1.2, OFF1:75, MAX:14000,
  mesh:null, cells:new Map(), dirty:false, mat:null, t:0,
- geo(N=34){   // 株の形: N 枚の細い葉を放射状に、外へ反らせる。aT = 根元 0 〜 先 1 (遠くの株は 12 枚: 数画素なので見た目は同じ)
+ geo(N=34){   // 株の形: N 枚の細い葉を放射状に、外へ反らせる。aT = 根元 0 〜 先 1 (遠くの株は 7 枚: 数画素なので見た目は同じ)
   const pos=[], tt=[], col=[], idx=[];   // 株の内側は立ち、外側ほど寝る (丸く密な株)
   for(let i=0;i<N;i++){ const f=((i*0.618)%1), a=i*2.399+Math.sin(i*7.3)*0.3, lean=0.1+0.85*f, h=(0.55+0.45*((i*0.37)%1))*(1.05-0.45*f), w=0.045;
    const ca=Math.cos(a), sa=Math.sin(a), px=-sa, pz=ca, b=pos.length/3;
@@ -35,7 +35,7 @@ const Grass={
    m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(this.MAX*3),3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
    view.scene.add(m); return m; };
   if(this.meshFar&&this.meshFar.parent) this.meshFar.parent.remove(this.meshFar);
-  this.mesh=mk(this.geo(34)); this.meshFar=mk(this.geo(12)); this.scene=view.scene; this.reset(); },   // 近く (70 m まで) と遠くで葉の枚数を変える   // 走り直し (新しい場面) では区画を作り直す
+  this.mesh=mk(this.geo(34)); this.meshFar=mk(this.geo(7)); this.scene=view.scene; this.reset(); },   // 近く (70 m まで) と遠くで葉の枚数を変える   // 走り直し (新しい場面) では区画を作り直す
  reset(){ this.cells.clear(); this.dirty=true; },
  /* 区画 i (s = i·CELL) の株: [x,y,z, 回転, 横の大きさ, 縦の大きさ, r,g,b] の並び */
  cell(view,i){
@@ -51,12 +51,15 @@ const Grass={
   for(let j=0;j<n;j++){
    const sd=rnd()<0.5?-1:1, off=sd*(SH+this.OFF0+Math.pow(rnd(),1.45)*(this.OFF1-this.OFF0)), s=s0+rnd()*this.CELL;
    if(Scenery.salt(km,off)) continue;
-   if(typeof LandCover!=="undefined"&&LandCover.ok()&&rnd()*1.6>LandCover.k(km,sd,off,"grass")) continue;   // 衛星画像の草地の多さ (この側)
+   // 衛星の 10 m マス (js/treedata.js) があれば: 草地は濃く、低木・木の下は少し、裸地はほとんど無し。無ければ 500 m ごとの草地の多さ
+   const vc= typeof TreeData!=="undefined"? TreeData.cls(Scenery.dataKm(view,s),off) : -1, u0=rnd();
+   if(vc>=0){ if(u0>[0.08,0.45,0.55,1][vc]) continue; }
+   else if(typeof LandCover!=="undefined"&&LandCover.ok()&&u0*1.6>LandCover.k(km,sd,off,"grass")) continue;   // 衛星画像の草地の多さ (この側)
    const q=Scenery.at(view,s,off); if(!Number.isFinite(q.y)) continue;
-   // まばらにまとまる (広い濃淡)
-   if(vnoise(q.x*0.045+1.3,q.z*0.045-2.1)<0.18+0.3*(1-bio.cov)) continue;
+   // まばらにまとまる (広い濃淡)。草地のマスは切れ目なく
+   if(vc!==3&&vnoise(q.x*0.045+1.3,q.z*0.045-2.1)<0.18+0.3*(1-bio.cov)) continue;
    const r=rnd()*tot; let kind= r<sp? 0 : r<sp+gr? 1 : 2;
-   const big=0.75+rnd()*0.6;
+   const big=(0.75+rnd()*0.6)*(vc===3?1.25:1);   // 草地は大きめの株で地面を覆う
    let sx,sy;
    if(kind===0){ sx=(0.6+rnd()*0.5)*big; sy=(0.5+rnd()*0.25)*big; c.setHex(rnd()<0.6?0x8c8a48:0x7c8550); }        // スピニフェックス: 低く丸い、くすんだ黄緑
    else if(kind===1){ sx=(0.35+rnd()*0.2)*big; sy=(0.9+rnd()*0.8)*big; c.setHex(rnd()<0.7?0xb39758:0x9c8754); }      // 枯れ草: 細く高い、麦わら色

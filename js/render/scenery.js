@@ -450,6 +450,7 @@ flora(ctx,mode){
     if((sp==="spinifex"||sp==="grass")&&Math.abs(off)<SH+Grass.OFF1&&typeof Grass!=="undefined") continue;   // 近くの草は js/render/grass.js が細かく置く
     const q=this.at(view,s,off);
     if(q.blocked||this.salt(km,off)) continue;
+    if(small&&sp!=="rock"&&Math.abs(off)<NEAR&&typeof TreeData!=="undefined"){ const c=TreeData.cls(this.dataKm(view,s),off); if(c===0&&rnd()<0.85) continue; }   // 衛星の 10 m マスで裸地の所は草を減らす
     // 樹木は群生させる(ノイズマスク)
     if(!small && sp!=="woodland" && vnoise(q.x*0.006+3.1,q.z*0.006-7.7)<0.35) continue;
     if(sp==="woodland" && vnoise(q.x*0.01+3.1,q.z*0.01-7.7)<0.2) continue;
@@ -625,11 +626,18 @@ dataTrees(ctx){
     }
    } else {
     const sp=pick(SHRUB,w,u,"mulga");
-    if(sp==="saltbush") PR.saltbush(bs,q.x,y,q.z,1.3); else PR.mulga(bs,q.x,y,q.z,0.6+0.5*H(off,kmi));
+    if(sp==="saltbush") PR.saltbush(bs,q.x,y,q.z,1.3); else PR.mulga(bs,q.x,y,q.z,0.6+0.5*H(off,kmi),Math.abs(off)>60?1:0);
    }
   }
  });
 },
+/* 道の上の距離 s → 植生データを引く実際の km (時間を縮めた区間は dataTrees と同じく、チャンクの真ん中の実際の道を等倍で) */
+dataKm(view,s){
+ let c=this._dkC; const C=view.road.chunks;
+ if(!c||c.mesh.parent==null||s<c.startS||s>=c.endS){ c=null; for(const q of C) if(s>=q.startS&&s<q.endS){ c=q; break; } this._dkC=c; }
+ if(!c) return view.kmOfS(s); const u=c.mesh.userData, L=(c.endS-c.startS)/1000;
+ if(u.kmA==null||!((u.kmB-u.kmA)>L*1.2)) return view.kmOfS(s);
+ return (u.kmA+u.kmB)/2-L/2+(s-c.startS)/1000; },
 /* 実際の木のデータが後から読めたとき: 木なしで作ったチャンクに木を足す */
 treeOverlay(view,chunk){
  const grp=chunk.mesh, u=grp.userData; if(!u.treeMiss) return; u.treeMiss=false;
