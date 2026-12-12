@@ -84,3 +84,21 @@ frame();
 assert.equal(budget.level,0);
 assert.equal(active,false);
 console.log("PASS 自動画質の負荷判定・非同期計測・固定画質");
+
+// 先読みを分割しても行列・色・索引・景観の乱数は同じ。近づいたら時間枠を待たず完成
+ctx.performance={now:()=>0};
+const StreamBatch=vm.runInContext("StreamBatch",ctx);
+const streamed=new THREE.Group(), delayed=new StreamBatch();
+srand(123);
+PR.termite(delayed,30,0,30);
+delayed.toGroup(streamed);
+const road={chunks:[{mesh:streamed,startS:1500}]};
+StreamBatch.advance(road,0,0);
+assert.ok(streamed.buildSteps&&!streamed.mounds);
+StreamBatch.advance(road,1000,0);
+assert.ok(!streamed.buildSteps);
+const expanded=streamed.mounds[0].geometry;
+assert.deepEqual(expanded.attributes.position.array,original);
+assert.deepEqual(expanded.index.array,g.index.array);
+assert.deepEqual(expanded.attributes.color.array,g.attributes.color.array);
+console.log("PASS 分割生成の位置・色・索引と近距離への移動");

@@ -289,3 +289,50 @@ return grp;
 }
 BatchSet.AO={solidB:0.32,veg:0.4,leafc:0.4,bushc:0.45,bark:0.35,solid:0.32,rock:0.4,boulder:0.38,mound:0.3,solidDS:0.25,brick:0.3,corr:0.25,resi:0.3,shop:0.3,office:0.25};   // 根元の暗さ (材質ごと)
 BatchSet.DUST=["solid","solidB","rock","boulder","mound","brick","corr","resi","shop"];   // 根元を赤土の色で汚す材質
+
+/* 遠方の植生・岩は配置と当たり判定を確定してから、頂点展開を数フレームに分ける。
+   行列と色は M4/linCol が使い回すため、呼んだ時点で保存。乱数は後で使わない。
+   キューは道路区画だけが所有し、リセットや区画廃棄のとき一緒に消える。 */
+class StreamBatch extends BatchSet{
+ constructor(){ super(); this.jobs=new Map(); }
+ get(name){
+  if(!StreamBatch.deferred.has(name)) return super.get(name);
+  if(!this.jobs.has(name)){
+   const ops=[];
+   this.jobs.set(name,{ops,add(t,m,c,uv){ ops.push(t,m.clone(),c.clone(),uv); }});
+  }
+  return this.jobs.get(name);
+ }
+ toGroup(group){
+  super.toGroup(group);
+  if(this.jobs.size) group.buildSteps=this.expand(group);
+  return group;
+ }
+ *expand(group){
+  for(const [name,{ops}] of this.jobs){
+   const bs=new BatchSet(), batch=bs.get(name);
+   let vertices=0;
+   for(let i=0;i<ops.length;i+=4){
+    batch.add(ops[i],ops[i+1],ops[i+2],ops[i+3]);
+    vertices+=ops[i].p.length/3;
+    if(vertices>=4096){ vertices=0; yield; }
+   }
+   ops.length=0;
+   bs.toGroup(group);
+   yield;
+  }
+ }
+ static advance(road,s,budgetMs=2){
+  const until=performance.now()+budgetMs;
+  for(const chunk of road.chunks){
+   const group=chunk.mesh;
+   if(!group.buildSteps) continue;
+   // 遠方では時間を分け、位置が飛んで近づいたらそのフレームで仕上げる
+   while(chunk.startS<s+650||performance.now()<until){
+    if(group.buildSteps.next().done){ delete group.buildSteps; break; }
+   }
+   if(group.buildSteps) break;
+  }
+ }
+}
+StreamBatch.deferred=new Set(["mound","rock","boulder","leafc","bushc","veg","bark"]);
