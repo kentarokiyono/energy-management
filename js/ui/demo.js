@@ -140,12 +140,21 @@ const Demo={
   const rp=(ss)=>V.roadPoint(clamp(ss,0,B)), at=(ss,off,dy)=>{ const q=typeof Scenery!=="undefined"? Scenery.at(V,clamp(ss,0,B),off) : rp(ss); const p=rp(ss);
    if(q.y==null) return new THREE.Vector3(p.x+Math.cos(p.h)*off,p.y+dy,p.z+Math.sin(p.h)*off); return new THREE.Vector3(q.x,q.y+dy,q.z); };
   const left=(ss)=>-((rp(ss).L)||5);
+  /* 道ばたの固定カメラ: 車が来る道すじ (少し手前〜目の前) との間に建物・柱・木があれば、前後にずらす・道へ寄せる */
+  const los=(p,ss)=>{ const span=Math.min(Math.max(ss-s,90),420); let bad=0;   // 車が見え始める所から目の前までの視線のうち、遮られる本数
+   for(let k=0;k>=-span;k-=15){ const q=rp(ss+k), tx=q.x+Math.cos(q.h)*-2.4, tz=q.z+Math.sin(q.h)*-2.4, d=Math.hypot(tx-p.x,tz-p.z), n=Math.ceil(d);
+    for(let i=1;i<n-2;i++){ const t=i/n; if(!this.clearAt(p.x+(tx-p.x)*t,p.z+(tz-p.z)*t,0.6)){ bad+= k>-60? 3 : 1; break; } } }   // 目の前の区間ほど重く
+   return bad; };
+  let losBad=0; const put=(ss,off,dy)=>{ const L0=left(ss), o0=off-L0; let best=null, bs=1e9;   // o0: 道の端からの距離 (負 = 外)
+   for(const o of [o0,o0*0.6,o0*0.35,-1.2]) for(const ds of [0,8,-8,16,-16,24,-24,34,-34]){ const q=at(ss+ds,left(ss+ds)+o,dy); if(!this.clearAt(q.x,q.z,0.8)) continue;
+    const b=los(q,ss+ds); if(b<bs){ bs=b; best=q; } if(b===0) return q; }
+   losBad=bs; return best||at(ss,off,dy); };
   this.dust=false; V.cam=4; if(V.rearMon) V.rearMon.visible=!/cockpit/.test(kind);   // 運転席のカット: バックビューの画面を消す (前が見えるように)
   const wh=(V.car.userData.wheels||[]); sh.sd=Math.random()<0.5?-1:1;
   switch(kind){
-   case "tele": { const ss=Math.min(s+clamp(vv*13,180,420),B); sh.s0=ss; sh.p=at(ss,left(ss)-15,2.6); sh.dur=9; sh.endPass=true; sh.after=0.5; break; }
-   case "low": { const ss=Math.min(s+clamp(vv*3,45,90),B); sh.s0=ss; sh.p=at(ss,left(ss)-0.6,0.22); sh.dur=7; sh.endPass=true; sh.after=1.2; break; }
-   case "grass": case "grass2": { const ss=Math.min(s+clamp(vv*3.6,60,110),B); sh.s0=ss; sh.p=at(ss,left(ss)-(kind==="grass"?4.5:9),0.45); sh.dur=8; sh.endPass=true; sh.after=1.6; sh.pull=2.2; break; }
+   case "tele": { const ss=Math.min(s+clamp(vv*13,180,420),B); sh.s0=ss; sh.p=put(ss,left(ss)-15,2.6); sh.dur=9; sh.endPass=true; sh.after=0.5; break; }
+   case "low": { const ss=Math.min(s+clamp(vv*3,45,90),B); sh.s0=ss; sh.p=put(ss,left(ss)-0.6,0.22); sh.dur=7; sh.endPass=true; sh.after=1.2; break; }
+   case "grass": case "grass2": { const ss=Math.min(s+clamp(vv*3.6,60,110),B); sh.s0=ss; sh.p=put(ss,left(ss)-(kind==="grass"?4.5:9),0.45); sh.dur=8; sh.endPass=true; sh.after=1.6; sh.pull=2.2; break; }
    case "hand": sh.dur=7; sh.back=8+Math.random()*4; sh.side=1.4+Math.random(); sh.up=1.6; sh.pull=0.6; break;
    case "wheel": sh.dur=5; break;
    case "drone": sh.dur=7; sh.a0=Math.random()*6.28; sh.R=30; sh.H=18; sh.w=0.08; break;
@@ -157,24 +166,25 @@ const Demo={
     if(kind==="cockpitRT"&&V.mkRoadTrain){ const t=V.mkRoadTrain(); V.scene.add(t); V.roadTrains.push({mesh:t,sVis:V.s+330,warned:true,ev:true}); }   // 対向のロードトレイン (風圧で揺れる)
     break;
    case "slowdust": sh.dur=9; sh.rate=0.33; this.dust=true; break;
-   case "slowdust2": { const ss=Math.min(s+clamp(vv*3,50,90),B); sh.s0=ss; sh.p=at(ss,left(ss)-1.2,0.3); sh.dur=11; sh.endPass=true; sh.after=2.5; sh.rate=0.3; sh.slowAt=25; this.dust=true; break; }
+   case "slowdust2": { const ss=Math.min(s+clamp(vv*3,50,90),B); sh.s0=ss; sh.p=put(ss,left(ss)-1.2,0.3); sh.dur=11; sh.endPass=true; sh.after=2.5; sh.rate=0.3; sh.slowAt=25; this.dust=true; break; }
    case "sunrise": case "sunrise2": sh.dur=10; break;
-   case "sunTele": { const ss=Math.min(s+clamp(vv*11,160,360),B); sh.s0=ss; sh.p=at(ss,left(ss)-13,1.4); sh.dur=9; sh.endPass=true; sh.after=0.6; break; }
+   case "sunTele": { const ss=Math.min(s+clamp(vv*11,160,360),B); sh.s0=ss; sh.p=put(ss,left(ss)-13,1.4); sh.dur=9; sh.endPass=true; sh.after=0.6; break; }
    case "sunDrone": sh.dur=9; sh.a0=0; break;
    case "campWide": sh.dur=10; break;
    case "campPull": sh.dur=13; break;   // 道の外の野営地から、寄ってきて止まる車を
    case "campDrone": sh.dur=11; break;
-   case "teleLow": { const ss=Math.min(s+clamp(vv*10,160,330),B); sh.s0=ss; sh.p=at(ss,left(ss)-9,0.35); sh.dur=8; sh.endPass=true; sh.after=0.5; break; }   // 地面すれすれの望遠 (陽炎の向こうから)
+   case "teleLow": { const ss=Math.min(s+clamp(vv*10,160,330),B); sh.s0=ss; sh.p=put(ss,left(ss)-9,0.35); sh.dur=8; sh.endPass=true; sh.after=0.5; break; }   // 地面すれすれの望遠 (陽炎の向こうから)
    case "tireMacro": sh.dur=5; sh.wi=wh.length? Math.floor(Math.random()*wh.length) : -1; break;   // タイヤの寄り
    case "flyover": sh.dur=5; break;   // 正面から来て頭上を越える空撮
    case "frontTrack": sh.dur=7; sh.d=10+Math.random()*4; break;   // 前を走る撮影車から振り返る
    case "sideTrack": sh.dur=7; break;   // 対向車線を並走して真横から
    case "chaseLow": sh.dur=6; break;   // 低く後ろを追う小型ドローン
-   case "craneUp": { const ss=Math.min(s+clamp(vv*2.6,45,80),B); sh.s0=ss; sh.p=at(ss,left(ss)-6,0); sh.dur=8; sh.endPass=true; sh.after=2.2; break; }   // 道ばたのクレーンが上がる
+   case "craneUp": { const ss=Math.min(s+clamp(vv*2.6,45,80),B); sh.s0=ss; sh.p=put(ss,left(ss)-6,0); sh.dur=8; sh.endPass=true; sh.after=2.2; break; }   // 道ばたのクレーンが上がる
    case "panelGlide": { sh.dur=6; const bb=new THREE.Box3().setFromObject(V.car); sh.top=Number.isFinite(bb.max.y)? bb.max.y-V.car.position.y : 1.1; break; }   // 太陽電池の面すれすれ
    case "dutch": sh.dur=6; break;   // 傾けた低い位置から
    case "topSpin": sh.dur=7; break;   // 真上から回りながら上がる
   }
+  if(losBad>=3&&/^(tele|sunTele|teleLow|grass2?)$/.test(kind)) return this.shot(V,kind==="grass"?"chaseLow":"frontTrack");   // 街路樹・柱の列越しになる望遠は撮らない
   return sh; },
  /* カメラの位置 (view.js の中継視点から呼ぶ)。null なら従来の中継カメラ */
  cam(V,dtR,vv,hCar){ try{ return this._cam(V,dtR,vv,hCar); }catch(e){ console.error(e); this.dofV=undefined; this.roll=0; return null; } },   // 失敗しても走りの描画は止めない
