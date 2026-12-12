@@ -498,14 +498,24 @@ mat.onBeforeCompile=(sh)=>{
     diffuseColor.rgb*=1.0-0.42*m; } } }
 }
 #endif`)
+  .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+#ifdef USE_ROUGHNESSMAP
+ // 近くの濡れた骨材は反射が鋭くなる。遠景でハイライトが点滅しないよう滑らかに戻す
+ roughnessFactor=mix(roughnessFactor,max(0.32,roughnessFactor*0.64),
+  uWet*(1.0-smoothstep(20.0,85.0,length(vWPos-cameraPosition))));
+#endif`)
   .replace("#include <fog_fragment>",`{ // 照り返し: 太陽の方を向いて見ると路面が白っぽく光る (逆光・浅い角度で強い)。粗い路面なので広くぼやける
- vec3 V=normalize(cameraPosition-vWPos), Rf=reflect(-V,vec3(0.0,1.0,0.0));
- float sp=pow(max(dot(Rf,uSunDir),0.0),10.0), fr=pow(1.0-clamp(V.y,0.0,1.0),5.0);   // 広がり・強さは控えめ (5 乗・0.55 では朝夕に道全体が白く飛んだ)
+ vec3 roadN=vec3(0.0,1.0,0.0);
+ #if ${PBR}==1
+ roadN=inverseTransformDirection(geometryNormal,viewMatrix);
+ #endif
+ vec3 V=normalize(cameraPosition-vWPos), Rf=reflect(-V,roadN);
+ float sp=pow(max(dot(Rf,uSunDir),0.0),10.0), fr=pow(1.0-clamp(dot(V,roadN),0.0,1.0),5.0);   // 広がり・強さは控えめ (5 乗・0.55 では朝夕に道全体が白く飛んだ)
  if(${PBR}==1) gl_FragColor.rgb+=uSunCol*sp*(0.03+0.28*fr)*(1.0-0.6*uWet);
 }
 #include <fog_fragment>
 {
- float d=length(vWPos.xz-cameraPosition.xz);
+ float d=max(0.01,length(vWPos.xz-cameraPosition.xz));
  float hgt=max(cameraPosition.y-vWPos.y,0.5);
  float graz=1.0-smoothstep(0.005,0.03,hgt/d);
  float patchy=smoothstep(0.35,0.75,gVn(vWPos.xz*0.012+vec2(0.,uTime*0.05)));
@@ -528,14 +538,14 @@ mat.onBeforeCompile=(sh)=>{
   vec3 skyR=uSkyCol*0.8;
   #if ${PBR}==1
   if(uAtm>0.5){   // 映る空: 反射の向きの空の色と雲 (雲の層と同じ形)。太陽は路面に縦に伸びるぎらつき
-   vec3 Vw=normalize(cameraPosition-vWPos), Rr=reflect(-Vw,vec3(0.0,1.0,0.0)); float ry=max(Rr.y,0.0);
+   vec3 Vw=normalize(cameraPosition-vWPos), Rr=reflect(-Vw,inverseTransformDirection(geometryNormal,viewMatrix)); float ry=max(Rr.y,0.0);
    skyR=mix(uSkyHor,uSkyTop,pow(ry,0.5));
    if(atmA.x>0.01){ vec2 cp=Rr.xz/(ry+0.03)*2.7+atmB.xy; float cc=max(atmCloud(cp,3,atmA.x*0.97),smoothstep(0.55,0.9,atmA.x)); skyR=mix(skyR,uCldCol,cc*smoothstep(0.004,0.08,ry)); }
    skyR*=0.8;
    vec3 sd=normalize(uSunDir); vec2 rh=normalize(Rr.xz+1e-5), shh=normalize(sd.xz+1e-5);
    float dh=1.0-dot(rh,shh), dv=Rr.y-sd.y;
    float gl=exp(-dh/0.0025-dv*dv/0.02)*step(0.0,sd.y)*(0.4+0.6*pud)*wl*atmShadow;   // 横に狭く縦に長い
-   gl_FragColor.rgb+=uSunCol*gl*1.6*near;
+   skyR+=uSunCol*gl*1.6;   // 下の合成で消えないよう反射側へ加える
   }
   #endif
   gl_FragColor.rgb=mix(base,skyR*rip,k);

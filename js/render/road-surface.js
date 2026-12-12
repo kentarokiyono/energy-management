@@ -7,9 +7,16 @@ function roadPixels(kind,F){
   for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++){ if(dx*dx+dy*dy>r*r) continue; const k=((y+dy+H)%H)*W+((x+dx+W)%W); hgt[k]=Math.max(hgt[k],h*(1-(dx*dx+dy*dy)/(r*r+1))); } }
  const ni=new Uint8ClampedArray(W*H*4), ri=new Uint8ClampedArray(W*H*4), S=urban?2.2:3.0;
  const at=(x,y)=>hgt[((y+H)%H)*W+((x+W)%W)];
- for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const dx=(at(x+1,y)-at(x-1,y))*S, dy=(at(x,y+1)-at(x,y-1))*S, L=Math.hypot(dx,dy,1), o=(y*W+x)*4;
+ // 轍の中央ほど磨かれて細かな凹凸が減る。横方向の変化は列ごとに一度だけ計算
+ const tracks=new Float32Array(W);
+ for(let x=0;x<W;x++){
+  const u=x/W, d=Math.min(Math.abs(u-0.14),Math.abs(u-0.36),Math.abs(u-0.64),Math.abs(u-0.86));
+  const t=Math.min(1,Math.max(0,(d-0.014)/0.046));
+  tracks[x]=1-t*t*(3-2*t);
+ }
+ for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const scale=S*(1-0.35*tracks[x]), dx=(at(x+1,y)-at(x-1,y))*scale, dy=(at(x,y+1)-at(x,y-1))*scale, L=Math.hypot(dx,dy,1), o=(y*W+x)*4;
   ni[o]=(-dx/L*0.5+0.5)*255; ni[o+1]=(dy/L*0.5+0.5)*255; ni[o+2]=(1/L*0.5+0.5)*255; ni[o+3]=255;
-  const u=x/W, rut=[0.14,0.36,0.64,0.86].some(c=>Math.abs(u-c)<0.04), r=(urban?0.78:0.88)-(rut?0.2:0)-at(x,y)*0.08;
+  const r=(urban?0.78:0.88)-tracks[x]*0.2-at(x,y)*0.08;
   ri[o]=ri[o+1]=ri[o+2]=Math.round(Math.max(0,Math.min(1,r))*255); ri[o+3]=255; }
  return {W,H,ni,ri};
 }

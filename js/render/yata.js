@@ -85,7 +85,8 @@ const HL=O.L/2;   // 車体中心 (z=0) から先端までの距離
 const DS=THREE.DoubleSide;
 // 画質「標準」以上: 物理ベース (塗装はウレタンのクリア、セルはシリコンの青い反射、窓は透ける)。「低」は軽い材質のまま
 const PBR=typeof GFX==="undefined"||GFX.key()!=="low";
-const paint=(c)=>PBR? new THREE.MeshPhysicalMaterial({color:c,metalness:.1,roughness:.15,clearcoat:1,clearcoatRoughness:.05,side:DS,envMapIntensity:1}) : new THREE.MeshStandardMaterial({color:c,roughness:.5,side:DS,envMapIntensity:.3});
+// 塗膜下の顔料は広く、透明層は鋭く光る。暗い色は地色を残す
+const paint=(c)=>PBR? new THREE.MeshPhysicalMaterial({color:c,metalness:0,roughness:.29,reflectivity:.42,clearcoat:1,clearcoatRoughness:.085,side:DS,envMapIntensity:1}) : new THREE.MeshStandardMaterial({color:c,roughness:.5,side:DS,envMapIntensity:.3});
 const matWhite=paint(BD.base!=null?BD.base:0xe8eaee);   // BD.base / BD.accent: 他チームの車の色
 const matOrange=paint(BD.accent!=null?BD.accent:BD.livery?0xe2560a:0xf27316);
 const matSkirt=PBR? new THREE.MeshPhysicalMaterial({color:0x101216,metalness:.1,roughness:.3,clearcoat:.8,clearcoatRoughness:.1,side:DS,envMapIntensity:.8}) : new THREE.MeshStandardMaterial({color:0x101216,roughness:.5,side:DS});
