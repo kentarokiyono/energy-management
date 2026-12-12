@@ -130,7 +130,7 @@ const Demo={
   if(sh){ sh.t+=raw;
    const passed=sh.s0!=null&&V.s>sh.s0+(sh.after||1.5)*Math.max(Engine.st.v,3);
    if(sh.t>=sh.dur||(sh.endPass&&passed)||(sh.kind==="oncoming"&&sh.cs<V.s-45)) sh=null; }
-  if(!sh){ this.si=(this.si+1)%this.seq.length; sh=this.sh=this.shot(V,this.seq[this.si]); }
+  if(!sh){ this.si=(this.si+1)%this.seq.length; sh=this.sh=this.shot(V,this.seq[this.si]); this.envCut=true; }   // 映り込みの空はカットの変わり目でだけ作り直す (途中で作り直すと明るさが段になる・一瞬暗くなる GPU がある)
   if(sh.slowAt!=null){ const near=sh.s0-V.s<sh.slowAt; this.rateNow+=((near? sh.rate : 1)-this.rateNow)*clamp(raw*4,0,1); }   // 近づいたらスローへ
   else if(sh.rate<1) this.rateNow+=(sh.rate-this.rateNow)*clamp(raw*3,0,1);
   else this.rateNow=1;

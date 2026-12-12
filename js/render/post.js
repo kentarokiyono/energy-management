@@ -22,7 +22,10 @@ const EnvLight={
   const k=GFX.key(); if(k==="low"||!scene) return;
   this.build(renderer);
   const now=performance.now(), iv= GFX.ultra()? 350 : k==="high"? 1000 : 4000;
-  if(this.rt&&now-this.t<iv) return; this.t=now;
+  if(typeof Demo!=="undefined"&&Demo.on&&this.rt){ const fast=Demo.S&&Demo.S.ts&&Demo.ts(1,Engine.st)>1;   // デモ映像: カットの変わり目だけ (早回しの朝夕は 3 秒ごと)
+   if(!Demo.envCut&&!(fast&&now-this.t>3000)) return; Demo.envCut=false; }
+  else if(this.rt&&now-this.t<iv) return;
+  this.t=now;
   const T=new THREE.Color().copy(top).convertSRGBToLinear(), Hc=new THREE.Color().copy(hor).convertSRGBToLinear(), G=new THREE.Color().copy(gnd).convertSRGBToLinear().multiplyScalar(0.6);
   const ok=sunDir&&Number.isFinite(sunDir.x+sunDir.y+sunDir.z)&&sunDir.lengthSq()>1e-8, I=Number.isFinite(sunI)? clamp(sunI,0,1) : 0;   // 長さ 0・壊れた値は使わない
   const d=ok? sunDir.clone().normalize() : new THREE.Vector3(0,1,0), S=new THREE.Color().copy(sunCol||new THREE.Color(1,1,1)).convertSRGBToLinear();
