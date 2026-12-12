@@ -923,6 +923,7 @@ maxCurv(s,w){
 buildRoadChunk(s0,s1){ return Scenery.buildChunk(this,s0,s1); },
 /* 現在kmで道路と景観を作り直す (スタート/ワープ/デバッグ用) */
 resetRoad(){
+ if(typeof Relief!=="undefined") Relief.begin();
  if(this.road) for(const c of this.road.chunks){ this.scene.remove(c.mesh); c.mesh.traverse(ch=>{ if(ch.geometry) ch.geometry.dispose(); }); }
  if(typeof Collide!=="undefined") Collide.clear();
  const es=Engine.st, km=es?es.km:0;

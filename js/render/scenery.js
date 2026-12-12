@@ -55,6 +55,9 @@ groundRaw(x,z,off,bio,km){
  if(zf<=0) return -0.18;
  const a=Math.abs(off);
  const urb=bio.urban?0.25:1;
+ if(typeof Relief!=="undefined"&&Relief.active){   // 実際の起伏 (DEM) + 小さな凹凸 (決まりの起伏は弱める)
+  const cmp=Route.base>1&&!Route.real(km);
+  return -0.18+terrainH(x,z,a,bio.hill*urb*zf*0.3)*0.5+(cmp?Relief.atGame(km,off):Relief.at(km,off,false))*urb*zf; }
  return -0.18+terrainH(x,z,a,bio.hill*urb*zf);
 },
 /* 本線から離れた点 (x, z) の地表の絶対の高さ (分岐道路の高さを決める用)。本線の点 iJ の近く (± win 点) で最も近い行を基準にする */
@@ -429,7 +432,7 @@ rural(ctx){
 },
 /* 植物・岩・アリ塚を決まり (biome・土地の種類) で置く。mode: "all" / "far" (道から 150 m 以内の木を除く) / "near" (その木だけ) */
 flora(ctx,mode){
- const {view,bs,s0,s1}=ctx, SH=view.SHOULDER, TREE_SP={woodland:1,ghost:1,redgum:1,mango:1,desertoak:1,mulga:1,palm:1,pandanus:1}, NEAR=typeof TreeData!=="undefined"?TreeData.NEAR:150;
+ const {view,bs,s0,s1}=ctx, SH=view.SHOULDER, TREE_SP={woodland:1,ghost:1,redgum:1,mango:1,desertoak:1,mulga:1,palm:1,pandanus:1,saltbush:1}, NEAR=typeof TreeData!=="undefined"?TreeData.NEAR:150;
  const PER={spinifex:260,grass:300,saltbush:300,termite:40,woodland:120,mulga:55,rock:30,ghost:12,redgum:10,desertoak:20,pandanus:16,palm:10,mango:6,jacaranda:0,windbreak:0,fence:0};
  for(const sd of [-1,1]){
   for(const sp in PER){
@@ -591,32 +594,39 @@ skyline(ctx,sf){
   PR.footprint(ctx.bs,x,y,z,ry,L,Wd,H,{kind,reg:"adl",det:false,shop:false});
  }
 },
-/* 実際の木 (js/treedata.js): 道から 150 m 以内の木を、実際の位置・高さで置く。種類は高さと土地の決まり (biome の植生) から */
+/* 実際の植生 (js/treedata.js): 道から 150 m 以内を、衛星画像の 10 m マス (木・低木) どおりに置く。種類は土地の決まり (biome の植生) の重みで
+ (位置から決まる値で選ぶ。乱数の並びを変えない) */
 dataTrees(ctx){
  const {view,bs,s0,s1,kmA,kmB}=ctx, SH=view.SHOULDER;
- const NOM={woodland:12,ghost:8.5,redgum:14,mango:7.5,desertoak:9.5,mulga:3.75,pandanus:3.25,palm:10};
- const TALL=["woodland","ghost","redgum","mango","desertoak","palm"], MID=["woodland","ghost","desertoak","mulga","pandanus","mango"], LOW=["mulga","pandanus"];
+ const TREE=["woodland","ghost","redgum","mango","desertoak","palm","pandanus"], SHRUB=["mulga","saltbush"];
+ const H=(a,b)=>{ const v=Math.sin(a*127.1+b*311.7)*43758.5453; return v-Math.floor(v); };
+ const pick=(set,w,u,def)=>{ let tot=0; for(const k of set) tot+=w[k]||0; if(tot<=0) return def; let a=u*tot; for(const k of set){ a-=w[k]||0; if(a<=0) return k; } return set[0]; };
  let wk=-1, w=null;
- // 時間を縮めた区間 (道 1 m で実際の何 m も進む) は、チャンクの真ん中の実際の道 (チャンクと同じ長さ) の木をそのまま並べる (木の密度・並びは実際どおり)
+ // 時間を縮めた区間 (道 1 m で実際の何 m も進む) は、チャンクの真ん中の実際の道 (チャンクと同じ長さ) の植生をそのまま並べる (密度・並びは実際どおり)
  const L=(s1-s0)/1000, cmp=(kmB-kmA)>L*1.2, wA= cmp? (kmA+kmB)/2-L/2 : kmA, wB= cmp? wA+L : kmB;
- TreeData.each(wA,wB,(km,off,h)=>{
-  if(Math.abs(off)<SH+2.5) return;
-  const s= cmp? s0+(km-wA)*1000 : view.sOfKm(km); if(!(s>=s0&&s<s1)) return;
-  if(Math.floor(km*10)!==wk){ wk=Math.floor(km*10); w=this.floraWeights(km); }
-  if(this.salt(km,off)) return;
-  const q=this.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)) return;
-  // 種類: 高さに合うものの中から、その土地の植生の重みで (位置から決まる値で選ぶ。乱数の並びを変えない)
-  const set= h>=7? TALL : h>=3.5? MID : LOW; let tot=0; for(const k of set) tot+=w[k]||0;
-  const u=Math.abs(Math.sin(km*12345.67+off*7.13)*43758.5453)%1; let sp=null;
-  if(tot>0){ let a=u*tot; for(const k of set){ a-=w[k]||0; if(a<=0){ sp=k; break; } } sp=sp||set[0]; }
-  else sp= h>=3.5? "woodland" : "mulga";
-  const sc=clamp(h/NOM[sp],0.3,1.9), y=q.y-0.05, lod=Math.abs(off)>45?1:0;
-  switch(sp){
-   case "woodland": case "ghost": case "redgum": case "mango": PR.tree(bs,q.x,y,q.z,sp,sc,lod); break;
-   case "desertoak": PR.desertoak(bs,q.x,y,q.z,sc); break;
-   case "mulga": PR.mulga(bs,q.x,y,q.z,sc); break;
-   case "pandanus": PR.pandanus(bs,q.x,y,q.z,sc); break;
-   case "palm": PR.palm(bs,q.x,y,q.z,sc); break;
+ TreeData.each(wA,wB,(km,off0,v,cell)=>{
+  if(v===3) return;   // 草は grass.js と決まりの草で
+  const n= v===1? (H(km,off0)<0.75?1:0) : (H(km,off0)<0.85?1:0)+(H(off0,km)<0.35?1:0);
+  for(let i=0;i<n;i++){
+   const kmi=km+(H(km+i,off0*3.1)-0.5)*cell/1000, off=off0+(H(off0+i*7,km*5.3)-0.5)*cell;
+   if(Math.abs(off)<SH+2.5) continue;
+   const s= cmp? s0+(kmi-wA)*1000 : view.sOfKm(kmi); if(!(s>=s0&&s<s1)) continue;
+   if(Math.floor(km*10)!==wk){ wk=Math.floor(km*10); w=this.floraWeights(km); }
+   if(this.salt(km,off)) continue;
+   const q=this.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)) continue;
+   const u=H(kmi*3.7,off*1.3), y=q.y-0.05;
+   if(v===1){
+    const sp=pick(TREE,w,u,"woodland"), lod=Math.abs(off)>45?1:0;
+    switch(sp){
+     case "desertoak": PR.desertoak(bs,q.x,y,q.z); break;
+     case "pandanus": PR.pandanus(bs,q.x,y,q.z); break;
+     case "palm": PR.palm(bs,q.x,y,q.z,0.8); break;
+     default: PR.tree(bs,q.x,y,q.z,sp,1,lod);
+    }
+   } else {
+    const sp=pick(SHRUB,w,u,"mulga");
+    if(sp==="saltbush") PR.saltbush(bs,q.x,y,q.z,1.3); else PR.mulga(bs,q.x,y,q.z,0.6+0.5*H(off,kmi));
+   }
   }
  });
 },
