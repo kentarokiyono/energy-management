@@ -9,7 +9,7 @@
 const Demo={
  on:false, i:-1, t:0, LEN:40, MAX_PR:2,   // 画面の細かさ: 画質の設定の上限まで (スマホは 1.25 まで)
  /* 30 コマ/秒に抑える (GPU の負担を下げる) */
- skip(t){ const F=1000/30;
+ skip(t){ if(window.__noskip) return false; const F=1000/30;   // __noskip: 調査用 (?debug の切り替え)
   if(this._nt==null||Math.abs(t-this._nt)>250) this._nt=t;
   if(t<this._nt-2) return true; this._nt+=F; if(this._nt<t) this._nt=t+F*0.5; return false; },
  rateNow:1, dust:false, windK:1, dofV:undefined, clk:0,

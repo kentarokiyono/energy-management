@@ -7,13 +7,26 @@
 const FlickDbg={
  on:/[?&]debug\b/.test(location.search), MAX:6000, rows:[], marks:[], thumbs:{}, ev:[], n:0, recent:[],
  push(s){ if(this.on) this.ev.push(s); },
+ /* いま描いている場面の太陽 (いちばん強い平行光源) と空の光 */
+ lights(){ const S=this.scene; if(!S) return {}; if(this._ls!==S){ this._ls=S; this._lc={}; S.traverse(o=>{ if(o.isDirectionalLight&&(!this._lc.sun||o.intensity>this._lc.sun.intensity)) this._lc.sun=o; if(o.isHemisphereLight&&!this._lc.hemi) this._lc.hemi=o; }); } return this._lc; },
  init(){
   if(!this.on||this._init) return; this._init=true;
   const el=document.createElement("div"); el.id="fdbg";
   el.style.cssText="position:fixed;right:6px;top:6px;z-index:100000;font:11px/1.35 monospace;color:#e8e8e8;background:rgba(0,0,0,.72);padding:6px 8px;border:1px solid #555;border-radius:4px;min-width:210px;pointer-events:auto";
-  el.innerHTML='<div class="fd-t">debug</div><button type="button" style="margin-top:4px;font:inherit;padding:2px 8px">ログを保存</button>';
+  el.innerHTML='<div class="fd-t">debug</div><div class="fd-b" style="margin-top:4px;display:flex;flex-wrap:wrap;gap:3px"></div>';
   document.body.appendChild(el); this.el=el; this.txt=el.querySelector(".fd-t");
-  el.querySelector("button").addEventListener("click",e=>{ e.stopPropagation(); this.save(); });
+  /* その場で切り替えて、ちらつき (右の「明暗のゆれ」) が消えるか見る。押した時刻はログにも残る */
+  const B=el.querySelector(".fd-b"), btn=(lab,fn)=>{ const b=document.createElement("button"); b.type="button"; b.textContent=lab; b.style.cssText="font:inherit;padding:2px 6px;cursor:pointer";
+   b.addEventListener("click",e=>{ e.stopPropagation(); const s=fn(); if(s!=null){ b.textContent=lab+": "+s; this.push("TOGGLE "+lab+" "+s); } }); B.appendChild(b); return b; };
+  btn("ログを保存",()=>{ this.save(); return null; });
+  const mats=()=>this.scene&&this.scene.traverse(o=>{ if(o.material) [].concat(o.material).forEach(m=>m.needsUpdate=true); });
+  btn("太陽光",()=>{ const L=this.lights().sun; if(!L) return "なし"; L.visible=!L.visible; mats(); return L.visible?"on":"off"; });
+  btn("空の光",()=>{ const L=this.lights().hemi; if(!L) return "なし"; L.visible=!L.visible; mats(); return L.visible?"on":"off"; });
+  btn("影",()=>{ const r=View.renderer; this.forceSM= this.forceSM==null? !r.shadowMap.enabled : !this.forceSM; r.shadowMap.enabled=this.forceSM; r.shadowMap.needsUpdate=true; mats(); return this.forceSM?"on":"off"; });
+  btn("霧",()=>{ this.fogOff=!this.fogOff; return this.fogOff?"off":"on"; });   // 描く間だけ遠くへ (ほかの処理は霧があるものとして動く)
+  btn("30コマ制限",()=>{ window.__noskip=!window.__noskip; return window.__noskip?"off":"on"; });
+  btn("GPU計測",()=>{ this.noTimer=!this.noTimer; return this.noTimer?"off":"on"; });
+  btn("縮小画像",()=>{ this.noThumb=!this.noThumb; return this.noThumb?"off":"on"; });
   const fc=document.createElement("div"); fc.id="fdbg-n"; fc.style.cssText="position:fixed;left:6px;bottom:6px;z-index:100000;font:bold 22px monospace;color:#ff0;text-shadow:0 0 3px #000;pointer-events:none";
   document.body.appendChild(fc); this.fc=fc;
   this.cv=document.createElement("canvas"); this.cv.width=32; this.cv.height=18; this.cx=this.cv.getContext("2d",{willReadFrequently:true});
@@ -33,7 +46,7 @@ const FlickDbg={
    F.wrap(R,"setSize",function(o,a){ F.push("setSize "+a[0]+"x"+a[1]); return o.apply(this,a); });
    F.wrap(R,"setPixelRatio",function(o,a){ F.push("setPixelRatio "+a[0]); return o.apply(this,a); }); };
   tryHook();
-  if(typeof Post!=="undefined") this.wrap(Post,"render",function(o,a){ return F.frame(()=>o.apply(this,a),a[2]); });   // 描くところ (本線・予選のコース共通)
+  if(typeof Post!=="undefined") this.wrap(Post,"render",function(o,a){ F.scene=a[1]; return F.frame(()=>o.apply(this,a),a[2]); });   // 描くところ (本線・予選のコース共通)
   this.wrap(View,"buildRoadChunk",function(o,a){ F.push("chunk "+Math.round(a[0])); return o.apply(this,a); });
   this.wrap(View,"lighten",function(o,a){ F.push("lighten"); return o.apply(this,a); });
   if(typeof EnvLight!=="undefined") this.wrap(EnvLight,"update",function(o,a){ const t0=this.t, r=o.apply(this,a); if(this.t!==t0) F.push("env-rebuild"); return r; });
@@ -46,10 +59,11 @@ const FlickDbg={
  /* 1 コマ: 描く処理 (Post.render) を包む */
  frame(fn,cam){
   const gl=this.gl, R=this._R, tq=this.tq; let q=null;
-  if(tq&&R&&R.capabilities.isWebGL2){ try{ q=gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT,q); }catch(e){ q=null; } }
-  if(R){ R.info.autoReset=false; R.info.reset(); }   // 後処理の何回もの描画をまとめて数える
+  if(tq&&!this.noTimer&&R&&R.capabilities.isWebGL2){ try{ q=gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT,q); }catch(e){ q=null; } }
+  if(R){ R.info.autoReset=false; R.info.reset(); }
+  const fg=this.fogOff&&this.scene&&this.scene.fog, f0=fg? [fg.near,fg.far] : null; if(fg){ fg.near=1e6; fg.far=1e6+1; }   // 後処理の何回もの描画をまとめて数える
   const c0=performance.now(); let r;
-  try{ r=fn(); } finally{ if(q){ try{ gl.endQuery(tq.TIME_ELAPSED_EXT); }catch(e){} } }
+  try{ r=fn(); } finally{ if(q){ try{ gl.endQuery(tq.TIME_ELAPSED_EXT); }catch(e){} } if(fg){ fg.near=f0[0]; fg.far=f0[1]; } }
   const c1=performance.now();
   try{ this.record(c0,c1,q,cam||View.camera); }catch(e){ console.error(e); }
   return r; },
@@ -66,14 +80,17 @@ const FlickDbg={
   try{ this.cx.drawImage(R.domElement,0,0,32,18); const d=this.cx.getImageData(0,0,32,18).data; let s=0, mn=255;
    for(let k=0;k<d.length;k+=4){ const y=0.2126*d[k]+0.7152*d[k+1]+0.0722*d[k+2]; s+=y; if(y<mn) mn=y; } lum=+(s/(d.length/4)).toFixed(1); lmin=Math.round(mn); }catch(e){}
   const now=performance.now(), dt=this._last? +(now-this._last).toFixed(1) : 0; this._last=now;
+  if(this.forceSM!=null) R.shadowMap.enabled=this.forceSM;
   const inf=R.info, prog=inf.programs? inf.programs.length : 0;
+  const LL=this.lights(), SL=LL.sun, HL=LL.hemi, sd=SL? SL.position.clone().sub(SL.target.position).normalize() : null;
+  const light=[SL?+SL.intensity.toFixed(3):0,HL?+HL.intensity.toFixed(3):0,sd?+sd.x.toFixed(3):0,sd?+sd.y.toFixed(3):0,sd?+sd.z.toFixed(3):0,R.shadowMap.enabled?1:0,SL&&SL.castShadow?1:0,+R.toneMappingExposure.toFixed(3),typeof ATM_U!=="undefined"?ATM_U.atmA.w:-1,this.scene&&this.scene.fog?Math.round(this.scene.fog.far):0];
   // 状態の変化を拾う
   const st={pr:R.getPixelRatio(),w:R.domElement.width,h:R.domElement.height,sm:R.shadowMap.enabled,prog,tex:inf.memory.textures,geo:inf.memory.geometries,gk:GFX.key(),down:GFX.down,far:Math.round(cam.far),near:+cam.near.toFixed(2),
-   env:V.scene&&V.scene.environment? (V.scene.environment.uuid||"").slice(0,6) : "-",dof:!!(Post.dofP&&Post.dofP.enabled),post:Post.want(),sig:es?es.signal:0,cam:V.cam};
+   env:this.scene&&this.scene.environment? (this.scene.environment.uuid||"").slice(0,6) : "-",dof:!!(Post.dofP&&Post.dofP.enabled),post:Post.want(),sig:es?es.signal:0,cam:V.cam};
   const p=this._st||{}; for(const k of Object.keys(st)){ if(p[k]!==st[k]&&this._st) this.ev.push(k+" "+p[k]+"→"+st[k]); } this._st=st;
   let gv=0; const gl0=V.car&&V.car.userData.glare; if(gl0) for(const g of gl0) if(g.sp.visible) gv++;
   const sh=typeof Demo!=="undefined"&&Demo.on&&Demo.sh? Demo.sh.kind : "";
-  const row=[i,Math.round(now),dt,+(c1-c0).toFixed(1),null,lum,lmin,inf.render.calls,inf.render.triangles,V.cam,sh,+cam.fov.toFixed(1),gv,es?+(es.v*3.6).toFixed(0):0,this.ev.length? this.ev.join(" | ") : ""];
+  const row=[i,Math.round(now),dt,+(c1-c0).toFixed(1),null,lum,lmin,inf.render.calls,inf.render.triangles,V.cam,sh,+cam.fov.toFixed(1),gv,es?+(es.v*3.6).toFixed(0):0,this.ev.length? this.ev.join(" | ") : "",light];
   this.ev=[];
   this.rows.push(row); if(this.rows.length>this.MAX) this.rows.splice(0,this.rows.length-this.MAX);
   // 急に暗くなったコマ: 直前 10 コマの中央値の 6 割を切ったら印。前後の縮小画像を残す
@@ -82,15 +99,16 @@ const FlickDbg={
   const dark= lum>=0&&med>20&&lum<med*0.6;
   if(dark){ this.marks.push(i); this.keepUntil=i+2; }
   this._prevThumb=this._curThumb; this._curThumb=null;
-  if(dark||(this.keepUntil!=null&&i<=this.keepUntil)||i%150===0){ try{ this.tx.drawImage(R.domElement,0,0,160,90); const u=this.tc.toDataURL("image/jpeg",0.6); this.thumbs[i]=u; if(dark&&this._prevU) this.thumbs[i-1]=this._prevU; }catch(e){} }
-  if(!dark&&!(this.keepUntil!=null&&i<=this.keepUntil)){ if(i%2===0){ try{ this.tx.drawImage(R.domElement,0,0,160,90); this._prevU=this.tc.toDataURL("image/jpeg",0.5); }catch(e){} } }
+  if(!this.noThumb&&(dark||(this.keepUntil!=null&&i<=this.keepUntil)||i%150===0)){ try{ this.tx.drawImage(R.domElement,0,0,160,90); const u=this.tc.toDataURL("image/jpeg",0.6); this.thumbs[i]=u; if(dark&&this._prevU) this.thumbs[i-1]=this._prevU; }catch(e){} }
+  if(!this.noThumb&&!dark&&!(this.keepUntil!=null&&i<=this.keepUntil)){ if(i%2===0){ try{ this.tx.drawImage(R.domElement,0,0,160,90); this._prevU=this.tc.toDataURL("image/jpeg",0.5); }catch(e){} } }
   const ks=Object.keys(this.thumbs); if(ks.length>400) for(const k of ks.slice(0,ks.length-400)) delete this.thumbs[k];
   if(this.fc) this.fc.textContent="F"+i;
   if(this.txt&&i%6===0){ const g=this.rows.slice(-30).map(r=>r[4]).filter(x=>x>0), ga=g.length? (g.reduce((a,b)=>a+b,0)/g.length).toFixed(1) : (this.tq?"…":"n/a");
-   this.txt.innerHTML=`F${i}  ${dt.toFixed(0)}ms/コマ<br>CPU ${(c1-c0).toFixed(1)} ms ・ GPU ${ga} ms<br>明るさ ${lum} (最小 ${lmin})<br>暗いコマ ${this.marks.length}<br>${st.gk}${st.down?" (自動で下げた)":""} pr${st.pr} ${st.w}×${st.h}<br>描画 ${inf.render.calls} 回 ・ 材質 ${prog}`; }
+   const L=this.rows.slice(-30).map(r=>r[5]).filter(x=>x>=0); let jd=0; for(let k=1;k<L.length;k++) jd+=Math.abs(L[k]-L[k-1]); const jit=L.length>2? (jd/(L.length-1))/Math.max(1,L.reduce((a,b)=>a+b,0)/L.length)*100 : 0;
+   this.txt.innerHTML=`明暗のゆれ <b style="color:${jit>8?"#f66":"#6f6"}">${jit.toFixed(1)} %</b> (直近 30 コマ)<br>F${i}  ${dt.toFixed(0)}ms/コマ<br>CPU ${(c1-c0).toFixed(1)} ms ・ GPU ${ga} ms<br>明るさ ${lum} (最小 ${lmin})<br>暗いコマ ${this.marks.length}<br>${st.gk}${st.down?" (自動で下げた)":""} pr${st.pr} ${st.w}×${st.h}<br>描画 ${inf.render.calls} 回 ・ 材質 ${prog}`; }
  },
  save(){
-  const out={info:this.info0,cols:["frame","t","dt_ms","cpu_ms","gpu_ms","lum","lum_min","calls","tris","cam","shot","fov","glare_on","kmh","events"],rows:this.rows,dark:this.marks,thumbs:this.thumbs};
+  const out={info:this.info0,cols:["frame","t","dt_ms","cpu_ms","gpu_ms","lum","lum_min","calls","tris","cam","shot","fov","glare_on","kmh","events","light:[sunI,hemiI,dx,dy,dz,shadowMap,castShadow,exposure,atmW,fogFar]"],rows:this.rows,dark:this.marks,thumbs:this.thumbs};
   const b=new Blob([JSON.stringify(out)],{type:"application/json"}), a=document.createElement("a");
   a.href=URL.createObjectURL(b); a.download="flicker-log-"+new Date().toISOString().replace(/[:.]/g,"-").slice(0,19)+".json"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000); },
 };
