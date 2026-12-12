@@ -86,7 +86,7 @@ const Demo={
  cardOff(){ this.cardOn=false; this.el().querySelector(".dm-card").classList.remove("on"); },
  caption(S){ const s=this.el().querySelector(".dm-subt"); s.classList.remove("show"); void s.offsetWidth; s.textContent=S.sub||""; if(S.sub) s.classList.add("show"); },
  /* 毎フレーム (main.js の loop から): 自動で運転し、カットと場面を進める。dtR はスローを掛けた後、raw は実際の経過 */
- frame(dtR,raw){ try{ this._frame(dtR,raw); }catch(e){ console.error(e); } },
+ frame(dtR,raw){ try{ this._frame(dtR,raw); }catch(e){ console.error(e); } if(this.on&&Engine.st) Engine.st.signal=0; },   // ウインカーは一切出さない (点滅・リレーの音と同時に画面がちらつく GPU がある)
  _frame(dtR,raw){ if(!this.on) return; raw=raw==null? dtR : raw; if(!(raw>=0)) raw=0; if(!Number.isFinite(this.clk)) this.clk=0; this.clk+=raw; this._raw=raw;
   { const g=typeof Post!=="undefined"&&!Post.want(); if(g!==this._cg){ this._cg=g; document.body.classList.toggle("dm-grade",g); } }   // 後処理のない画質: 色は CSS で軽く締める
   const es=Engine.st, S=this.S; if(!es||!S) return; this.t+=raw;
@@ -275,7 +275,7 @@ const Demo={
   const v=Math.max(es.v,1), look=clamp(v*1.6,7,18), sa=P0.s-50, ss=Math.min(V.s+look,P0.s+20), k=clamp((ss-sa)/38,0,1), lat=lerp(-2.4,P0.lat,k*k*(3-2*k)), [tx,tz]=this.xz(ss,lat);
   const yawFull=(typeof steerFullAccel==="function"? steerFullAccel(v) : v*clamp(6.5/Math.max(v,4),0.12,1))/v;
   Input.steer=this.steerTo(V.cx,V.cz,V.ch,tx,tz,v,yawFull);
-  const d=P0.s-V.s; es.signal= es.v>1? -1 : 0; this.speed(es,es.v,d<0.5? 0 : Math.min(11,Math.sqrt(2*1.1*d),this.follow(dtR)));
+  const d=P0.s-V.s; this.speed(es,es.v,d<0.5? 0 : Math.min(11,Math.sqrt(2*1.1*d),this.follow(dtR)));
   if(d<0.5) es.throttleSet=0;
   if((es.v<0.15&&d<4)||P0.t>18) es.hour=17;   // 止まったら野営へ (17 時)
  },
