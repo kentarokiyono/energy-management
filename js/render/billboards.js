@@ -1,11 +1,55 @@
 "use strict";
 /* 沿道広告。提供された展示用ロゴを横8×縦6にまとめ、走行中は1枚を共有する。 */
 const RoadAds={
+ count:45, cols:8, width:256, height:85, key:"bwsc_road_logos",
+ tile(src,i){
+  const cv=document.createElement("canvas");
+  cv.width=this.width; cv.height=this.height;
+  if(src) cv.getContext("2d").drawImage(src,i%this.cols*cv.width,Math.floor(i/this.cols)*cv.height,
+   cv.width,cv.height,0,0,cv.width,cv.height);
+  return cv;
+ },
+ async compose(saved){
+  if(!Object.keys(saved).length) return this.base;
+  const cv=document.createElement("canvas");
+  cv.width=this.base.width; cv.height=this.base.height;
+  const c=cv.getContext("2d");
+  c.drawImage(this.base,0,0);
+  for(const [key,data] of Object.entries(saved)){
+   const i=Number(key);
+   if(!Number.isInteger(i)||i<0||i>=this.count||!/^data:image\/(webp|png);base64,/.test(data)) continue;
+   const img=new Image(); img.src=data; await img.decode();
+   c.drawImage(img,i%this.cols*this.width,Math.floor(i/this.cols)*this.height,this.width,this.height);
+  }
+  return cv;
+ },
+ apply(atlas,saved){
+  this.saved=saved;
+  if(!this.map){
+   this.map=new THREE.Texture();
+   this.map.encoding=THREE.sRGBEncoding; this.map.anisotropy=4;
+  }
+  this.map.image=atlas; this.map.needsUpdate=true;
+ },
+ load(){
+  if(!this.ready) this.ready=this.init().catch(e=>{this.ready=null; throw e;});
+  return this.ready;
+ },
+ async init(){
+  const base=new Image();
+  base.src="assets/tex/road-ads.webp?v=1"; await base.decode();
+  this.base=base;
+  try{
+   const saved=JSON.parse(localStorage.getItem(this.key)||"{}");
+   this.apply(await this.compose(saved),saved);
+  }catch(e){ this.apply(base,{}); }
+ },
  material(){
   if(!this.mat){
-   const map=new THREE.TextureLoader().load("assets/tex/road-ads.webp?v=1");
-   map.encoding=THREE.sRGBEncoding; map.anisotropy=4;
-   this.mat=new THREE.MeshLambertMaterial({map,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+   this.mat=new THREE.MeshLambertMaterial({visible:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+   this.load().then(()=>{
+    this.mat.map=this.map; this.mat.visible=true; this.mat.needsUpdate=true;
+   }).catch(()=>{ this.mat=null; });
   }
   return this.mat;
  },
@@ -16,7 +60,7 @@ const RoadAds={
    if(!town&&i%3!==1) continue;
    const s=(i+.35+.3*hash2(i,310))*step-view.visOrigin;
    if(s<s0||s>=s1) continue;
-   const sd=hash2(i,311)<.5?-1:1, index=(town?i:Math.floor(i/3)+1)%45;
+   const sd=hash2(i,311)<.5?-1:1, index=(town?i:Math.floor(i/3)+1)%this.count;
    // 1候補につき最大1枚。交差点や混雑した区画では無理に置かない。
    for(const d of [0,11,-11,24,-24,42,-42]){
     if(s+d<s0||s+d>=s1) continue;
@@ -60,8 +104,9 @@ const RoadAds={
   for(const y of [base-.06,base+h]) box(0,y,-.035,w+.12,.06,.13,0x9ea4a5);
   const geo=new THREE.PlaneGeometry(w,h), uv=geo.attributes.uv;
   // アトラスの各区画から2px内側を読む。上下を含め、ロゴの縦横比は実寸で合わせてある。
+  const x=index%this.cols*this.width, y=Math.floor(index/this.cols)*this.height;
   for(let i=0;i<uv.count;i++) uv.setXY(i,
-   ((index%8)*256+2+252*uv.getX(i))/2048,1-(Math.floor(index/8)*85+2+81*(1-uv.getY(i)))/512);
+   (x+2+(this.width-4)*uv.getX(i))/2048,1-(y+2+(this.height-4)*(1-uv.getY(i)))/512);
   const face=new THREE.Mesh(geo,this.material());
   face.rotation.y=ry; face.position.set(q.x,q.y+base+h/2,q.z);
   face.receiveShadow=true; face.userData.roadAd={s,index,town};

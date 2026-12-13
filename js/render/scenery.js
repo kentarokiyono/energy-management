@@ -327,7 +327,7 @@ buildChunk(view,s0,s1){
  this.townOverlay(ctx);
  this.features(ctx);
  this.roadSigns(ctx);
- if(P.mode==="race") RoadAds.place(this,ctx,!!(urban||street));
+ if(P.mode==="race"&&P.roadAds) RoadAds.place(this,ctx,!!(urban||street));
  this._ctxOcc=null; this._capBr=null; this._guard=null; this._bOcc=null; if(typeof Collide!=="undefined") Collide.owner=null;
  bs.toGroup(grp);
  for(const sg of signs) grp.add(sg);
