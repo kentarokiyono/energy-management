@@ -33,7 +33,7 @@ const VIEWS=[["front",0,8],["front-left",40,14],["left",90,6],["rear-left",140,1
    const sc=new THREE.Scene(); sc.background=new THREE.Color(0x8a96a3);
    sc.add(new THREE.HemisphereLight(0xffffff,0x555a60,0.9)); const sun=new THREE.DirectionalLight(0xffffff,0.8); sun.position.set(4,8,6); sc.add(sun);
    const fl=new THREE.Mesh(new THREE.PlaneGeometry(40,40),new THREE.MeshLambertMaterial({color:0x5c6066})); fl.rotation.x=-Math.PI/2; sc.add(fl);
-   const m=View.buildCarModelImpl(); sc.add(m.group); m.group.updateMatrixWorld(true);
+   const m=View.buildCarModelImpl(); m.group.position.y=View.carDY||0; sc.add(m.group); m.group.updateMatrixWorld(true);
    const bb=new THREE.Box3(), corners=[]; m.group.traverse(o=>{ let v=o; while(v&&v.visible) v=v.parent; const pa=o.isMesh&&!v&&!(o.material&&o.material.transparent)&&o.geometry&&o.geometry.attributes.position; if(!pa) return;   // 見えている部品 (影などの半透明は除く) の頂点で大きさを測る
     const st=Math.max(1,Math.floor(pa.count/400)); for(let i=0;i<pa.count;i+=st){ const q=new THREE.Vector3().fromBufferAttribute(pa,i).applyMatrix4(o.matrixWorld); corners.push(q); bb.expandByPoint(q); } });
    const c=bb.getCenter(new THREE.Vector3());
