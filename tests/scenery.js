@@ -325,3 +325,55 @@ console.log("PASS 既存の地面に店先・土・砂利を区別する属性�
  }
 }
 console.log("PASS 道路の法線・粗さは 1 画素 4 バイトで再現可能");
+
+// 立面の外寸と道路に対する向きを保ち、ビルの端で窓が途中で切れないことを確認。
+{
+ const {floorBox,wheelFace,streetPart}=vm.runInContext("({floorBox,wheelFace,streetPart})",ctx);
+ for(const resi of [false,true]){
+  const f=floorBox(19.7,51.4,15.8,resi);
+  assert.deepEqual(f.p,boxMetric(19.7,51.4,15.8).p);
+  for(let i=0;i<f.uv.length;i+=2){
+   assert.ok(Number.isInteger(f.uv[i]*(resi?1:2)));
+   assert.ok(Number.isInteger(f.uv[i+1]*2));
+  }
+ }
+ for(const key of ["post","trim","panel"]){
+  const a=streetPart(key);
+  assert.equal(a,streetPart(key));
+  assert.ok(a.p.length<tpl("box").p.length);
+  assert.equal(a.p.length,a.n.length);
+  assert.equal(a.p.length*2,a.uv.length*3);
+ }
+ const wheel=wheelFace();
+ assert.equal(wheel,wheelFace());
+ assert.equal(wheel.p.length,wheel.c.length);
+ assert.equal(wheel.p.length/9,32);
+ for(let i=0;i<wheel.p.length;i+=3){
+  assert.ok(wheel.p[i]*wheel.n[i]+wheel.p[i+1]*wheel.n[i+1]+wheel.p[i+2]*wheel.n[i+2]>.85);
+ }
+}
+console.log("PASS 高層階の実寸と窓割り・店舗部品の面削減・ホイールの法線と共有");
+{
+ const build=gfx=>{
+  ctx.GFX.key=()=>gfx;
+  ctx.PHOTO.use=()=>gfx!=="low";
+  srand(615);
+  const b=new BatchSet();
+  for(const style of ["tropical","veranda","ochre","opal","city"]) PR.shopStrip(b,4,0,11,.3,3,style);
+  PR.midrise(b,4,0,12,.3);
+  PR.tower(b,14,0,43,.2,"resi");
+  PR.car(b,5,0,1,.6,true);
+  for(const a of Object.values(b.b)) for(const v of [a.p,a.c,a.uv,a.n]) assert.ok(v.every(Number.isFinite));
+  return {b:b.b,next:vm.runInContext("rnd()",ctx)};
+ };
+ const high=build("high"), low=build("low"), mid=build("mid");
+ assert.equal(high.next,low.next);
+ assert.equal(high.next,mid.next);
+ assert.ok(high.b.renderWall&&high.b.storeBrick&&!low.b.renderWall&&!low.b.storeBrick);
+ assert.ok(high.b.solid.p.length>mid.b.solid.p.length);
+ assert.deepEqual(high.b.retail.uv,low.b.retail.uv);
+ const rng=vm.runInContext("_rngState",ctx);
+ PR.car(new BatchSet(),0,0,0,1,false,0xffffff);
+ assert.equal(vm.runInContext("_rngState",ctx),rng);
+}
+console.log("PASS 画質ごとの店先・材質の切替と配置用の乱数保持");

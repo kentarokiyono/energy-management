@@ -62,17 +62,47 @@ function pageTools(){
    }));
    check("路面 Worker と同期生成が全画素で一致",identical);
    if(ARG.includes("--city")){
+    // 追加画像が読めない場合も、低・標準・高の各材質は空白にならない。
+    const isolated=await b.newPage();
+    try{
+     for(const script of ["js/lib/three.min.js","js/render/materials.js"]) await isolated.addScriptTag({path:path.join(ROOT,script)});
+     const fallback=await isolated.evaluate(()=>{
+      let tier="low";
+      window.GFX={key:()=>tier};
+      const requested=[];
+      window.Image=class { set src(url){ requested.push(url); this.onerror?.(); } };
+      const maps=()=>["retail","office","resi"].map(k=>SceneMats.get(k).mat.map);
+      const low=maps();
+      if(requested.length) return false;
+      tier="mid"; const mid=maps();
+      tier="high"; const high=maps();
+      return requested.filter(u=>u.includes("floors.jpg")).length===1&&mid[0]!==low[0]&&mid[1]===high[1]&&
+       [...low,...mid,...high].every(t=>t.repeat.x===1&&t.image.getContext("2d").getImageData(20,20,1,1).data[3]===255);
+     });
+     check("追加画像の通信失敗時も従来の壁面を保持・低画質では取得なし",fallback);
+    }finally{ await isolated.close(); }
     const low=await p.evaluate(()=>{
      P.gfx="low";
      const ok=!SceneMats.get("pavement").mat.map&&SceneMats.get("office").mat.map===officeTex()&&
-      SceneMats.get("brick").mat.map===brickTex();
+      SceneMats.get("brick").mat.map===brickTex()&&SceneMats.get("resi").mat.map===resiTex()&&
+      SceneMats.get("retail").mat.map.image.width===512&&!TEX.offices&&!TEX.apartments;
      P.gfx="high";
-     for(const k of ["pavement","office","brick"]) SceneMats.get(k);
+     for(const k of ["pavement","office","brick","retail","resi","renderWall"]) SceneMats.get(k);
      return ok;
     });
     check("低画質は写真なしで表示",low);
-    await p.waitForFunction(()=>["pavement","office","brick"].every(k=>SceneMats.get(k).mat.map.version>=2),null,{timeout:10000});
-    check("高画質で歩道・外壁の写真を合成",true);
+    await p.waitForFunction(()=>["pavement","office","brick","retail","resi","renderWall"].every(k=>SceneMats.get(k).mat.map.version>=2),null,{timeout:10000});
+    check("高画質で歩道・外壁・店舗・オフィス・住宅の画像を合成",true);
+    const cached=await p.evaluate(()=>{
+     const mat=k=>SceneMats.get(k).mat, high=mat("retail"), office=mat("office"), home=mat("resi");
+     P.gfx="low";
+     const low=mat("retail");
+     P.gfx="high";
+     return high===mat("retail")&&high!==low&&high.map.image.width===1024&&low.map.version===1&&
+      office.map.repeat.x===.5&&home.map.repeat.y===.5&&office.map!==home.map&&
+      high.customProgramCacheKey()!==office.customProgramCacheKey();
+    });
+    check("低画質と高画質の分離・4階分の合成・表示切替で再利用",cached);
    }
    const flora=ARG.includes("--flora");
    for(const km of flora?[80,400,1,1300]:ARG.includes("--city")?[1,2,4]:[1,400]){
