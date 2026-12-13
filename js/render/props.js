@@ -1,6 +1,12 @@
 "use strict";
 /* ============ 個別プロップ (BatchSetへ書き込む) ============
  座標はワールド。ry は道路方向(-h)基準で回す。乱数は rnd() (チャンクごとに srand 済み) */
+// 幹と枝を結ぶ先細りの小枝。M4 の YXZ 回転に合わせて、+Y 軸を枝先へ向ける。
+function addTwig(bs,x,y,z,dx,dy,dz,r,color){
+ const d=Math.hypot(dx,dz), len=Math.hypot(d,dy);
+ if(len<.001) return;
+ bs.get("bark").add(tpl("twig"),M4(x,y,z,r,len,r,Math.atan2(dx,dz),Math.atan2(d,dy)),color);
+}
 const PR={
 /* 建物の細部: 雨どい (軒の前後)・縦どい・玄関ドア・エアコン室外機・窓枠。配置の乱数 rnd() は使わない (景色の並びを変えない)
  L: ローカル→ワールド, w/d/h: 壁の幅・奥行・高さ, ew/ed: 軒の幅・奥行 (屋根の下端), y: 地面 */
@@ -16,39 +22,50 @@ _detail(bs,L,ry,x,y,z,w,d,h,ew,ed,opt={}){
 },
 _frame(bs,wx,wy,wz,ry,fw,fh){ bs.get("solid").add(tpl("box"),M4(wx,wy-0.08,wz,fw+0.16,fh+0.16,0.07,ry),linCol(0xeeeeea)); },   // 窓枠 (ガラスの後ろの白い枠)
 /* 葉の房: 画質「標準」以上は切り抜きの葉 (細長い葉と小枝)、「低」は従来の板の房 */
-_leaf(bs,m,col){ if(PHOTO.use()) bs.get("leafc").add(tpl("leafcard"),m,col); else bs.get("veg").add(tpl("leaves"),m,col); },
+_leaf(bs,m,col,pair=false){ if(PHOTO.use()) bs.get("leafc").add(tpl(pair?"leafpair":"leafcard"),m,col); else bs.get("veg").add(tpl("leaves"),m,col); },
 /* 接地の陰 (足元の地面を丸く暗く)。乱数 rnd() は使わない (景色の並びを変えない) */
 _blob(bs,x,y,z,R){ if(!PHOTO.use()||R<0.25) return; const a=Math.abs(Math.sin(x*3.7+z*5.3))*6.28; bs.get("aoblob").add(tpl("aoblob"),M4(x,y+0.03,z,R,1,R*0.85,a),_gbC.setRGB(1,1,1)); },
 /* ---------- 植物 ---------- */
 tree(bs,x,y,z,kind,sc=1,lod=0){
  const ry=rnd()*6.28;
  const cfg={
-  woodland:{h:[8,16],tr:[0.13,0.22],bark:0x5f5850,crown:0x5f6d42,cr:[1.3,2.1],n:5,spread:1.0,top:0.7},
-  ghost:{h:[6,11],tr:[0.15,0.24],bark:0xe9e5dc,crown:0x7a8f45,cr:[1.6,2.5],n:5,spread:1.1,top:0.55},
-  redgum:{h:[10,18],tr:[0.35,0.6],bark:0xb9b2a6,crown:0x56653a,cr:[1.8,2.8],n:9,spread:1.9,top:0.5},
+  woodland:{h:[8,16],tr:[0.15,0.26],bark:0xa79a86,crown:0x76805b,cr:[1.3,2.1],n:5,spread:1.0,top:0.7},
+  ghost:{h:[6,11],tr:[0.15,0.24],bark:0xe9e5dc,crown:0x84926b,cr:[1.6,2.5],n:5,spread:1.1,top:0.55},
+  redgum:{h:[10,18],tr:[0.35,0.6],bark:0xb9b2a6,crown:0x647458,cr:[1.8,2.8],n:9,spread:1.9,top:0.5},
   mango:{h:[6,9],tr:[0.22,0.3],bark:0x4a3f35,crown:0x2f4a22,cr:[2.6,3.4],n:6,spread:0.9,top:0.35},
   street:{h:[6,10],tr:[0.18,0.26],bark:0x6b6156,crown:0x5a7034,cr:[1.8,2.6],n:5,spread:1.0,top:0.5},
   windbreak:{h:[9,15],tr:[0.2,0.32],bark:0x8d867a,crown:0x4f5c38,cr:[2.0,3.0],n:5,spread:0.9,top:0.5},
  }[kind]||null;
  if(!cfg) return;
  const H=rndr(cfg.h[0],cfg.h[1])*sc, tr=rndr(cfg.tr[0],cfg.tr[1])*sc;
- const lean=(rnd()-0.5)*0.12;
- bs.get("bark").add(tpl("trunk"),M4(x,y,z,tr,H*cfg.top+0.6,tr,ry,lean,0),linCol(cfg.bark,0.08));
+ const gum=kind==="woodland"||kind==="redgum"||kind==="ghost";
+ // 同じ高さでも枝分かれの位置を変える。追加の乱数で後続の景観を動かさない。
+ const fork=H*(gum?(.40+.12*Math.sin(3*ry+x)):cfg.top);
+ const lean=(rnd()-.5)*(gum ? .25 : .12);
+ bs.get("bark").add(tpl("trunk"),M4(x,y,z,tr,fork+.6,tr,ry,lean,0),linCol(cfg.bark,.08));
  PR._blob(bs,x,y,z,Math.min(4.5,1.0+H*0.22));
- // 近い木: 幹の上から 3〜4 本の枝が斜めに伸び、枝先ごとに小さな葉の房を 2〜4 個ずらして重ねる (房の下側は暗く、上は明るい)
+ // 主枝の付け根は傾いた幹の中心。主枝の途中から葉の房まで小枝を伸ばす。
  if(!lod){
-  const nB= cfg.n>=8? 5 : 4, hb=H*cfg.top*rndr(0.8,0.95);
+  const nB= cfg.n>=8? 5 : 4, hb=fork*rndr(.8,.95);
+  const dx=Math.sin(ry)*Math.sin(lean), dz=Math.cos(ry)*Math.sin(lean);
   for(let b=0;b<nB;b++){
-   const a=ry+b*6.283/nB+rnd()*0.7, t=rndr(0.3,0.62), len=H*rndr(0.2,0.3)*(kind==="mango"?0.7:1);
-   bs.get("bark").add(tpl("trunk"),M4(x,y+hb,z,tr*0.42,len,tr*0.42,a,t,0),linCol(cfg.bark,0.08));
-   const tx=x+len*Math.sin(t)*Math.sin(a), ty=y+hb+len*Math.cos(t), tz=z+len*Math.sin(t)*Math.cos(a);
+   const a=ry+b*6.283/nB+rnd()*.7, t=rndr(.3,.62)*(gum?1.33:1);
+   const len=H*rndr(.2,.3)*(gum ? 1.68 : kind==="mango" ? .7 : 1);
+   const base=hb+(fork-hb)*(b/(nB-1)), bx=x+base*dx, by=y+base*Math.cos(lean), bz=z+base*dz;
+   bs.get("bark").add(tpl("trunk"),M4(bx,by,bz,tr*.46,len,tr*.46,a,t,0),linCol(cfg.bark,0.08));
+   const tx=bx+len*Math.sin(t)*Math.sin(a), ty=by+len*Math.cos(t), tz=bz+len*Math.sin(t)*Math.cos(a);
    const k=5+Math.floor(rnd()*3);
    { const r=rndr(cfg.cr[0],cfg.cr[1])*sc*0.32;   // 枝の途中にも房 (枝がむき出しに見えない)
-    PR._leaf(bs,M4(x+(tx-x)*0.55,y+hb+(ty-y-hb)*0.6,z+(tz-z)*0.55,r,r*0.7,r,rnd()*6,rnd()*0.4,0),linCol(cfg.crown,0.16).clone().multiplyScalar(0.8)); }
+    PR._leaf(bs,M4(bx+(tx-bx)*.66,by+(ty-by)*.66,bz+(tz-bz)*.66,r,r*0.7,r,rnd()*6,rnd()*0.4,0),linCol(cfg.crown,0.16).clone().multiplyScalar(0.8)); }
    for(let j=0;j<k;j++){
-    const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango"?0.6:0.38), ox=(rnd()-0.5)*r*4.2, oz=(rnd()-0.5)*r*4.2, oy=(rnd()-0.35)*r*1.8;
+    const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango" ? .6 : gum ? .52 : .38);
+    const ox=(rnd()-.5)*r*3.35, oz=(rnd()-.5)*r*3.35, oy=(rnd()-.35)*r*1.8;
     const col=linCol(cfg.crown,0.18).clone().multiplyScalar(oy<0? 0.78 : 1.06);
-    PR._leaf(bs,M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6),col);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
+    if(gum&&PHOTO.use()&&j%2===0){
+     const m=.64+.055*j, ax=bx+(tx-bx)*m, ay=by+(ty-by)*m, az=bz+(tz-bz)*m;
+     addTwig(bs,ax,ay,az,tx+ox-ax,ty+oy-ay,tz+oz-az,tr*.21,linCol(cfg.bark));
+    }
+    PR._leaf(bs,M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6),col,j>0);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
    }
   }
   // 幹のまわりの小さな房 (中が透けすぎない)
@@ -58,11 +75,14 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  }
  const nC=Math.max(2,Math.ceil(cfg.n/3));
  for(let i=0;i<nC;i++){
-  const cy=y+H*rndr(0.55,0.95);
+  const cy=y+H*rndr(.55,.95);
   const a=rnd()*6.28, d=rnd()*cfg.spread*cfg.cr[1]*sc*0.8;
-  const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango"?1:0.75);
-  if(PHOTO.use()) PR._leaf(bs,M4(x+Math.cos(a)*d,cy,z+Math.sin(a)*d,r*rndr(0.8,1.2)*1.25,r*(kind==="mango"?0.85:rndr(0.6,0.85))*1.3,r*rndr(0.8,1.2)*1.25,rnd()*6,rnd()*0.3,rnd()*0.3),linCol(cfg.crown,0.14));   // 遠くの木も切り抜きの葉 (少し大きめ)
-  else bs.get("veg").add(tpl("ico0"),M4(x+Math.cos(a)*d,cy,z+Math.sin(a)*d,r*rndr(0.8,1.2),r*(kind==="mango"?0.85:rndr(0.6,0.85)),r*rndr(0.8,1.2),rnd()*6,rnd(),rnd()),linCol(cfg.crown,0.14));
+  const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango"||gum?1:.75);
+  const ax=x+fork*Math.sin(lean)*Math.sin(ry), az=z+fork*Math.sin(lean)*Math.cos(ry);
+  const dx=Math.cos(a)*d, dz=Math.sin(a)*d, by=y+fork*Math.cos(lean);
+  if(gum) addTwig(bs,ax,by,az,dx,cy-by,dz,tr*.45,linCol(cfg.bark));
+  if(PHOTO.use()) PR._leaf(bs,M4(ax+dx,cy,az+dz,r*rndr(0.8,1.2)*1.25,r*(kind==="mango"?0.85:rndr(0.6,0.85))*1.3,r*rndr(0.8,1.2)*1.25,rnd()*6,rnd()*0.3,rnd()*0.3),linCol(cfg.crown,0.14));   // 遠くの木も切り抜きの葉 (少し大きめ)
+  else bs.get("veg").add(tpl("ico0"),M4(ax+dx,cy,az+dz,r*rndr(0.8,1.2),r*(kind==="mango"?0.85:rndr(0.6,0.85)),r*rndr(0.8,1.2),rnd()*6,rnd(),rnd()),linCol(cfg.crown,0.14));
  }
 },
 desertoak(bs,x,y,z,sc=1){   // デザートオーク: 細長い柱のような樹形。灰緑の細い葉が垂れる房を縦に重ねる

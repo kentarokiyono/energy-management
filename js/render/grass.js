@@ -8,30 +8,76 @@
 const Grass={
  CELL:6, BACK:40, AHEAD:220, OFF0:1.2, OFF1:75, MAX:14000,
  mesh:null, cells:new Map(), dirty:false, mat:null, t:0,
- geo(N=34,segments=3){   // 株の形: N 枚の細い葉を放射状に、外へ反らせる。aT = 根元 0 〜 先 1 (遠くの株は 12 枚: 数画素なので見た目は同じ)
-  const pos=[], tt=[], col=[], idx=[];   // 株の内側は立ち、外側ほど寝る (丸く密な株)
-  for(let i=0;i<N;i++){ const f=((i*0.618)%1), a=i*2.399+Math.sin(i*7.3)*0.3, lean=0.1+0.85*f, h=(0.55+0.45*((i*0.37)%1))*(1.05-0.45*f), w=0.045;
-   const ca=Math.cos(a), sa=Math.sin(a), b=pos.length/3;
-   // 葉ごとのねじれと枯れ具合。頂点を増やさず、近景と遠景で同じ葉先を使う
-   const twist=0.65*Math.sin(i*13.7), dry=0.5+0.5*Math.sin(i*4.1);
-   for(let k=0;k<=segments;k++){ const t=k/segments, r=lean*t*t*0.9+0.05, y=h*(t-0.12*t*t), ww=w*(1-t*0.85);
-    const wx=-Math.sin(a+twist*t)*ww, wz=Math.cos(a+twist*t)*ww;
-    pos.push(ca*r+wx,y,sa*r+wz, ca*r-wx,y,sa*r-wz); tt.push(t,t);
-    const g=(0.42+0.5*t)*(0.9+0.2*dry), red=g*(1+0.13*dry*t), blue=g*(1-0.16*dry*t);
-    col.push(red,g,blue,red,g,blue); }
-   for(let k=0;k<segments;k++){ const o=b+k*2; idx.push(o,o+1,o+2, o+1,o+3,o+2); } }
-  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("aT",new THREE.Float32BufferAttribute(tt,1));
-  g.setAttribute("color",new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx); g.computeVertexNormals();
-  // 法線は上向き寄りに (細い葉が真横から暗く見えない)
-  const n=g.attributes.normal; for(let i=0;i<n.count;i++){ n.setXYZ(i,n.getX(i)*0.4,0.9,n.getZ(i)*0.4); } g.normalizeNormals&&g.normalizeNormals();
-  return g; },
+ // 1 枚のアトラスに、丸く垂れる葉と、乾季の穂を付けた草を描く。
+ // 形は画質・端末によらず一定。地形と景観に使う乱数列には触れない。
+ atlas(){
+  if(this._atlas) return this._atlas;
+  const [cv,c]=_cv(512,256);
+  let seed=737;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  for(const tall of [false,true]){
+   c.save(); c.translate(tall?384:128,0);
+   // 外側ほど短い葉を扇状に出す。根元を複数に分けて、棒状の輪郭を避ける。
+   for(let i=0;i<154;i++){
+    const a=rand()*2-1, x=a*31+rand()*24-12, end=a*118;
+    const h=(tall?175:220)*(.32+.68*rand())*(1-.52*a*a);
+    const mid=255-h*(.75+.53*Math.abs(a)), bend=x+(end-x)*.38;
+    const l=132+rand()*118, w=1.3+rand()*3;
+    c.fillStyle=`rgb(${l},${l*.98},${l*(.7+.3*rand())})`;
+    c.beginPath(); c.moveTo(x-w,256); c.quadraticCurveTo(bend-w,mid,end,255-h);
+    c.quadraticCurveTo(bend+w,mid,x+w,256); c.fill();
+   }
+   if(tall) for(let i=0;i<22;i++){
+    const x=rand()*96-48, dx=rand()*132-66, y=26+rand()*97;
+    c.strokeStyle="#ffefcc"; c.lineWidth=1.25;
+    c.beginPath(); c.moveTo(x,256); c.quadraticCurveTo(x,y+64,x+dx,y); c.stroke();
+    c.save(); c.translate(x+dx,y); c.rotate(dx/86);
+    c.fillStyle="#ffeabe";
+    for(let j=0;j<12;j++){
+     c.beginPath(); c.ellipse(j%2?1:-1,2-j*1.55,1.2,3.7,j%2 ? .42 : -.42,0,Math.PI*2); c.fill();
+    }
+    c.restore();
+   }
+   c.restore();
+  }
+  return this._atlas=foliageTexture(cv,[203,201,184],2);
+ },
+ // 遠くは交差した 2 枚。近くは同じ根元・輪郭を保ち、葉を途中で反らせて前後にも重ねる。
+ geo(near){
+  const pos=[], normals=[], uv=[], color=[], idx=[];
+  const layers=near?4:2, steps=near?2:1;
+  for(let i=0;i<layers;i++){
+   const a=i*Math.PI/2+(i>1 ? .76 : 0), ca=Math.cos(a), sa=Math.sin(a);
+   const height=[1,.94,.69,.74][i], offset=[0,0,.23,-.22][i];
+   for(let k=0;k<=steps;k++){
+    const t=k/steps, y=height*t, w=(i<2?1:.82)*(.69+.37*t), z=offset+.16*t*t;
+    const light=(.22+.84*Math.min(1,y*1.6))*(i>1 ? .87 : 1);
+    const first=pos.length/3;
+    for(const side of [-1,1]){
+     pos.push(side*w*ca-z*sa,y,side*w*sa+z*ca);
+     normals.push(side*ca*.4,.92,side*sa*.4);
+     uv.push(side===1 ? .99 : .01,t);
+     color.push(light,light,light*(.86+.14*y));
+    }
+    if(k) idx.push(first-2,first-1,first,first,first-1,first+1);
+   }
+  }
+  const g=new THREE.BufferGeometry();
+  for(const [name,arr,size] of [["position",pos,3],["normal",normals,3],["color",color,3],["uv",uv,2]])
+   g.setAttribute(name,new THREE.Float32BufferAttribute(arr,size));
+  g.setIndex(idx); return g;
+ },
  build(view){
-  const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,map:this.atlas(),alphaTest:.26});
   mat.userData.u=WindU;   // 葉と同じ風 (js/render/materials.js)
   mat.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,mat.userData.u);
-   sh.vertexShader="attribute float aT;\nuniform float uTime;\nuniform vec2 uWind;\n"+sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+   sh.vertexShader="uniform float uTime;\nuniform vec2 uWind;\n"+sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
    #ifdef USE_INSTANCING
-   { float ph=instanceMatrix[3].x*0.23+instanceMatrix[3].z*0.19; float s=sin(uTime*1.9+ph)*0.6+sin(uTime*3.7+ph*1.7)*0.25+0.35;
+   { // 背丈と幅の比から穂の有無を選ぶ。既存のインスタンス行列だけを使う。
+     float tall=step(.86*length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
+     vUv.x=.5*(uv.x+tall);
+     float aT=uv.y;
+     float ph=instanceMatrix[3].x*0.23+instanceMatrix[3].z*0.19; float s=sin(uTime*1.9+ph)*0.6+sin(uTime*3.7+ph*1.7)*0.25+0.35;
      transformed.xz+=uWind*s*0.10*aT*aT; }
    #endif`).replace("#include <lights_lambert_vertex>","#include <lights_lambert_vertex>\n#ifdef DOUBLE_SIDED\nvLightBack=vLightFront;\n#ifndef PHYSICALLY_CORRECT_LIGHTS\n#endif\nvIndirectBack=vIndirectFront;\n#endif"); };   // 葉の裏も表と同じ明るさ (裏側が黒く見えない)
   this.mat=mat;
@@ -40,7 +86,14 @@ const Grass={
    m.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(this.MAX*3),3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
    view.scene.add(m); return m; };
   if(this.meshFar&&this.meshFar.parent) this.meshFar.parent.remove(this.meshFar);
-  this.mesh=mk(this.geo(34)); this.meshFar=mk(this.geo(12,2)); this.scene=view.scene; this.reset(); },   // 近く (70 m まで) と遠くで葉の枚数を変える   // 走り直し (新しい場面) では区画を作り直す
+  this.mesh=mk(this.geo(true)); this.meshFar=mk(this.geo(false));
+  // 近くの株の根元にだけ淡い陰。草の行列と樹木の陰の画像を再利用し、まとめて 1 回描く。
+  const shade=makeAoBlobMaterial(); shade.opacity=.68;
+  const plane=new THREE.PlaneGeometry(1.65,1.5).rotateX(-Math.PI/2).translate(0,.105,0);
+  this.shade=new THREE.InstancedMesh(plane,shade,0);
+  this.shade.instanceMatrix=this.mesh.instanceMatrix; this.shade.frustumCulled=false;
+  this.mesh.add(this.shade);
+  this.scene=view.scene; this.reset(); },
  reset(){ this.cells.clear(); this.dirty=true; },
  /* 区画 i (s = i·CELL) の株: [x,y,z, 回転, 横の大きさ, 縦の大きさ, r,g,b] の並び */
  cell(view,i){
@@ -66,7 +119,11 @@ const Grass={
    if(kind===0){ sx=(0.6+rnd()*0.5)*big; sy=(0.5+rnd()*0.25)*big; c.setHex(rnd()<0.6?0x8c8a48:0x7c8550); }        // スピニフェックス: 低く丸い、くすんだ黄緑
    else if(kind===1){ sx=(0.35+rnd()*0.2)*big; sy=(0.9+rnd()*0.8)*big; c.setHex(rnd()<0.7?0xb39758:0x9c8754); }      // 枯れ草: 細く高い、麦わら色
    else { sx=(0.6+rnd()*0.3)*big; sy=(0.4+rnd()*0.2)*big; c.setHex(rnd()<0.5?0x7f8a70:0x8b958c); }                  // ソルトブッシュ: 灰緑
-   const v=(0.7+rnd()*0.3)*0.8; c.r*=v; c.g*=v; c.b*=v;
+   // 同じ群落は色・高さが揃い、隣の群落とは枯れ具合が違う。
+   const patch=vnoise(q.x*.19,q.z*.19), dry=kind===1;
+   sx*=dry?1.88:1.18; sy*=dry ? .35+.54*patch : .83+.33*patch;
+   const v=(.72+rnd()*.28)*(.75+.52*patch);
+   c.r*=v*.70; c.g*=v*(.76-.06*patch); c.b*=v*(dry?1.01-.15*patch:.72);
    out.push(q.x,q.y-0.03,q.z,rnd()*6.283,sx,sy,c.r,c.g,c.b); }
   return out; },
  _m:new THREE.Matrix4(), _q:new THREE.Quaternion(), _e:new THREE.Euler(), _p:new THREE.Vector3(), _s:new THREE.Vector3(),
@@ -100,7 +157,7 @@ const Grass={
   if(!on){ if(this.mesh) this.mesh.visible=false; if(this.meshFar) this.meshFar.visible=false; return; }
   if(!this.mesh||this.scene!==view.scene) this.build(view);
   if(this._road!==view.road){ this._road=view.road; this.reset(); }   // 道を作り直した (別の場所から走る)
-  this.mesh.visible=true; this.meshFar.visible=true;
+
   if(this._gfx!==GFX.key()){ this._gfx=GFX.key(); this.reset(); }
   if(this._lastS!=null&&Math.abs(view.s-this._lastS)>400) this.reset(); this._lastS=view.s;   // 場所が飛んだ
   const a=Math.floor((view.s-this.BACK)/this.CELL), b=Math.floor((view.s+this.AHEAD)/this.CELL);
@@ -120,5 +177,7 @@ const Grass={
     for(const attr of [M.instanceMatrix,M.instanceColor]){
      attr.updateRange.count=M.count*attr.itemSize; attr.needsUpdate=true;
     } } }
+  this.mesh.visible=this.mesh.count>0; this.meshFar.visible=this.meshFar.count>0;
+  this.shade.count=this.mesh.count; this.shade.visible=GFX.key()!=="low";
  },
 };

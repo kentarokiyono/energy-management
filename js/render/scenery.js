@@ -168,11 +168,13 @@ ribbon(view,s0,s1,cols,mat,rowFn,step){
  const m=new THREE.Mesh(g,mat); m.receiveShadow=true; m.matrixAutoUpdate=false;
  return m;
 },
-groundAttrs(bio,off,km,rural){
+groundAttrs(bio,off,km,rural,edge=0){
  let soil=bio.soil, veg=bio.veg, cov=bio.cov, misc=[bio.burn,bio.stone,bio.field];
  const a=Math.abs(off);
  if(this.salt(km,off)){ soil=0xe8e4da; cov=0.04; veg=0xd9cfc0; misc=[0,0,0]; }
  else if(a<14){ cov*=rural?0.85:1; misc=[misc[0]*0.2,misc[1],0]; }      // 刈り払い帯
+ // 路肩と草地が接する頂点は双方に同じ色と被覆率を渡す。
+ if(edge>0&&rural){ cov*=edge; misc[1]+=(.15-misc[1])*(1-edge); }
  if(a>1000){ misc[1]*=0.5; }
  _sc.setHex(soil).convertSRGBToLinear(); _sv.setHex(veg).convertSRGBToLinear();
  return { c:_sc, veg:[_sv.r,_sv.g,_sv.b,cov], misc };
@@ -269,6 +271,10 @@ buildChunk(view,s0,s1){
     _sv.setHex(hidden!=null?0:bio.soil).convertSRGBToLinear();
     return {y:hidden??0,c:_sc,veg:[_sv.r,_sv.g,_sv.b,0],misc:[0,0,0]};
    }
+   if(Math.abs(c.off0)===SH&&!bio.urban){
+    const a=this.groundAttrs(bio,c.off0,this.kmOfS(view,s),true,.25+.62*vnoise(x*.26,z*.26));
+    return {y:-.05,...a};
+   }
    _sc.setHex(bio.urban?0x8f8a7a:0x8a6a50).lerp(_sv.setHex(bio.soil),0.35);
    _sc.setHex(_sc.getHex()).convertSRGBToLinear(); _sv.convertSRGBToLinear();
    return {y:-0.05,c:_sc,veg:[_sv.r,_sv.g,_sv.b,0.08],misc:[0,0.15,0]};
@@ -283,7 +289,8 @@ buildChunk(view,s0,s1){
    const km=this.kmOfS(view,s), bio=biomeAt(km);
    return {at:(c,x,z)=>{
     let y= c.skirt? -38 : (Math.abs(c.off0)<SH+0.1&&!this._rowDeck? Math.min(bio.urban?0.15:-0.05,this.branchCap(x,z)) : this.groundRel(x,z,c.off0,bio,km));
-    const a=this.groundAttrs(bio,c.off0,km,!bio.urban);
+    const edge=Math.abs(c.off0)===SH ? .25+.62*vnoise(x*.26,z*.26) : 0;
+    const a=this.groundAttrs(bio,c.off0,km,!bio.urban,edge);
     return {y,c:a.c,veg:a.veg,misc:a.misc};
    }};
   }); tm.userData.terrain=true; tm.userData.nc=cols.length; tm.userData.skirtCol=cols.findIndex(c=>c.skirt);
