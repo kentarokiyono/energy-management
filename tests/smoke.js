@@ -46,6 +46,15 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   await p.evaluate(()=>{ P.gfx="high"; P.mode="race"; startGame(); }); await p.waitForTimeout(4000);
   const g=await p.evaluate(()=>({post:!!Post.comp&&Post.want(),env:!!EnvLight.rt&&View.scene.environment===EnvLight.rt.texture,pbr:View.car.userData.upperTilt.children[0].children.some(m=>m.material&&m.material.isMeshPhysicalMaterial&&m.material.clearcoat>0.5)}));
   check("画質「高」: ブルーム・映り込み・塗装",g.post&&g.env&&g.pbr&&noErr(p).length===0,JSON.stringify(g)+" "+noErr(p).slice(0,2).join(" | "));
+  const paint=await p.evaluate(()=>{
+   const car=View.car.userData, cm=car.canopy, out=cm.userData.extMat;
+   const roof=out[1].map, panel=car.upperTilt.children[0].children.find(m=>m.material&&m.material.clearcoatNormalMap);
+   const copy=buildYATA(VEH.active?VEH.spec.body:YATA_PUBLIC_BODY,false,true);
+   return {roof:!!roof&&roof===yataCanopyPaint(), glass:out[0].transparent&&!out[0].transmission,
+    inside:!cm.userData.inMat[1].map, panel:!!panel&&panel.material.clearcoatNormalMap===yataLaminate(),
+    shadow:copy.group.children.some(m=>m.material&&m.material.map===YATA_CACHE.contact&&Math.abs(m.position.y+(View.carDY||0)-.02)<1e-5)};
+  });
+  check("高画質の車番は外側だけ、封止材の再利用と車高補正後の接地影",Object.values(paint).every(Boolean),JSON.stringify(paint));
   await shot(p,"gfx-high"); await p.context().close(); }
  // ---- 朝の打ち合わせ (7:00〜7:50): 場面・議題・走り方・ドライバー交代 ----
  { const p=await newPage(b,base);
