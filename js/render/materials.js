@@ -366,8 +366,11 @@ mat.onBeforeCompile=(sh)=>{
  float th=1.0-cov;
  float n4=gVn(q*1.9);
  float vm=smoothstep(th-0.22,th+0.22,n1*0.45+n2*0.3+n3*0.15+n4*0.1);
- vec3 c=mix(diffuseColor.rgb,vVeg.rgb*(0.8+0.35*n3),vm*0.9);
- float bn=smoothstep(0.6,0.64,gFbm(q*0.0045+vec2(13.,7.)))*vMisc.x;
+ // 枯れ草の下の細かな陰と乾いた土の混ざり。遠くは平均色へ戻す。
+ float litter=(n3*.6+n4*.4-.5)*(1.-smoothstep(35.,145.,vCamD));
+ vec3 c=mix(diffuseColor.rgb,vVeg.rgb*(.80+.18*n2+.46*litter),vm*.88);
+ float bn=0.;
+ if(vMisc.x>0.) bn=smoothstep(.54,.70,gFbm(q*.0045+vec2(13.,7.)))*vMisc.x;
  c=mix(c,vec3(0.025,0.022,0.02)+0.02*n3,bn*0.85);
  vec2 sq=q*3.0, sc=floor(sq); vec2 so=vec2(gHash(sc+3.1),gHash(sc+7.7))*0.5+0.25;
  float stn=step(1.0-0.45*vMisc.y,gHash(sc))*(1.0-smoothstep(0.12,0.2,length(fract(sq)-so)))*vMisc.y;
@@ -393,10 +396,11 @@ mat.onBeforeCompile=(sh)=>{
   rr=mix(vec3(dot(rr,vec3(0.3,0.59,0.11))),rr,0.5);
   c*=clamp(rr,0.25,2.6);
   /* 凹凸: 写真の法線で日の当たり方を変える (平らな地面との比)。石の上は明るく、くぼみ・石の陰は暗い。遠くは平均で 1 に近づく */
+  if(vCamD<160.&&uPhSun.y>0.){
   vec3 nt=normalize(mix(texture2D(uPhAN,r1).xyz*2.0-1.0,texture2D(uPhBN,r1*1.07+0.5).xyz*2.0-1.0,wb)*vec3(1.6,1.6,1.0));
   vec3 L=normalize(uPhSun), nw=normalize(vec3(nt.x,nt.z,nt.y));   // 写真の u = 世界の x, v = 世界の z
   float sh2=clamp(max(dot(nw,L),0.0)/max(L.y,0.25),0.45,1.7);
-  c*=mix(1.0,sh2,0.75*smoothstep(0.0,0.12,L.y)*(1.0-smoothstep(40.0,160.0,vCamD)));
+  c*=mix(1.0,sh2,0.75*smoothstep(0.0,0.12,L.y)*(1.0-smoothstep(40.0,160.0,vCamD))); }
  } else
  #endif
  { float det=texture2D(uDetail,q*0.25).r; c*=0.78+0.44*det; }
@@ -630,20 +634,34 @@ function makeAoBlobMaterial(){
   sh.fragmentShader="varying float vBD;\n"+sh.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\ndiffuseColor.a*=0.85*(1.0-smoothstep(70.0,220.0,vBD));"); };
  return m;
 }
+// 切り抜いた葉の透明部分は RGB が黒い。縮小時に黒い縁が混ざらないよう、
+// 透明な画素に葉の中間色を持たせてからミップマップを作る。α はそのまま。
+function foliageTexture(canvas,tint,anisotropy){
+ const {width:w,height:h}=canvas;
+ const {data}=canvas.getContext("2d").getImageData(0,0,w,h);
+ for(let i=0;i<data.length;i+=4) if(!data[i+3]){
+  data[i]=tint[0]; data[i+1]=tint[1]; data[i+2]=tint[2];
+ }
+ const t=new THREE.DataTexture(new Uint8Array(data.buffer),w,h,THREE.RGBAFormat);
+ t.flipY=true; t.encoding=THREE.sRGBEncoding; t.generateMipmaps=true;
+ t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter;
+ t.anisotropy=anisotropy; t.needsUpdate=true;
+ return t;
+}
 /* ---- 木の葉 (ユーカリの細長い葉を枝ごとに描いた切り抜き。房 1 つ = 交差した 3 枚の板) ---- */
 function leafTex(kind="euc"){
  const key="leaf_"+kind; if(TEX[key]) return TEX[key];
  const N=512,[cv,c]=_cv(N,N), bush=kind==="bush"; let sd=bush?913:777; const R=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
  c.clearRect(0,0,N,N); c.lineCap="round";
- const nb=bush? 22 : 15;
+ const nb=bush? 22 : 19;
  for(let b=0;b<nb;b++){   // 小枝: 房の中心付近から外へ。葉は小枝に沿って互い違いに付く
   const a=b/nb*6.283+R()*0.5, L=N*(bush? 0.18+R()*0.22 : 0.26+R()*0.2), r0=N*(bush?0.12:0.06)*R(), x0=N/2+Math.cos(a)*r0, y0=N/2+Math.sin(a)*r0;
-  const x1=x0+Math.cos(a)*L, y1=y0+Math.sin(a)*L+(bush?0:L*0.18);
+  const x1=x0+Math.cos(a)*L, y1=y0+Math.sin(a)*L+(bush?0:L*.23);
   c.strokeStyle=bush?"rgb(150,140,120)":"rgb(110,96,80)"; c.lineWidth=bush?1.4:2.2; c.beginPath(); c.moveTo(x0,y0); c.quadraticCurveTo((x0+x1)/2,(y0+y1)/2-L*0.1,x1,y1); c.stroke();
   const n=bush? 16+Math.floor(R()*8) : 14+Math.floor(R()*6);
   for(let i=0;i<n;i++){ const t=0.08+0.92*i/n, px=x0+(x1-x0)*t, py=y0+(y1-y0)*t-L*0.1*4*t*(1-t), side=i%2?1:-1;
-   const la=a+side*(0.45+R()*0.6)+(bush?0:0.3), ll=N*(bush? 0.028+R()*0.02 : 0.085+R()*0.06), lw=ll*(bush? 0.45+R()*0.2 : 0.17+R()*0.07);
-   const l=0.8+R()*0.2, gg=232+R()*23;   // 明暗のばらつき (色は頂点色で付ける。平均は白に近く)
+   const la=a+side*(0.45+R()*0.6)+(bush?0:.78*Math.cos(a)), ll=N*(bush? 0.028+R()*0.02 : 0.085+R()*0.06), lw=ll*(bush? 0.45+R()*0.2 : 0.17+R()*0.07);
+   const l=.78+R()*.22, gg=218+R()*37;   // 明暗のばらつき (色は頂点色で付ける。平均は白に近く)
    c.save(); c.translate(px,py); c.rotate(la); c.fillStyle=`rgb(${Math.round(gg*l*0.93)},${Math.round(gg*l)},${Math.round(gg*l*0.88)})`;
    c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*0.45,-lw,ll,lw*0.25); c.quadraticCurveTo(ll*0.45,lw*0.9,0,0); c.fill();
    if(!bush){ // 葉脈は葉の内側だけ。遠くではミップマップで平均される
@@ -651,7 +669,7 @@ function leafTex(kind="euc"){
     c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*.45,-lw*.08,ll,lw*.25); c.stroke();
    }
    c.restore(); } }
- const t=_tex(cv,true,4); t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; return TEX[key]=t;
+ return TEX[key]=foliageTexture(cv,[176,186,161],4);
 }
 /* 再帰反射 (標識の板・ガイドポストの反射板): 前照灯の光が光源の方へ戻る。カメラは車のすぐ後ろなので、照らされた所が光って見える。
  uHK = 前照灯の強さ × 暗さ (毎フレーム View が入れる), uHP = 前照灯の位置, uHD = 前照灯の向き */

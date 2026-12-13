@@ -160,3 +160,39 @@ console.log("PASS 帯の間に面を張らず、分岐の頂点・材質・影�
  assert.ok(trunk.some((x,i)=>i%3===0&&Math.hypot(x-tip[0],trunk[i+1]-tip[1],trunk[i+2]-tip[2])<.001));
  console.log("PASS ヤシの葉の付け根・画質間の乱数と頂点数");
 }
+
+// 草は遠近で同じ根元を使う。風で揺らす高さと UV の縦座標が一致すること。
+for(const near of [true,false]){
+ const g=Grass.geo(near), {position:p,uv,normal,color}=g.attributes;
+ assert.equal(g.index.count/3,near?16:4);
+ for(const a of [uv,normal,color]){
+  assert.equal(a.count,p.count);
+  assert.ok(a.array.every(Number.isFinite));
+ }
+ for(const i of g.index.array) assert.ok(i<p.count);
+ for(let i=0;i<p.count;i++){
+  assert.equal(p.getY(i)===0,uv.getY(i)===0);
+  assert.ok(uv.getX(i)>0&&uv.getX(i)<1);
+ }
+}
+console.log("PASS 草の近景・遠景の面数と風で動かない根元");
+
+// 同じシードで従来の木の後に続く乱数を保つ。主枝の根元は傾いた幹の軸上に置く。
+for(const [kind,near,far] of [["woodland",1169337907,424962143],["redgum",844818271,1252591377]]){
+ for(const lod of [0,1]){
+  const b=new BatchSet(), matrices=[], bark=b.get("bark"), add=bark.add.bind(bark);
+  bark.add=(t,m,c)=>{ if(t===tpl("trunk")) matrices.push(m.clone()); add(t,m,c); };
+  srand(12345); PR.tree(b,11,1,-17,kind,1,lod);
+  assert.equal(vm.runInContext("_rngState",ctx),lod?far:near);
+  const inv=matrices.shift().invert();
+  if(!lod) assert.ok(matrices.length>=4);
+  for(const m of matrices){
+   const q=new THREE.Vector3().setFromMatrixPosition(m).applyMatrix4(inv);
+   assert.ok(Math.hypot(q.x,q.z)<1e-5&&q.y>0&&q.y<1);
+  }
+  assert.ok(bark.p.every(Number.isFinite)&&bark.n.every(Number.isFinite));
+ }
+}
+assert.equal(tpl("twig").p.length,27);
+assert.equal(tpl("leafpair").p.buffer,tpl("leafcard").p.buffer);
+console.log("PASS ユーカリの枝の接続・景観の乱数・葉の形の共有");

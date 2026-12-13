@@ -5,7 +5,7 @@
     実機と比べられず、1 枚 1 秒近くかかるため。描画の重さは実機で画質設定ごとに測る。
  2) ルート全体: 同じページのまま 0〜3,000 km を 150 km おきに走り直し、各地点で数秒走らせてから
     JS のメモリ・GPU のジオメトリ/テクスチャ数・シーンの物体数を記録する。地点を進むほど増え続けるなら解放漏れ。
- 3) npm run test:perf -- --scene (市街地 3 地点は --scene --city) で、同じシード・画質「高」の本描画のみ比較 (影・ポスト処理を除く)。
+ 3) npm run test:perf -- --scene (市街地は --scene --city、植生は --scene --flora) で、同じシード・画質「高」の本描画のみ比較 (影・ポスト処理を除く)。
  実行: npm run test:perf  (数分〜十数分) */
 const http=require("http"), fs=require("fs"), path=require("path");
 const {chromium}=require("playwright");
@@ -74,7 +74,8 @@ function pageTools(){
     await p.waitForFunction(()=>["pavement","office","brick"].every(k=>SceneMats.get(k).mat.map.version>=2),null,{timeout:10000});
     check("高画質で歩道・外壁の写真を合成",true);
    }
-   for(const km of ARG.includes("--city")?[1,2,4]:[1,400]){
+   const flora=ARG.includes("--flora");
+   for(const km of flora?[80,400,1,1300]:ARG.includes("--city")?[1,2,4]:[1,400]){
     const stats=await p.evaluate(async k=>{
      window.requestAnimationFrame=()=>0;
      Rng.next=12345;
@@ -95,8 +96,17 @@ function pageTools(){
      r.render(View.scene,View.camera);
      PF.noRender=true;
      const {calls,triangles}=r.info.render;
-     return {calls,triangles,bytes:[...buffers].reduce((n,b)=>n+b.byteLength,0),km:Engine.st.km};
+     const near=Grass.mesh, far=Grass.meshFar;
+     const grass=near&&far?{near:near.count,far:far.count,
+      shared:near.material.map===far.material.map&&!!Grass.shade&&Grass.shade.instanceMatrix===near.instanceMatrix,
+      triangles:near.count*near.geometry.index.count/3+far.count*far.geometry.index.count/3}:null;
+     return {calls,triangles,grass,bytes:[...buffers].reduce((n,b)=>n+b.byteLength,0),km:Engine.st.km};
     },km);
+    if(flora){
+     const g=stats.grass;
+     check(km+" km: 草の遠近と共有データ",g&&g.shared&&(km===1?g.near+g.far===0:g.near>0&&g.far>0)&&
+      g.triangles<=16*g.near+4*g.far,JSON.stringify(g));
+    }
     check(km+" km: 描画できた",stats.calls>0&&stats.triangles>0&&Math.abs(stats.km-km)<1,
      stats.calls+" draws, "+stats.triangles+" triangles, 頂点・索引・インスタンス配列 "+(stats.bytes/1048576).toFixed(1)+" MiB");
    }

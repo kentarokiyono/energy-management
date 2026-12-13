@@ -82,6 +82,10 @@ case "cone7": g=new THREE.ConeGeometry(1,1,7,1); g.translate(0,0.5,0); break;
 case "cyl5": g=new THREE.CylinderGeometry(1,1,1,5,1); g.translate(0,0.5,0); break;
 case "cyl8": g=new THREE.CylinderGeometry(1,1,1,8,1); g.translate(0,0.5,0); break;
 case "cyl12": g=new THREE.CylinderGeometry(1,1,1,12,1); g.translate(0,0.5,0); break;
+case "twig": { // 先端は 1 点。底面と面積 0 の三角形を作らない。
+ const p=[0,0,1,.866,0,-.5,-.866,0,-.5,0,1,0];
+ g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
+ g.setIndex([0,1,3,1,2,3,2,0,3]); break; }
 case "trunk": g=new THREE.CylinderGeometry(0.55,1,1,6,1,true); g.translate(0,0.5,0); break;
 case "blade": g=new THREE.ConeGeometry(1,1,3,1,true); g.translate(0,0.5,0); break;
 case "bodyPanel": { // 面取りした一般車の車体。底面を原点とし、外寸は box と同じ
@@ -124,6 +128,9 @@ case "leaves": { // 葉の房: 細長い葉 (ひし形) を半径 1 の球の中
  }
  g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));
  TPL[name]=_tpl(g,false); return TPL[name]; }
+case "leafpair": { // 重なり合う樹冠の房には縦の 2 枚だけ使う。
+ const card=tpl("leafcard");
+ return TPL[name]={p:card.p.subarray(0,36),n:card.n.subarray(0,36),uv:card.uv.subarray(0,24)}; }
 case "leafcard": { // 葉の房 (切り抜き): 縦に交差する 2 枚 + 寝た 1 枚の板 (半径 1)。法線は房の外向き (ふんわり明暗)
  const pos=[],nor=[],uv=[];
  const quad=(P)=>{ const idx=[0,1,2,0,2,3], U=[[0,0],[1,0],[1,1],[0,1]]; for(const k of idx){ const p=P[k]; pos.push(...p); const l=Math.hypot(p[0],p[1]+0.5,p[2])||1; nor.push(p[0]/l,(p[1]+0.5)/l,p[2]/l); uv.push(...U[k]); } };
@@ -289,7 +296,8 @@ get(name){ if(!this.b[name]){ const g=name==="mound"? new MoundBatch() : new Geo
 toGroup(grp){
 for(const k in this.b){ const bt=this.b[k]; if(bt.empty) continue;
  const def=SceneMats.get(k);
- const ms=bt.meshes(def.mat,{cast:def.cast,receive:true}); if(k==="mound") grp.mounds=ms; if(ms.length===1) bt._mesh=ms[0]; for(const m of ms) grp.add(m); }
+ // 幹と葉は細かく分割すると数本しか入らない区画が多い。広めにまとめて描く。
+ const ms=bt.meshes(def.mat,{cast:def.cast,receive:true},k==="bark"?400:k==="leafc"?300:200); if(k==="mound") grp.mounds=ms; if(ms.length===1) bt._mesh=ms[0]; for(const m of ms) grp.add(m); }
 return grp;
 }
 }
