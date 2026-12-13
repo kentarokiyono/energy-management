@@ -71,7 +71,7 @@ for(let i=0;i<(urban?9000:16000)*F*F;i++){
 // 轍(わだち): 黒く滑らかに磨かれた帯
 for(const u of [0.14,0.36,0.64,0.86]){
  const g=c.createLinearGradient((u-0.06)*W,0,(u+0.06)*W,0);
- g.addColorStop(0,"rgba(20,20,22,0)"); g.addColorStop(0.5,urban?"rgba(15,15,18,0.28)":"rgba(28,26,24,0.32)"); g.addColorStop(1,"rgba(20,20,22,0)");
+ g.addColorStop(0,"rgba(20,20,22,0)"); g.addColorStop(0.5,urban?"rgba(15,15,18,0.11)":"rgba(28,26,24,0.13)"); g.addColorStop(1,"rgba(20,20,22,0)");
  c.fillStyle=g; c.fillRect((u-0.06)*W,0,0.12*W,H);
 }
 // 補修パッチ・ひび
@@ -499,7 +499,9 @@ mat.onBeforeCompile=(sh)=>{
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.12,0.115,0.108)*(0.8+0.4*gVn(vec2(uu*300.0,vv*30.0))),wear*0.9); }
  // 轍: 車輪の通り道はわずかに沈んで暗く、その間の盛り上がりは少し明るい
  float rut=max(max(1.0-smoothstep(0.02,0.06,abs(uu-0.14)),1.0-smoothstep(0.02,0.06,abs(uu-0.36))),max(1.0-smoothstep(0.02,0.06,abs(uu-0.64)),1.0-smoothstep(0.02,0.06,abs(uu-0.86))));
- diffuseColor.rgb*=0.97+0.06*(1.0-rut)-0.05*rut;
+ // 左右に長く続く一様な縞を避け、すり減りと骨材のばらつきを同じ場所で変える。
+ float polish=0.3+0.7*st;
+ diffuseColor.rgb*=1.0+0.025*(1.0-rut)-0.04*rut*polish;
  // 近くの骨材の粒 (チップシール): 1 cm 角の石と黒い隙間。遠くはちらつくので消す
  { float cdist=length(vWPos-cameraPosition), nf=1.0-smoothstep(6.0,22.0,cdist);
   if(${PBR}==1&&nf>0.0){ vec2 g=vWPos.xz*42.0, cc=floor(g), f=fract(g); vec2 o=vec2(gHash(cc),gHash(cc+5.3))*0.5+0.25; float r=length(f-o);
@@ -535,6 +537,8 @@ mat.onBeforeCompile=(sh)=>{
 #endif`)
   .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
 #ifdef USE_ROUGHNESSMAP
+ // 乾いた轍で光沢が強い帯がどこまでも伸びるのを抑える。雨では元の磨耗の差を残す。
+ roughnessFactor=mix(roughnessFactor,${RURAL}==1?0.87:0.79,0.63*(1.0-uWet));
  // 近くの濡れた骨材は反射が鋭くなる。遠景でハイライトが点滅しないよう滑らかに戻す
  roughnessFactor=mix(roughnessFactor,max(0.32,roughnessFactor*0.64),
   uWet*(1.0-smoothstep(20.0,85.0,length(vWPos-cameraPosition))));
@@ -662,9 +666,30 @@ function addRetro(mat,K){ const prev=mat.onBeforeCompile;
  mat.customProgramCacheKey=()=>"retro"+K; mat.needsUpdate=true; return mat; }
 /* 風 (草・葉のそよぎ): 毎フレーム Grass.update が天気の風から入れる。uWind = 風の吹いて行く向き × 強さ (世界の xz) */
 const WindU={uTime:{value:0},uWind:{value:new THREE.Vector2(0.3,0)}};
+/* ヤシの小葉。曲がった 1 枚の葉に左右の切れ込みを抜く。走行用の乱数は進めない。 */
+function palmTex(){
+ if(TEX.palm) return TEX.palm;
+ const [cv,c]=_cv(128,512);
+ for(const side of [-1,1]){
+  for(let i=0;i<42;i++){
+   const phase=i*73+side, t=i/42, y=480-460*t+3*Math.sin(phase);
+   const len=(.88+.11*Math.cos(phase*2))*(1-.26*t*t);
+   const x=64+side*62*len, bend=28+12*Math.sin(phase*.3);
+   const v=195+Math.round(45*Math.sin(phase*1.3));
+   c.fillStyle=`rgb(${v},${v+10},${v-28})`;
+   c.beginPath(); c.moveTo(64,y);
+   c.quadraticCurveTo(64+side*35,y-bend,x,y-bend*.7);
+   c.quadraticCurveTo(64+side*42,y-bend+14,64,y+13); c.fill();
+  }
+ }
+ c.fillStyle="#f9edba"; c.beginPath(); c.moveTo(59,512); c.lineTo(64,0); c.lineTo(69,512); c.fill();
+ const t=_tex(cv,true,4); t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+ return TEX.palm=t;
+}
 function makeLeafMaterial(kind){
- const m=new THREE.MeshLambertMaterial({vertexColors:true,map:leafTex(kind),alphaTest:0.4,side:THREE.DoubleSide,color:new THREE.Color(1,1,1).multiplyScalar(kind==="bush"?1.75:1.45)});   // 葉の間の隙間と房の内側の陰の分、明るく
- m.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,WindU); const amp=kind==="bush"? "0.45" : "1.0";
+ const m=new THREE.MeshLambertMaterial({vertexColors:true,map:kind==="palm"?palmTex():leafTex(kind),alphaTest:0.4,side:THREE.DoubleSide,color:new THREE.Color(1,1,1).multiplyScalar(kind==="bush"?1.75:1.45)});   // 葉の間の隙間と房の内側の陰の分、明るく
+ m.customProgramCacheKey=()=>"leaf_"+kind;
+ m.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,WindU); const amp=kind==="palm"? "uv.y" : kind==="bush"? "0.45" : "1.0";
   sh.vertexShader="uniform float uTime;\nuniform vec2 uWind;\n"+sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
   { vec3 wp=(modelMatrix*vec4(transformed,1.0)).xyz; float ph=dot(wp.xz,vec2(0.11,0.07));   /* 房ごとにゆっくり揺れ、葉先は細かく震える */
     float sw=sin(uTime*1.3+ph)*0.55+sin(uTime*2.3+ph*1.7)*0.25+0.35, fl=sin(uTime*7.0+dot(wp,vec3(3.1,2.3,2.7)))*0.35;
@@ -692,6 +717,7 @@ get(name){
  case "boulder": def={mat:makeRockMaterial("boulder"),cast:true}; break;
  case "mound": def={mat:makeRockMaterial("mound"),cast:true}; break;
  case "aoblob": def={mat:makeAoBlobMaterial(),cast:false}; break;
+ case "palm": def={mat:makeLeafMaterial("palm"),cast:true}; break;
  case "leafc": def={mat:makeLeafMaterial("euc"),cast:true}; break;
  case "bushc": def={mat:makeLeafMaterial("bush"),cast:true}; break;
  case "bark": def={mat:L(),cast:true}; break;

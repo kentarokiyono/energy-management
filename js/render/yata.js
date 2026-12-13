@@ -544,3 +544,47 @@ if(!noMesh&&PBR&&typeof YataMesh!=="undefined"&&YataMesh.ready()&&typeof VEH!=="
  try{ return YataMesh.build(Yp,{wheels:BD.wheels,paint,paintSide,array:matArray,bare:matBare,tip:matTip,glass:new THREE.MeshPhysicalMaterial({color:0x06080a,roughness:.08,metalness:0,clearcoat:1,clearcoatRoughness:.03,envMapIntensity:1.2,side:DS})}); }catch(e){ console.error(e); } }
 return Yp;
 }
+
+/* 太陽電池に映るキャノピー。空の環境マップに自車は入らないため、クリア層の
+   反射方向とキャノピーの外形を近似した楕円体を、同じ上部カウルの座標系で交差させる。
+   車体の傾きや視点に追従し、鏡用のシーン描画とテクスチャの追加は不要。 */
+function yataDeckReflection(upper,canopy){
+ const bb=canopy.geometry.boundingBox, paint=canopy.userData.extMat[1].map;
+ const span=bb.getSize(new THREE.Vector3()), base=bb.getCenter(new THREE.Vector3());
+ if(!paint||Math.min(span.x,span.y,span.z)<.001) return;
+ base.y=bb.min.y; base.add(canopy.position);
+ for(const m of upper.children){
+  const mat=m.material;
+  if(!mat||!mat.clearcoatNormalMap) continue;
+  mat.customProgramCacheKey=()=>"yataDeckReflection";
+  mat.onBeforeCompile=sh=>{
+   Object.assign(sh.uniforms,{cabBase:{value:base},cabSpan:{value:span},cabPaint:{value:paint}});
+   sh.vertexShader="varying vec3 deckPos;\n"+sh.vertexShader.replace("#include <begin_vertex>",
+    "#include <begin_vertex>\ndeckPos=transformed;");
+   sh.fragmentShader=`varying vec3 deckPos;
+    uniform mat4 modelViewMatrix;
+    uniform vec3 cabBase, cabSpan;
+    uniform sampler2D cabPaint;
+    `+sh.fragmentShader.replace("#include <aomap_fragment>",`#include <aomap_fragment>
+    #ifdef CLEARCOAT
+     vec3 eye=normalize(vViewPosition);
+     // 継ぎ目の強い凹凸は、遠くにもう一つ像を作らない程度に抑える。
+     vec3 surface=normalize(mix(geometryNormal,clearcoatNormal,.46));
+     vec3 ray=inverseTransformDirection(reflect(-eye,surface),modelViewMatrix);
+     vec3 radii=cabSpan*vec3(.48,.97,.49);
+     vec3 start=(deckPos-cabBase)/radii, dir=normalize(ray/radii);
+     float t=-dot(start,dir);
+     vec3 nearPt=start+dir*t;
+     float gap=1.-dot(nearPt,nearPt);
+     vec3 hit=nearPt-dir*sqrt(max(gap,0.));
+     float mask=smoothstep(-.12,.12,gap)*smoothstep(0.,.15,t)*smoothstep(-.14,0.,hit.y);
+     vec2 label=vec2(.5+.5*hit.z,.46*hit.y+(hit.x<0. ? .52 : .02));
+     vec3 decal=mapTexelToLinear(texture2D(cabPaint,clamp(label,0.,1.),1.5)).rgb;
+     float grazing=1.-clamp(dot(eye,clearcoatNormal),0.,1.);
+     // 遮られた空の反射だけを差し替える。直射光とセルの地色はそのまま。
+     vec3 mirror=decal*reflectedLight.indirectSpecular*(.6+grazing)*smoothstep(.12,.42,abs(hit.x));
+     reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,mirror,mask*.86);
+    #endif`);
+  };
+ }
+}
