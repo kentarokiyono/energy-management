@@ -137,14 +137,15 @@ const Atmos={
   rc*=mix(vec3(1.0),vec3(.83,1.02,1.23),clearAir*smoothstep(.01,.29,ct));
   rc+=light*clearAir*(.034+.11*lowSun)*glow;
   /* 高い筋雲。視線を上空の平面に投影し、風向に沿って細い繊維を引き伸ばす。 */
-  if(ct>.008 && clearAir>.005){
+  float highCloud=clearAir*(1.-smoothstep(.45,.72,atmA.x));
+  if(ct>.008 && highCloud>.005){
    vec2 q=direction.xz/(ct+.08)*.18+atmB.xy*.008;
    vec2 warp=texture2D(uNoise,q*.61).rg-.5;
    vec2 wind=mat2(.8,.6,-.6,.8)*q;
    float veil=texture2D(uNoise,wind*vec2(.58,2.4)+warp*.53).r;
    float threads=texture2D(uNoise,wind*vec2(.92,6.8)+warp*.93).r;
    float cirrus=smoothstep(.52,.90,veil*.63+threads*.37+warp.y*.43);
-   float fade=smoothstep(.012,.13,ct)*clearAir;
+   float fade=smoothstep(.012,.13,ct)*highCloud;
    vec3 ice=light*(.69+.25*threads+.24*glow)*mix(.52,1.0,smoothstep(-.03,.18,vSunDirection.y));
    rc+=max(vec3(0.),ice-rc)*cirrus*fade*.46;
   }
@@ -170,9 +171,10 @@ const Atmos={
   float c=atmCov(density,cv);
   if(c<.01&&uCover<.5) discard;
   vec2 sd=uSun.xz*.26;
-  float ahead=atmBase(p+sd,3);
   #if SHS>1
-  ahead=mix(ahead,atmBase(p+sd*2.4,2),.35);
+  float ahead=mix(atmBase(p+sd,3),atmBase(p+sd*2.4,2),.35);
+  #else
+  float ahead=atmBase(p+sd,2);
   #endif
   float mu=max(dot(d,uSun),0.);
   float slope=clamp(.52+(b-ahead)*4.6+(detail.r-detail.g)*1.6,.0,1.);

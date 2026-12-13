@@ -32,8 +32,8 @@ fragmentShader:[
 "if(uNight>0.01&&d.y>0.){vec2 uv=d.xz/(1.+d.y)*62., cell=floor(uv);",
 "vec3 r=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));r+=dot(r,r.yxz+33.33);r=fract((r.xxy+r.yxx)*r.zyx);",
 "vec2 delta=fract(uv)-(.19+.62*r.xy);float lum=smoothstep(.78,1.,r.z);",
-"float st=lum*(1.-smoothstep(0.,.021,dot(delta,delta)));",
-"col+=mix(vec3(.68,.82,1.),vec3(1.,.85,.64),r.x)*st*uNight*.58*smoothstep(.015,.34,d.y)*(1.-uCover);}",
+"float st=lum*(1.-smoothstep(0.,.007,dot(delta,delta)));",
+"col+=mix(vec3(.68,.82,1.),vec3(1.,.85,.64),r.x)*st*uNight*.46*smoothstep(.015,.34,d.y)*(1.-uCover);}",
 "gl_FragColor=vec4(max(col,vec3(0.0)),1.0);}"
 ].join("\n")});
 return new THREE.Mesh(new THREE.SphereGeometry(R,32,15),mat);

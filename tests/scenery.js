@@ -222,6 +222,12 @@ for(const [key,far,max] of [["low",1400,768],["mid",2200,1280],["high",3000,2048
   assert.equal(position.version,version);
   assert.equal(rot,horizon.mesh.rotation.y);
  }
+ ctx.Rain={I:.9};
+ horizon.update(view,{km:1480});
+ assert.equal(horizon.mesh.visible,false);
+ delete ctx.Rain;
+ horizon.update(view,{km:1480});
+ assert.equal(horizon.mesh.visible,true);
 }
 console.log("PASS 山並みの描画距離・画質別の面数・カーブでの方角と頂点の再利用");
 

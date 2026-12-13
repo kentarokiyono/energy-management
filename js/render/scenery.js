@@ -1426,7 +1426,7 @@ build(scene){
      light=clamp(light+(.62*(stone.r-.5)+.5*(strata-.5))*relief,0.,1.);
     #endif
     vec3 rock=uRock*(.26*smoothstep(0.,.14,uLight.r)+uLight*(.14+1.12*light));
-    gl_FragColor=vec4(mix(rock,uFog,air),1.);
+    gl_FragColor=vec4(mix(rock,uFog,air),1.-smoothstep(.55,.85,uMist));
    }`});
  this.mesh=new THREE.Mesh(g,mat);
  this.mesh.frustumCulled=false; this.mesh.renderOrder=-1;
@@ -1488,6 +1488,8 @@ update(view,es){
  u.uRock.value.setHex(bio.id==="pt_augusta"||bio.id==="farm"?0x626971:bio.soil).convertSRGBToLinear();
  u.uSun.value.copy(view.sun.position).sub(view.car.position).normalize();
  u.uLight.value.copy(view.sunLight.color).multiplyScalar(view.sunLight.intensity);
+ // 強い雨では視程外の山を消す。暗い雨雲の下に明るい帯を残さない。
  u.uMist.value=Math.max((view.wxMix||0)*.55,typeof Rain!=="undefined"?Rain.I||0:0);
+ m.visible=u.uMist.value<.85;
 },
 };
