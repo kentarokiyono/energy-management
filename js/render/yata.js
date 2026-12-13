@@ -138,20 +138,68 @@ function yataContact(BD,width,length,hullW,zBell){
  }
  YATA_CACHE.contactKey=key; return YATA_CACHE.contact=new THREE.CanvasTexture(cv);
 }
+/* 車両設定 body.marks の number / wordmark を既存の塗装に描く。
+   box は [左, 上, 幅, 高さ]、各層は [SVG パス, 色]。色は単色か [x0,y0,x1,y1,開始色, …, 終了色]。
+   外部画像を読まず、設定がない場合と読めない場合は従来の文字を使う。 */
+function yataDrawMark(c,mark,x,y,w,h){
+ if(!mark||!Array.isArray(mark.box)||mark.box.length!==4||!mark.box.every(Number.isFinite)||
+    !Array.isArray(mark.layers)||!mark.layers.length||typeof Path2D==="undefined") return false;
+ const [left,top,width,height]=mark.box;
+ if(width<=0||height<=0) return false;
+ c.save();
+ try{
+  c.translate(x,y); c.scale(w/width,h/height); c.translate(-left,-top);
+  const bounds=new Path2D(); bounds.rect(left,top,width,height); c.clip(bounds);
+  const color=v=>typeof v==="string"&&/^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v);
+  // 全ての層を検査してから描く。途中で従来の文字と混ざらないようにする。
+  const layers=[];
+  for(const layer of mark.layers){
+   if(!Array.isArray(layer)) return false;
+   const [path,fill]=layer;
+   if(typeof path!=="string"||!/^\s*[Mm]/.test(path)) return false;
+   const shape=new Path2D(path);
+   if(!color(fill)){
+    if(!Array.isArray(fill)||fill.length<6||!fill.slice(0,4).every(Number.isFinite)||!fill.slice(4).every(color)) return false;
+   }
+   layers.push([shape,fill]);
+  }
+  for(const [shape,fill] of layers){
+   if(Array.isArray(fill)){
+    const g=c.createLinearGradient(...fill.slice(0,4));
+    for(let i=4;i<fill.length;i++) g.addColorStop((i-4)/(fill.length-5),fill[i]);
+    c.fillStyle=g;
+   }else c.fillStyle=fill;
+   c.fill(shape,"evenodd");
+  }
+  return true;
+ }catch(e){ return false; }
+ finally{ c.restore(); }
+}
+function yataMarks(){
+ return typeof VEH!=="undefined"&&VEH.active&&VEH.spec.body&&VEH.spec.body.marks||{};
+}
 /* キャノピーの両側に貼るゼッケン。曲面上の位置から窓と同じ座標で読み、平面の看板を浮かせない。 */
 function yataCanopyPaint(){
  if(YATA_CACHE.canPaint) return YATA_CACHE.canPaint;
  const cv=document.createElement("canvas"); cv.width=1024; cv.height=512;
  const c=cv.getContext("2d");
  c.fillStyle="#090d14"; c.fillRect(0,0,1024,512);
+ const marks=yataMarks();
  for(const s of [1,-1]){
-  c.save(); c.translate(757,s===1?145:401); c.scale(s*.94,.82);
-  const g=c.createLinearGradient(-80,0,80,8);
-  g.addColorStop(0,"#ff570a"); g.addColorStop(1,"#ffdb10");
-  c.fillStyle=g; c.textAlign="center"; c.font="italic 900 148px Arial,sans-serif";
-  c.fillText("61",0,20,146);
-  for(let i=0;i<3;i++) c.fillRect(-89+6*i,15-10*i,47,4);
-  c.fillStyle="#ffbf14"; c.font="italic 900 51px Arial,sans-serif"; c.fillText("YATA",-10,74,133);
+  c.save(); c.translate(757,s===1?145:401); c.scale(s,1);
+  c.textAlign="center";
+  // 左右で読む向きを揃える。流線が支柱にかからないよう、右側だけ少し前へ寄せる。
+  if(!yataDrawMark(c,marks.number,s===1?-104:-72,-64,188,74)){
+   c.save(); c.scale(.94,.82);
+   const g=c.createLinearGradient(-80,0,80,8);
+   g.addColorStop(0,"#ff570a"); g.addColorStop(1,"#ffdb10");
+   c.fillStyle=g; c.font="italic 900 148px Arial,sans-serif"; c.fillText("61",0,20,146);
+   for(let i=0;i<3;i++) c.fillRect(-89+6*i,15-10*i,47,4);
+   c.restore();
+  }
+  if(!yataDrawMark(c,marks.wordmark,-52-20*s,15,104,31)){
+   c.scale(.94,.82); c.fillStyle="#ffbf14"; c.font="italic 900 51px Arial,sans-serif"; c.fillText("YATA",-10,74,133);
+  }
   c.restore();
   const y=s===1?143:399;
   c.fillStyle="white"; c.fillRect(603,y-15,47,30);
@@ -171,8 +219,10 @@ function yataNose(){
  const cv=document.createElement("canvas"); cv.width=cv.height=256;
  const c=cv.getContext("2d"); c.fillStyle="#121822"; c.fillRect(0,0,256,256);
  c.translate(128,128); c.rotate(Math.PI/2);
- const g=c.createLinearGradient(-46,0,46,0); g.addColorStop(0,"#f55b0c"); g.addColorStop(1,"#ffcf16");
- c.fillStyle=g; c.font="italic 900 86px Arial,sans-serif"; c.textAlign="center"; c.fillText("61",0,30);
+ if(!yataDrawMark(c,yataMarks().number,-52,-19,104,38)){
+  const g=c.createLinearGradient(-46,0,46,0); g.addColorStop(0,"#f55b0c"); g.addColorStop(1,"#ffcf16");
+  c.fillStyle=g; c.font="italic 900 86px Arial,sans-serif"; c.textAlign="center"; c.fillText("61",0,30);
+ }
  const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.anisotropy=4;
  t.repeat.set(2,2); t.offset.set(.5-(YATA_BARE.tip+.084)*2,.5-.9*2);
  return YATA_CACHE.nose=t;

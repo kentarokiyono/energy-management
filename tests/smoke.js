@@ -55,6 +55,18 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     shadow:copy.group.children.some(m=>m.material&&m.material.map===YATA_CACHE.contact&&Math.abs(m.position.y+(View.carDY||0)-.02)<1e-5)};
   });
   check("高画質の車番は外側だけ、封止材の再利用と車高補正後の接地影",Object.values(paint).every(Boolean),JSON.stringify(paint));
+  const mark=await p.evaluate(()=>{
+   // 公開テストでは架空の中抜き図形を使う。設定の有無で画像サイズや外側の画素が変わらないこと。
+   const cv=document.createElement("canvas"); cv.width=32; cv.height=16;
+   const c=cv.getContext("2d"), shape={box:[0,0,10,10],
+    layers:[["M0 0H10V10H0Z M3 3H7V7H3Z",[0,0,10,0,"#ff0000","#0000ff"]]]};
+   const draw=m=>yataDrawMark(c,m,2,2,10,10);
+   const fallback=!draw(null)&&!draw({...shape,layers:[...shape.layers,["M0 0H10V10Z","bad"]]});
+   const ok=draw(shape), px=(x,y)=>c.getImageData(x,y,1,1).data;
+   return {ok,fallback,hole:px(7,7)[3]===0,gradient:px(3,5)[0]>200&&px(10,5)[2]>200,
+    outside:px(1,5)[3]===0,restored:c.getTransform().isIdentity};
+  });
+  check("車両設定のマークと未設定時の代替表示",Object.values(mark).every(Boolean),JSON.stringify(mark));
   await shot(p,"gfx-high"); await p.context().close(); }
  // ---- 朝の打ち合わせ (7:00〜7:50): 場面・議題・走り方・ドライバー交代 ----
  { const p=await newPage(b,base);
