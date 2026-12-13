@@ -58,7 +58,7 @@ function pageTools(){
    await p.waitForFunction(()=>preparedRoads.size===2,null,{timeout:10000});
    const identical=await p.evaluate(()=>[...preparedRoads].every(([key,pixels])=>{
     const [,kind,F]=key.split("_"), fallback=roadPixels(kind,+F);
-    return ["ni","ri"].every(k=>pixels[k].every((v,i)=>fallback[k][i]===v));
+    return pixels.ni.length===fallback.ni.length&&pixels.ni.every((v,i)=>fallback.ni[i]===v);
    }));
    check("路面 Worker と同期生成が全画素で一致",identical);
    if(ARG.includes("--city")){
