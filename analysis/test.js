@@ -43,6 +43,16 @@ try{ const out=path.join(TMP,"pvg.json"); run("python3",[path.join("analysis","p
   check("実車データの取り込み: STL を置いて発電の倍率・パネルの面積を出す",fs.existsSync(path.join(priv,"models","body.stl"))&&Math.abs(g.set.arrayArea-5.9174)<1e-3&&g.set.cellEff===0.24,`面積 ${g.set.arrayArea} m²`); }
 catch(e){ check("外形 (Python)・実車データの取り込み",false,String(e.stderr||e.message).split("\n").slice(-3).join(" ")); }
 
+try{
+ const areas=JSON.parse(run("node",["analysis/public-area.js"]));
+ check("公開車の投影面積が格子を細かくしても安定",["frontal_m2","side_m2","top_m2"].every((key,i)=>{
+  const a=areas[0][key], b=areas[1][key];
+  return a>[.6,2,6][i]&&a<[1.1,4,9][i]&&Math.abs(a-b)<.01;
+ }));
+ run("node",["tests/coastdown.js"]);
+ check("惰行の係数推定と検証走行の独立性",true);
+}catch(e){ check("投影面積・惰行校正",false,e.message); }
+
 // ---- 効率の感度・傾向のコマンド (少ない本数) ----
 try{ const out=path.join(TMP,"es.json"); run("node",[path.join("analysis","eff-sens.js"),"--levels","0.9:1.1:0.1","--pols","4","--m1","8","--top","2","--m1b","8","--m2","24","--threads","2","--no-private","--out",out]); const r=JSON.parse(fs.readFileSync(out,"utf8")), L=r.levels;
   check("効率の感度: 3 段階が最後まで・完走率は効率が上がると下がらない",L.length===3&&L.every(x=>x.opt.rate>=0&&x.opt.rate<=1)&&L[2].opt.rate>=L[0].opt.rate,L.map(x=>`×${x.lv} ${(x.opt.rate*100).toFixed(0)} %`).join("・")); }
