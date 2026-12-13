@@ -377,3 +377,57 @@ console.log("PASS 高層階の実寸と窓割り・店舗部品の面削減・�
  assert.equal(vm.runInContext("_rngState",ctx),rng);
 }
 console.log("PASS 画質ごとの店先・材質の切替と配置用の乱数保持");
+
+{
+ // 旧版の実車設定を渡しても側面に社名を描かず、左右の塗装を共有する。
+ vm.runInContext(fs.readFileSync(require.resolve("../js/render/yata.js"),"utf8"),ctx);
+ ctx.document={createElement:()=>({getContext:()=>({
+  createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},fillRect(){}
+ })})};
+ const paint=vm.runInContext("yataSidePaint",ctx), body={L:5,wheels:[]};
+ const tex=paint({...body,get sideLabels(){ throw Error("legacy labels must be ignored"); }});
+ assert.equal(tex.image.height,256);
+ assert.equal(paint(body),tex);
+ delete ctx.document;
+}
+{
+ vm.runInContext(fs.readFileSync(require.resolve("../js/render/billboards.js"),"utf8"),ctx);
+ const ads=vm.runInContext("RoadAds",ctx);
+ ctx.TOTAL_KM=3000;
+ ads.mat=mat;
+ const street={at:(_,s,x)=>({x,y:0,z:-s,h:0}),roadClear:()=>true,
+  brNear:()=>false,pavedSite:()=>false,waterSite:()=>false,salt:()=>false,
+  csZone:()=>false,surfHit:()=>false,ovalHit:()=>false};
+ function signs(town,start=0,overrides={}){
+  const out=[], view={visOrigin:start,kmOfS:s=>(start+s)/1000,roadPoint:()=>({})};
+  for(let s0=-start;s0<45*800-start;s0+=200){
+   const ctx={view,bs:new BatchSet(),signs:[],s0,s1:s0+200};
+   ads.place({...street,...overrides},ctx,town);
+   assert.ok(ctx.signs.length<=1);
+   for(const m of ctx.signs){
+    assert.equal(m.material,mat);
+    const {s,index}=m.userData.roadAd;
+    assert.ok(s>=s0&&s<s0+200);
+    const uv=m.geometry.attributes.uv;
+    for(let i=0;i<4;i++) assert.equal(Math.floor(uv.getX(i)*8)+8*Math.floor((1-uv.getY(i))*512/85),index);
+    out.push([s+start,index]);
+   }
+  }
+  return out;
+ }
+ const rng=vm.runInContext("_rngState",ctx);
+ const town=signs(true);
+ assert.equal(town.length,45);
+ assert.deepEqual(signs(true,125),town);
+ assert.deepEqual(signs(false),town.filter(([,i])=>i%3===1).map(([s],i)=>[s,i+1]));
+ for(const hit of ["brNear","surfHit","csZone","waterSite"]) assert.equal(signs(true,0,{[hit]:()=>true}).length,0);
+ // 手前の街路樹や隣の道路標識で読めない区画には置かない。
+ const site={view:{kmOfS:()=>1,roadPoint:s=>({x:0,z:-s})},signs:[]};
+ ctx.Collide={test:(x,z)=>z>-98};
+ assert.equal(ads.trySite(street,site,true,0,100,1),false);
+ delete ctx.Collide;
+ site.signs.push({position:{x:8,z:-110}});
+ assert.equal(ads.trySite(street,site,true,0,100,1),false);
+ assert.equal(vm.runInContext("_rngState",ctx),rng);
+}
+console.log("PASS 旧設定でも側面は無地・広告45区画のUV・街と郊外の間隔・道路との干渉回避");

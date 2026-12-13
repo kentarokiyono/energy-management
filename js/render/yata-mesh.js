@@ -67,7 +67,6 @@ const YataMesh={
     (M.tip&&typeof yataTipOrange==="function"&&ny>0.2&&yataTipOrange(zN)?tip:rest).push(a,b,c); }
    const lower=mk({...g,idx:Uint32Array.from(rest)},paint);
    if(M.paintSide){
-    yataSideUV(lower.geometry);
     // 路面に向いた底面への回り込みを減らす。頂点色なので追加の描画やテクスチャは不要。
     const shade=new Uint8Array(g.nrm.length);
     for(let i=0;i<shade.length;i+=3){

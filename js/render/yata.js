@@ -59,13 +59,12 @@ function yataLaminate(){
  t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.needsUpdate=true;
  return YATA_CACHE.laminate=t;
 }
-/* 高画質の自車用。左右を上下に並べて、文字を左右とも正像にする。
-   UV の中央が底面。ハッチと胴体で同じ絵を共有し、上板には文字を貼らない。 */
+/* 左右とも前端からの距離と底面からの高さで同じ塗装を参照する。旧設定の企業名は描かない。 */
 function yataSidePaint(BD){
  const W=2048,H=256, front=BD.wheels.find(w=>w[1]<0);
- const key=JSON.stringify([BD.L,front,BD.hatches,BD.sideLabels]);
+ const key=JSON.stringify([BD.L,front,BD.hatches]);
  if(YATA_CACHE.sideKey===key) return YATA_CACHE.side;
- const cv=document.createElement("canvas"); cv.width=W; cv.height=H*2;
+ const cv=document.createElement("canvas"); cv.width=W; cv.height=H;
  const c=cv.getContext("2d"), im=c.createImageData(W,H), d=im.data;
  const col={O:[242,130,12],K:[19,22,26],W:[238,240,241]};
  for(let y=0;y<H;y++){
@@ -89,28 +88,8 @@ function yataSidePaint(BD){
    c.fillStyle="#303339"; c.fillRect(px-2,y-1,4,2);
   }
  }
- c.save(); c.translate(0,2*H); c.scale(1,-1); c.drawImage(cv,0,0,W,H,0,0,W,H); c.restore();
- // body.sideLabels は [前からの位置, 下からの位置, 幅上限, 文字の高さ, 6桁のRGB, 文字列]。位置と大きさは側面全体への比。
- if(Array.isArray(BD.sideLabels)) for(const label of BD.sideLabels){
-  if(!Array.isArray(label)) continue;
-  const [u,v,w,h,color,text]=label;
-  if(![u,v,w,h].every(n=>Number.isFinite(n)&&n>0&&n<=1)||typeof text!=="string"||!/^[0-9a-f]{6}$/i.test(color)) continue;
-  c.fillStyle="#"+color; c.textAlign="center"; c.textBaseline="middle";
-  c.font="900 "+Math.round(h*H)+"px Arial, sans-serif";
-  for(const s of [1,-1]){
-   c.save(); c.translate(W*u,H-s*H*v); c.scale(s,s);
-   c.fillText(text,0,0,W*w); c.restore();
-  }
- }
  const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.anisotropy=8;
  YATA_CACHE.sideKey=key; return YATA_CACHE.side=t;
-}
-function yataSideUV(geo){
- const {position,uv}=geo.attributes;
- // CAD の UV は次の組み立てでも使う。元データを変更しない。
- const a=uv.clone();
- for(let i=0;i<a.count;i++) a.setY(i,.5+(position.getX(i)<=0 ? .5 : -.5)*uv.getY(i));
- geo.setAttribute("uv",a);
 }
 /* 影の板は 1 枚のまま。胴体の幅・底面までの高さと、タイヤ直下の濃い陰を重ねる。 */
 function yataContact(BD,width,length,hullW,zBell){
@@ -330,7 +309,6 @@ const g2=new THREE.BufferGeometry();
 g2.setAttribute("position",new THREE.Float32BufferAttribute(b.v,3));
 g2.setAttribute("uv",new THREE.Float32BufferAttribute(b.uv,2));
 g2.setIndex(b.idx);g2.computeVertexNormals();
-if(side&&b.mat.map===side) yataSideUV(g2);
 const ms=new THREE.Mesh(g2,b.mat);ms.castShadow=true;grp.add(ms);};
 /* ==== ハル(閉じた立体。上面はハル上端で閉じる) ==== */
 {
