@@ -675,9 +675,14 @@ function makeLeafMaterial(kind){
 const SceneMats={
 _m:{},
 get(name){
- const key=(name==="brick"||name==="office"||name==="pavement")&&PHOTO.use()?name+"_photo":name;
  if(this._m[name]&&name.startsWith("road_")&&typeof GFX!=="undefined"&&this._m[name].mat.userData.gfx!==(GFX.key()!=="low"?"pbr":"low")) delete this._m[name];   // 画質を変えたら作り直す
- if(this._m[key]) return this._m[key];
+ if(this._m[name]) return this._m[name];
+ // 写真あり・なしの両方を保持し、画質切替のたびに材質を作り直さない。
+ let key=name;
+ if(name==="brick"||name==="office"||name==="pavement"){
+  key+=PHOTO.use()?"_photo":"_plain";
+  if(this._m[key]) return this._m[key];
+ }
  const L=(o)=>new THREE.MeshLambertMaterial(Object.assign({vertexColors:true},o));
  const DS=THREE.DoubleSide;
  let def;
