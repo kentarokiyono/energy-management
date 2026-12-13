@@ -1049,3 +1049,13 @@ body.xt-on #hud-brand{ display:none!important; }
 #mon .mm-tb th{ text-align:left; color:var(--dim); font-weight:500; border-bottom:1px solid var(--ln); padding:3px 4px; position:sticky; top:0; background:var(--pn); }
 #mon .mm-tb td{ padding:3px 4px; border-bottom:1px solid var(--ln); font-family:var(--fn); color:var(--tx2); white-space:nowrap; } #mon .mm-tb tr:first-child td{ color:var(--tx); }
 @media (max-width:700px){ #mon .mm{ grid-template-columns:1fr; } }
+
+/* 沿道の広告看板 */
+#road-ads-edit[hidden]{ display:none; }
+#road-ads-edit[open]{ flex:1 0 100%; min-width:0; }
+#road-ads-edit summary{ font-size:13px; cursor:pointer; padding:8px 0; }
+#road-ads-grid{ display:grid; gap:8px; grid-template-columns:repeat(auto-fill,minmax(118px,1fr)); max-height:40vh; overflow:auto; margin-top:8px; }
+#road-ads-grid button{ width:100%; cursor:pointer; padding:4px; font-size:12px; }
+#road-ads-grid canvas{ width:100%; display:block; }
+#road-ads-grid .custom{ border-color:var(--acc); }
+#road-ads-status{ color:var(--acc); }

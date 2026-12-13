@@ -693,3 +693,19 @@ I18N.pat([
 I18N.add({"本番の予報 (戦略の計画)":"Live forecast (strategy plan)","Open-Meteo から GFS・ECMWF の予報を取り、監視画面の戦略 (MPC) の計画に使います。取った予報はこの端末に保存し、通信が切れても最後の予報で計画します。使っている間は 3 時間ごとに取り直します。":"Fetches GFS and ECMWF forecasts from Open-Meteo for the monitor's strategy (MPC). The forecast is saved on this device, so planning continues with the last one if the connection drops. While in use it is refreshed every 3 hours.",
  "大会 1 日目":"Race day 1","予報を取る":"Fetch forecast","計画に使う":"Use for the plan","まだ取っていません":"Not fetched yet","予報を取っています…":"Fetching forecast…"});
 I18N.pat([[/^(.+?) に取得 \((.+?)、1 日目 (\d{4}-\d{2}-\d{2})\)$/,"Fetched $1 ($2, day 1 $3)"],[/^取れませんでした: (.+)$/,"Could not fetch: $1"]]);
+I18N.add({
+ "沿道の広告看板を表示":"Show roadside billboards",
+ "看板のロゴを入れ替える":"Change billboard logos",
+ "変更するロゴを押して、PNG・JPEG・WebPを選んでください。複数選ぶと、その枠から順に入れ替わります。変更はこのブラウザに保存され、次のレースから反映されます。":"Select a logo and choose a PNG, JPEG or WebP image. Multiple images replace consecutive logos starting here. Changes are saved in this browser and apply from the next race.",
+ "ロゴを読み込んでいます…":"Loading logos…",
+ "ロゴを読み込めませんでした。通信を確認して開き直してください。":"Could not load logos. Check your connection and reopen this section.",
+ "元に戻す":"Restore","元のロゴに戻しました":"Original logo restored",
+ "画像を読み込めませんでした。変更はありません。":"Could not read the image. Nothing changed.",
+ "画像を準備しています…":"Preparing images…",
+ "保存できませんでした。ブラウザの空き容量や設定を確認してください。":"Could not save. Check your browser storage and settings."
+});
+I18N.pat([
+ [/^看板 (\d+) のロゴを変更$/,"Change logo on billboard $1"],
+ [/^この枠からは最大(\d+)枚まで選べます。$/,"Choose up to $1 images from this position."],
+ [/^(\d+)枚のロゴを変更しました$/,"Logos changed: $1"]
+]);
