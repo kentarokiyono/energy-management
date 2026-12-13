@@ -102,3 +102,44 @@ assert.deepEqual(expanded.attributes.position.array,original);
 assert.deepEqual(expanded.index.array,g.index.array);
 assert.deepEqual(expanded.attributes.color.array,g.attributes.color.array);
 console.log("PASS 分割生成の位置・色・索引と近距離への移動");
+
+// 旧実装と同じ向き・実寸の UV。±Y 面だけ縦方向が奥行きになる。
+const {boxMetric,_tpl,tpl}=vm.runInContext("({boxMetric,_tpl,tpl})",ctx);
+for(const [w,h,d,u,v] of [[6,7,3,6,7],[9.8,3.6,.06,8,4],[13.75,15.2,19,2,2]]){
+ const ref=new THREE.BoxGeometry(w,h,d); ref.translate(0,h/2,0);
+ const uv=ref.attributes.uv, dims=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+ for(let i=0;i<uv.count;i++){
+  const [dx,dy]=dims[Math.floor(i/4)];
+  uv.setXY(i,uv.getX(i)*dx/u,uv.getY(i)*dy/v);
+ }
+ const got=boxMetric(w,h,d,u,v), want=_tpl(ref);
+ for(const attr of ["p","n","uv"]){
+  assert.equal(got[attr].length,want[attr].length);
+  assert.ok(got[attr].every((x,i)=>Math.abs(x-want[attr][i])<1e-5));
+ }
+}
+assert.equal(tpl("stripe").p.length,18);
+assert.ok(tpl("stripe").p.every((x,i)=>i%3!==1||x===.5));
+console.log("PASS 建物の頂点・法線・実寸 UV と白線の高さ");
+
+vm.runInContext(fs.readFileSync(require.resolve("../js/render/scenery.js"),"utf8"),ctx);
+const scenery=vm.runInContext("Scenery",ctx);
+const stripView={SEG:1,road:{builtS:5},roadPoint:s=>({x:0,y:0,z:-s,h:0}),maxCurv:()=>[0,0]};
+const cols=[-5,-1,2,5].map((off,i)=>({off,breakBefore:i===2}));
+const strip=scenery.ribbon(stripView,0,2,cols,mat,()=>({at:()=>({y:0,c:new THREE.Color()})})).geometry;
+assert.equal(strip.index.count,24);
+for(let i=0;i<strip.index.count;i+=3){
+ const xs=[0,1,2].map(k=>strip.attributes.position.getX(strip.index.getX(i+k)));
+ assert.ok(xs.every(x=>x<0)||xs.every(x=>x>0));
+}
+const block={grp:new THREE.Group(),surfaces:new Map()}, asphalt=new THREE.MeshLambertMaterial({vertexColors:true});
+for(const x of [0,10]) scenery.branchSurface(block,asphalt,[x,0,0,x+1,0,0,x,0,-1],[0,1,2],[0,0,1,0,0,1]);
+scenery.branchSurface(block,mat,[0,0,0,1,0,0,0,0,-1],[0,1,2]);
+scenery.finishSurfaces(block);
+assert.equal(block.grp.children.length,2);
+const merged=block.grp.children[0].geometry;
+assert.deepEqual([...merged.index.array],[0,1,2,3,4,5]);
+assert.equal(merged.attributes.uv.count,6);
+assert.equal(merged.attributes.color.count,6);
+assert.ok(block.grp.children.every(m=>m.receiveShadow));
+console.log("PASS 帯の間に面を張らず、分岐の頂点・材質・影を保持");

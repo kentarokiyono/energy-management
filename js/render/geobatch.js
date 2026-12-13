@@ -97,6 +97,8 @@ case "bodyPanel": { // 面取りした一般車の車体。底面を原点とし
  g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); break;
 }
 case "box": g=new THREE.BoxGeometry(1,1,1); g.translate(0,0.5,0); break;
+case "stripe": // 道路の白線。従来の箱の上面だけを残す
+ g=new THREE.PlaneGeometry(1,1); g.rotateX(-Math.PI/2); g.translate(0,.5,0); break;
 case "boxC": g=new THREE.BoxGeometry(1,1,1); break;
 case "plane": g=new THREE.PlaneGeometry(1,1); break;
 case "rock0": case "rock1": case "rock2": case "rock3": TPL[name]=_tpl(_rockGeo(+name[4]+1,0),false); return TPL[name];
@@ -163,12 +165,16 @@ return TPL[name];
 }
 /* メートル単位UVの箱 (ファサード/煉瓦テクスチャを実寸でタイル) 底面中心が原点 */
 function boxMetric(w,h,d,uScale=1,vScale=1){
-const g=new THREE.BoxGeometry(w,h,d); g.translate(0,h/2,0);
-const uv=g.attributes.uv;
-const dims=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
-for(let f=0;f<6;f++) for(let k=0;k<4;k++){ const i=f*4+k;
- uv.setXY(i, uv.getX(i)*dims[f][0]/uScale, uv.getY(i)*dims[f][1]/vScale); }
-return _tpl(g);
+// 単位箱と面の順序を共有。建物ごとの BoxGeometry・非索引化・法線再計算を省く。
+const t=tpl("box"), p=new Float32Array(t.p.length), uv=new Float32Array(t.uv.length);
+for(let i=0;i<p.length;i+=3){
+ p[i]=t.p[i]*w; p[i+1]=t.p[i+1]*h; p[i+2]=t.p[i+2]*d;
+}
+for(let i=0;i<uv.length;i+=2){ // ±X, ±Y, ±Z の順に各 12 頂点
+ uv[i]=t.uv[i]*(i<24?d:w)/uScale;
+ uv[i+1]=t.uv[i+1]*(i>=24&&i<48?d:h)/vScale;
+}
+return {p,n:t.n,uv,c:null};
 }
 const _gbM=new THREE.Matrix4(), _gbN=new THREE.Matrix3(), _gbQ=new THREE.Quaternion(), _gbE=new THREE.Euler(),
  _gbP=new THREE.Vector3(), _gbS=new THREE.Vector3(), _gbC=new THREE.Color();

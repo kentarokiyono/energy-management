@@ -5,7 +5,7 @@
     実機と比べられず、1 枚 1 秒近くかかるため。描画の重さは実機で画質設定ごとに測る。
  2) ルート全体: 同じページのまま 0〜3,000 km を 150 km おきに走り直し、各地点で数秒走らせてから
     JS のメモリ・GPU のジオメトリ/テクスチャ数・シーンの物体数を記録する。地点を進むほど増え続けるなら解放漏れ。
- 3) npm run test:perf -- --scene で、同じシード・画質「高」の本描画のみ比較 (影・ポスト処理を除く)。
+ 3) npm run test:perf -- --scene (市街地 3 地点は --scene --city) で、同じシード・画質「高」の本描画のみ比較 (影・ポスト処理を除く)。
  実行: npm run test:perf  (数分〜十数分) */
 const http=require("http"), fs=require("fs"), path=require("path");
 const {chromium}=require("playwright");
@@ -61,7 +61,20 @@ function pageTools(){
     return ["ni","ri"].every(k=>pixels[k].every((v,i)=>fallback[k][i]===v));
    }));
    check("路面 Worker と同期生成が全画素で一致",identical);
-   for(const km of [1,400]){
+   if(ARG.includes("--city")){
+    const low=await p.evaluate(()=>{
+     P.gfx="low";
+     const ok=!SceneMats.get("pavement").mat.map&&SceneMats.get("office").mat.map===officeTex()&&
+      SceneMats.get("brick").mat.map===brickTex();
+     P.gfx="high";
+     for(const k of ["pavement","office","brick"]) SceneMats.get(k);
+     return ok;
+    });
+    check("低画質は写真なしで表示",low);
+    await p.waitForFunction(()=>["pavement","office","brick"].every(k=>SceneMats.get(k).mat.map.version>=2),null,{timeout:10000});
+    check("高画質で歩道・外壁の写真を合成",true);
+   }
+   for(const km of ARG.includes("--city")?[1,2,4]:[1,400]){
     const stats=await p.evaluate(async k=>{
      window.requestAnimationFrame=()=>0;
      Rng.next=12345;

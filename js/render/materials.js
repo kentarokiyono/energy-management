@@ -111,6 +111,32 @@ for(let i=0;i<9000;i++){ const l=Math.random()<0.5?50+Math.random()*40:170+Math.
 TEX.detail=_tex(cv,false,8);
 return TEX.detail;
 }
+// 写真は読み込み時に一度だけ合成。通信失敗時は元の模様のまま、低画質は写真を要求しない。
+function cityMap(name,base){
+ if(!PHOTO.use()) return base;
+ if(TEX[name]) return TEX[name];
+ const N=512,[cv,c]=_cv(N,N), map=TEX[name]=_tex(cv);
+ if(base) c.drawImage(base.image,0,0,N,N);
+ else { c.fillStyle="white"; c.fillRect(0,0,N,N); }
+ const img=new Image();
+ img.onload=()=>{
+  c.save();
+  if(name==="concrete_panels"){
+   // officeTex の窓を除き、梁と柱だけにコンクリートの目地を焼き込む。
+   c.beginPath(); c.rect(0,0,N,N);
+   for(let fl=0;fl<2;fl++) for(let b=0;b<2;b++) c.rect(b*256+12,fl*256+60,232,188);
+   c.clip("evenodd"); c.globalAlpha=.65;
+  }else{
+   // 建物ごとの煉瓦色や歩道の頂点色を残す
+   c.fillStyle="white"; c.fillRect(0,0,N,N);
+   c.filter="grayscale(85%) brightness(177%) contrast(120%)";
+   c.globalAlpha=.72;
+  }
+  c.drawImage(img,0,0,N,N); c.restore(); map.needsUpdate=true;
+ };
+ img.src="assets/tex/"+name+".jpg?v=1";
+ return map;
+}
 function brickTex(){
 if(TEX.brick) return TEX.brick;
 const N=256,[cv,c]=_cv(N,N); // 2m×2m
@@ -651,6 +677,12 @@ _m:{},
 get(name){
  if(this._m[name]&&name.startsWith("road_")&&typeof GFX!=="undefined"&&this._m[name].mat.userData.gfx!==(GFX.key()!=="low"?"pbr":"low")) delete this._m[name];   // 画質を変えたら作り直す
  if(this._m[name]) return this._m[name];
+ // 写真あり・なしの両方を保持し、画質切替のたびに材質を作り直さない。
+ let key=name;
+ if(name==="brick"||name==="office"||name==="pavement"){
+  key+=PHOTO.use()?"_photo":"_plain";
+  if(this._m[key]) return this._m[key];
+ }
  const L=(o)=>new THREE.MeshLambertMaterial(Object.assign({vertexColors:true},o));
  const DS=THREE.DoubleSide;
  let def;
@@ -666,10 +698,11 @@ get(name){
  case "solid": case "solidB": def={mat:L(),cast:true}; break;
  case "retro": case "retroB": def={mat:addRetro(L(),9.0),cast:true}; break;   // ガイドポストの反射板 (retroB: 壊れる物)   // solidB: 壊れる物 (標識の柱・ガイドポスト)。タイルに分けない
  case "solidDS": def={mat:L({side:DS}),cast:true}; break;
- case "brick": def={mat:L({map:brickTex()}),cast:true}; break;
+ case "pavement": def={mat:L({map:cityMap("concrete_pavement",null)}),cast:false}; break;
+ case "brick": def={mat:L({map:cityMap("brick_wall_001",brickTex())}),cast:true}; break;
  case "corr": def={mat:L({map:corrTex(),side:DS}),cast:true}; break;
  case "tile": def={mat:L({map:tileTex(),side:DS}),cast:true}; break;
- case "office": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,map:officeTex(),roughness:0.35,metalness:0.35,envMapIntensity:0.9}),cast:true}; break;
+ case "office": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,map:cityMap("concrete_panels",officeTex()),roughness:0.35,metalness:0.35,envMapIntensity:0.9}),cast:true}; break;
  case "resi": def={mat:L({map:resiTex()}),cast:true}; break;
  case "shop": def={mat:L({map:shopTex()}),cast:true}; break;
  case "glass": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.12,metalness:0.6,envMapIntensity:1.0}),cast:false}; break;
@@ -684,7 +717,7 @@ get(name){
  case "road_rural_ov": case "road_urban_ov": { const m=makeRoadMaterial(name==="road_rural_ov"?"rural":"urban"); m.side=THREE.DoubleSide; m.polygonOffset=true; m.polygonOffsetFactor=-1; m.polygonOffsetUnits=-2; def={mat:m,cast:false}; break; }   // 本線の上に重ねる舗装 (脇道・交差点の面)
  default: def={mat:L(),cast:true};
  }
- this._m[name]=def; return def;
+ this._m[key]=def; return def;
 },
 eachRoad(fn){ for(const k of ["road_rural","road_urban","road_rural_ov","road_urban_ov"]) if(this._m[k]) fn(this._m[k].mat.userData.uniforms); },
 };
