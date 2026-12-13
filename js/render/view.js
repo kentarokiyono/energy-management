@@ -2,20 +2,30 @@ const _WHITE=new THREE.Color(1,1,1);
 "use strict";
 /* キャノピーの窓 (実車の写真から): 前から横の前寄り (長さの約 2/3 まで) の、高さの 61 % までが透明。屋根と後ろ寄りは黒。
  同じ形を 2 回描く (材質 0 = 窓、材質 1 = 黒)。描く点ごとに、キャノピーの外枠 (前が -z) の中の位置で窓か黒かを決め、合わない方を描かない (境目がなめらか) */
-function canopyMask(mat,bb,win){ const m=mat.clone(), lo=bb.min.clone(), hi=bb.max.clone();
+function canopyMask(mat,bb,win,seal=false){ const m=mat.clone(), lo=bb.min.clone(), hi=bb.max.clone();
  m.onBeforeCompile=(sh)=>{ sh.uniforms.uCanLo={value:lo}; sh.uniforms.uCanHi={value:hi};
   sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vCanP;").replace("#include <begin_vertex>","#include <begin_vertex>\nvCanP=position;");
   sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vCanP; uniform vec3 uCanLo; uniform vec3 uCanHi;").replace("void main() {",`void main() {
+   float sealDistance=0.0;
    { float zN=(vCanP.z-uCanLo.z)/max(uCanHi.z-uCanLo.z,1e-4), hN=(vCanP.y-uCanLo.y)/max(uCanHi.y-uCanLo.y,1e-4);
      float top= zN<0.5? 0.61 : 0.61*max(0.0,1.0-(zN-0.5)/0.22); bool w=hN<top;   // 窓: 高さ 61 % まで (下の縁まで透明)。目線 10 cm 下げで、屋根の黒が見える広さを前と同じに
-     if(w!=${win?"true":"false"}) discard; }`); };
- m.customProgramCacheKey=()=>"canwin"+(win?1:0)+(mat.type||""); m.userData.canopyMask=win; return m; }
+     sealDistance=(hN-top)*(uCanHi.y-uCanLo.y);
+     if(w!=${win?"true":"false"}) discard; }`);
+  // 外板の側だけに窓のゴムと細い縁を描く。運転席の視界、ガラスの開口は変えない。
+  if(seal) sh.fragmentShader=sh.fragmentShader.replace("#include <color_fragment>",`
+   #include <color_fragment>
+   float gasket=1.0-smoothstep(.010,.014,sealDistance);
+   float lip=1.0-smoothstep(.0005,.0025,abs(sealDistance-.010));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.010,.013,.016),gasket)+lip*vec3(.082,.09,.1);`)
+   .replace("#include <roughnessmap_fragment>","#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.76,gasket);");
+ };
+ m.customProgramCacheKey=()=>"canwin"+(seal?2:win?1:0)+(mat.type||""); m.userData.canopyMask=win; return m; }
 function canopyWindow(cm){ const g=cm&&cm.geometry; if(!g) return;
  g.computeBoundingBox(); const bb=g.boundingBox, n=g.index? g.index.count : g.attributes.position.count;
  g.clearGroups(); g.addGroup(0,n,0); g.addGroup(0,n,1);
  const M=Array.isArray(cm.material)? cm.material : [cm.material];
  const body=new THREE.MeshPhysicalMaterial({color:0x050607,roughness:.3,clearcoat:.7,clearcoatRoughness:.12,envMapIntensity:.35,side:THREE.DoubleSide});   // 黒い本体 (つや)
- cm.material=[canopyMask(M[0],bb,true),canopyMask(body,bb,false)];
+ cm.material=[canopyMask(M[0],bb,true),canopyMask(body,bb,false,GFX.key()==="high")];
  // 内側から (運転席視点): 窓はほぼ透明、黒い部分は見えない (写真と同じ視界)
  const smoke=new THREE.MeshBasicMaterial({color:0x0a0f16,transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide}), dark=new THREE.MeshBasicMaterial({color:0x07080a,side:THREE.DoubleSide});
  cm.userData.extMat=cm.material; cm.userData.inMat=[canopyMask(smoke,bb,true),canopyMask(dark,bb,false)]; }
@@ -149,7 +159,7 @@ f.position.set(x,0.40,z); body.add(f);
 if(P.shape==="wadai"){
 // YATA(61) — 車両諸元 (非公開ファイル) があれば実車の形
 const SB=VEH.active?VEH.spec.body:(typeof YATA_PUBLIC_BODY!=="undefined"?YATA_PUBLIC_BODY:null);   // 実車の値が無い端末は公開用の形 (2 cm 単位に丸めた値)
-const Y=buildYATA(SB); this.cockOpening=Y.opening; g.userData.yMesh=Y.mesh? Y : null; g.userData.hatches=Y.group.userData.hatches||null;   // メンテナンスハッチ
+const Y=buildYATA(SB,false,GFX.key()==="high"); this.cockOpening=Y.opening; g.userData.yMesh=Y.mesh? Y : null; g.userData.hatches=Y.group.userData.hatches||null;   // メンテナンスハッチ
 body.add(Y.group); g.userData.shell=Y.group;   // 外板 (衝突のへこみ・割れを付ける所)
 if(Y.canopy) canopyWindow(Y.canopy);
 g.userData.canopy=Y.canopy; g.userData.upperTilt=Y.tilt;
