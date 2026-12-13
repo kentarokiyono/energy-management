@@ -597,6 +597,12 @@ urban(ctx,kind){
    if(kind==="darwin_cbd"){ // 高層ビルは敷地の四隅も道路にかからないこと
     if([[-12,-12],[12,-12],[-12,12],[12,12]].some(([a,c])=>this.at(view,s+a,off+c).blockedFar)){ s+=lotW; continue; }
     const front=Math.abs(off)<40, r=rnd();   // 通り沿いは低い建物が中心、高層は奥に
+    // 歩道の外に十分な奥行きがある区画だけに駐車。建物や植生の乱数列は進めない。
+    if(front&&Math.abs(off)>27&&GFX.key()==="high"){
+     const key=vnoise(s*.14,sd*17);
+     if(key>.36) this.parkCar(ctx,s,sd,key,true);
+     if(key>.63) this.parkCar(ctx,s-3.15,sd,1-key,true);
+    }
     if(front? r<0.55 : r<0.3) PR.midrise(bs,q.x,y,q.z,q.face);
     else if(front&&r<0.72){ PR.shopStrip(bs,q.x,y,q.z,q.face,3+Math.floor(rnd()*2)); const t=this.at(view,s+lotW*0.5,off-sd*9); if(!t.blockedFar&&this.roadClear(view,t.x,t.z,s)) PR.palm(bs,t.x,t.y,t.z,0.85); }
     else PR.tower(bs,q.x,y,q.z,q.face,rnd()<0.55?"resi":"office"); }
@@ -677,6 +683,16 @@ dataBuildings(ctx){
   for(let a=-L/2;a<=L/2+0.01;a+=Math.min(CS,L/2)) for(let b=-W/2;b<=W/2+0.01;b+=Math.min(CS,W/2)){ const [px,pz]=P2(a,b); cells.add(Math.floor(px/CS)+","+Math.floor(pz/CS)); }   // 木・草を建物の中に置かない
  }
 },
+// 斜めの駐車枠の中央にそろえる。道路の両側で車体の向きを反転。
+parkCar(ctx,s,sd,key,city=false){
+ const {view,bs}=ctx, shift=(12.2-view.SHOULDER)*.46;
+ const bay=Math.round((s+shift)/3.15)*3.15-shift, off=sd*12.2;
+ if(bay<0||bay>=view.road.builtS||this.pavedSite(view,bay,off)||this.waterSite(view,bay,off)||this.brNear(view,bay,4,sd)) return;
+ const car=this.at(view,bay,off);
+ if(this.surfHit(ctx,car.x,car.z,2.8)) return;
+ const paint=city?[0xeeeae4,0x5e6c75,0xa5a5a5,0x792921,0xf4f3ed,0x354555][Math.floor(key*13)%6]:null;
+ PR.car(bs,car.x,car.y,car.z,car.face-sd*Math.atan(.46),key>.69,paint);
+},
 // 沿道の店舗。実際の脇道・合流・CS・橋と重なる区画は空け、従来の建物台帳と当たり判定を通す。
 mainStreet(ctx,style){
  const {view,bs,s0,s1}=ctx, opal=style==="opal";
@@ -690,13 +706,7 @@ mainStreet(ctx,style){
    if(!this.roadClear(view,q.x,q.z,s)) continue;
    const key=vnoise(s*.12,sd*23);
    PR.shopStrip(bs,q.x,q.y-.06,q.z,q.face,key>.26?3:2,style);
-   if(key>.32&&GFX.key()!=="low"){
-    // 車の中心を斜めの駐車枠の中央にそろえる。
-    const shift=(12.2-view.SHOULDER)*.46, bay=Math.round((s+shift)/3.15)*3.15-shift;
-    const car=this.at(view,bay,sd*12.2);
-    if(!this.surfHit(ctx,car.x,car.z,2.8)&&!this.pavedSite(view,bay,sd*12.2))
-     PR.car(bs,car.x,car.y,car.z,car.face-sd*Math.atan(.46),key>.69);
-   }
+   if(key>.32&&GFX.key()!=="low") this.parkCar(ctx,s,sd,key);
   }
   for(let s=Math.ceil(s0/28)*28;s<s1;s+=28){
    if(this.brNear(view,s,3,sd)||this.csZone(this.kmOfS(view,s),sd*10)) continue;

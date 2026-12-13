@@ -121,17 +121,10 @@ function cityMap(name,base){
  const img=new Image();
  img.onload=()=>{
   c.save();
-  if(name==="concrete_panels"){
-   // officeTex の窓を除き、梁と柱だけにコンクリートの目地を焼き込む。
-   c.beginPath(); c.rect(0,0,N,N);
-   for(let fl=0;fl<2;fl++) for(let b=0;b<2;b++) c.rect(b*256+12,fl*256+60,232,188);
-   c.clip("evenodd"); c.globalAlpha=.65;
-  }else{
-   // 建物ごとの煉瓦色や歩道の頂点色を残す
-   c.fillStyle="white"; c.fillRect(0,0,N,N);
-   c.filter="grayscale(85%) brightness(177%) contrast(120%)";
-   c.globalAlpha=.72;
-  }
+  // 建物ごとの塗装色や歩道の頂点色を残す。
+  c.fillStyle="white"; c.fillRect(0,0,N,N);
+  c.filter="grayscale(85%) brightness(177%) contrast(120%)";
+  c.globalAlpha=name==="concrete_panels" ? .36:.72;
   c.drawImage(img,0,0,N,N); c.restore(); map.needsUpdate=true;
  };
  img.src="assets/tex/"+name+".jpg?v=1";
@@ -211,10 +204,76 @@ for(let fl=0;fl<2;fl++){
 }
 TEX.resi=_tex(cv); return TEX.resi;
 }
+// 高層階は 1 枚を左右に分けて使う。ロード中・オフライン時は従来の 2 階分の模様を維持。
+function floorMap(residential){
+ if(!PHOTO.use()) return residential?resiTex():officeTex();
+ if(!TEX.offices){
+  // 2 面とも一度に焼き込み、デコードした原画像への参照は残さない。
+  const surfaces=[officeTex(),resiTex()].map(base=>{
+   const [cv,c]=_cv(512,512);
+   c.drawImage(base.image,0,0,512,512);
+   return _tex(cv);
+  });
+  [TEX.offices,TEX.apartments]=surfaces;
+  const img=new Image();
+  img.onload=()=>{
+   const w=img.width/2;
+   surfaces.forEach((map,i)=>{
+    map.image.getContext("2d").drawImage(img,i*w,0,w,img.height,0,0,512,512);
+    map.repeat.set(.5,.5);  // 読み込み後は 4 階分。実際の階高を変えない。
+    map.needsUpdate=true;
+   });
+  };
+  img.src="assets/tex/floors.jpg?v=1";
+ }
+ return residential?TEX.apartments:TEX.offices;
+}
+
+// 窓の反射。反射ベクトルを頂点で求め、画素ごとに視線の角度と空・道路の境目を補間する。
+// 近景だけ既存の壁面を向かい側のビルに見立てて参照する。反射用カメラや別の描画パスは使わない。
+function facadeMaterial(kind,map){
+ const mat=new THREE.MeshLambertMaterial({vertexColors:true,map});
+ if(!PHOTO.use()) return mat;
+ const shop=kind==="retail";
+ mat.customProgramCacheKey=()=>"facade_"+kind;
+ mat.onBeforeCompile=sh=>{
+  sh.vertexShader="varying vec4 vFacade;\n"+sh.vertexShader.replace("#include <project_vertex>",`#include <project_vertex>
+   vec3 fn=normalize(transformedNormal);
+   vFacade=vec4((vec4(reflect(mvPosition.xyz,fn),0.)*viewMatrix).xyz,-dot(mvPosition.xyz,fn));`);
+  sh.fragmentShader="varying vec4 vFacade;\n"+sh.fragmentShader.replace("#include <envmap_fragment>",`
+   float fd=max(.01,length(vFacade.xyz));
+   vec3 ray=vFacade.xyz/fd;
+   float edge=1.-clamp(vFacade.w/fd,0.,1.);
+   float pane=1.-smoothstep(.21,.59,dot(diffuseColor.rgb,vec3(.25,.65,.1)));
+   vec3 skyTint=mix(vec3(.13,.105,.08),vec3(.54,.69,.82),smoothstep(-.085,.22,ray.y));
+   ${shop?`
+    // 枠、腰板、看板を除く。ガラスにはひさしの暗い下面も映る。
+    vec2 cell=fract(vUv*4.);
+    pane*=smoothstep(.035,.08,cell.y)*(1.-smoothstep(.70,.735,cell.y));
+    skyTint*=1.-.78*smoothstep(.04,.31,ray.y+.25*cell.y);
+    outgoingLight*=1.+pane*.65;
+   `:`
+    // 引いた画面で同じ色の窓が整列しないよう部屋ごとに明るさを変える。
+    vec2 room=floor(vUv*4.);
+    float blind=fract(dot(room,vec2(.38197,.75488)));
+    outgoingLight*=1.+pane*(blind-.42)*.47;
+    if(fd<155.){
+     vec2 reflected=vec2(dot(ray.xz,vec2(.78,-.63)),ray.y)*1.35;
+     vec3 opposite=mapTexelToLinear(texture2D(map,reflected)).rgb;
+     skyTint=mix(skyTint,opposite,.45*(1.-smoothstep(65.,155.,fd))*(1.-smoothstep(.12,.52,ray.y)));
+    }
+   `}
+   float fresnel=.13+.5*edge*edge*edge;
+   vec3 ambient=vIndirectFront*.46;
+   outgoingLight=mix(outgoingLight,skyTint*ambient,pane*fresnel);
+   #include <envmap_fragment>`);
+ };
+ return mat;
+}
 /* 通りに面した店の窓と看板。1 枚にまとめ、地域ごとに違う列を使う。
    店名や実在の広告を複製せず、業種だけを表示。 */
 function retailTex(){
- const scale=GFX.key()==="high"?1:.5, key="retail"+scale;
+ const scale=GFX.key()==="high"?1:.5, key="retail"+GFX.key();
  if(TEX[key]) return TEX[key];
  const [cv,c]=_cv(1024*scale,512*scale);
  c.scale(scale,scale);
@@ -266,11 +325,31 @@ function retailTex(){
   c.fillStyle="#262a26";c.fillRect(5,50,246,3);
   c.fillStyle=colors[i];c.fillRect(0,0,256,32);
   c.fillStyle="#f5ebd1";c.fillRect(0,29,256,2);
-  c.font="bold 21px sans-serif"; c.textAlign="center";c.fillText(names[i],128,23,225);
+  c.font=["bold 19px serif","bold 19px sans-serif","bold italic 20px sans-serif","17px sans-serif"][i%4];
+  c.textAlign="center"; c.fillText(names[i],128,19,214);
   c.fillStyle="rgba(0,0,0,.38)"; c.fillRect(0,32,256,7);
   c.restore();
  }
- return TEX[key]=_tex(cv,true,4);
+ const map=TEX[key]=_tex(cv,true,4);
+ if(PHOTO.use()){
+  // 看板の下だけを差し替える。16 店分を同じマップに焼き、元画像は GPU に送らない。
+  const img=new Image();
+  img.onload=()=>{
+   const w=img.width/4,h=img.height/4;
+   c.imageSmoothingQuality="high";
+   for(let i=0;i<16;i++){
+    const col=i%4,row=Math.floor(i/4);
+    c.drawImage(img,col*w+2,row*h+3,w-4,h-6,col*256+4,row*128+32,248,94);
+    const g=c.createLinearGradient(0,row*128+32,0,row*128+126);
+    g.addColorStop(0,"rgba(10,14,17,.54)"); g.addColorStop(.28,"rgba(9,17,22,.07)");
+    g.addColorStop(.83,"rgba(4,11,18,0)"); g.addColorStop(1,"rgba(22,14,9,.25)");
+    c.fillStyle=g; c.fillRect(col*256+4,row*128+32,248,94);
+   }
+   map.needsUpdate=true;
+  };
+  img.src="assets/tex/retail.jpg?v=1";
+ }
+ return map;
 }
 /* 商店ファサード: 8m×4m (下2.7mがガラス、上は看板帯) */
 function shopTex(){
@@ -528,10 +607,20 @@ mat.onBeforeCompile=(sh)=>{
  #endif
  if(apron>0.){
   // 店先の舗装と駐車枠。車道・歩道・分岐の面は塗らない。
-  vec3 lot=vec3(.147,.14,.129)*(.68+.34*n3+.25*n4+.13*n2);
+  vec3 lot=vec3(.145,.137,.123)*(.74+.21*n3+.19*n4+.19*n2);
+  #ifdef GPHOTO
+  if(vCamD<80.){
+   // 古い舗装の細かい粒、継ぎ目、車の下に残る油染み。
+   float chips=texture2D(uGravel,q*.8).r;
+   float seams=abs(fract(vLot.y/7.5+.003*n4)-.5);
+   float drip=1.-smoothstep(.06,.28,length(vec2(fract((vLot.y+.46*vLot.x)/3.15)-.5,(vLot.x-4.)*.28)));
+   float wear=.87+.57*chips-.28*(1.-smoothstep(.001,.005,seams))-.36*drip*smoothstep(.36,.7,n3);
+   lot*=mix(wear,1.,smoothstep(20.,80.,vCamD));
+  }
+  #endif
   float bay=abs(fract((vLot.y+vLot.x*.46)/3.15)-.5);
   float stripe=(1.-smoothstep(.006,.025,bay))*step(1.,vLot.x)*step(vLot.x,6.);
-  lot+=stripe*.32*smoothstep(.31,.62,n2)*(1.-smoothstep(20.,78.,vCamD));
+  lot+=stripe*.26*smoothstep(.12,.5,n2)*(1.-smoothstep(20.,78.,vCamD));
   c=mix(c,lot,apron);
  }
  c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,0.80);   /* 赤土の鮮やかさを少し抑える (乾いた土は彩度が低い) */
@@ -846,8 +935,8 @@ get(name){
  if(this._m[name]) return this._m[name];
  // 写真あり・なしの両方を保持し、画質切替のたびに材質を作り直さない。
  let key=name;
- if(name==="retail"){ key+=GFX.key()==="high"?"_sharp":"_small"; if(this._m[key]) return this._m[key]; }
- if(name==="brick"||name==="office"||name==="pavement"){
+ if(name==="retail"){ key+="_"+GFX.key(); if(this._m[key]) return this._m[key]; }
+ if(["brick","office","resi","pavement","renderWall","storeBrick"].includes(name)){
   key+=PHOTO.use()?"_photo":"_plain";
   if(this._m[key]) return this._m[key];
  }
@@ -871,9 +960,14 @@ get(name){
  case "brick": def={mat:L({map:cityMap("brick_wall_001",brickTex())}),cast:true}; break;
  case "corr": def={mat:L({map:corrTex(),side:DS}),cast:true}; break;
  case "tile": def={mat:L({map:tileTex(),side:DS}),cast:true}; break;
- case "office": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,map:cityMap("concrete_panels",officeTex()),roughness:0.35,metalness:0.35,envMapIntensity:0.9}),cast:true}; break;
- case "resi": def={mat:L({map:resiTex()}),cast:true}; break;
- case "retail": def={mat:L({map:retailTex()}),cast:false}; break;
+ // 16 bit 深度でもガラスや看板の背後の壁が手前に出ないよう、店舗の躯体だけ奥へずらす。
+ case "renderWall": case "storeBrick": {
+  const map=name==="storeBrick"?cityMap("brick_wall_001",brickTex()):cityMap("concrete_panels",null);
+  def={mat:L({map,polygonOffset:true,polygonOffsetFactor:.5,polygonOffsetUnits:2}),cast:true};
+  break;
+ }
+ case "office": case "resi": def={mat:facadeMaterial(name,floorMap(name==="resi")),cast:true}; break;
+ case "retail": def={mat:facadeMaterial(name,retailTex()),cast:false}; break;
  case "shop": def={mat:L({map:shopTex()}),cast:true}; break;
  case "glass": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.12,metalness:0.6,envMapIntensity:1.0}),cast:false}; break;
  case "paint": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.3,metalness:0.45,envMapIntensity:1.1}),cast:true}; break;   // 車の塗装 (空が映る)
