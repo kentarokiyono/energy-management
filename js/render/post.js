@@ -60,9 +60,9 @@ const Post={
      float ci=coc(dist(uv)); float k=smoothstep(r-1.5,r+0.5,ci+0.5); s+=texture2D(tDiffuse,uv).rgb*k; w+=k; }
     gl_FragColor=vec4(s/w,col.a); }`},
  /* 仕上げ: 周辺減光 + 画面用の色への変換。最高画質ではさらに、速度のぶれ (画面の中心から外へ流れる)・レンズの色のにじみ・フィルムの粒・色の締まり */
- VIG:{uniforms:{tDiffuse:{value:null},uVig:{value:0.32},uBlur:{value:0},uFx:{value:0},uTime:{value:0},uSun:{value:new THREE.Vector2(-9,-9)},uSunK:{value:0},uAsp:{value:1.78},uSunC:{value:new THREE.Vector3(1,0.9,0.75)},uRay:{value:0},uGrade:{value:0}},
+ VIG:{uniforms:{tDiffuse:{value:null},tBloom:{value:null},uBloom:{value:0.14},uVig:{value:0.32},uBlur:{value:0},uFx:{value:0},uTime:{value:0},uSun:{value:new THREE.Vector2(-9,-9)},uSunK:{value:0},uAsp:{value:1.78},uSunC:{value:new THREE.Vector3(1,0.9,0.75)},uRay:{value:0},uGrade:{value:0}},
   vertexShader:"varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
-  fragmentShader:`uniform sampler2D tDiffuse; uniform float uVig; uniform float uBlur; uniform float uFx; uniform float uTime; varying vec2 vUv;
+  fragmentShader:`uniform sampler2D tDiffuse; uniform sampler2D tBloom; uniform float uBloom; uniform float uVig; uniform float uBlur; uniform float uFx; uniform float uTime; varying vec2 vUv;
    uniform vec2 uSun; uniform float uSunK; uniform float uAsp; uniform vec3 uSunC; uniform float uRay; uniform float uGrade;
    float h21(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
    float bri(vec2 uv){ if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) return 0.0; vec3 c=texture2D(tDiffuse,uv).rgb; return smoothstep(0.86,0.97,max(c.r,max(c.g,c.b))); }
@@ -97,6 +97,7 @@ const Post={
     if(uRay>0.001){ vec2 dir=uSun-vUv; float j=h21(vUv*531.0+uTime), sh=0.0;   /* 光の筋 (夕方など低い太陽が木の間から差す): 明るい所を太陽の方へたどって足す */
      for(int i=0;i<16;i++){ float t=(float(i)+j)/16.0; sh+=bri(vUv+dir*t*0.85)*(1.0-t*0.5); }
      col+=uSunC*uRay*sh/16.0*0.35*smoothstep(1.3,0.0,length(dir*vec2(uAsp,1.0))); }
+    col+=texture2D(tBloom,vUv).rgb*uBloom*(1.0-clamp(col,0.0,1.0));
     vec2 p=vUv-0.5; float v=1.0-uVig*smoothstep(0.25,0.85,length(p*vec2(1.25,1.0)));
     vec4 o=linearToOutputTexel(vec4(col*v,1.0));
     if(uFx>0.5){ float l=dot(o.rgb,vec3(0.299,0.587,0.114)); o.rgb=mix(vec3(l),o.rgb,1.08); o.rgb=mix(o.rgb,o.rgb*o.rgb*(3.0-2.0*o.rgb),0.22);   /* 少し鮮やかに・明暗を締める */
@@ -106,7 +107,45 @@ const Post={
      g=mix(g,g*g*(3.0-2.0*g),0.28*uGrade); float l2=dot(g,vec3(0.2126,0.7152,0.0722)); g=mix(vec3(l2),g,1.0+0.1*uGrade);
      o.rgb=g; }
     gl_FragColor=vec4(clamp(o.rgb,0.0,1.0),1.0); }`},
- want(){ return GFX.key()==="high"&&!/[?&]nopost\b/.test(location.search)&&typeof THREE.EffectComposer==="function"&&typeof THREE.UnrealBloomPass==="function"; },
+ /* 画面は RGBA8 なので 1 を超える輝度は残らない。白に近い光と色の濃い灯火を
+    1/4 幅・1/4 高さで抽出し、にじみだけを仕上げで加える。深度・MSAA は不要。 */
+ makeBloom(){
+  const rt=()=>new THREE.WebGLRenderTarget(1,1,{depthBuffer:false,stencilBuffer:false});
+  const bright=rt(), soft=rt();
+  const pass=body=>new THREE.ShaderPass({
+   uniforms:{tDiffuse:{value:null},stepUV:{value:new THREE.Vector2()}},
+   vertexShader:this.VIG.vertexShader,
+   fragmentShader:`uniform sampler2D tDiffuse; uniform vec2 stepUV; varying vec2 vUv;
+    vec3 sampleAt(float x,float y){ return texture2D(tDiffuse,vUv+stepUV*vec2(x,y)).rgb; }
+    ${body}`
+  });
+  // 2×2 の線形補間を 4 点。小さな反射が移動しても発光量が飛ばないよう、平均の前に抽出。
+  const extract=pass(`
+   vec3 light(vec3 c){
+    float peak=max(c.r,max(c.g,c.b)), l=dot(c,vec3(0.2126,0.7152,0.0722));
+    return c*smoothstep(0.74,0.98,0.75*peak+0.25*l);
+   }
+   void main(){
+    vec3 s=light(sampleAt(-1.,-1.))+light(sampleAt(1.,-1.))+light(sampleAt(-1.,1.))+light(sampleAt(1.,1.));
+    gl_FragColor=vec4(s*0.25,1.);
+   }`);
+  // 線形補間で 5×5 の二項フィルタ [1 4 6 4 1] を 9 点で求める。
+  const spread=pass(`
+   vec3 row(float y){ return (sampleAt(-1.2,y)+sampleAt(1.2,y))*5.+sampleAt(0.,y)*6.; }
+   void main(){ gl_FragColor=vec4(((row(-1.2)+row(1.2))*5.+row(0.)*6.)/256.,1.); }`);
+  return {
+   enabled:true, needsSwap:false, output:soft,
+   setSize(w,h){
+    const x=Math.max(1,Math.ceil(w/4)), y=Math.max(1,Math.ceil(h/4));
+    bright.setSize(x,y); soft.setSize(x,y);
+    extract.uniforms.stepUV.value.set(1/Math.max(1,w),1/Math.max(1,h));
+    spread.uniforms.stepUV.value.set(1/x,1/y);
+   },
+   render(r,write,read){ extract.render(r,bright,read); spread.render(r,soft,bright); },
+   dispose(){ bright.dispose(); soft.dispose(); extract.material.dispose(); spread.material.dispose(); }
+  };
+ },
+ want(){ return GFX.key()==="high"&&!/[?&]nopost\b/.test(location.search)&&typeof THREE.EffectComposer==="function"&&typeof THREE.ShaderPass==="function"; },
  build(r){
   const w=innerWidth, h=innerHeight, pr=r.getPixelRatio();
   let rt; const W=Math.floor(w*pr), H=Math.floor(h*pr);
@@ -115,8 +154,8 @@ const Post={
   const c=new THREE.EffectComposer(r,rt);
   this.rp=new THREE.RenderPass(new THREE.Scene(),new THREE.PerspectiveCamera()); c.addPass(this.rp);
   this.dofP=new THREE.ShaderPass(this.DOF); this.dofP.enabled=false; c.addPass(this.dofP);
-  this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(w,h),0.32,0.45,1.1); c.addPass(this.bloom);   // しきい値 1.1: 昼の空 (0.85〜1) がにじんで地平線が白く飛ばないように。太陽・灯火はにじむ
-  this.fin=new THREE.ShaderPass(this.VIG); c.addPass(this.fin);
+  this.bloom=this.makeBloom(); c.addPass(this.bloom);
+  this.fin=new THREE.ShaderPass(this.VIG); this.fin.uniforms.tBloom.value=this.bloom.output.texture; c.addPass(this.fin);
   this.comp=c; this.renderer=r; this.w=w; this.h=h; this.pr=pr;
  },
  /* 太陽の画面上の位置と、逆光の強さ (低い太陽ほど強く橙。曇り・かすみで弱く) */
@@ -139,7 +178,7 @@ const Post={
   r.setRenderTarget(rt); r.setClearColor(cc,ca); scene.overrideMaterial=ov; scene.background=bg; scene.fog=fog; r.shadowMap.autoUpdate=sm;
   const u=this.dofP.uniforms, fl=1/Math.tan(cam.fov*Math.PI/360);
   u.tDepth.value=this.dRT.texture; u.uNear.value=cam.near; u.uFar.value=cam.far; u.uFocus.value=this.dof.focus; u.uK.value=0.18*fl*(this.dof.k||1); u.uRes.value.set(w,h); u.uMax.value=Math.max(3,h/120); },
- dispose(){ if(!this.comp) return; this.comp.renderTarget1.dispose(); this.comp.renderTarget2.dispose(); if(this.bloom) this.bloom.dispose&&this.bloom.dispose(); this.comp=null; },
+ dispose(){ if(!this.comp) return; this.comp.renderTarget1.dispose(); this.comp.renderTarget2.dispose(); this.bloom.dispose(); this.fin.material.dispose(); this.dofP.material.dispose(); this.comp=null; },
  /* 描画: 高 = ポストプロセス、それ以外 = そのまま */
  render(r,scene,cam){
   if(!this.want()){ r.render(scene,cam); return; }
@@ -148,7 +187,7 @@ const Post={
   if(w!==this.w||h!==this.h||pr!==this.pr){ this.comp.setPixelRatio(pr); this.comp.setSize(w,h); this.w=w; this.h=h; this.pr=pr; }
   this.rp.scene=scene; this.rp.camera=cam;
   { const on=!!(this.dof&&this.dof.focus>0); this.dofP.enabled=on; this._df=(this._df||0)+1; if(on&&(this._df%2===0||!this.dRT)) this.depth(r,scene,cam,w,h); }   /* 深度は 2 コマに 1 回 */
-  { const U=GFX.ultra(), u=this.fin.uniforms; u.uBlur.value= U? this.blur||0 : 0; const DM=typeof Demo!=="undefined"&&Demo.on; u.uFx.value= U&&!DM?1:0; u.uGrade.value= DM? 1 : 0; u.uTime.value=(performance.now()/1000)%100; if(this.bloom) this.bloom.strength= U?0.42:0.32; this.sunUni(u,cam,w,h); }
+  { const U=GFX.ultra(), u=this.fin.uniforms; u.uBlur.value= U? this.blur||0 : 0; const DM=typeof Demo!=="undefined"&&Demo.on; u.uFx.value= U&&!DM?1:0; u.uGrade.value= DM? 1 : 0; u.uTime.value=(performance.now()/1000)%100; u.uBloom.value= U?0.18:0.14; this.sunUni(u,cam,w,h); }
   this.comp.render();
  },
 };

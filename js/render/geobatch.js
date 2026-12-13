@@ -341,4 +341,4 @@ class StreamBatch extends BatchSet{
   }
  }
 }
-StreamBatch.deferred=new Set(["mound","rock","boulder","leafc","bushc","veg","bark"]);
+StreamBatch.deferred=new Set(["mound","rock","boulder","leafc","bushc","palm","veg","bark"]);

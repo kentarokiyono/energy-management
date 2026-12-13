@@ -106,10 +106,15 @@ pandanus(bs,x,y,z,sc=1){
 palm(bs,x,y,z,sc=1){
  const H=rndr(7,13)*sc, lean=(rnd()-0.5)*0.18, ry=rnd()*6.28;
  bs.get("bark").add(tpl("cyl8"),M4(x,y,z,0.18*sc,H,0.18*sc,ry,lean,0),linCol(0x8a7c68,0.08));
- const tx=x+Math.sin(ry)*Math.sin(lean)*H, tz=z+Math.cos(ry)*Math.sin(lean)*H*-1, ty=y+H*Math.cos(lean);
- for(let i=0;i<11;i++){ const a=i/11*6.28+rnd()*0.3;
-  bs.get("veg").add(tpl("frond"),M4(tx,ty,tz,2.6*sc,2.2*sc,3.4*sc,a,-0.15-rnd()*0.4,0),linCol(0x48702c,0.12)); }
- bs.get("veg").add(tpl("ico0"),M4(tx,ty-0.2,tz,0.45*sc,0.5*sc,0.45*sc),linCol(0x6b5a35));
+ // 幹と同じ YXZ 回転で先端を求め、葉の付け根を幹から離さない。
+ const tx=x+Math.sin(ry)*Math.sin(lean)*H, tz=z+Math.cos(ry)*Math.sin(lean)*H, ty=y+H*Math.cos(lean);
+ const fine=GFX.key()==="high";
+ for(let i=0;i<11;i++){
+  const a=i/11*6.28+rnd()*.3, tilt=-.15-rnd()*.4;
+  // 葉ごとの仰角とねじれ。頂点数と乱数の消費数は画質間で共通。
+  const pitch=fine?tilt+.52*Math.sin(i*2.4+ry)-.09:tilt;
+  bs.get(fine?"palm":"veg").add(tpl("frond"),M4(tx,ty,tz,2.6*sc,2.2*sc,3.4*sc,a,pitch,fine ? .4*Math.cos(3*a) : 0),linCol(fine?0x738838:0x48702c,.12)); }
+ bs.get(fine?"bark":"veg").add(tpl("ico0"),M4(tx,ty-0.2,tz,0.45*sc,0.5*sc,0.45*sc),linCol(0x6b5a35));
 },
 termite(bs,x,y,z,sc=1){   // アリ塚 (大聖堂型)。画質「標準」以上は溝・こぶ・尖塔のある形に赤土の肌。乱数の使う回数は前と同じ
  const H=rndr(1.2,4.2)*sc, r=rndr(0.45,0.9)*sc, col=rnd()<0.6?0xa2552d:0x8d7d6a, real=PHOTO.use();

@@ -46,12 +46,31 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   await p.evaluate(()=>{ P.gfx="high"; P.mode="race"; startGame(); }); await p.waitForTimeout(4000);
   const g=await p.evaluate(()=>({post:!!Post.comp&&Post.want(),env:!!EnvLight.rt&&View.scene.environment===EnvLight.rt.texture,pbr:View.car.userData.upperTilt.children[0].children.some(m=>m.material&&m.material.isMeshPhysicalMaterial&&m.material.clearcoat>0.5)}));
   check("画質「高」: ブルーム・映り込み・塗装",g.post&&g.env&&g.pbr&&noErr(p).length===0,JSON.stringify(g)+" "+noErr(p).slice(0,2).join(" | "));
+  const light=await p.evaluate(()=>{
+   // 8 bit の白い点の周囲だけが発光すること。サイズ変更後は端数も覆う。
+   const r=View.renderer, old=r.getRenderTarget(), bloom=Post.makeBloom();
+   const data=new Uint8Array(32*32*4), tex=new THREE.DataTexture(data,32,32,THREE.RGBAFormat);
+   const pixel=new Uint8Array(4), read=x=>{ r.readRenderTargetPixels(bloom.output,x,4,1,1,pixel); return pixel[0]; };
+   try{
+    bloom.setSize(17,9);
+    const resize=bloom.output.width===5&&bloom.output.height===3;
+    bloom.setSize(32,32); data.fill(128); tex.needsUpdate=true; bloom.render(r,null,{texture:tex});
+    const dark=read(4);
+    for(let y=16;y<20;y++) data.fill(255,(32*y+16)*4,(32*y+20)*4);
+    tex.needsUpdate=true; bloom.render(r,null,{texture:tex});
+    const center=read(4), edge=read(5), far=read(0);
+    const sh=View.sunLight.shadow, offset=-sh.bias*(sh.camera.far-sh.camera.near);
+    return {resize,dark,center,edge,far,offset,ok:resize&&dark===0&&center>edge&&edge>0&&far===0&&offset>0&&offset<.05};
+   }finally{ r.setRenderTarget(old); tex.dispose(); bloom.dispose(); }
+  });
+  check("光のにじみ・縮小サイズ・車体の影のずれ",light.ok,JSON.stringify(light));
   const paint=await p.evaluate(()=>{
    const car=View.car.userData, cm=car.canopy, out=cm.userData.extMat;
    const roof=out[1].map, panel=car.upperTilt.children[0].children.find(m=>m.material&&m.material.clearcoatNormalMap);
    const copy=buildYATA(VEH.active?VEH.spec.body:YATA_PUBLIC_BODY,false,true);
    return {roof:!!roof&&roof===yataCanopyPaint(), glass:out[0].transparent&&!out[0].transmission,
     inside:!cm.userData.inMat[1].map, panel:!!panel&&panel.material.clearcoatNormalMap===yataLaminate(),
+    reflection:!!panel&&panel.material.customProgramCacheKey()==="yataDeckReflection",
     shadow:copy.group.children.some(m=>m.material&&m.material.map===YATA_CACHE.contact&&Math.abs(m.position.y+(View.carDY||0)-.02)<1e-5)};
   });
   check("高画質の車番は外側だけ、封止材の再利用と車高補正後の接地影",Object.values(paint).every(Boolean),JSON.stringify(paint));

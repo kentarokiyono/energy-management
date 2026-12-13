@@ -143,3 +143,20 @@ assert.equal(merged.attributes.uv.count,6);
 assert.equal(merged.attributes.color.count,6);
 assert.ok(block.grp.children.every(m=>m.receiveShadow));
 console.log("PASS 帯の間に面を張らず、分岐の頂点・材質・影を保持");
+
+// ヤシを精細化しても後続の景観の位置と三角形数を変えない。傾いた幹の先に葉が付く。
+{
+ const palm=key=>{
+  const b=new BatchSet(); ctx.GFX.key=()=>key; srand(612);
+  PR.palm(b,11,2,-17);
+  return {batch:b.b,rand:vm.runInContext("rnd()",ctx),vertices:Object.values(b.b).reduce((n,o)=>n+o.p.length,0)};
+ };
+ const low=palm("low"), high=palm("high");
+ assert.equal(low.rand,high.rand);
+ assert.equal(low.vertices,high.vertices);
+ assert.ok(!low.batch.palm&&high.batch.palm);
+ const trunk=low.batch.bark.p, leaves=high.batch.palm.p;
+ const tip=leaves.slice(0,3).map((x,i)=>(x+leaves[3+i])/2);
+ assert.ok(trunk.some((x,i)=>i%3===0&&Math.hypot(x-tip[0],trunk[i+1]-tip[1],trunk[i+2]-tip[2])<.001));
+ console.log("PASS ヤシの葉の付け根・画質間の乱数と頂点数");
+}

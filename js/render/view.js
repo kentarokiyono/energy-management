@@ -51,6 +51,13 @@ function disposeScene(sc,renderer){ if(!sc) return; const seen=new Set();
  tex(sc.environment); tex(sc.background); sc.environment=null;
  while(sc.children.length) sc.remove(sc.children[0]);
  if(renderer&&renderer.renderLists) renderer.renderLists.dispose(); }
+// 影の奥行きは正規化される。1,800 m の範囲で -0.0006 は 1.08 m もずれ、低い車体が浮く。
+function setNearShadowBias(shadow){
+ const cam=shadow.camera;
+ const texel=(cam.right-cam.left)/shadow.mapSize.x;
+ shadow.bias=-0.4*texel/(cam.far-cam.near);
+ shadow.normalBias=0.55*texel;
+}
 const View={
 scene:null,camera:null,renderer:null,car:null,carBody:null,canopyMesh:null,
 sun:null,sunLight:null,hemiLight:null,ground:null,
@@ -83,7 +90,7 @@ this.renderer.shadowMap.enabled=true; Perf.reset(); SceneBudget.clear();
 this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 { const sz=GFX.cur().shadow||1024; this.sunLight.castShadow=GFX.cur().shadow>0; this.sunLight.shadow.mapSize.set(sz,sz); if(this.sunLight.shadow.map){ this.sunLight.shadow.map.dispose(); this.sunLight.shadow.map=null; } }
 { const e=GFX.ultra()?70:45; Object.assign(this.sunLight.shadow.camera,{left:-e,right:e,top:e,bottom:-e,near:800,far:2600}); this.sunLight.shadow.camera.updateProjectionMatrix(); }
-this.sunLight.shadow.bias=-0.0006; this.sunLight.shadow.normalBias=0.02;
+setNearShadowBias(this.sunLight.shadow);
 this.scene.add(this.sunLight.target);
 // 遠くの影 (粗い 2 枚目): 強さ 0 の平行光源で影だけ作る。地面・景色 (Lambert) で近くの影の外側に使う (getShadowMask の差し替えは materials.js)。
 // 重いので 12 フレームに 1 回だけ作り直す (前方へずらして範囲を取る)
@@ -174,6 +181,7 @@ const SB=VEH.active?VEH.spec.body:(typeof YATA_PUBLIC_BODY!=="undefined"?YATA_PU
 const Y=buildYATA(SB,false,GFX.key()==="high"); this.cockOpening=Y.opening; g.userData.yMesh=Y.mesh? Y : null; g.userData.hatches=Y.group.userData.hatches||null;   // メンテナンスハッチ
 body.add(Y.group); g.userData.shell=Y.group;   // 外板 (衝突のへこみ・割れを付ける所)
 if(Y.canopy) canopyWindow(Y.canopy,Y.marked);
+if(Y.marked&&Y.canopy) yataDeckReflection(Y.tilt.children[0],Y.canopy);
 g.userData.canopy=Y.canopy; g.userData.upperTilt=Y.tilt;
 // 車輪 (諸元にある場合): [x, z(車体中心基準, 前方 -), 半径, 幅]
 if(SB&&SB.wheels){ g.userData.wheels=[];
