@@ -79,7 +79,6 @@ this.scene=new THREE.Scene();
 this.scene.background=null;
 setupRenderQuality(this.renderer,this.scene); EnvLight.reset();
 this.skyDome=makeSkyDome(GFX.cur().far*0.95); this.skyDome.frustumCulled=false; this.scene.add(this.skyDome);
-this.farRidge=makeFarRidge(GFX.cur().far*0.9); this.scene.add(this.farRidge);
 if(typeof Atmos!=="undefined"){ Atmos.build(this); Spray.reset(); WetTrk.dispose(); CarWet.reset(); Steam.dispose(); WetRefl.dispose(); }   // 物理の空・雲・雲の影・しぶき (js/render/atmos.js)
 this.camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,GFX.cur().far);
 this.hemiLight=new THREE.HemisphereLight(0xbfe6ff,0x8a5a33,0.9);
@@ -1290,10 +1289,12 @@ const flatZone=!flatTown&&P.mode==="race"&&[-0.25,0,0.25,0.5,0.75].some(d=>Route
 let gY=(pHere.y-(pHere.bh||0))-this.gDrop;
 if(this.gDrop<5){ for(let d=-200;d<=800;d+=25){ const q=this.roadPoint(clamp(this.s+d,0,this.road.builtS-this.SEG)); if(Number.isFinite(q.y)) gY=Math.min(gY,q.y-this.gDrop); } }
 this.ground.position.set(pHere.x,gY,pHere.z);
-const alt=es.sunAlt||0, az=(es.sunAz||0);
+// 発電モデルは日没後の高度を 0 に丸める。描画だけは薄明と夜を区別する。
+const profile=profileAt(es.km);
+const alt=es.sunAlt||Math.min(0,Phys.sunPos(profile.lat,profile.lon,es.dayOfYear,es.hour).alt), az=es.sunAz||0;
 // 太陽の向き: 画面の道の向き (pHere.h) と実際の道の方位 (bearing) のずれ を足して画面の方位にする。
 // 町 (実際の道の形) とそれ以外 (作った道) でずれが変わるので、急に回らないよう走った距離に応じてゆっくり合わせる
-const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a)), geoB=profileAt(es.km).bearing, dOff=wrapA((Number.isFinite(pHere.h)?pHere.h:geoB)-geoB);
+const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a)), geoB=profile.bearing, dOff=wrapA((Number.isFinite(pHere.h)?pHere.h:geoB)-geoB);
 if(this.sunOff==null||!Number.isFinite(this.sunOff)||Math.abs(es.km-this.sunKm)>5) this.sunOff=dOff;
 else this.sunOff=wrapA(this.sunOff+wrapA(dOff-this.sunOff)*clamp(Math.abs(es.km-this.sunKm)/8,0,1));
 this.sunKm=es.km;
@@ -1318,7 +1319,7 @@ const nigTop=new THREE.Color(0x040914),nigHor=new THREE.Color(0x0a1226);
 const t1=clamp((alt+0.1)/0.13,0,1),t2=clamp((alt-0.02)/0.2,0,1);   /* 夜 → 薄明 (太陽が地平線の下 6° から) → 昼 (太陽が約 12° で昼の空) */
 const hor=nigHor.clone().lerp(setHor,t1).lerp(dayHor,t2);
 const top=nigTop.clone().lerp(setTop,t1).lerp(dayTop,t2);
-if(typeof Atmos!=="undefined") Atmos.frame(this,es,dtR,top,hor);   // 昼の空の色を物理モデルの空に合わせる
+if(typeof Atmos!=="undefined") Atmos.frame(this,es,dtR,top,hor,alt);   // 昼の空の色を物理モデルの空に合わせる
 if(WX>0){hor.lerp(new THREE.Color(0x8a94a0),0.5*WX);top.lerp(new THREE.Color(0x5c6672),0.5*WX);}
 if(this.scene.fog)this.scene.fog.color.copy(hor).convertSRGBToLinear();
 if(this.skyDome){
@@ -1331,9 +1332,6 @@ u.uNight.value=clamp(1-(alt+0.1)/0.1,0,1);   /* 星は太陽が沈んでから *
 u.uTime.value=performance.now()/1000;
 this.skyDome.position.copy(this.camera.position);
 }
-if(this.farRidge){ const b=biomeAt(es.km), fu=this.farRidge.material.uniforms; this.farRidge.position.set(this.camera.position.x,pHere.y-(pHere.bh||0),this.camera.position.z);
- fu.uHill.value=lerp(fu.uHill.value,P.mode==="race"&&!b.urban? clamp((b.hill-0.5)/2.5,0,1) : 0,0.02); fu.uShift.value=es.km*0.004;
- fu.uHaze.value.copy(hor); fu.uCol.value.setHex(b.soil).multiplyScalar(0.55*clamp(0.25+dayK,0,1)); }
 this.hemiLight.intensity=clamp(0.14+0.66*dayK+0.12*t1,0.12,0.8)*(1-0.4*WX);
 { const sp=this.car.userData.headSpot; if(sp){ const amb=dayK*(1-0.65*WX), dk=clamp((0.45-amb)/0.4,0,1);   // 暗さ: 夜は 1、ひどい荒天で少し
   sp.intensity= this.car.userData.headLit? 3*dk : 0;

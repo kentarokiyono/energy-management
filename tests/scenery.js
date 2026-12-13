@@ -196,3 +196,73 @@ for(const [kind,near,far] of [["woodland",1169337907,424962143],["redgum",844818
 assert.equal(tpl("twig").p.length,27);
 assert.equal(tpl("leafpair").p.buffer,tpl("leafcard").p.buffer);
 console.log("PASS ユーカリの枝の接続・景観の乱数・葉の形の共有");
+
+// 二重の稜線は 1 メッシュ。方角が変わっても位置バッファを送り直さない。
+const horizon=vm.runInContext("Horizon",ctx);
+for(const [key,far,max] of [["low",1400,768],["mid",2200,1280],["high",3000,2048]]){
+ ctx.GFX.key=()=>key;
+ const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(70,1,.1,far);
+ scene.fog=new THREE.Fog(0xabcdef,300,far);
+ let heading=0;
+ const view={scene,camera:cam,sun:new THREE.Object3D(),car:new THREE.Object3D(),sunOff:.15,
+  sunLight:new THREE.DirectionalLight(),roadPoint:()=>({y:3,h:heading})};
+ view.sun.position.set(3,5,1);
+ horizon.build(scene);
+ assert.equal(scene.children.length,1);
+ const {geometry:g,material:m}=horizon.mesh, {position,slope}=g.attributes;
+ assert.ok(g.index.count/3<=max&&m.transparent&&!m.depthWrite);
+ for(const i of g.index.array) assert.ok(i<position.count);
+ for(const km of [1,190,1480,1590,2150,2760]){
+  horizon.update(view,{km});
+  assert.ok(slope.array.every(Number.isFinite));
+  for(let i=0;i<position.count;i++) assert.ok(new THREE.Vector3().fromBufferAttribute(position,i).length()*horizon.mesh.scale.x<far);
+  const version=position.version, rot=horizon.mesh.rotation.y;
+  heading+=.6;
+  horizon.update(view,{km:km+.1});
+  assert.equal(position.version,version);
+  assert.equal(rot,horizon.mesh.rotation.y);
+ }
+ ctx.Rain={I:.9};
+ horizon.update(view,{km:1480});
+ assert.equal(horizon.mesh.visible,false);
+ delete ctx.Rain;
+ horizon.update(view,{km:1480});
+ assert.equal(horizon.mesh.visible,true);
+}
+console.log("PASS 山並みの描画距離・画質別の面数・カーブでの方角と頂点の再利用");
+
+vm.runInContext(fs.readFileSync(require.resolve("../js/render/atmos.js"),"utf8"),ctx);
+const atmosphere=vm.runInContext("Atmos",ctx);
+ctx.GFX.cur=()=>({far:3000}); ctx.GFX.ultra=()=>false;
+const skyView={scene:new THREE.Scene(),camera,sun:new THREE.Object3D(),car:new THREE.Object3D(),
+ sunLight:new THREE.DirectionalLight(),hemiLight:new THREE.HemisphereLight()};
+skyView.sun.position.set(2,3,4);
+atmosphere.build(skyView);
+const noise=atmosphere.su.uNoise.value;
+assert.equal(noise,atmosphere.cu.uNoise.value);
+assert.ok(noise.generateMipmaps&&noise.image.data.byteLength<=256*256*4);
+assert.ok(atmosphere.sky.geometry.index.count+atmosphere.clouds.geometry.index.count<=3*1100);
+vm.runInContext(fs.readFileSync(require.resolve("../js/data/hosek-rgb.js"),"utf8"),ctx);
+ctx.SceneMats.eachRoad=()=>{};
+ctx.SceneMats.get=()=>null;
+const skyFrame=alt=>atmosphere.frame(skyView,{},1/60,new THREE.Color(),new THREE.Color(),alt);
+skyFrame();   // テストコースは固定の太陽方向
+assert.equal(atmosphere.dayA,1);
+atmosphere.post(skyView,{},0);
+assert.ok(atmosphere.sky.visible&&!atmosphere.clouds.visible);
+atmosphere.kS=.3;
+atmosphere.post(skyView,{},0);
+assert.ok(atmosphere.clouds.visible);
+skyFrame(-.04);
+assert.ok(atmosphere.dayA>0&&atmosphere.dayA<1);
+skyFrame(-.25);
+assert.equal(atmosphere.sky.visible,false);
+console.log("PASS 晴天時の積雲省略・雲量変化・薄明と夜・テストコースの空");
+atmosphere.setCut(1);
+assert.equal(noise,atmosphere.su.uNoise.value);
+atmosphere.dispose();
+ctx.GFX.key=()=>"low";
+atmosphere.build(skyView);
+assert.equal(atmosphere.sky,null);
+assert.equal(atmosphere.clouds,null);
+console.log("PASS 空と雲の面数・画質切替時の画像共有・低画質での省略");

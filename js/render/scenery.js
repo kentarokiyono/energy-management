@@ -1388,19 +1388,51 @@ sites(ctx){
 };
 /* ============ 遠景の山並み (MacDonnell / Flinders / ブレイクアウェイ) ============ */
 const Horizon={
-mesh:null, N:192, R:1750, lastKm:-1e9, lastH:0,
+mesh:null, lastKm:-1e9,
 build(scene){
- const N=this.N, pos=new Float32Array((N+1)*2*3), col=new Float32Array((N+1)*2*3), idx=[];
- for(let i=0;i<N;i++){ const a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); }
- const g=new THREE.BufferGeometry();
- g.setAttribute("position",new THREE.BufferAttribute(pos,3));
- g.setAttribute("color",new THREE.BufferAttribute(col,3));
+ // 奥と手前を同じメッシュで描く。低画質では従来の 2 本の帯と同じ面数。
+ const N=this.N=GFX.key()==="low"?192:GFX.key()==="mid"?320:512;
+ const count=N*4, idx=[], g=new THREE.BufferGeometry();
+ for(let i=0;i<2*N;i++){
+  const a=i*2, b=(i+1)%N===0?a-2*(N-1):a+2;
+  idx.push(a,a+1,b,a+1,b+1,b);
+ }
+ g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(count*3),3));
+ g.setAttribute("slope",new THREE.BufferAttribute(new Float32Array(count*3),3));
  g.setIndex(idx);
- const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,fog:false,side:THREE.DoubleSide,depthWrite:true}));
- m.frustumCulled=false; m.renderOrder=-1;
- this.mesh=m; scene.add(m); this.lastKm=-1e9;
+ this.heights=new Float32Array(N);
+ // 雲より後に奥→手前の順に描く。遠方の深度精度が低い端末でも空が稜線を切り抜かない。
+ const detail=typeof Atmos!=="undefined"&&Atmos.on&&Atmos.noise;
+ const mat=new THREE.ShaderMaterial({side:THREE.BackSide,transparent:true,depthWrite:false,defines:{ROCK_DETAIL:detail?1:0},
+  uniforms:{uGrain:{value:detail||null},uFog:{value:new THREE.Color()},uRock:{value:new THREE.Color()},uSun:{value:new THREE.Vector3()},
+   uLight:{value:new THREE.Color()},uMist:{value:0}},
+  vertexShader:`attribute vec3 slope; uniform vec3 uSun; varying vec4 vLand; varying vec3 vPos;
+   void main(){
+    vec3 d=normalize(mat3(modelMatrix)*vec3(position.x,0.,position.z));
+    vec3 n=normalize(-d*.57+vec3(0.,.65,0.)+vec3(d.z,0.,-d.x)*slope.x);
+    vPos=position; vLand=vec4(max(dot(n,uSun),0.),slope.yz,max(dot(d,uSun),0.));
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`uniform sampler2D uGrain; uniform vec3 uFog,uRock,uLight; uniform float uMist; varying vec4 vLand; varying vec3 vPos;
+   void main(){
+    float relief=smoothstep(.14,.94,vLand.y);
+    float air=mix(.73,.35,relief)+vLand.z*.21;
+    air=mix(air,.98,max(uMist,.38*pow(vLand.w,6.)));
+    float light=vLand.x;
+    #if ROCK_DETAIL
+     vec2 q=vPos.xz*11.+vPos.y*vec2(3.,-4.);
+     vec2 stone=texture2D(uGrain,q).rg;
+     float strata=texture2D(uGrain,q*.52+vec2(0.,vPos.y*54.+stone.r*.3)).r;
+     light=clamp(light+(.62*(stone.r-.5)+.5*(strata-.5))*relief,0.,1.);
+    #endif
+    vec3 rock=uRock*(.26*smoothstep(0.,.14,uLight.r)+uLight*(.14+1.12*light));
+    gl_FragColor=vec4(mix(rock,uFog,air),1.-smoothstep(.55,.85,uMist));
+   }`});
+ this.mesh=new THREE.Mesh(g,mat);
+ this.mesh.frustumCulled=false; this.mesh.renderOrder=-1;
+ scene.add(this.mesh); this.lastKm=-1e9;
 },
-profile(km,rel){ // rel: 道路前方を0とした相対方位(右=+)
+profile(km,rel){ // rel: 南を0とした相対方位(右=+)
  let h=6+5*vnoise(rel*3+km*0.002,1.3)+4*vnoise(rel*11,km*0.01);
  const side=(r,c,w)=>Math.exp(-Math.pow((((r-c+Math.PI*3)%(Math.PI*2))-Math.PI)/w,2));
  const bump=(c,w,k)=>Math.max(0,1-Math.abs(km-c)/w)*k;
@@ -1419,30 +1451,45 @@ profile(km,rel){ // rel: 道路前方を0とした相対方位(右=+)
  h+=bump(1590,60,1)*(45+35*vnoise(rel*7,8.8))*Math.abs(Math.sin(rel));
  return h;
 },
+// 形は地理上の方角に固定し、進路変更で山が回らないようにする。
+shape(km,hill){
+ const {N,heights,mesh}=this, {position,slope}=mesh.geometry.attributes;
+ const step=2*Math.PI/N;
+ for(let layer=0;layer<2;layer++){
+  const radius=layer ? .74 : .86;
+  for(let i=0;i<N;i++){
+   const a=i*step, x=Math.sin(a), z=-Math.cos(a), t=km*.003+layer*17;
+   const rel=Math.atan2(x,-z);
+   const range=this.profile(km,rel);
+   const folds=vnoise(x*13+t,z*13)*.56+vnoise(x*34,z*34+t)*.30+vnoise(x*82+t,z*82)*.14;
+   const hills=Math.max(0,hill-.5)*32*Math.max(0,vnoise(4*x+t,4*z)-.24);
+   heights[i]=(range*(layer ? .17+.96*folds : .78+.64*folds)+hills)/1750;
+  }
+  for(let i=0;i<N;i++){
+   const a=i*step, x=Math.sin(a)*radius, z=-Math.cos(a)*radius, j=(layer*N+i)*2;
+   const tilt=(heights[(i+1)%N]-heights[(i+N-1)%N])/(2*step);
+   position.setXYZ(j,x,-.025,z); position.setXYZ(j+1,x,heights[i]*radius,z);
+   slope.setXYZ(j,tilt*.18,0,1-layer); slope.setXYZ(j+1,tilt,1,1-layer);
+  }
+ }
+ position.needsUpdate=slope.needsUpdate=true;
+ this.lastKm=km;
+},
 update(view,es){
  if(!this.mesh) return;
- const cam=view.camera.position, p=view.roadPoint(view.s);
- this.mesh.position.set(cam.x,p.y-30,cam.z);
- const km=es.km;
- if(Math.abs(km-this.lastKm)>0.5 || Math.abs(p.h-this.lastH)>0.02){
-  this.lastKm=km; this.lastH=p.h;
-  const pos=this.mesh.geometry.attributes.position.array;
-  for(let i=0;i<=this.N;i++){
-   const a=i/this.N*Math.PI*2;
-   const x=Math.sin(a)*this.R, z=-Math.cos(a)*this.R;
-   const rel=a-p.h;
-   const h=this.profile(km,rel);
-   pos.set([x,-5,z, x,h+30,z],i*6);
-  }
-  this.mesh.geometry.attributes.position.needsUpdate=true;
- }
- // 色: 地平線色に大気遠近でなじませる
- const fogC=view.scene.fog?view.scene.fog.color:new THREE.Color(0.7,0.8,0.9);
- const bio=biomeAt(km);
- const rock=new THREE.Color(bio.id==="alice"||bio.id==="south_nt"?0x7a4a3a:bio.id==="pt_augusta"||bio.id==="farm"?0x5f6670:0x6a5a4c).convertSRGBToLinear();
- const top=rock.clone().lerp(fogC,0.4), bot=rock.clone().lerp(fogC,0.75);
- const col=this.mesh.geometry.attributes.color.array;
- for(let i=0;i<=this.N;i++){ col.set([bot.r,bot.g,bot.b, top.r,top.g,top.b],i*6); }
- this.mesh.geometry.attributes.color.needsUpdate=true;
+ const m=this.mesh, cam=view.camera, km=es.km, bio=biomeAt(km);
+ m.position.set(cam.position.x,view.roadPoint(view.s).y,cam.position.z);
+ m.rotation.y=-Math.PI-(view.sunOff||0);
+ m.scale.setScalar(cam.far);
+ if(Math.abs(km-this.lastKm)>.5) this.shape(km,bio.hill);
+ // 毎コマ頂点色を書き換えず、日射と霧の色だけを渡す。
+ const u=m.material.uniforms;
+ if(view.scene.fog) u.uFog.value.copy(view.scene.fog.color);
+ u.uRock.value.setHex(bio.id==="pt_augusta"||bio.id==="farm"?0x626971:bio.soil).convertSRGBToLinear();
+ u.uSun.value.copy(view.sun.position).sub(view.car.position).normalize();
+ u.uLight.value.copy(view.sunLight.color).multiplyScalar(view.sunLight.intensity);
+ // 強い雨では視程外の山を消す。暗い雨雲の下に明るい帯を残さない。
+ u.uMist.value=Math.max((view.wxMix||0)*.55,typeof Rain!=="undefined"?Rain.I||0:0);
+ m.visible=u.uMist.value<.85;
 },
 };

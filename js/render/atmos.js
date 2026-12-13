@@ -1,6 +1,6 @@
 "use strict";
 /* ============ 空と天気の見た目 ============
- ・空: 物理モデル (Preetham) の空。太陽の高さ・方角から色を毎コマ計算 (朝夕の赤・昼の青・地平線のかすみ)。夜は従来のドーム (星) に任せ、薄明で入れ替える
+ ・空: 物理モデル (Hosek-Wilkie) の空。太陽の高さ・方角から色を毎コマ計算 (朝夕の赤・昼の青・地平線のかすみ)。夜は従来のドーム (星) に任せ、薄明で入れ替える
  ・雲: 高さ 1.5 km の雲の層 (地面に固定: 走ると雲の下を進む)。量は天気から (晴れ 0・曇り 約 8 割・スコールで全面)。光は太陽の向きと色から
  ・雲の影: 太陽と雲を結んで地面・路面・車・景色に落とす。曇り・スコールの間は車の上空を必ず覆う (発電の落ち方と見た目を合わせる。発電の計算は変えない)
  ・映り込み: 車体などに映る空 (EnvLight) も同じ空と雲から作る
@@ -48,12 +48,41 @@ const ATM_U={atmA:{x:0,y:0,z:1500,w:0},atmB:{x:0,y:0,z:0,w:0},atmC:{x:0,y:0,z:0,
  for(const k of ["lambert","phong","standard","physical","toon"]){ const s=THREE.ShaderLib[k]; if(s) for(const n in ATM_U) s.uniforms[n]={value:ATM_U[n]}; }
 })();
 
+/* 巻雲と積雲の細部を共用。周期の異なる格子を一度だけ重ねておく。
+   画素ごとに何段もノイズを計算せず、地平線では縮小画像を使う。 */
+function makeSkyNoise(){
+ const n=256, data=new Uint8Array(n*n*4), sum=new Float32Array(n*n);
+ let seed=814;
+ for(let grid=4;grid<=128;grid*=2){
+  const lattice=new Float32Array(grid*grid), mask=grid-1, weight=Math.pow(4/grid,.65);
+  for(let i=0;i<lattice.length;i++) lattice[i]=((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)-.5;
+  for(let y=0;y<n;y++){
+   const v=y*grid/n, j=Math.floor(v), t=v-j, fy=t*t*(3-2*t), a=j*grid, b=((j+1)&mask)*grid;
+   for(let x=0;x<n;x++){
+    const u=x*grid/n, i=Math.floor(u), k=(i+1)&mask, r=u-i, fx=r*r*(3-2*r);
+    const lo=lattice[a+i]*(1-fx)+lattice[a+k]*fx, hi=lattice[b+i]*(1-fx)+lattice[b+k]*fx;
+    const at=y*n+x;
+    sum[at]+=weight*(lo+(hi-lo)*fy);
+    if(grid===8) data[at*4+1]=Math.min(255,Math.max(0,128+sum[at]*166));
+   }
+  }
+ }
+ for(let i=0;i<sum.length;i++){
+  data[i*4]=Math.min(255,Math.max(0,128+sum[i]*158));
+  data[i*4+2]=data[i*4+3]=255;
+ }
+ const tex=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);
+ tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.generateMipmaps=true;
+ tex.minFilter=THREE.LinearMipmapLinearFilter; tex.magFilter=THREE.LinearFilter; tex.needsUpdate=true;
+ return tex;
+}
+
 const Atmos={
  on:false, view:null, sky:null, clouds:null, kS:0, cover:0, ovc:0, rainI:0, q:{x:0,y:0}, last:null, ccT:0, cc:0,
  T:2.0, ALB:0.2, SKY_EXP:0.02,   // 空の濁度 (Hosek-Wilkie、1 澄んだ〜10 かすんだ)・地面の反射率・空の露出
  /* 画質の段: 0 = 使わない (低)、1 = 標準、2 = 高、3 = 最高 */
  lv(){ const L=this.base(); return L? Math.max(1,L-(this.cut||0)) : 0; },
- skyUniforms(){ return {sunPosition:{value:new THREE.Vector3(0,1,0)},uHw:{value:Array.from({length:9},()=>new THREE.Vector3())},uHwR:{value:new THREE.Vector3(1,1,1)},uSunDisk:{value:new THREE.Vector3()},
+ skyUniforms(){ return {uNoise:{value:this.noise||(this.noise=makeSkyNoise())},sunPosition:{value:new THREE.Vector3(0,1,0)},uHw:{value:Array.from({length:9},()=>new THREE.Vector3())},uHwR:{value:new THREE.Vector3(1,1,1)},uSunDisk:{value:new THREE.Vector3()},
   uSkyK:{value:0.02},uOvc:{value:0},uRain:{value:0},uAlpha:{value:1},uFog:{value:new THREE.Color(0.6,0.65,0.7)},
   uRay:{value:0},uRayCol:{value:new THREE.Color()},atmA:{value:ATM_U.atmA},atmB:{value:ATM_U.atmB},atmC:{value:ATM_U.atmC}}; },
  /* 空の濁度 (場所・月で変わる。AERONET の気候値があれば使う) */
@@ -90,6 +119,7 @@ const Atmos={
  SKY_F:`varying vec3 vDir;
  uniform vec3 sunPosition; uniform vec3 uHw[9]; uniform vec3 uHwR; uniform vec3 uSunDisk;
  uniform float uSkyK; uniform float uOvc; uniform float uRain; uniform float uAlpha; uniform vec3 uFog; uniform float uRay; uniform vec3 uRayCol;
+ uniform sampler2D uNoise;
  const float sunAngularDiameterCos=0.9999566769464484;
  void main(){ vec3 direction=normalize(vDir), vSunDirection=normalize(sunPosition);
   float cosTheta=dot(direction,vSunDirection), g=acos(clamp(cosTheta,-1.0,1.0)), ct=max(direction.y,0.0);
@@ -99,7 +129,28 @@ const Atmos={
   vec3 rc=max(L,vec3(0.0))*uSkyK;
   float lm=dot(rc,vec3(0.3,0.59,0.11));
   rc=mix(rc,vec3(lm)*vec3(0.95,1.0,1.05)*0.75,uOvc)*(1.0-0.55*uRain);
-  rc=mix(rc,uFog,(1.0-smoothstep(0.0,0.16,direction.y))*max(uOvc*0.8,uRain));
+  /* 青空の上層と、低い太陽の周囲で暖色になる霞。雲の影・日射量は変えない。 */
+  float clearAir=(1.0-uOvc)*(1.0-uRain), lowSun=1.0-smoothstep(0.0,.36,vSunDirection.y);
+  float forwardL=max(0.0,cosTheta), glow=forwardL*forwardL;
+  glow*=glow; glow*=glow;
+  vec3 light=mix(vec3(1.0,.97,.90),vec3(1.0,.49,.21),lowSun);
+  rc*=mix(vec3(1.0),vec3(.83,1.02,1.23),clearAir*smoothstep(.01,.29,ct));
+  rc+=light*clearAir*(.034+.11*lowSun)*glow;
+  /* 高い筋雲。視線を上空の平面に投影し、風向に沿って細い繊維を引き伸ばす。 */
+  float highCloud=clearAir*(1.-smoothstep(.45,.72,atmA.x));
+  if(ct>.008 && highCloud>.005){
+   vec2 q=direction.xz/(ct+.08)*.18+atmB.xy*.008;
+   vec2 warp=texture2D(uNoise,q*.61).rg-.5;
+   vec2 wind=mat2(.8,.6,-.6,.8)*q;
+   float veil=texture2D(uNoise,wind*vec2(.58,2.4)+warp*.53).r;
+   float threads=texture2D(uNoise,wind*vec2(.92,6.8)+warp*.93).r;
+   float cirrus=smoothstep(.52,.90,veil*.63+threads*.37+warp.y*.43);
+   float fade=smoothstep(.012,.13,ct)*highCloud;
+   vec3 ice=light*(.69+.25*threads+.24*glow)*mix(.52,1.0,smoothstep(-.03,.18,vSunDirection.y));
+   rc+=max(vec3(0.),ice-rc)*cirrus*fade*.46;
+  }
+  float haze=(1.0-smoothstep(.0,.14,ct))*(.57+.43*max(uOvc,uRain));
+  rc=mix(rc,uFog+light*(.08+.20*lowSun)*glow*clearAir,haze*(1.0-smoothstep(.999,.99994,cosTheta)));
   if(uRay>0.001){   /* 光の筋: 太陽の近くの雲の切れ間を通った光が放射状に伸びる。太陽から見た向きごとに、太陽のそばの雲の量を拾う (同じ向きは同じ値 = 放射状の筋) */
    float ct=dot(direction,vSunDirection);
    if(ct>0.6&&direction.y>-0.01){ vec3 sd=vSunDirection;
@@ -110,24 +161,29 @@ const Atmos={
     float gg=g/3.0; rc*=1.0-0.6*uRay*hid*exp(-th/0.3);   /* 太陽が雲に隠れると周りのまぶしさが減る (筋が見える) */
     rc+=uRayCol*(uRay*(0.35+0.65*hid)*gg*gg*exp(-th/0.22)*smoothstep(0.02,0.08,th)*(0.6+0.4*sin(atan(u.y,u.x)*23.0))); } }
   gl_FragColor=vec4(min(rc,vec3(6.0)),uAlpha*smoothstep(-0.03,0.0,direction.y)); }`,   /* 太陽の円盤は値が非常に大きい。映り込みの作成 (半精度) であふれて黒くならないよう上限を付ける */
- CLOUD_F:`uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uCover; uniform float uRain; uniform vec3 uFog; varying vec3 vD;
+ CLOUD_F:`uniform sampler2D uNoise; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uCover; uniform float uRain; uniform vec3 uFog; varying vec3 vD;
  void main(){ vec3 d=normalize(vD); if(d.y<0.004&&uCover<0.5) discard; d.y=max(d.y,0.004);
   vec2 p=d.xz/(d.y+0.03)*2.7+atmB.xy;   /* 2.7 = 高さ 1500 m × 0.0018 (雲の模様の 1 = 約 560 m) */
   float b=atmBase(p,OCT), dt=atmF(p*1.3+b*1.5,OCT);
-  float cv=uCover*0.97, c=atmCov(b*0.77+dt*0.35-0.06,cv);
-  if(c<0.01&&uCover<0.5) discard;
-  vec2 sd=normalize(uSun.xz+1e-4)*0.18;
-  float c1=atmCov(atmBase(p+sd,OCT)*0.77+dt*0.35-0.06,cv);
+  /* 日差しの向きによる陰影は大きな凹凸だけで決め、細部は共有の画像から取る。 */
+  vec2 detail=texture2D(uNoise,p*.32).rg;
+  float cv=uCover*.97, density=b*.77+dt*.35-.06+(detail.r-detail.g)*.19;
+  float c=atmCov(density,cv);
+  if(c<.01&&uCover<.5) discard;
+  vec2 sd=uSun.xz*.26;
   #if SHS>1
-  float c2=atmCov(atmBase(p+sd*2.0,OCT)*0.77+dt*0.35-0.06,cv); float lit=0.3+0.7*exp(-(c1+c2)*1.3);
+  float ahead=mix(atmBase(p+sd,3),atmBase(p+sd*2.4,2),.35);
   #else
-  float lit=0.3+0.7*exp(-c1*2.2);
+  float ahead=atmBase(p+sd,2);
   #endif
-  float mu=max(dot(d,normalize(uSun)),0.0);
-  vec3 col=uAmb*0.75*(0.6+0.4*c)+uSunCol*(lit*1.1+pow(mu,6.0)*0.6*(1.0-c)+0.12);
-  col*=mix(1.0,0.72,c*c)*mix(1.0,0.75,uCover*uCover);
-  float hz=smoothstep(0.004,0.10,d.y); col=mix(uAmb*0.8,col,mix(hz,1.0,0.3));
-  col*=1.0-0.45*uRain; col=mix(col,uFog*0.85,(1.0-smoothstep(0.0,0.18,d.y))*max(uRain,uCover*uCover*0.6)*0.5);
+  float mu=max(dot(d,uSun),0.);
+  float slope=clamp(.52+(b-ahead)*4.6+(detail.r-detail.g)*1.6,.0,1.);
+  float thick=smoothstep(.68-.5*cv,1.08-.5*cv,density);
+  float rim=pow(mu,8.)*(1.-thick);
+  vec3 col=uAmb*vec3(.67,.72,.83)+uSunCol*(.25+.58*slope+.82*rim);
+  col*=mix(1.0,.55,thick)*mix(1.0,.77,uCover*uCover);
+  float hz=smoothstep(.004,.10,d.y);
+  col=mix(uFog,col*(1.-.48*uRain),smoothstep(.002,.155,d.y));
   float a=mix(c*hz,max(c,smoothstep(0.55,0.9,uCover)),smoothstep(0.5,0.9,uCover))*mix(0.95,1.0,uCover);
   gl_FragColor=vec4(col,a); }`,
  skyMat(u){ return new THREE.ShaderMaterial({uniforms:u,vertexShader:this.SKY_V,fragmentShader:ATM_GLSL+this.SKY_F,side:THREE.BackSide,transparent:true,depthWrite:false,fog:false}); },
@@ -141,12 +197,12 @@ const Atmos={
   if(view.skyDome&&view.skyDome.material.uniforms.uPhys) view.skyDome.material.uniforms.uPhys.value=this.on?1:0;
   if(!this.on) return;
   const R=Math.min(GFX.cur().far,view.camera&&view.camera.far||1e9);   // カメラの描画距離の内側に (画質を自動で下げ戻したときに空の球が外に出ると、中央が円く欠ける)
-  this.su=this.skyUniforms(); this.sky=new THREE.Mesh(new THREE.SphereGeometry(R*0.93,48,24),this.skyMat(this.su));
+  this.su=this.skyUniforms(); this.sky=new THREE.Mesh(new THREE.SphereGeometry(R*0.93,24,12),this.skyMat(this.su));
   this.sky.frustumCulled=false; this.sky.renderOrder=-3; view.scene.add(this.sky);
-  this.cu={uSun:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color()},uAmb:{value:new THREE.Color()},uCover:{value:0},uRain:{value:0},uFog:this.su.uFog,
+  this.cu={uNoise:this.su.uNoise,uSun:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color()},uAmb:{value:new THREE.Color()},uCover:{value:0},uRain:{value:0},uFog:this.su.uFog,
    atmA:{value:ATM_U.atmA},atmB:{value:ATM_U.atmB},atmC:{value:ATM_U.atmC}};
-  const oct=[0,4,5,6][L], shs=L>=2?2:1;
-  this.clouds=new THREE.Mesh(new THREE.SphereGeometry(R*0.91,48,24),this.cloudMat(this.cu,oct,shs)); this.clouds.frustumCulled=false; this.clouds.renderOrder=-2; view.scene.add(this.clouds);
+  const oct=[0,3,4,5][L], shs=L>=2?2:1;
+  this.clouds=new THREE.Mesh(new THREE.SphereGeometry(R*0.91,24,12),this.cloudMat(this.cu,oct,shs)); this.clouds.frustumCulled=false; this.clouds.renderOrder=-2; view.scene.add(this.clouds);
   Shafts.build(view,R*0.905);
  },
  /* 重いときに下げる段 (自動の画質のときだけ、quality.js の Perf から)。0〜2 */
@@ -179,10 +235,12 @@ const Atmos={
  /* 空の色 (JS 版): 値^2.2 × uSkyK が画面の線形の値になる形 (霧・遠景・空からの光の色・映り込みに使う) */
  skyRGB(dir,sun,out){ this.hwL(dir,sun,out); return out.setRGB(Math.pow(out.r,1/2.2),Math.pow(out.g,1/2.2),Math.pow(out.b,1/2.2)); },
  /* 毎コマ (光の計算の前): 太陽の向き・空の色。top/hor (sRGB) を物理の空の色に寄せる。dayA: 物理の空の濃さ (夜は 0) */
- frame(view,es,dtR,top,hor){
+ frame(view,es,dtR,top,hor,alt){
   if(!this.on||!this.sky) return;
   const s=view.sun.position.clone().sub(view.car.position).normalize();
-  const dayA=Math.max(0,Math.min(1,(s.y+0.1)/0.14)); this.dayA=dayA; this.sunDir=s;
+  const elevation=Number.isFinite(alt)?Math.sin(alt):s.y;   // テストコースでは固定の太陽方向を使う
+  const dayA=Math.max(0,Math.min(1,(elevation+0.1)/0.14));
+  this.sky.visible=dayA>0; this.dayA=dayA; this.sunDir=s;
   const su=this.su; su.sunPosition.value.copy(s).multiplyScalar(450000); su.uAlpha.value=dayA;
   { const h=this.hwCook(this.turb(view,es),this.ALB,Math.asin(Math.max(0,Math.min(1,s.y)))); for(let i=0;i<9;i++) su.uHw.value[i].set(h.C[i][0],h.C[i][1],h.C[i][2]); su.uHwR.value.set(h.R[0],h.R[1],h.R[2]);
    const lc=view.sunLight.color; su.uSunDisk.value.set(lc.r,lc.g,lc.b).multiplyScalar(3000); }
@@ -207,12 +265,13 @@ const Atmos={
   const k=this.coverRaw(view,es); this.kS= this.kS+(k-this.kS)*Math.min(1,dtR/4);
   const rI=typeof Rain!=="undefined"? (Rain.I||0) : 0; this.rainI=rI; this.cover=this.kS; this.ovc=Math.max(0,Math.min(1,(this.kS-0.5)/0.5));
   const su=this.su, cu=this.cu, s=this.sunDir||new THREE.Vector3(0,1,0);
+  // atmCov が常に 0 の晴天では、積雲のパス全体を省く。薄い巻雲は空と一緒に描く。
+  this.clouds.visible=this.kS*.97>=.005;
   su.uOvc.value=this.ovc; su.uRain.value=rI; cu.uCover.value=this.kS; cu.uRain.value=rI; cu.uSun.value.copy(s);
   const lc=view.sunLight.color, I=Math.max(0.05,view.sunLight.intensity); cu.uSunCol.value.setRGB(lc.r*I,lc.g*I,lc.b*I);
   cu.uAmb.value.copy(view.hemiLight.color).multiplyScalar(view.hemiLight.intensity*0.9);
   // 霧の色: 厚い雲の下は灰色に、雨は暗く (地平線だけ明るい帯にならないよう、空・雲の地平線もこの色に寄せる)
   if(view.scene.fog){ const f=view.scene.fog.color, lm=f.r*0.3+f.g*0.59+f.b*0.11; f.lerp(new THREE.Color(lm*0.8,lm*0.84,lm*0.88),this.ovc*0.6).multiplyScalar(1-0.35*rI); su.uFog.value.copy(f); }
-  if(view.farRidge){ const hz=view.farRidge.material.uniforms.uHaze; if(hz) hz.value.lerp(su.uFog.value.clone().convertLinearToSRGB(),Math.max(this.ovc,rI)); }   // 遠くの山並みのかすみも同じ色に
   // 雲は風で流れる (地面に固定した模様を、カメラの位置に合わせてずらす)
   const cam=view.camera.position; this.q.x+=dtR*4*0.0018; this.q.y+=dtR*1.5*0.0018;
   ATM_U.atmB.x=cam.x*0.0018+this.q.x; ATM_U.atmB.y=cam.z*0.0018+this.q.y;
