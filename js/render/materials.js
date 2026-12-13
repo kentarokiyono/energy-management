@@ -198,12 +198,79 @@ for(let fl=0;fl<2;fl++){
  const y=fl*128;
  c.fillStyle="#30404c"; c.fillRect(14,y+22,228,84);
  c.fillStyle="rgba(170,200,220,0.35)"; c.fillRect(14,y+22,228,30);
+ for(let j=0;j<6;j++){
+  const x=16+j*37;
+  c.fillStyle=j===1+fl*3?"#8f887b":"#394d58"; c.fillRect(x,y+30,26,52);
+  c.fillStyle="#161e23"; c.fillRect(x,y+21,3,79);
+ }
+ c.fillStyle="rgba(20,25,26,.45)";c.fillRect(14,y+22,228,16);
  c.fillStyle="#f8f7f2"; c.fillRect(0,y+100,N,14);
  c.fillStyle="rgba(240,240,236,0.85)"; for(let x=10;x<N;x+=9) c.fillRect(x,y+70,2,30);
  c.fillRect(0,y+68,N,4);
  c.fillStyle="#d8d5cc"; c.fillRect(124,y+20,8,88);
 }
 TEX.resi=_tex(cv); return TEX.resi;
+}
+/* 通りに面した店の窓と看板。1 枚にまとめ、地域ごとに違う列を使う。
+   店名や実在の広告を複製せず、業種だけを表示。 */
+function retailTex(){
+ const scale=GFX.key()==="high"?1:.5, key="retail"+scale;
+ if(TEX[key]) return TEX[key];
+ const [cv,c]=_cv(1024*scale,512*scale);
+ c.scale(scale,scale);
+ const names=["CAFE","MARKET","PHARMACY","BAKERY","COFFEE","OUTDOORS","GROCER","HARDWARE",
+  "MOTEL","TYRES","GENERAL STORE","TAKE AWAY","OPALS","GALLERY","MOTEL","GEMS"];
+ const colors=["#264644","#944d36","#355d70","#b17b36","#424938","#824737","#306257","#806343",
+  "#863d30","#3d556a","#74452d","#913f38","#456371","#865033","#865637","#30534d"];
+ for(let i=0;i<16;i++){
+  c.save(); c.translate(i%4*256,Math.floor(i/4)*128);
+  c.fillStyle="#d8ccad"; c.fillRect(0,0,256,128);
+  const g=c.createLinearGradient(0,35,0,119);
+  g.addColorStop(0,"#12242b"); g.addColorStop(.46,"#445661"); g.addColorStop(.54,"#212c2b"); g.addColorStop(1,"#483b30");
+  c.fillStyle=g; c.fillRect(5,32,246,88);
+  const door=1+(i%4);
+  for(let j=0;j<6;j++){
+   const x=j*41+6;
+   c.fillStyle="#202526"; c.fillRect(x,31,3,89);
+   c.fillStyle="#abafa6"; c.fillRect(x+2,32,1,88);
+   if(j===door){
+    c.fillStyle="#142027"; c.fillRect(x+4,53,35,75);
+    c.fillStyle="#4e5c5c"; c.fillRect(x+6,56,31,58);
+    c.fillStyle="#c6bfa8"; c.fillRect(x+8,83,2,15);
+   }else{
+    c.fillStyle="rgba(197,214,216,.16)"; c.fillRect(x+4,37,36,20+i%7);
+    for(let k=0;k<3;k++){
+     c.fillStyle="#242529"; c.fillRect(x+4,93+k*9,36,2);
+     for(let b=0;b<6;b++){
+      c.fillStyle=["#88654a","#9f8667","#8a6649","#645742","#495454","#4f3b32"][(i+j*3+b*7+k)%6];
+      c.fillRect(x+4+b*6,88+k*9,4,5);
+     }
+    }
+    if((i+j)%4===0){ c.fillStyle="#d9c399"; c.fillRect(x+9,66,18,23);
+     c.fillStyle=colors[i]; c.fillRect(x+10,68,16,6); c.fillRect(x+10,76,12,2); }
+   }
+  }
+  // 日よけ下のガラスに空と歩道が映る。窓ごとに棚、ブラインド、ポスターを変える。
+  for(let j=0;j<6;j++){
+   if(j===door) continue;
+   const x=j*41+10;
+   if((j+i*3)%5===0){
+    c.fillStyle="#867d6e";c.fillRect(x,52,36,64);
+    for(let y=53;y<116;y+=4){ c.fillStyle="#5e574a";c.fillRect(x,y,36,1); }
+   }
+   const r=c.createLinearGradient(x,36,x+14,108);
+   r.addColorStop(0,"rgba(151,189,209,.42)");r.addColorStop(.55,"rgba(175,203,220,.26)");
+   r.addColorStop(.56,"rgba(170,132,90,.09)");r.addColorStop(1,"rgba(205,167,123,.20)");
+   c.fillStyle=r;c.fillRect(x,36,36,81);
+  }
+  c.fillStyle="#262a26";c.fillRect(5,50,246,3);
+  c.fillStyle=colors[i];c.fillRect(0,0,256,32);
+  c.fillStyle="#f5ebd1";c.fillRect(0,29,256,2);
+  c.font="bold 21px sans-serif"; c.textAlign="center";c.fillText(names[i],128,23,225);
+  c.fillStyle="rgba(0,0,0,.38)"; c.fillRect(0,32,256,7);
+  c.restore();
+ }
+ return TEX[key]=_tex(cv,true,4);
 }
 /* 商店ファサード: 8m×4m (下2.7mがガラス、上は看板帯) */
 function shopTex(){
@@ -347,17 +414,50 @@ float gVn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);vec2 u=f*f*(3.0-2.0*f);
 return mix(mix(gHash(i),gHash(i+vec2(1.,0.)),u.x),mix(gHash(i+vec2(0.,1.)),gHash(i+vec2(1.,1.)),u.x),u.y);}
 float gFbm(vec2 p){float v=0.0;float a=0.5;for(int i=0;i<4;i++){v+=a*gVn(p);p=p*2.03+vec2(1.7,9.2);a*=0.5;}return v;}
 `;
+/* 砂利の位置・明暗・乾いた土の割れ目をタイルに焼く。毎画素の近傍 9 セル探索を省く。
+   G と B は石の傾き、A は粘土の割れ目。道路の砂利と地形で同じ画像を使う。 */
+function gravelTex(){
+ if(TEX.gravel) return TEX.gravel;
+ const n=256, data=new Uint8Array(n*n*4);
+ let seed=2956;
+ const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ const grid=Array.from({length:64},()=>[rand(),rand()]);
+ for(let y=0;y<n;y++) for(let x=0;x<n;x++){
+  const u=x/32,v=y/32, i=Math.floor(u),j=Math.floor(v), k=(y*n+x)*4;
+  let a=10,b=10;
+  for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+   const p=grid[((j+dy)&7)*8+((i+dx)&7)];
+   const d=(i+dx+p[0]-u)**2+(j+dy+p[1]-v)**2;
+   if(d<a){b=a;a=d;} else if(d<b) b=d;
+  }
+  data[k+1]=data[k+2]=128;
+  data[k+3]=255*Math.max(0,1-24*(Math.sqrt(b)-Math.sqrt(a)));
+ }
+ for(let i=0;i<3500;i++){
+  const x=rand()*n,y=rand()*n,r=1+rand()**3*4, w=.44+rand()*.64, tone=96+158*rand();
+  for(let j=-5;j<=5;j++) for(let l=-5;l<=5;l++){
+   const dx=(Math.floor(x)+l-x)/r,dy=(Math.floor(y)+j-y)/(r*w);
+   if(dx*dx+dy*dy+.41*dx*dy>1) continue;
+   const k=(((Math.floor(y)+j)&255)*n+((Math.floor(x)+l)&255))*4;
+   data[k]=tone; data[k+1]=128+dx*108; data[k+2]=128+dy*108;
+  }
+ }
+ const tex=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);
+ tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.generateMipmaps=true;
+ tex.minFilter=THREE.LinearMipmapLinearFilter; tex.magFilter=THREE.LinearFilter; tex.needsUpdate=true;
+ return TEX.gravel=tex;
+}
 function makeGroundMaterial(){
 const mat=new THREE.MeshLambertMaterial({vertexColors:true});
 mat.userData.uniforms={uDetail:{value:detailTex()},uGWet:{value:0},uGDry:{value:0}};
 const PH=PHOTO.use()? 1 : 0;
 if(PH){ const S=PHOTO.set(["ground-laterite","ground-dry","ground-laterite-n","ground-dry-n"]);
- Object.assign(mat.userData.uniforms,{uPhOn:S.on,uPhA:{value:S.t[0]},uPhB:{value:S.t[1]},uPhAN:{value:S.t[2]},uPhBN:{value:S.t[3]},uPhSun:PHOTO.sun}); }
+ Object.assign(mat.userData.uniforms,{uGravel:{value:gravelTex()},uPhOn:S.on,uPhA:{value:S.t[0]},uPhB:{value:S.t[1]},uPhAN:{value:S.t[2]},uPhBN:{value:S.t[3]},uPhSun:PHOTO.sun}); }
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
- sh.vertexShader="#define ATM_FRAG\nattribute vec4 aVeg;\nattribute vec3 aMisc;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+sh.vertexShader
-  .replace("#include <begin_vertex>","#include <begin_vertex>\nvVeg=aVeg; vMisc=aMisc; vWPos=(modelMatrix*vec4(transformed,1.0)).xyz; vCamD=length((modelViewMatrix*vec4(transformed,1.0)).xyz);");
- sh.fragmentShader=(PH? "#define GPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhA;\nuniform sampler2D uPhB;\nuniform sampler2D uPhAN;\nuniform sampler2D uPhBN;\nuniform vec3 uPhSun;\n" : "")+"uniform sampler2D uDetail;\nuniform float uGWet;\nuniform float uGDry;\nvarying vec4 vVeg;\nvarying vec3 vMisc;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+GLSL_NOISE+sh.fragmentShader
+ sh.vertexShader="#define ATM_FRAG\nattribute vec4 aVeg;\nattribute vec4 aMisc;\nvarying vec4 vVeg;\nvarying vec4 vMisc;\nvarying vec2 vLot;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+sh.vertexShader
+  .replace("#include <begin_vertex>","#include <begin_vertex>\nvVeg=aVeg; vMisc=aMisc; vLot=uv; vWPos=(modelMatrix*vec4(transformed,1.0)).xyz; vCamD=length((modelViewMatrix*vec4(transformed,1.0)).xyz);");
+ sh.fragmentShader=(PH? "#define GPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhA;\nuniform sampler2D uPhB;\nuniform sampler2D uGravel;\nuniform sampler2D uPhAN;\nuniform sampler2D uPhBN;\nuniform vec3 uPhSun;\n" : "")+"uniform sampler2D uDetail;\nuniform float uGWet;\nuniform float uGDry;\nvarying vec4 vVeg;\nvarying vec4 vMisc;\nvarying vec2 vLot;\nvarying vec3 vWPos;\nvarying float vCamD;\n"+GLSL_NOISE+sh.fragmentShader
   .replace("#include <color_fragment>",`#include <color_fragment>
 {
  vec2 q=vWPos.xz;
@@ -384,17 +484,17 @@ mat.onBeforeCompile=(sh)=>{
   fc*=0.9+0.12*sin((h<0.5?q.x:q.y)*2.6)+0.15*(gVn(q*0.05)-0.5);
   c=mix(c,mix(fc,diffuseColor.rgb,edge),vMisc.z);
  }
- float phk=0.0;
- #ifdef GPHOTO
- phk=uPhOn;
- if(phk>0.5){   /* 写真: 2 つの大きさ・向きで重ねて繰り返しを目立たなくする。赤い礫の土と乾いた土を数十 m のむらで混ぜる */
+ // aMisc.w は通常 1、砂利の路肩で 2、舗装された店先で 0。3 成分の旧地形には WebGL が 1 を補う。
+ float apron=clamp(1.-vMisc.w,0.,1.), shoulder=max(0.,vMisc.w-1.);
+  #ifdef GPHOTO
+ if(uPhOn>.5&&vCamD<230.&&apron<.99){   /* 写真: 2 つの大きさ・向きで重ねて繰り返しを目立たなくする。赤い礫の土と乾いた土を数十 m のむらで混ぜる */
   vec2 r1=q/3.1, r2=mat2(0.8,-0.6,0.6,0.8)*q/7.7+vec2(0.37,0.11);
   vec3 a=pow(texture2D(uPhA,r1).rgb,vec3(2.2))*0.6+pow(texture2D(uPhA,r2).rgb,vec3(2.2))*0.4;
   vec3 b=pow(texture2D(uPhB,r1*1.07+0.5).rgb,vec3(2.2))*0.6+pow(texture2D(uPhB,r2+0.3).rgb,vec3(2.2))*0.4;
   float wb=smoothstep(0.35,0.65,gFbm(q*0.021+vec2(5.,9.)));
   vec3 rr=mix(a/vec3(0.1302,0.0451,0.0235),b/vec3(0.3077,0.1765,0.0754),wb);
   rr=mix(vec3(dot(rr,vec3(0.3,0.59,0.11))),rr,0.5);
-  c*=clamp(rr,0.25,2.6);
+  c*=mix(clamp(rr,.25,2.6),vec3(1.),smoothstep(95.,230.,vCamD));
   /* 凹凸: 写真の法線で日の当たり方を変える (平らな地面との比)。石の上は明るく、くぼみ・石の陰は暗い。遠くは平均で 1 に近づく */
   if(vCamD<160.&&uPhSun.y>0.){
   vec3 nt=normalize(mix(texture2D(uPhAN,r1).xyz*2.0-1.0,texture2D(uPhBN,r1*1.07+0.5).xyz*2.0-1.0,wb)*vec3(1.6,1.6,1.0));
@@ -406,23 +506,36 @@ mat.onBeforeCompile=(sh)=>{
  { float det=texture2D(uDetail,q*0.25).r; c*=0.78+0.44*det; }
  /* 広い色のムラ: 赤〜橙〜くすんだ茶 (数百 m の大きさ) */
  { float m=gFbm(q*0.0032+vec2(41.,17.)); c*=mix(vec3(1.07,0.97,0.9),vec3(0.9,0.93,0.98),smoothstep(0.3,0.7,m)); }
- /* 近く (約 70 m まで) だけ: 細かな粒・小石・乾いた土のひび割れ。遠くは薄れる (ちらつかない) */
- { float dist=vCamD, nf=1.0-smoothstep(22.0,70.0,dist);
-  if(nf>0.0){
-   float gr=gVn(q*4.0)*0.5+gVn(q*11.0)*0.3+gVn(q*27.0)*0.2; c*=mix(1.0,0.76+0.44*gr,nf*(1.0-0.7*phk));
-   for(int L=0;L<2;L++){   /* 小石: 2 つの大きさの層。明るい石の面 + 下側 (日の当たらない側) の小さな影 */
-    float sc= L==0? 1.7 : 4.3; vec2 p=q*sc+float(L)*17.3, ci=floor(p), f=fract(p); vec2 o=vec2(gHash(ci+1.7),gHash(ci+9.2))*0.6+0.2;
-    float on=step(0.8-0.35*vMisc.y,gHash(ci+4.4)), pr=0.06+0.12*gHash(ci+5.5), e=0.6+0.8*gHash(ci+2.2);
-    vec2 d=(f-o)*vec2(e,1.0/e); float pd=length(d), body=on*(1.0-smoothstep(pr*0.75,pr,pd)), sh=on*(1.0-smoothstep(pr*0.8,pr*1.25,length(d-vec2(0.035,0.05))))*(1.0-body);
-    vec3 st=mix(c*vec3(0.78,0.7,0.66),mix(vec3(0.16,0.07,0.035),vec3(0.24,0.18,0.13),gHash(ci+8.8)),0.5);   /* 赤茶〜灰色の石 (土になじむ色) */
-    float pk=nf*(1.0-0.5*phk); c=mix(c,c*0.62,sh*0.7*pk); c=mix(c,st*(0.8+0.35*gr),body*0.85*pk); }   /* 写真があるときは控えめに */
-   float pan=smoothstep(0.46,0.58,gFbm(q*0.018+vec2(3.,8.)))*(1.0-vVeg.a*0.6);   /* ひび割れは所々の平らな粘土の所だけ */
-   if(pan>0.0){ vec2 cp=q*0.7, cc=floor(cp), cf=fract(cp); float d1=9.0, d2=9.0;
-    for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=vec2(float(i),float(j)), oo=vec2(gHash(cc+g+0.3),gHash(cc+g+7.1)); float d=length(g+oo-cf); if(d<d1){ d2=d1; d1=d; } else if(d<d2) d2=d; }
-    float cr=1.0-smoothstep(0.0,0.05,d2-d1); c=mix(c,c*0.6,cr*pan*nf*0.8); c=mix(c,c*1.06,pan*nf*0.5); }
-  } }
+ #ifdef GPHOTO
+ if(vCamD<80.&&apron<.99){
+  float nearK=1.-smoothstep(20.,80.,vCamD);
+  vec4 stone=texture2D(uGravel,q*.36);
+  vec4 fines=texture2D(uGravel,mat2(.8,-.6,.6,.8)*q*.83);
+  float wash=smoothstep(.21,.57,n3+.28*(n2-.5));
+  float pebbles=clamp(.12+vMisc.y*.72+shoulder*(.53+.52*wash),0.,1.);
+  // 路肩には粒の細かい砂利と大きな石が混ざる。石の表面は日差しの向きで明暗が変わる。
+  float sun=dot(stone.gb-.502,uPhSun.xz);
+  vec3 gravel=mix(c*.72,vec3(.45,.30,.18),stone.r);
+  gravel*=.83+sun*1.28+fines.r*.69;
+  c=mix(c,gravel,nearK*pebbles);
+  // 表土を削った筋と、縁に残った明るい砂。草地では弱める。
+  float rill=abs(n2+.13*(n3-.5)+.06*(fines.r-.2)-.45);
+  float cut=(1.-smoothstep(.0,.033,rill))-.43*(1.-smoothstep(.035,.061,rill));
+  float clay=smoothstep(.44,.62,n1)*(1.-shoulder);
+  float crack=texture2D(uGravel,q*.092+vec2(n3,n4)*.014).a;
+  c*=1.-nearK*(1.-vm)*(.38*crack*clay+.40*cut+.06*shoulder);
+ }
+ #endif
+ if(apron>0.){
+  // 店先の舗装と駐車枠。車道・歩道・分岐の面は塗らない。
+  vec3 lot=vec3(.147,.14,.129)*(.68+.34*n3+.25*n4+.13*n2);
+  float bay=abs(fract((vLot.y+vLot.x*.46)/3.15)-.5);
+  float stripe=(1.-smoothstep(.006,.025,bay))*step(1.,vLot.x)*step(vLot.x,6.);
+  lot+=stripe*.32*smoothstep(.31,.62,n2)*(1.-smoothstep(20.,78.,vCamD));
+  c=mix(c,lot,apron);
+ }
  c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,0.80);   /* 赤土の鮮やかさを少し抑える (乾いた土は彩度が低い) */
- { float gn=gVn(vWPos.xz*0.035)*0.7+gVn(vWPos.xz*0.27)*0.3, gw=uGWet>0.001? smoothstep(gn*0.6*uGDry,gn*0.6*uGDry+0.35,uGWet) : 0.0;   /* 乾きかけはまだら */
+ if(uGWet>.001){ float gn=gVn(vWPos.xz*0.035)*0.7+gVn(vWPos.xz*0.27)*0.3, gw=smoothstep(gn*0.6*uGDry,gn*0.6*uGDry+0.35,uGWet);   /* 乾きかけはまだら */
   c*=1.0-0.38*gw; c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,1.0+0.22*gw); }   /* 濡れた土: 暗く、色が濃く */
  diffuseColor.rgb=c;
 }`).replace("* getShadowMask();","* getShadowMask() * atmShRel(vWPos-cameraPosition);");
@@ -434,13 +547,14 @@ return mat;
 function roadDetail(kind){
  const F=typeof GFX!=="undefined"&&GFX.key()==="mid"? 1 : 2;   // 高: 512×1024
  const key=roadPixelKey(kind,F); if(TEX[key]) return TEX[key];
- const {W,H,ni,ri}=preparedRoads.get(key)||roadPixels(kind,F);
+ const {W,H,ni}=preparedRoads.get(key)||roadPixels(kind,F);
  preparedRoads.delete(key);
- const [nc,n]=_cv(W,H), [rc,rg]=_cv(W,H);
- n.putImageData(new ImageData(ni,W,H),0,0);
- rg.putImageData(new ImageData(ri,W,H),0,0);
- const mk=(cv)=>{ const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; return t; };
- return TEX[key]={normal:mk(nc),rough:mk(rc)};
+ // RGB に法線、A に粗さを格納。Canvas の乗算済みアルファ変換を通さない。
+ const normal=new THREE.DataTexture(new Uint8Array(ni.buffer),W,H,THREE.RGBAFormat);
+ normal.flipY=true; normal.wrapS=normal.wrapT=THREE.RepeatWrapping;
+ normal.generateMipmaps=true; normal.minFilter=THREE.LinearMipmapLinearFilter;
+ normal.magFilter=THREE.LinearFilter; normal.anisotropy=8; normal.needsUpdate=true;
+ return TEX[key]={normal,rough:null};  // 粗さは法線の A 成分。別の roughnessMap は使わない。
 }
 function makeRoadMaterial(kind){
 // 画質「標準」以上は物理ベース (凹凸と粗さで光が散らばる)。「低」は軽い材質
@@ -453,6 +567,7 @@ mat.userData.uniforms={uMirage:{value:0},uSkyCol:{value:new THREE.Color(0.7,0.8,
  uAtm:{value:0},uSkyTop:{value:new THREE.Color(0.4,0.6,0.9)},uSkyHor:{value:new THREE.Color(0.7,0.8,0.9)},uCldCol:{value:new THREE.Color(0.7,0.7,0.72)},uDry:{value:0}};   // uAtm 以下: 物理の空のとき、濡れた路面に空・雲を映す (js/render/atmos.js)
 if(RPH){ const S=PHOTO.set(["asphalt"]); Object.assign(mat.userData.uniforms,{uPhOn:S.on,uPhR:{value:S.t[0]}}); }
 const RURAL=kind==="rural"? 1 : 0, PBR=pbr? 1 : 0;   // 「低」(Lambert) は cameraPosition が来ないので、距離を使う粒と照り返しは入れない
+mat.customProgramCacheKey=()=>"road_"+kind+"_"+PBR+"_"+RPH;
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
  sh.vertexShader="varying vec3 vWPos;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;");
@@ -461,9 +576,13 @@ mat.onBeforeCompile=(sh)=>{
 #ifdef USE_MAP
 { // 路面の変化 (繰り返しの模様の上に、場所ごとに違うものを重ねる)。vUv.x = 車線の横の位置、vUv.y * 12 = 道に沿った距離 m
  float vv=vUv.y*12.0, uu=vUv.x;
+ float roadDist=length(vWPos-cameraPosition);
  #ifdef RPHOTO
- if(uPhOn>0.5){ vec2 rq=vWPos.xz/2.7; float pl=dot(pow(texture2D(uPhR,rq).rgb,vec3(2.2)),vec3(0.3,0.59,0.11))*0.6+dot(pow(texture2D(uPhR,mat2(0.8,-0.6,0.6,0.8)*rq*0.41+0.2).rgb,vec3(2.2)),vec3(0.3,0.59,0.11))*0.4;
-  diffuseColor.rgb*=mix(1.0,clamp(pl/0.0576,0.3,2.4),0.85); }
+ if(uPhOn>0.5&&roadDist<180.){ vec2 rq=vWPos.xz/2.7; float pl=dot(pow(texture2D(uPhR,rq).rgb,vec3(2.2)),vec3(0.3,0.59,0.11))*0.6+dot(pow(texture2D(uPhR,mat2(0.8,-0.6,0.6,0.8)*rq*0.41+0.2).rgb,vec3(2.2)),vec3(0.3,0.59,0.11))*0.4;
+  // チップシールは近距離で粒を残し、白線では骨材の影響を弱くする。
+  float paint=smoothstep(.21,.59,diffuseColor.g);
+  float amount=(1.-smoothstep(45.,180.,roadDist))*(1.-.62*paint);
+  diffuseColor.rgb*=mix(1.,clamp(pl/.0576,.28,2.3),amount*.87); }
  #endif
  // 舗装の打ち替えの区間: 数十〜数百 m ごとに色が少し違う
  float sec=floor(vv/95.0+gVn(vec2(vv*0.003,7.0))*1.6), hs=fract(sin(sec*91.7+3.1)*4375.85);
@@ -506,15 +625,12 @@ mat.onBeforeCompile=(sh)=>{
  // 左右に長く続く一様な縞を避け、すり減りと骨材のばらつきを同じ場所で変える。
  float polish=0.3+0.7*st;
  diffuseColor.rgb*=1.0+0.025*(1.0-rut)-0.04*rut*polish;
- // 近くの骨材の粒 (チップシール): 1 cm 角の石と黒い隙間。遠くはちらつくので消す
- { float cdist=length(vWPos-cameraPosition), nf=1.0-smoothstep(6.0,22.0,cdist);
-  if(${PBR}==1&&nf>0.0){ vec2 g=vWPos.xz*42.0, cc=floor(g), f=fract(g); vec2 o=vec2(gHash(cc),gHash(cc+5.3))*0.5+0.25; float r=length(f-o);
-   float stone=1.0-smoothstep(0.2,0.42,r), tone=0.7+0.6*gHash(cc+11.1);
-   diffuseColor.rgb*=mix(1.0,mix(0.7,tone,stone),nf*0.75); } }
+ // 舗装の色は中央と縁で少し違う。細かい凹凸は後段の法線と同じ粒を使う。
+ diffuseColor.rgb*=mix(vec3(.96,.96,.965),vec3(1.06,1.04,1.),smoothstep(.28,.49,abs(uu-.5)));
  // 舗装の端の崩れ (郊外): 端がでこぼこに欠けて路肩の砂利・赤土が入り込む
- if(${RURAL}==1){ float ed=min(uu,1.0-uu), rag=0.004+0.012*gVn(vec2(vv*0.9,uu>0.5?3.0:9.0))+0.004*gVn(vec2(vv*6.0,uu>0.5?1.0:5.0));
+ if(${RURAL}==1&&min(uu,1.-uu)<.10){ float ed=min(uu,1.0-uu), rag=0.004+0.012*gVn(vec2(vv*0.9,uu>0.5?3.0:9.0))+0.004*gVn(vec2(vv*6.0,uu>0.5?1.0:5.0));
   float gm=1.0-smoothstep(rag,rag+0.003,ed);
-  vec3 grav=vec3(0.26,0.15,0.085)*(0.75+0.5*gVn(vWPos.xz*25.0));
+  vec3 grav=vec3(.30,.159,.076)*(.65+.7*gVn(vWPos.xz*25.0));
   diffuseColor.rgb=mix(diffuseColor.rgb,grav,gm);
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.1,0.92,0.8),(1.0-smoothstep(rag,rag+0.035,ed))*(1.0-gm)*0.6);
   float em=ed*9.0, sd2=uu>0.5? 1.0 : 0.0;   // em: 端からの距離 [m] (道幅 約 9 m として)
@@ -539,8 +655,16 @@ mat.onBeforeCompile=(sh)=>{
     diffuseColor.rgb*=1.0-0.42*m; } } }
 }
 #endif`)
+  .replace("#include <normal_fragment_maps>",THREE.ShaderChunk.normal_fragment_maps.replaceAll("texture2D( normalMap, vUv )","roadSample"))
   .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-#ifdef USE_ROUGHNESSMAP
+#ifdef USE_NORMALMAP
+ vec4 roadSample=texture2D(normalMap,vUv);
+ roughnessFactor*=roadSample.a;
+ // 骨材の頂点、へこんだ隙間、磨かれた轍で光の返りを変える。縮小時は自然に平均化される。
+ float grit=length(roadSample.xy-.5);
+ float closeUp=1.-smoothstep(5.,32.,length(vWPos-cameraPosition));
+ diffuseColor.rgb*=1.+closeUp*(.064-.56*grit);
+ roadSample.xy=mix(vec2(.5),roadSample.xy,.54+.46*closeUp);
  // 乾いた轍で光沢が強い帯がどこまでも伸びるのを抑える。雨では元の磨耗の差を残す。
  roughnessFactor=mix(roughnessFactor,${RURAL}==1?0.87:0.79,0.63*(1.0-uWet));
  // 近くの濡れた骨材は反射が鋭くなる。遠景でハイライトが点滅しないよう滑らかに戻す
@@ -722,6 +846,7 @@ get(name){
  if(this._m[name]) return this._m[name];
  // 写真あり・なしの両方を保持し、画質切替のたびに材質を作り直さない。
  let key=name;
+ if(name==="retail"){ key+=GFX.key()==="high"?"_sharp":"_small"; if(this._m[key]) return this._m[key]; }
  if(name==="brick"||name==="office"||name==="pavement"){
   key+=PHOTO.use()?"_photo":"_plain";
   if(this._m[key]) return this._m[key];
@@ -748,6 +873,7 @@ get(name){
  case "tile": def={mat:L({map:tileTex(),side:DS}),cast:true}; break;
  case "office": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,map:cityMap("concrete_panels",officeTex()),roughness:0.35,metalness:0.35,envMapIntensity:0.9}),cast:true}; break;
  case "resi": def={mat:L({map:resiTex()}),cast:true}; break;
+ case "retail": def={mat:L({map:retailTex()}),cast:false}; break;
  case "shop": def={mat:L({map:shopTex()}),cast:true}; break;
  case "glass": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.12,metalness:0.6,envMapIntensity:1.0}),cast:false}; break;
  case "paint": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.3,metalness:0.45,envMapIntensity:1.1}),cast:true}; break;   // 車の塗装 (空が映る)

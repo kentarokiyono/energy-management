@@ -266,3 +266,62 @@ atmosphere.build(skyView);
 assert.equal(atmosphere.sky,null);
 assert.equal(atmosphere.clouds,null);
 console.log("PASS 空と雲の面数・画質切替時の画像共有・低画質での省略");
+
+// 実際の町区間で商店街を選ぶ。アリススプリングスの郊外や別の町には広げない。
+{
+ const towns=vm.runInNewContext(fs.readFileSync(require.resolve("../js/data/route-osm.js"),"utf8")+"\nOSM_TOWNS");
+ ctx.OsmRoute={townAt:km=>towns.find(t=>km>=t.km0&&km<=t.km0+t.len/1000)};
+ const street=vm.runInContext("highwayStreet",ctx);
+ const shop=(style)=>{
+  srand(511);
+  const b=new BatchSet();
+  PR.shopStrip(b,0,0,0,0,3,style);
+  const f=b.b.retail;
+  assert.equal(f.p.length,3*2*9);
+  assert.ok(f.n.every((v,i)=>i%3!==2||v<-.99));
+  assert.ok(f.uv.every(v=>v>0&&v<1));
+  return f.uv;
+ };
+ for(const [km,style,row] of [[321,"tropical",2],[987.33,"veranda",1],[1494.38,"ochre",1],[2180.31,"opal",0]]){
+  assert.equal(street(km),style);
+  const uv=shop(style);
+  assert.ok(uv.every((v,i)=>i%2===0||Math.floor(v*4)===row));
+  assert.deepEqual(uv,shop(style));
+ }
+ for(const km of [1,320,323,990,1300,1505,2183,2433]) assert.equal(street(km),null);
+ assert.ok(shop("city").every((v,i)=>i%2===0||Math.floor(v*4)===3));
+}
+console.log("PASS 町ごとの店舗・郊外の境界と看板の向き・1 店 2 三角形");
+{
+ const margins=[-1,0,.6,1];
+ const geo=scenery.ribbon(stripView,0,2,cols,mat,s=>({at:c=>({
+  y:0,c:new THREE.Color(),veg:[1,1,1,1],misc:[.1,.2,.3],margin:margins[cols.findIndex(v=>v.off===c.off0)],u:c.off0,v:s
+ })})).geometry;
+ const {aMisc,uv,position}=geo.attributes;
+ assert.equal(aMisc.itemSize,4);
+ assert.equal(aMisc.count,position.count);
+ for(let i=0;i<position.count;i++){
+  assert.ok(Math.abs(aMisc.getW(i)-1-margins[i%4])<1e-5);
+  assert.equal(uv.getX(i),cols[i%4].off);
+  assert.equal(uv.getY(i),Math.floor(i/4));
+ }
+}
+console.log("PASS 既存の地面に店先・土・砂利を区別する属性と駐車枠の座標を保持");
+{
+ const pixels=vm.runInNewContext(fs.readFileSync(require.resolve("../js/render/road-surface.js"),"utf8")+"\nroadPixels",{self:{}});
+ const city=pixels("urban",1), gravel=pixels("rural",1);
+ assert.equal(city.ni.byteLength,city.W*city.H*4);
+ assert.ok(!("ri" in city));
+ assert.deepEqual(city.ni,pixels("urban",1).ni);
+ assert.notDeepEqual(city.ni.slice(0,3*256),gravel.ni.slice(0,3*256));
+ for(const road of [city,gravel]){
+  const a=road.ni;
+  let min=255,max=0;
+  for(let i=0;i<a.length;i+=4){
+   min=Math.min(min,a[i+3]);max=Math.max(max,a[i+3]);
+   assert.ok(a[i+2]>=128);
+  }
+  assert.ok(min>=120&&max<255&&max-min>=50);
+ }
+}
+console.log("PASS 道路の法線・粗さは 1 画素 4 バイトで再現可能");
