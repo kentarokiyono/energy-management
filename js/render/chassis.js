@@ -107,8 +107,24 @@ const ChassisMesh={
    const sh=new THREE.Shape([[z0,yb],[z1,yb],[z1-.04,yb+.05],[z0+.14,yt],[z0+.02,yt-.03]].map(([z,y])=>new THREE.Vector2(z,y)));   // 前は頭の後ろで高く、後ろへ低く (キャノピーの形に沿う)
    const geo=new THREE.ExtrudeGeometry(sh,{depth:w,bevelEnabled:true,bevelThickness:.02,bevelSize:.02,bevelSegments:3}); geo.rotateY(-Math.PI/2); geo.translate(w/2,0,0);
    const m=add(new THREE.Mesh(geo,M(0x0b0c0e,{roughness:.35,metalness:.2}))); m.name="rollbar"; }
-  body.add(g); return {g,steer,pedal,fbox,rearHalf};
+  body.add(g); return {g,steer,pedal,fbox,rearHalf,top};
  },
+ /* ロールバーをキャノピーと車体の中に収める: 頂点ごとに真上からキャノピーの面を探し、その面 (無ければ車体の上面 top) から m 下へ押し下げる。
+  車体の形 (公開用・実車) によらず、実際のキャノピーの形に合わせる。直した頂点の数を返す */
+ fitRollbar(C,canopy,top,m=.015){
+  const rb=C&&C.g&&C.g.getObjectByName("rollbar"); if(!rb||!rb.geometry||!top) return 0;
+  let root=rb; while(root.parent) root=root.parent; root.updateMatrixWorld(true); rb.updateMatrix();
+  const rc=new THREE.Raycaster(), down=new THREE.Vector3(0,-1,0), o=new THREE.Vector3(), p=new THREE.Vector3(), w=new THREE.Vector3(), h=new THREE.Vector3();
+  const inv=new THREE.Matrix4().copy(rb.matrix).invert(), ps=rb.geometry.attributes.position; let n=0;
+  for(let i=0;i<ps.count;i++){
+   p.fromBufferAttribute(ps,i).applyMatrix4(rb.matrix);   // 骨組みの座標 (車体の座標と同じ: x 右・y 上・z 後ろ)
+   w.fromBufferAttribute(ps,i).applyMatrix4(rb.matrixWorld);
+   let lim=top(p.z)-m;
+   if(canopy){ rc.set(o.set(w.x,w.y+5,w.z),down); const hit=rc.intersectObject(canopy,true)[0];
+    if(hit){ h.copy(hit.point); C.g.worldToLocal(h); lim=Math.max(lim,h.y-m); } }
+   if(p.y>lim){ p.y=lim; p.applyMatrix4(inv); ps.setXYZ(i,p.x,p.y,p.z); n++; } }
+  if(n){ ps.needsUpdate=true; rb.geometry.computeVertexNormals(); rb.geometry.computeBoundingSphere(); }
+  return n; },
  /* 実車の外形で車体を作ったとき: 骨組みの頂点のうち胴体の外に出るものを、胴体の内側 (面から m) へ寄せる。
   動く部品 (ステアリング・ペダル) とロールバー (キャノピーの中) は除く。直した部品の数を返す */
  fit(C,S,m=.012){ if(!C||!C.g||!S) return 0; let n=0; const v=new THREE.Vector3(), inv=new THREE.Matrix4();
