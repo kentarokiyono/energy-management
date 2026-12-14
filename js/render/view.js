@@ -262,10 +262,10 @@ const hullMeshes=[]; if(isW&&(LP||PUB)&&g.userData.canopy){ body.updateMatrixWor
 /* 車体の上面に沿わせた薄いレンズ (前照灯・前のウインカー)。poly は上から見た形 [横, 前後] (前が -)。真上から当てて面の高さに合わせる */
 const decal=(cx,cz,poly,mat,o)=>{ if(!hullMeshes.length) return null; o=o||{}; const lift=o.lift||0.003, rc=new THREE.Raycaster();
  const cast=(p,d)=>{ rc.set(p,d); return rc.intersectObjects(hullMeshes,false)[0]||null; };
- if(o.inset!=null){ // 上面の外の端 (面が横を向き始める所) を探し、そこから o.inset だけ内側に置く
+ if(o.edge!=null){ // 上面の外の端 (面が横を向き始める所) を探し、そこから o.edge だけ内側に置く
   const sd=Math.sign(cx)||1, up=new THREE.Vector3(0,1,0).transformDirection(body.matrixWorld), dn0=up.clone().negate(); let ex=null;
   let obj=null; for(let x=o.edgeFrom? Math.abs(cx) : 0;x<1.2;x+=o.edgeFrom? 0.003 : 0.01){ const h=cast(body.localToWorld(new THREE.Vector3(sd*x,4,cz)),dn0); if(!h) break; if(!obj) obj=h.object; const nn=h.face.normal.clone().transformDirection(h.object.matrixWorld); if((h.object!==obj&&!(o.edgeFrom&&h.object.userData.upper&&obj.userData.upper))||Math.abs(nn.dot(up))<0.3) break; ex=x; }   // 同じ面 (ノーズ上面の黒) が続く所まで
-  if(ex!=null) cx=sd*Math.max(.09,ex-o.inset); }
+  if(ex!=null) cx=sd*Math.max(Math.abs(cx),ex-o.edge); }
  if(o.fit){ // 形の全体が同じ上向きの面に載るまで、内側・後ろへずらす (角からはみ出して宙に浮かない)
   const up=new THREE.Vector3(0,1,0).transformDirection(body.matrixWorld), dnF=up.clone().negate(), sd=Math.sign(cx)||1;
   const onTop=(x,z,obj)=>{ const h=cast(body.localToWorld(new THREE.Vector3(x,4,z)),dnF); if(!h||(obj&&h.object!==obj&&!(h.object.userData.upper&&obj.userData.upper&&h.object.parent===obj.parent))) return null; return Math.abs(h.face.normal.clone().transformDirection(h.object.matrixWorld).dot(up))>0.6? h : null; };   // 面が裏向き (両面の材質) でも上向きの面と見る
@@ -280,37 +280,37 @@ const decal=(cx,cz,poly,mat,o)=>{ if(!hullMeshes.length) return null; o=o||{}; c
  const t2=fz.clone().addScaledVector(n0,-fz.dot(n0)).normalize(), t1=new THREE.Vector3().crossVectors(t2,n0).normalize();
  if(t1.dot(new THREE.Vector3(1,0,0).transformDirection(body.matrixWorld))<0) t1.negate();
  const E=[]; for(let i=0;i<poly.length;i++){ const a=poly[i], b=poly[(i+1)%poly.length]; for(let k=0;k<3;k++){ const t=k/3; E.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]); } }
- const RG=[0,0.35,0.7,1], pos=[], uv=[], idx=[], n=E.length, back=n0.clone().negate();
+ const RG=[0,0.35,0.7,1], pos=[], tint=[], idx=[], n=E.length;
  const C=h0.point.clone().addScaledVector(n0,-0.35);   // 車体の内側の点。各点はそこへ向けて当てる (縁の丸みを回り込んでも欠けない)
- const put=(dx,dz)=>{ const o=h0.point.clone().addScaledVector(t1,dx*0.65/0.35).addScaledVector(t2,dz*0.65/0.35).addScaledVector(n0,0.3), h=cast(o,C.clone().sub(o).normalize());   // 内側の点へ向かって縮む分だけ外で広げる
+ const put=(dx,dz,r)=>{ const o=h0.point.clone().addScaledVector(t1,dx*0.65/0.35).addScaledVector(t2,dz*0.65/0.35).addScaledVector(n0,0.3), h=cast(o,C.clone().sub(o).normalize());   // 内側の点へ向かって縮む分だけ外で広げる
   const pp=h0.point.clone().addScaledVector(t1,dx).addScaledVector(t2,dz); let w; if(h&&h.point.distanceTo(pp)<0.035){ const nn=h.face.normal.clone().transformDirection(h.object.matrixWorld); if(nn.dot(n0)<0) nn.negate(); w=h.point.clone().addScaledVector(nn,lift); }
   else w=pp.addScaledVector(n0,lift);   // 薄い縁の外に出た所: 下の胴体まで伸びないよう、面の向きの平面に置く
-  if(mat.emissiveMap){
-   // 台形の内側で LED を均等に配置。曲面に投影する前の座標を使う。
-   const v=dz/.15+.5;
-   uv.push((dx*(Math.sign(cx)||1)+.07)/(.09+.07*v),v);
+  // 既存の同心状の頂点でガラスの透け方を調整。縁に向けて反射が強くなる。
+  if(mat.vertexColors){
+   const edge=r*r, light=.18+.28*edge;
+   tint.push(light,light+.07,light+.17,.38+.55*edge);
   }
   par.worldToLocal(w); pos.push(w.x,w.y,w.z); };
- put(0,0); for(let r=1;r<RG.length;r++) for(const [ex,ez] of E) put(ex*RG[r],ez*RG[r]);
+ put(0,0,0); for(let r=1;r<RG.length;r++) for(const [ex,ez] of E) put(ex*RG[r],ez*RG[r],RG[r]);
  for(let k=0;k<n;k++) idx.push(0,1+(k+1)%n,1+k);
  for(let r=1;r<RG.length-1;r++){ const a=1+(r-1)*n, b=1+r*n; for(let k=0;k<n;k++){ const k2=(k+1)%n; idx.push(a+k,a+k2,b+k2, a+k,b+k2,b+k); } }
  const geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); geo.setIndex(idx); geo.computeVertexNormals();
- if(uv.length) geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+ if(tint.length) geo.setAttribute("color",new THREE.Float32BufferAttribute(tint,4));
  const m=new THREE.Mesh(geo,mat); m.renderOrder=2; par.add(m); return m; };
-// 前照灯: ノーズ上面の左右に埋め込んだ透明レンズ (中はメッキの反射板)。上から見て、奥が広く手前がすぼまる台形 (内側の辺はまっすぐ)
-const lensMat=new THREE.MeshStandardMaterial({color:0x7d8792,metalness:0.9,roughness:0.28,emissive:0xffffff,emissiveIntensity:0.03,envMapIntensity:1.0,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
-if(isW&&GFX.pbr()){
- lensMat.map=lensMat.emissiveMap=yataLed();
- lensMat.color.setHex(0x9da7b3); lensMat.metalness=.47; lensMat.roughness=.24;
-}
-const rimMat=new THREE.MeshStandardMaterial({color:0x05080d,roughness:0.37,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});   // レンズの縁取り
+// 従来の台形のまま、縁取りを透かして空を映す薄いガラス。透過用の再描画は不要。
+const lensMat=new THREE.MeshStandardMaterial({
+ color:0x7d8792,metalness:0,roughness:.075,envMapIntensity:1.35,
+ vertexColors:true,transparent:true,opacity:.78,depthWrite:false,
+ emissive:0xffffff,emissiveIntensity:.03,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3
+});
+const rimMat=new THREE.MeshStandardMaterial({color:0x15181c,roughness:0.5,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});   // レンズの縁取り
 g.userData.headMat=lensMat;   // 前照灯のレンズ: モタコンが入っている間だけ光る (updateWinkers)
 { // 前照灯の光: 夜・極端に暗いときだけ前の路面を少し照らす (明るさは View の明るさの所で決める。光源の数は変えず強さだけ変える)
  const zN=Math.min(...drlPos.map(q=>q[1])), yN=drlPos[0][2]!=null? drlPos[0][2] : 0.5, sp=new THREE.SpotLight(0xfff0d8,0,55,0.42,0.65,1.0);
  sp.position.set(0,yN,zN); sp.target.position.set(0,0,zN-18); sp.castShadow=false; g.add(sp,sp.target); g.userData.headSpot=sp; }
 for(const [sx,sz,sy] of drlPos){ const sd=Math.sign(sx)||1;
   const poly=[[-0.07*sd,-0.075],[0.02*sd,-0.075],[0.09*sd,0.075],[-0.07*sd,0.075]]; if(sd<0) poly.reverse();
-  if(isW&&decal(sx,sz,poly.map(([x,z])=>[x*1.14,z*1.14]),rimMat,{lift:0.003,inset:.088})){ decal(sx,sz,poly,lensMat,{lift:0.0045,inset:.088}); continue; }   // 上面の外の端に寄せる (写真では黒とオレンジの境の角)
+  if(isW&&decal(sx,sz,poly.map(([x,z])=>[x*1.14,z*1.14]),rimMat,{lift:0.003,edge:0.04})){ decal(sx,sz,poly,lensMat,{lift:0.0045,edge:0.04}); continue; }   // 上面の外の端に寄せる (写真では黒とオレンジの境の角)
   const dl=new THREE.Mesh(new THREE.BoxGeometry(isW?0.09:0.20,isW?0.03:0.048,isW?0.22:0.05),drlMat); dl.position.set(sx,sy!=null?sy:0.5,sz); body.add(dl); }
 for(const [wx,wz,wy] of winkPos){
   const wm=new THREE.MeshBasicMaterial({color:0x7a5512});
@@ -320,7 +320,7 @@ for(const [wx,wz,wy] of winkPos){
    const hp=[[-0.07*sd,-0.075],[0.02*sd,-0.075],[0.09*sd,0.075],[-0.07*sd,0.075]]; if(sd<0) hp.reverse();
    const lm=lensMat.clone(); lm.userData.lens=true;
    const rp=hp.map(([x,z])=>[x*sd>0? x+sd*0.002 : x*1.14,z*1.14]);   // 縁取り: 外の端の側は細く (レンズを端ぎりぎりに置く)
-   if(decal(wx,wz,rp,rimMat,{lift:0.003,edgeFrom:true,inset:.10})){ decal(wx,wz,hp,lm,{lift:0.0045,edgeFrom:true,inset:.10}); (wx<0?g.userData.winkL:g.userData.winkR).push(lm); continue; } }
+   if(decal(wx,wz,rp,rimMat,{lift:0.003,edge:0.094,edgeFrom:true})){ decal(wx,wz,hp,lm,{lift:0.0045,edge:0.094,edgeFrom:true}); (wx<0?g.userData.winkL:g.userData.winkR).push(lm); continue; } }
   const wk=new THREE.Mesh(new THREE.BoxGeometry(isW?0.05:0.10,0.045,0.32),wm);
   wk.position.set(wx,wy!=null?wy:(isW?0.50:0.55),wz);
   // 横のウインカー: 外側から車体へ向けて当て、側面に沿わせた薄いレンズにする
