@@ -567,7 +567,7 @@ console.log("PASS 旧設定でも側面は無地・広告45区画のUV・街と�
 }
 console.log("PASS 歩行の折返し・影と接触位置の追従・障害物と遠景の回避・格子の解放");
 {
- for(const key of ["bodyPanel","autoRoof","autoGlass"]){
+ for(const key of ["bodyPanel","autoRoof","autoGlass","autoFrame"]){
   const shape=tpl(key);
   assert.equal(tpl(key),shape);
   assert.ok(shape.p.every(Number.isFinite));
@@ -576,6 +576,13 @@ console.log("PASS 歩行の折返し・影と接触位置の追従・障害物�
    assert.ok(Math.abs(shape.p[j])<=.5&&Math.abs(shape.p[j+2])<=.5);
   }
  }
+ // 客室の12辺×2段。窓4辺と柱8辺を足しても面が重複しない。
+ const faces=new Set();
+ for(const key of ["autoGlass","autoFrame"]){
+  const pts=tpl(key).p;
+  for(let i=0;i<pts.length;i+=9) faces.add(pts.slice(i,i+9).join(","));
+ }
+ assert.equal(faces.size,48);
  const b=new BatchSet();
  PR.car(b,0,0,0,0,false,0xffffff);
  assert.ok(b.b.paint.p.length&&b.b.glass.p.length);

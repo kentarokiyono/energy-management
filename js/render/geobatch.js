@@ -78,7 +78,7 @@ function autoShell(name){
  const rings=glass?[[0,1,-.5,.5],[.78,.884,-.219,.361],[1,.83,-.126,.304]]:
   roof?[[0,.837,-.13,.31],[.68,.801,-.112,.295],[1,.677,-.072,.261]]:
   [[0,.92,-.473,.473],[.19,.993,-.5,.5],[.72,1,-.498,.5],[.93,.976,-.485,.49],[1,.89,-.414,.425]];
- const p=[],idx=[], n=12;
+ const p=[],idx=[],frame=[], n=12;
  for(let j=0;j<rings.length;j++){
   const [y,w,front,rear]=rings[j], x=w/2, r=.083*w, t=(rear-front)*.049;
   for(const [u,v] of [[-x+r,front],[x-r,front],[x-.2*r,front+.24*t],[x,front+t],
@@ -86,7 +86,9 @@ function autoShell(name){
    [-x,front+t],[-x+.2*r,front+.24*t]]) p.push(u,y,v);
   if(j) for(let i=0;i<n;i++){
    const a=(j-1)*n+i,b=(j-1)*n+(i+1)%n;
-   idx.push(a,a+n,b,b,a+n,b+n);
+   // 客室の四隅だけ塗装に回す。同じ頂点を使い、窓とピラーを交差させない。
+   const out=glass&&i%3!==0?frame:idx;
+   out.push(a,a+n,b,b,a+n,b+n);
   }
  }
  if(!glass){
@@ -96,7 +98,11 @@ function autoShell(name){
  }
  const g=new THREE.BufferGeometry();
  g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
- g.setIndex(idx); g.computeVertexNormals();
+ g.setIndex(idx.concat(frame)); g.computeVertexNormals();
+ if(glass){
+  g.setIndex(frame); TPL.autoFrame=_tpl(g,false);
+  g.setIndex(idx);
+ }
  return _tpl(g,false);
 }
 function tpl(name){
@@ -132,6 +138,7 @@ case "palmStem": {
 }
 case "trunk": g=new THREE.CylinderGeometry(0.55,1,1,6,1,true); g.translate(0,0.5,0); break;
 case "blade": g=new THREE.ConeGeometry(1,1,3,1,true); g.translate(0,0.5,0); break;
+case "autoFrame": tpl("autoGlass"); return TPL.autoFrame;
 case "bodyPanel": case "autoRoof": case "autoGlass":
  return TPL[name]=autoShell(name);
 case "box": g=new THREE.BoxGeometry(1,1,1); g.translate(0,0.5,0); break;

@@ -76,7 +76,7 @@ function shopFurniture(bs,L,ry,y,lx,front,id){
   }
  }
 }
-// 駐車車両のホイール。中心側のキャップを省いて外周、タイヤ側面、リムを一体化。
+// 駐車車両のホイール。外周、タイヤ側面、リムを一体化。高画質では反対側から見える内側も閉じる。
 const parkedWheels={};
 function wheelFace(n=8){
  if(parkedWheels[n]) return parkedWheels[n];
@@ -85,6 +85,10 @@ function wheelFace(n=8){
   const a=rim(i,1,0), b=rim(i+1,1,0), d=rim(i,1,1), e=rim(i+1,1,1);
   p.push(...a,...d,...b,...b,...d,...e,...d,1,0,0,...e);
   for(let k=0;k<27;k++) c.push(.012);
+  if(n>8){
+   p.push(...a,...b,0,0,0);
+   for(let k=0;k<9;k++) c.push(.008);
+  }
   p.push(...rim(i,.59,1.03),1.03,0,0,...rim(i+1,.59,1.03));
   for(let k=0;k<9;k++) c.push(i%2 ? .23:.39);
  }
@@ -160,18 +164,13 @@ function autoCabin(bs,x,y,z,ry,w,h,len,paint){
  const sin=Math.sin(ry),cos=Math.cos(ry), roofH=.086;
  bs.get("glass").add(tpl("autoGlass"),M4(x,y,z,w,h,len,ry),linCol(0x223039));
  const coat=bs.get("paint");
+ coat.add(tpl("autoFrame"),M4(x,y,z,w,h,len,ry),paint);
  coat.add(tpl("autoRoof"),M4(x,y+h-.008,z,w,roofH,len,ry),paint);
  for(const side of [-1,1]){
-  for(const front of [-1,1]){
-   const dx=-side*.083*w, dz=(front<0 ? .373:-.196)*len;
-   const u=side*.465*w, v=front*.481*len;
-   coat.add(tpl("box"),M4(x+cos*u+sin*v,y,z+cos*v-sin*u,.083,Math.hypot(dx,h,dz)+.022,.095,
-    ry+Math.atan2(dx,dz),Math.atan2(Math.hypot(dx,dz),h)),paint);
-  }
   // Bピラーはガラスの傾きに合わせる。
-  const u=side*w*.506,v=len*.066;
-  bs.get("solid").add(tpl("plane"),M4(x+cos*(u-side*.032*w)+sin*v,y+.45*h,z+cos*v-sin*(u-side*.032*w),
-    .106,h*.94,1,ry+side*Math.PI/2,-Math.atan(.073*w/h)),linCol(0x191d20));
+  const u=side*w*.514,v=len*.066;
+  bs.get("solid").add(tpl("plane"),M4(x+cos*(u-side*.036*w)+sin*v,y+.5*h,z+cos*v-sin*(u-side*.036*w),
+    .102,Math.hypot(h,w*.081),1,ry+side*Math.PI/2,-Math.atan(.081*w/h)),linCol(0x191d20));
  }
 }
 function parkedCar(bs,x,y,z,ry,ute=false,paint=null){ // 長さ方向=ローカルz
@@ -202,6 +201,8 @@ function parkedCar(bs,x,y,z,ry,ute=false,paint=null){ // 長さ方向=ローカ�
     bs.get("solid").add(tpl("plane"),M4(sx,y+.748,sz,.405,.152,1,yaw),linCol(face>0?0xb01917:0xe1dccc));
     bs.get("solid").add(tpl("plane"),M4(sx+face*.008*sin,y+.735,sz+face*.008*cos,.36,.032,1,yaw),linCol(face>0?0xff5840:0xffffff));
    }
+   bs.get("solid").add(tpl("plane"),M4(fx,y+.37,fz,1.43,.111,1,yaw),linCol(0x26282a));
+   if(face>0) bs.get("solid").add(tpl("plane"),M4(fx,y+.683,fz,.73,.031,1,yaw),linCol(0x787b80));
    if(face<0) bs.get("solid").add(tpl("plane"),M4(fx,y+.67,fz,.81,.29,1,yaw),linCol(0x191c20));
    bs.get("solid").add(tpl("plane"),M4(fx+face*.014*sin,y+.51,fz+face*.014*cos,.39,.16,1,yaw),linCol(0xe2dcca));
   }
