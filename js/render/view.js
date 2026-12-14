@@ -2,20 +2,42 @@ const _WHITE=new THREE.Color(1,1,1);
 "use strict";
 /* キャノピーの窓 (実車の写真から): 前から横の前寄り (長さの約 2/3 まで) の、高さの 61 % までが透明。屋根と後ろ寄りは黒。
  同じ形を 2 回描く (材質 0 = 窓、材質 1 = 黒)。描く点ごとに、キャノピーの外枠 (前が -z) の中の位置で窓か黒かを決め、合わない方を描かない (境目がなめらか) */
-function canopyMask(mat,bb,win){ const m=mat.clone(), lo=bb.min.clone(), hi=bb.max.clone();
+function canopyMask(mat,bb,win,seal=false){ const m=mat.clone(), lo=bb.min.clone(), hi=bb.max.clone();
  m.onBeforeCompile=(sh)=>{ sh.uniforms.uCanLo={value:lo}; sh.uniforms.uCanHi={value:hi};
   sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vCanP;").replace("#include <begin_vertex>","#include <begin_vertex>\nvCanP=position;");
   sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vCanP; uniform vec3 uCanLo; uniform vec3 uCanHi;").replace("void main() {",`void main() {
+   float sealDistance=0.0;
    { float zN=(vCanP.z-uCanLo.z)/max(uCanHi.z-uCanLo.z,1e-4), hN=(vCanP.y-uCanLo.y)/max(uCanHi.y-uCanLo.y,1e-4);
      float top= zN<0.5? 0.61 : 0.61*max(0.0,1.0-(zN-0.5)/0.22); bool w=hN<top;   // 窓: 高さ 61 % まで (下の縁まで透明)。目線 10 cm 下げで、屋根の黒が見える広さを前と同じに
-     if(w!=${win?"true":"false"}) discard; }`); };
- m.customProgramCacheKey=()=>"canwin"+(win?1:0)+(mat.type||""); m.userData.canopyMask=win; return m; }
-function canopyWindow(cm){ const g=cm&&cm.geometry; if(!g) return;
+     sealDistance=(hN-top)*(uCanHi.y-uCanLo.y);
+     if(w!=${win?"true":"false"}) discard; }`);
+  if(mat.map&&seal) sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>",`
+   vec3 q=(vCanP-uCanLo)/max(uCanHi-uCanLo,vec3(1e-4));
+   vec2 labelUV=vec2(q.z, q.y*.46+(vCanP.x<0. ? .52 : .02));
+   vec4 coat=mapTexelToLinear(texture2D(map,labelUV));
+   // 天頂付近の左右の境界で文字が引き伸ばされないようにする。
+   diffuseColor.rgb*=mix(vec3(.003,.004,.007),coat.rgb,gl_FrontFacing?smoothstep(.015,.063,abs(vCanP.x)):0.);`);
+  // 外板の側だけに窓のゴムと細い縁を描く。運転席の視界、ガラスの開口は変えない。
+  if(seal) sh.fragmentShader=sh.fragmentShader.replace("#include <color_fragment>",`
+   #include <color_fragment>
+   float gasket=1.0-smoothstep(.010,.014,sealDistance);
+   float lip=1.0-smoothstep(.0005,.0025,abs(sealDistance-.010));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.010,.013,.016),gasket)+lip*vec3(.082,.09,.1);`)
+   .replace("#include <roughnessmap_fragment>","#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.76,gasket);");
+ };
+ m.customProgramCacheKey=()=>"canwin"+(seal?2:win?1:0)+(mat.type||""); m.userData.canopyMask=win; return m; }
+function canopyWindow(cm,marked=false){ const g=cm&&cm.geometry; if(!g) return;
  g.computeBoundingBox(); const bb=g.boundingBox, n=g.index? g.index.count : g.attributes.position.count;
  g.clearGroups(); g.addGroup(0,n,0); g.addGroup(0,n,1);
  const M=Array.isArray(cm.material)? cm.material : [cm.material];
  const body=new THREE.MeshPhysicalMaterial({color:0x050607,roughness:.3,clearcoat:.7,clearcoatRoughness:.12,envMapIntensity:.35,side:THREE.DoubleSide});   // 黒い本体 (つや)
- cm.material=[canopyMask(M[0],bb,true),canopyMask(body,bb,false)];
+ if(marked){
+  body.map=yataCanopyPaint(); body.color.setHex(0xffffff); body.envMapIntensity=.62;
+  // スモーク窓の奥に内装をうっすら残す。全景の再描画が必要な transmission は使わない。
+  Object.assign(M[0],{transmission:0,transparent:true,opacity:.83,depthWrite:false,roughness:.1,clearcoat:.84,envMapIntensity:.96});
+  M[0].color.setHex(0x030609);
+ }
+ cm.material=[canopyMask(M[0],bb,true),canopyMask(body,bb,false,GFX.key()==="high")];
  // 内側から (運転席視点): 窓はほぼ透明、黒い部分は見えない (写真と同じ視界)
  const smoke=new THREE.MeshBasicMaterial({color:0x0a0f16,transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide}), dark=new THREE.MeshBasicMaterial({color:0x07080a,side:THREE.DoubleSide});
  cm.userData.extMat=cm.material; cm.userData.inMat=[canopyMask(smoke,bb,true),canopyMask(dark,bb,false)]; }
@@ -29,6 +51,13 @@ function disposeScene(sc,renderer){ if(!sc) return; const seen=new Set();
  tex(sc.environment); tex(sc.background); sc.environment=null;
  while(sc.children.length) sc.remove(sc.children[0]);
  if(renderer&&renderer.renderLists) renderer.renderLists.dispose(); }
+// 影の奥行きは正規化される。1,800 m の範囲で -0.0006 は 1.08 m もずれ、低い車体が浮く。
+function setNearShadowBias(shadow){
+ const cam=shadow.camera;
+ const texel=(cam.right-cam.left)/shadow.mapSize.x;
+ shadow.bias=-0.4*texel/(cam.far-cam.near);
+ shadow.normalBias=0.55*texel;
+}
 const View={
 scene:null,camera:null,renderer:null,car:null,carBody:null,canopyMesh:null,
 sun:null,sunLight:null,hemiLight:null,ground:null,
@@ -50,18 +79,17 @@ this.scene=new THREE.Scene();
 this.scene.background=null;
 setupRenderQuality(this.renderer,this.scene); EnvLight.reset();
 this.skyDome=makeSkyDome(GFX.cur().far*0.95); this.skyDome.frustumCulled=false; this.scene.add(this.skyDome);
-this.farRidge=makeFarRidge(GFX.cur().far*0.9); this.scene.add(this.farRidge);
 if(typeof Atmos!=="undefined"){ Atmos.build(this); Spray.reset(); WetTrk.dispose(); CarWet.reset(); Steam.dispose(); WetRefl.dispose(); }   // 物理の空・雲・雲の影・しぶき (js/render/atmos.js)
 this.camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,GFX.cur().far);
 this.hemiLight=new THREE.HemisphereLight(0xbfe6ff,0x8a5a33,0.9);
 this.scene.add(this.hemiLight);
 this.sunLight=new THREE.DirectionalLight(0xfff3d6,1.2);
 this.scene.add(this.sunLight);
-this.renderer.shadowMap.enabled=true; Perf.reset();
+this.renderer.shadowMap.enabled=true; Perf.reset(); SceneBudget.clear();
 this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 { const sz=GFX.cur().shadow||1024; this.sunLight.castShadow=GFX.cur().shadow>0; this.sunLight.shadow.mapSize.set(sz,sz); if(this.sunLight.shadow.map){ this.sunLight.shadow.map.dispose(); this.sunLight.shadow.map=null; } }
 { const e=GFX.ultra()?70:45; Object.assign(this.sunLight.shadow.camera,{left:-e,right:e,top:e,bottom:-e,near:800,far:2600}); this.sunLight.shadow.camera.updateProjectionMatrix(); }
-this.sunLight.shadow.bias=-0.0006; this.sunLight.shadow.normalBias=0.02;
+setNearShadowBias(this.sunLight.shadow);
 this.scene.add(this.sunLight.target);
 // 遠くの影 (粗い 2 枚目): 強さ 0 の平行光源で影だけ作る。地面・景色 (Lambert) で近くの影の外側に使う (getShadowMask の差し替えは materials.js)。
 // 重いので 12 フレームに 1 回だけ作り直す (前方へずらして範囲を取る)
@@ -149,17 +177,19 @@ f.position.set(x,0.40,z); body.add(f);
 if(P.shape==="wadai"){
 // YATA(61) — 車両諸元 (非公開ファイル) があれば実車の形
 const SB=VEH.active?VEH.spec.body:(typeof YATA_PUBLIC_BODY!=="undefined"?YATA_PUBLIC_BODY:null);   // 実車の値が無い端末は公開用の形 (2 cm 単位に丸めた値)
-const Y=buildYATA(SB); this.cockOpening=Y.opening; g.userData.yMesh=Y.mesh? Y : null; g.userData.hatches=Y.group.userData.hatches||null;   // メンテナンスハッチ
+const Y=buildYATA(SB,false,GFX.key()==="high"); this.cockOpening=Y.opening; g.userData.yMesh=Y.mesh? Y : null; g.userData.hatches=Y.group.userData.hatches||null;   // メンテナンスハッチ
 body.add(Y.group); g.userData.shell=Y.group;   // 外板 (衝突のへこみ・割れを付ける所)
-if(Y.canopy) canopyWindow(Y.canopy);
+if(Y.canopy) canopyWindow(Y.canopy,Y.marked);
+if(Y.marked&&Y.canopy) yataDeckReflection(Y.tilt.children[0],Y.canopy);
 g.userData.canopy=Y.canopy; g.userData.upperTilt=Y.tilt;
 // 車輪 (諸元にある場合): [x, z(車体中心基準, 前方 -), 半径, 幅]
 if(SB&&SB.wheels){ g.userData.wheels=[];
  for(const [x,z,r,w] of SB.wheels){ const wg=new THREE.Group(); wg.position.set(x,r,z); wg.add(this.mkWheel(r,w||0.1,x<0?-1:1));
+  if(Y.marked) wg.traverse(o=>{ if(o.isMesh) o.receiveShadow=true; });
   g.add(wg); g.userData.wheels.push({g:wg,r,front:z<0}); }
  // 実車の外形 (STL のタイヤの位置が分かるとき): 車輪を形のタイヤの位置へ (7 cm 上・前後) 置き、車全体を 7 cm 下げて接地させる
- const WF=g.userData.yMesh&&typeof YataMesh!=="undefined"? YataMesh.wheelFit(SB.wheels) : null; this.carDY=0;
- if(WF){ g.userData.wheels.forEach((w,i)=>{ w.dy=WF[i].dy; w.g.position.z=WF[i].z; w.g.position.y=w.r+w.dy; }); this.carDY=-0.07; } }
+ const WF=Y.wheelFit; this.carDY=0;
+ if(WF){ g.userData.wheels.forEach((w,i)=>{ w.dy=WF[i].dy; w.g.position.z=WF[i].z; w.g.position.y=w.r+w.dy; }); this.carDY=-WF[0].dy; } }
 // ---- コックピット内装(ドライバーカメラで体感) ----
 const cock=new THREE.Group();
 // カーボン調 (2x2 綾織) の質感: 濃いグレー〜黒
@@ -857,7 +887,7 @@ if(g.curvRemain<=0){
 g.curv+=clamp(g.targetCurv-g.curv,-0.00002,0.00002)*this.SEG;
 return {grade:g.grade,curv:g.curv};
 },
-ensureRoad(upTo){
+ensureRoad(upTo,stream=false){
 const r=this.road, CHUNK=200;
 // OSM の町区間では、町の終わりまで道路の形を先に作る (ループ・往復で後から通る区間の上に景観を置かないため)
 let ahead=upTo+CHUNK+900;
@@ -895,6 +925,8 @@ const e1= tail? Math.min(lastEnd+CHUNK,r.builtS) : lastEnd+CHUNK;
 const mesh=this.buildRoadChunk(lastEnd,e1);
 r.chunks.push({startS:lastEnd,endS:e1,mesh,branches:mesh.userData.branches||[]});
 this.scene.add(mesh);
+// 通常走行での先読みは 1 フレーム 1 区画。開始・ジャンプ直後と近くの当たり判定を優先。
+if(stream&&e1>=this.s+1000) break;
 }
 while(r.chunks.length&&r.chunks[0].endS<this.s-400){
 const c=r.chunks.shift();
@@ -1064,13 +1096,14 @@ const raceW=P.mode==="race"&&!P.event, gT=raceW? this.gustTurb(es,dtR) : 0; es.g
 const shieldW=raceW&&(this.stillT||0)>8, crossR=-((es.lastCross||0)+gT)*(shieldW?0.5:1);
 /* 車が横に滑っている分 (T.vy) も横から風を受けるのと同じ (スピン・横すべりで横を向くと空気の力が大きく、滑りを止める向き。風の力の中心も後ろへ) */
 const crossE=(raceW? crossR : 0)-(T.vy||0), useW=raceW||Math.abs(T.vy||0)>0.3, uA=Math.abs(u);
-const wind=useW? VehDyn.aeroSide(crossE,uA,es.lastRho||1.17) : null;
-if(wind){ if(raceW) wind.Fy+=this.trainWake(es,vv); wind.beta=Math.atan2(Math.abs(crossE),Math.max(1,uA+(raceW? es.lastHead||0 : 0))); }   // beta: 車から見た風の角度
+const head=raceW? (es.lastHead||0)*(shieldW?0.5:1) : 0;
+const wind=useW? VehDyn.aeroSide(crossE,uA,es.lastRho||1.17,head) : null;
+if(wind&&raceW) wind.Fy+=this.trainWake(es,vv);
 /* サスペンション: 実際の加速度 (速度の変化) とタイヤの横力 (前のフレーム) から車体の動きと車輪ごとの荷重・キャンバー。
  止まっているときはタイヤが横風とつり合う (動かない)。風上側の浮き上がりは左右の傾きの力に、クルーが押さえる力は荷重に */
 const moving=vv>0.05, Wd=carDims()[1];
 Susp.step(S,{ax:(es.gPitch||0)*GRAV,Fy:moving? (this.lastFyT||0) : -(wind?wind.Fy:0),FxR:moving? (this.lastFxR||0) : 0,FxF:moving? (this.lastFxF||0) : 0,Fside:wind?wind.Fy:0,lift:wind?wind.L:0,
- Mx:wind? Math.sign(crossE)*wind.L*Wd/4 : 0,hold:shieldW? ROLL_DEF.hold : 0,flat:es.burst? this.flatWheel(es) : -1,road:this.roadFn(es,u*dtR)},dtR);
+ hcp:wind? Susp.params().h*wind.cpK : undefined, Mx:wind? Math.sign(crossE)*wind.L*Wd/4 : 0,hold:shieldW? ROLL_DEF.hold : 0,flat:es.burst? this.flatWheel(es) : -1,road:this.roadFn(es,u*dtR)},dtR);
 if(vv>0.05||Math.abs(T.vy)>0.05||T.ub){
  const rq=es.tireReq||{};
  T.ax=(es.gLong||0)*GRAV;
@@ -1116,7 +1149,8 @@ const pr=this.project(this.cx,this.cz);
 this.iProj=pr.i; this.s=pr.s; this.lateral=pr.lat;
 this.relHeading=Math.atan2(Math.sin(this.ch-pr.h),Math.cos(this.ch-pr.h));
 es.progRate= vv>0.3? clamp((this.s-sPrev)/(vv*dtR),-1,1) : 1;
-this.ensureRoad(this.s+GFX.cur().ahead);
+this.ensureRoad(this.s+GFX.cur().ahead,true);
+StreamBatch.advance(this.road,this.s);
 const pHere=this.roadPoint(this.s), pHere0=pHere;
 // 分岐道路 (脇道・曲がり損ね)
 const onMain=this.lateral>=-(pHere0.L+0.4)&&this.lateral<=pHere0.R+0.4;
@@ -1256,10 +1290,12 @@ const flatZone=!flatTown&&P.mode==="race"&&[-0.25,0,0.25,0.5,0.75].some(d=>Route
 let gY=(pHere.y-(pHere.bh||0))-this.gDrop;
 if(this.gDrop<5){ for(let d=-200;d<=800;d+=25){ const q=this.roadPoint(clamp(this.s+d,0,this.road.builtS-this.SEG)); if(Number.isFinite(q.y)) gY=Math.min(gY,q.y-this.gDrop); } }
 this.ground.position.set(pHere.x,gY,pHere.z);
-const alt=es.sunAlt||0, az=(es.sunAz||0);
+// 発電モデルは日没後の高度を 0 に丸める。描画だけは薄明と夜を区別する。
+const profile=profileAt(es.km);
+const alt=es.sunAlt||Math.min(0,Phys.sunPos(profile.lat,profile.lon,es.dayOfYear,es.hour).alt), az=es.sunAz||0;
 // 太陽の向き: 画面の道の向き (pHere.h) と実際の道の方位 (bearing) のずれ を足して画面の方位にする。
 // 町 (実際の道の形) とそれ以外 (作った道) でずれが変わるので、急に回らないよう走った距離に応じてゆっくり合わせる
-const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a)), geoB=profileAt(es.km).bearing, dOff=wrapA((Number.isFinite(pHere.h)?pHere.h:geoB)-geoB);
+const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a)), geoB=profile.bearing, dOff=wrapA((Number.isFinite(pHere.h)?pHere.h:geoB)-geoB);
 if(this.sunOff==null||!Number.isFinite(this.sunOff)||Math.abs(es.km-this.sunKm)>5) this.sunOff=dOff;
 else this.sunOff=wrapA(this.sunOff+wrapA(dOff-this.sunOff)*clamp(Math.abs(es.km-this.sunKm)/8,0,1));
 this.sunKm=es.km;
@@ -1276,7 +1312,7 @@ this.sunLight.intensity=clamp(1.25*dayK,0.02,1.2)*(1-0.65*WX);
 { const warm=clamp(alt/0.3,0,1); this.sunLight.color.setRGB(1.0,0.62+0.33*warm,0.38+0.5*warm); }
 this.sunLight.target.position.copy(this.car.position);
 this.sunLight.position.sub(this.car.position).normalize().multiplyScalar(1400).add(this.car.position);
-if(this.farSun&&(++this._fsN>=120||!this._fsP||this.car.position.distanceToSquared(this._fsP)>225)){ this._fsN=0; this._fsP=this.car.position.clone(); /* 遠くの影: 15 m 進んだら (止まっていても 120 コマごとに太陽の動きを入れる) */ const f=this.farSun, c=this.car.position.clone().add(new THREE.Vector3(Math.sin(this.ch),0,-Math.cos(this.ch)).multiplyScalar(f.shadow.camera.right*0.45));
+if(this.farSun&&(++this._fsN>=120||!this._fsP||this.car.position.distanceToSquared(this._fsP)>SceneBudget.current().shadow**2)){ this._fsN=0; this._fsP=this.car.position.clone(); /* 遠くの影: 通常 15 m 進んだら (止まっていても 120 コマごとに太陽の動きを入れる) */ const f=this.farSun, c=this.car.position.clone().add(new THREE.Vector3(Math.sin(this.ch),0,-Math.cos(this.ch)).multiplyScalar(f.shadow.camera.right*0.45));
  f.target.position.copy(c); f.position.copy(this.sunLight.position).sub(this.car.position).add(c); f.target.updateMatrixWorld(); f.updateMatrixWorld(); f.shadow.needsUpdate=true; }
 const dayTop=new THREE.Color(0x2f7fc4),dayHor=new THREE.Color(0xbdd7ea);
 const setTop=new THREE.Color(0x27356b),setHor=new THREE.Color(0xe8814f);
@@ -1284,7 +1320,7 @@ const nigTop=new THREE.Color(0x040914),nigHor=new THREE.Color(0x0a1226);
 const t1=clamp((alt+0.1)/0.13,0,1),t2=clamp((alt-0.02)/0.2,0,1);   /* 夜 → 薄明 (太陽が地平線の下 6° から) → 昼 (太陽が約 12° で昼の空) */
 const hor=nigHor.clone().lerp(setHor,t1).lerp(dayHor,t2);
 const top=nigTop.clone().lerp(setTop,t1).lerp(dayTop,t2);
-if(typeof Atmos!=="undefined") Atmos.frame(this,es,dtR,top,hor);   // 昼の空の色を物理モデルの空に合わせる
+if(typeof Atmos!=="undefined") Atmos.frame(this,es,dtR,top,hor,alt);   // 昼の空の色を物理モデルの空に合わせる
 if(WX>0){hor.lerp(new THREE.Color(0x8a94a0),0.5*WX);top.lerp(new THREE.Color(0x5c6672),0.5*WX);}
 if(this.scene.fog)this.scene.fog.color.copy(hor).convertSRGBToLinear();
 if(this.skyDome){
@@ -1297,9 +1333,6 @@ u.uNight.value=clamp(1-(alt+0.1)/0.1,0,1);   /* 星は太陽が沈んでから *
 u.uTime.value=performance.now()/1000;
 this.skyDome.position.copy(this.camera.position);
 }
-if(this.farRidge){ const b=biomeAt(es.km), fu=this.farRidge.material.uniforms; this.farRidge.position.set(this.camera.position.x,pHere.y-(pHere.bh||0),this.camera.position.z);
- fu.uHill.value=lerp(fu.uHill.value,P.mode==="race"&&!b.urban? clamp((b.hill-0.5)/2.5,0,1) : 0,0.02); fu.uShift.value=es.km*0.004;
- fu.uHaze.value.copy(hor); fu.uCol.value.setHex(b.soil).multiplyScalar(0.55*clamp(0.25+dayK,0,1)); }
 this.hemiLight.intensity=clamp(0.14+0.66*dayK+0.12*t1,0.12,0.8)*(1-0.4*WX);
 { const sp=this.car.userData.headSpot; if(sp){ const amb=dayK*(1-0.65*WX), dk=clamp((0.45-amb)/0.4,0,1);   // 暗さ: 夜は 1、ひどい荒天で少し
   sp.intensity= this.car.userData.headLit? 3*dk : 0;
@@ -1311,7 +1344,6 @@ this.hemiLight.color.copy(top).lerp(hor,0.35).lerp(_WHITE,0.45);
 // 車体などに映る空 (時刻・天気・土地の色に合わせて作り直す。画質「低」は作らない)
 EnvLight.update(this.renderer,this.scene,top,hor,new THREE.Color(biomeAt(es.km).soil),this.sun.position.clone().sub(this.car.position).normalize(),clamp(Math.sin(alt)*1.3,0,1)*(1-0.8*WX),this.sunLight.color);
 this.updateEnvironment(es,pHere,alt,hor);
-if(typeof Grass!=="undefined") Grass.update(this,es,dtR);   // 近くの草 (js/render/grass.js)
 if(typeof Rain!=="undefined") Rain.update(this,es,dtR);
 if(typeof Crash!=="undefined") Crash.update(this,dtR);   // 衝突の見た目 (倒れる標識・破片・土煙・火花)   // 雨 (雨筋・しぶき・濡れた路面・視界・音・雷)
 if(typeof Atmos!=="undefined"){ Atmos.post(this,es,dtR); Spray.update(this,es,dtR); CarWet.update(this,es,dtR); }   // 雲・雲の影・霧の色、水しぶき・砂ぼこり、濡れた車体
@@ -1371,6 +1403,11 @@ if(typeof Traffic!=="undefined") Traffic.update(this,es,dtR);   // 一般車両 
 if(typeof Wildlife!=="undefined") Wildlife.update(this,es,dtR);   // 動物・路上の死骸 (js/render/wildlife.js)
 const fovT= this.cam===4&&this.replayFov? this.replayFov : this.cam===2&&typeof Demo!=="undefined"&&Demo.on? 2*Math.atan(Math.tan(41*Math.PI/180)/Math.max(1,this.camera.aspect))*180/Math.PI : 70+clamp((es.v*3.6-55)/120,0,1)*8;   // デモの運転席: 横長の画面でもキャノピーの外が映らないよう、横の画角を 82° に
 if(Math.abs(fovT-this.camera.fov)>0.15){this.camera.fov=lerp(this.camera.fov,fovT,this.cam===4?0.25:0.12);this.camera.updateProjectionMatrix();}
+for(const chunk of this.road.chunks){
+ MoundBatch.update(chunk.mesh,this.camera,SceneBudget.current().mound);
+ StreetLife.update(chunk.mesh,this.camera);
+}
+if(typeof Grass!=="undefined") Grass.update(this,es,dtR);   // 近くの草 (js/render/grass.js)
 const sInt=0
 this.speedLines.forEach((pl,i)=>{
   if(sInt<=0){pl.visible=false;return;}
@@ -1389,8 +1426,15 @@ Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/36,0,1);
 Post.dof= this.cam===4&&this.rp&&this.rp.kind!=="wheel"? {focus:this.camera.position.distanceTo(this.car.position),k:this.rp.kind==="side"||this.rp.kind==="low"||this.rp.kind==="crane"? 0.4 : 1} : null;   /* 道ばたの望遠カメラは弱めに */   // リプレイ: 車にピント (車載カメラは掛けない)   // 速度のぶれ (最高画質。リプレイの固定カメラ・後ろ向きでは掛けない)
 if(/[?&]noshadow\b/.test(location.search)){ if(this.sunLight) this.sunLight.castShadow=false; if(this.farSun) this.farSun.castShadow=false; }   // 切り分け用: 影なし
 if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=/[?&]nodof\b/.test(location.search)? null : Demo.dofV;   // ?nodof: 切り分け用   // デモ映像: カットごとのピント (ピント送り)
-if(typeof VR!=="undefined"&&VR.on()){ VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera); }   // VR: ヘッドセットに描く (ポストプロセスなし)
-else Post.render(this.renderer,this.scene,this.camera);   // 画質「高」はブルーム・周辺減光つき
+if(typeof VR!=="undefined"&&VR.on()){
+ if(SceneBudget.frames||SceneBudget.gl) SceneBudget.clear();
+ VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera);
+}   // VR: ヘッドセットに描く (ポストプロセスなし)
+else {
+ const timed=SceneBudget.begin(this.renderer);
+ try{ Post.render(this.renderer,this.scene,this.camera); }
+ finally{ if(timed) SceneBudget.end(); }
+}   // 画質「高」はブルーム・周辺減光つき
 if(typeof Tele!=="undefined"&&Tele.conns.length) Tele.cam(this.renderer.domElement);   // 監視画面の「車載カメラ」(描いた直後に縮めて送る)
 Cockpit.rearHud(this);
 },

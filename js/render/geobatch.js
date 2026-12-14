@@ -54,11 +54,20 @@ function _moundGeo(seed,slim=0){
    const k=(0.72+0.38*t)*(0.9+0.2*Math.sin(a*nf+ph[0]+t*1.5)); col.push(k,k*0.97,k*0.93); }
   ring.push(row); }
  const top=pos.length/3; pos.push(lx,1.02,lz); col.push(1.1,1.06,1.0);
- const idx=[];
- for(let j=0;j<NH;j++) for(let i=0;i<NA;i++){ const a=ring[j][i], b=ring[j][(i+1)%NA], c=ring[j+1][i], d=ring[j+1][(i+1)%NA]; idx.push(a,c,b, b,c,d); }
- for(let i=0;i<NA;i++) idx.push(ring[NH][i],top,ring[NH][(i+1)%NA]);
- const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("color",new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx);
- g.computeVertexNormals(); return g.toNonIndexed();
+ // 同じ頂点を近景・遠景で共有。遠くでは縦横 1 つおきに結ぶ。
+ const indices=step=>{
+  const idx=[];
+  for(let j=0;j<NH;j+=step) for(let i=0;i<NA;i+=step){
+   const next=(i+step)%NA, a=ring[j][i], b=ring[j][next], c=ring[j+step][i], d=ring[j+step][next];
+   idx.push(a,c,b, b,c,d);
+  }
+  for(let i=0;i<NA;i+=step) idx.push(ring[NH][i],top,ring[NH][(i+step)%NA]);
+  return idx;
+ };
+ const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+ const near=indices(1);
+ g.setIndex(near); g.computeVertexNormals();
+ return {p:g.attributes.position.array,n:g.attributes.normal.array,c:new Float32Array(col),near,far:indices(2)};
 }
 const TPL={};
 function tpl(name){
@@ -73,16 +82,49 @@ case "cone7": g=new THREE.ConeGeometry(1,1,7,1); g.translate(0,0.5,0); break;
 case "cyl5": g=new THREE.CylinderGeometry(1,1,1,5,1); g.translate(0,0.5,0); break;
 case "cyl8": g=new THREE.CylinderGeometry(1,1,1,8,1); g.translate(0,0.5,0); break;
 case "cyl12": g=new THREE.CylinderGeometry(1,1,1,12,1); g.translate(0,0.5,0); break;
+case "twig": { // 先端は 1 点。底面と面積 0 の三角形を作らない。
+ const p=[0,0,1,.866,0,-.5,-.866,0,-.5,0,1,0];
+ g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
+ g.setIndex([0,1,3,1,2,3,2,0,3]); break; }
+case "limb": g=new THREE.CylinderGeometry(1,.69,1,5,1,true); g.translate(0,.5,0); return TPL[name]=_tpl(g,false);
+case "shirt": // 肩を丸めた胴体。裾・腰・肩・首の4断面を全員で共有する
+ g=new THREE.LatheGeometry([[.84,0],[.76,.37],[1,.86],[.36,1]].map(([r,y])=>new THREE.Vector2(r,y)),6);
+ return TPL[name]=_tpl(g,false);
+case "palmStem": {
+ // 幹の裾と葉柄の基部は太く、古い葉痕で上部ほど明るくする。
+ g=new THREE.LatheGeometry([[1.36,0],[.96,.13],[.72,.86],[1,1],[0,1]].map(([r,y])=>new THREE.Vector2(r,y)),6);
+ const colors=[];
+ for(let i=0;i<g.attributes.position.count;i++){
+  const v=[.58,1,1.32,.84,.84][i%5];
+  colors.push(v,v,v*.92);
+ }
+ g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+ return TPL[name]=_tpl(g,false);
+}
 case "trunk": g=new THREE.CylinderGeometry(0.55,1,1,6,1,true); g.translate(0,0.5,0); break;
 case "blade": g=new THREE.ConeGeometry(1,1,3,1,true); g.translate(0,0.5,0); break;
+case "bodyPanel": { // 面取りした一般車の車体。底面を原点とし、外寸は box と同じ
+ const outline=[[-.42,-.5],[.42,-.5],[.5,-.46],[.5,.46],[.42,.5],[-.42,.5],[-.5,.46],[-.5,-.46]];
+ const pos=[],ring=(i,y,k)=>{ const [x,z]=outline[i%8]; return [x*k,y,z*k]; };
+ for(let i=0;i<8;i++){
+  for(const [y0,y1,k0,k1] of [[0,.12,.94,1],[.12,.86,1,1],[.86,1,1,.95]]){
+   const a=ring(i,y0,k0), b=ring(i+1,y0,k0), c=ring(i,y1,k1), d=ring(i+1,y1,k1);
+   pos.push(...a,...c,...b,...b,...c,...d);
+  }
+  pos.push(0,0,0,...ring(i,0,.94),...ring(i+1,0,.94),0,1,0,...ring(i+1,1,.95),...ring(i,1,.95));
+ }
+ g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); break;
+}
 case "box": g=new THREE.BoxGeometry(1,1,1); g.translate(0,0.5,0); break;
+case "stripe": // 道路の白線。従来の箱の上面だけを残す
+ g=new THREE.PlaneGeometry(1,1); g.rotateX(-Math.PI/2); g.translate(0,.5,0); break;
 case "boxC": g=new THREE.BoxGeometry(1,1,1); break;
 case "plane": g=new THREE.PlaneGeometry(1,1); break;
 case "rock0": case "rock1": case "rock2": case "rock3": TPL[name]=_tpl(_rockGeo(+name[4]+1,0),false); return TPL[name];
 case "boulder0": case "boulder1": case "boulder2": TPL[name]=_tpl(_rockGeo(+name[7]+11,1),false); return TPL[name];
 case "boulderH": TPL[name]=_tpl(_rockGeo(17,1,1),false); return TPL[name];
-case "mound0": case "mound1": case "mound2": TPL[name]=_tpl(_moundGeo(+name[5]+3),false); return TPL[name];
-case "moundS": TPL[name]=_tpl(_moundGeo(41,1),false); return TPL[name];
+case "mound0": case "mound1": case "mound2": TPL[name]=_moundGeo(+name[5]+3); return TPL[name];
+case "moundS": TPL[name]=_moundGeo(41,1); return TPL[name];
 case "cabin": { // 車の客室: 幅 1・高さ 1・長さ 1 の箱の上面を前後左右にすぼめた形 (前のガラスは寝て、後ろは少し立つ)。底面中心が原点
  const B=[[-0.5,0,-0.5],[0.5,0,-0.5],[0.5,0,0.5],[-0.5,0,0.5]], T=[[-0.42,1,-0.1],[0.42,1,-0.1],[0.42,1,0.32],[-0.42,1,0.32]], pos=[];
  const q=(a,b,c,d)=>pos.push(...a,...b,...c,...a,...c,...d);
@@ -101,6 +143,9 @@ case "leaves": { // 葉の房: 細長い葉 (ひし形) を半径 1 の球の中
  }
  g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));
  TPL[name]=_tpl(g,false); return TPL[name]; }
+case "leafpair": { // 重なり合う樹冠の房には縦の 2 枚だけ使う。
+ const card=tpl("leafcard");
+ return TPL[name]={p:card.p.subarray(0,36),n:card.n.subarray(0,36),uv:card.uv.subarray(0,24)}; }
 case "leafcard": { // 葉の房 (切り抜き): 縦に交差する 2 枚 + 寝た 1 枚の板 (半径 1)。法線は房の外向き (ふんわり明暗)
  const pos=[],nor=[],uv=[];
  const quad=(P)=>{ const idx=[0,1,2,0,2,3], U=[[0,0],[1,0],[1,1],[0,1]]; for(const k of idx){ const p=P[k]; pos.push(...p); const l=Math.hypot(p[0],p[1]+0.5,p[2])||1; nor.push(p[0]/l,(p[1]+0.5)/l,p[2]/l); uv.push(...U[k]); } };
@@ -110,11 +155,13 @@ case "leafcard": { // 葉の房 (切り抜き): 縦に交差する 2 枚 + 寝�
  TPL[name]=_tpl(g,false); return TPL[name]; }
 case "aoblob": g=new THREE.PlaneGeometry(2,2); g.rotateX(-Math.PI/2); break;
 case "frond": { // 垂れ下がるヤシの葉(先端に向かって細く下がる)
- const pos=[],uv=[]; const N=5;
+ // 葉身の先まで細く曲げる。根元は幹の頂点、外側は重みで弓なりに垂らす。
+ const pos=[],uv=[], N=5;
+ const width=t=>.022+.244*Math.sin(Math.PI*Math.pow(t,.84));
+ const drop=t=>.12*t-.22*t*t-.57*t*t*t;
  for(let i=0;i<N;i++){
   const t0=i/N,t1=(i+1)/N;
-  const w0=0.22*Math.sin(Math.PI*Math.min(1,t0*1.1+0.08)), w1=0.22*Math.sin(Math.PI*Math.min(1,t1*1.1+0.08));
-  const y0=-0.55*t0*t0, y1=-0.55*t1*t1;
+  const w0=width(t0),w1=width(t1),y0=drop(t0),y1=drop(t1);
   pos.push(-w0,y0,t0, w0,y0,t0, w1,y1,t1, -w0,y0,t0, w1,y1,t1, -w1,y1,t1);
   uv.push(0,t0,1,t0,1,t1,0,t0,1,t1,0,t1);
  }
@@ -142,12 +189,16 @@ return TPL[name];
 }
 /* メートル単位UVの箱 (ファサード/煉瓦テクスチャを実寸でタイル) 底面中心が原点 */
 function boxMetric(w,h,d,uScale=1,vScale=1){
-const g=new THREE.BoxGeometry(w,h,d); g.translate(0,h/2,0);
-const uv=g.attributes.uv;
-const dims=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
-for(let f=0;f<6;f++) for(let k=0;k<4;k++){ const i=f*4+k;
- uv.setXY(i, uv.getX(i)*dims[f][0]/uScale, uv.getY(i)*dims[f][1]/vScale); }
-return _tpl(g);
+// 単位箱と面の順序を共有。建物ごとの BoxGeometry・非索引化・法線再計算を省く。
+const t=tpl("box"), p=new Float32Array(t.p.length), uv=new Float32Array(t.uv.length);
+for(let i=0;i<p.length;i+=3){
+ p[i]=t.p[i]*w; p[i+1]=t.p[i+1]*h; p[i+2]=t.p[i+2]*d;
+}
+for(let i=0;i<uv.length;i+=2){ // ±X, ±Y, ±Z の順に各 12 頂点
+ uv[i]=t.uv[i]*(i<24?d:w)/uScale;
+ uv[i+1]=t.uv[i+1]*(i>=24&&i<48?d:h)/vScale;
+}
+return {p,n:t.n,uv,c:null};
 }
 const _gbM=new THREE.Matrix4(), _gbN=new THREE.Matrix3(), _gbQ=new THREE.Quaternion(), _gbE=new THREE.Euler(),
  _gbP=new THREE.Vector3(), _gbS=new THREE.Vector3(), _gbC=new THREE.Color();
@@ -194,31 +245,125 @@ meshes(mat,opt,T=200){
   let a=tiles.get(k); if(!a){ a=[]; tiles.set(k,a); } a.push(t); }
  if(tiles.size<2) return [this.mesh(mat,opt)];
  const out=[];
- for(const list of tiles.values()){ const g=new GeoBatch(); g.p=new Array(list.length*9); g.n=new Array(list.length*9); g.c=new Array(list.length*9); g.uv=new Array(list.length*6);
+ for(const list of tiles.values()){ const g=new GeoBatch(); g.p=new Float32Array(list.length*9); g.n=new Float32Array(list.length*9); g.c=new Float32Array(list.length*9); g.uv=new Float32Array(list.length*6);
   let i=0; for(const t of list){ for(let k=0;k<9;k++){ g.p[i*9+k]=P[t*9+k]; g.n[i*9+k]=this.n[t*9+k]; g.c[i*9+k]=this.c[t*9+k]; } for(let k=0;k<6;k++) g.uv[i*6+k]=this.uv[t*6+k]; i++; }
   out.push(g.mesh(mat,opt)); }
  return out; }
 mesh(mat,{cast=false,receive=true}={}){
+// 分割済みタイルは描画用の配列に直接格納。Float32BufferAttribute の再コピーを避ける
+const asFloat=a=>a instanceof Float32Array?a:new Float32Array(a);
 const g=new THREE.BufferGeometry();
-g.setAttribute("position",new THREE.Float32BufferAttribute(this.p,3));
-g.setAttribute("normal",new THREE.Float32BufferAttribute(this.n,3));
-g.setAttribute("color",new THREE.Float32BufferAttribute(this.c,3));
-g.setAttribute("uv",new THREE.Float32BufferAttribute(this.uv,2));
+g.setAttribute("position",new THREE.BufferAttribute(asFloat(this.p),3));
+g.setAttribute("normal",new THREE.BufferAttribute(asFloat(this.n),3));
+g.setAttribute("color",new THREE.BufferAttribute(asFloat(this.c),3));
+g.setAttribute("uv",new THREE.BufferAttribute(asFloat(this.uv),2));
 g.computeBoundingSphere();
 const m=new THREE.Mesh(g,mat); m.castShadow=cast; m.receiveShadow=receive; m.matrixAutoUpdate=false;
 return m;
 }
 }
+/* アリ塚は物体単位で区画に入れ、近景・遠景の索引を一度だけ作る。
+   変形は従来どおり Crash.crumble が位置を直接更新。距離が変わっても崩れた形を保つ。 */
+class MoundBatch{
+ constructor(){ this.tiles=new Map(); }
+ get empty(){ return !this.tiles.size; }
+ add(t,m,col){
+  const e=m.elements, key=Math.floor(e[12]/200)+","+Math.floor(e[14]/200);
+  let tile=this.tiles.get(key);
+  if(!tile){
+   const batch=new GeoBatch(BatchSet.AO.mound); batch.dust=true;
+   tile={batch,near:[],far:[]}; this.tiles.set(key,tile);
+  }
+  const {batch,near,far}=tile, base=batch.p.length/3;
+  batch.add(t,m,col);
+  if(t.near){
+   for(const i of t.near) near.push(base+i);
+   for(const i of t.far) far.push(base+i);
+  }else{
+   // 根元の小石は近くでだけ描く
+   for(let i=0;i<t.p.length/3;i++) near.push(base+i);
+  }
+ }
+ meshes(mat,opt){
+  const out=[];
+  for(const {batch,near,far} of this.tiles.values()){
+   const mesh=batch.mesh(mat,opt), g=mesh.geometry;
+   g.setIndex(near.concat(far));
+   g.setDrawRange(0,near.length);
+   g.userData.nearCount=near.length;
+   out.push(mesh);
+  }
+  return out;
+ }
+ static update(group,camera,range=180){
+  if(!group.mounds) return;
+  for(const mesh of group.mounds){
+   const g=mesh.geometry, n=g.userData.nearCount, b=g.boundingSphere;
+   // 区画の手前までの距離。望遠では精細な範囲を広げ、境界では 20 m の余裕を持たせる
+   const limit=b.radius+range*Math.max(1,camera.projectionMatrix.elements[5]/1.43)+(g.drawRange.start===0?20:0);
+   const far=n<g.index.count&&camera.position.distanceToSquared(b.center)>limit*limit;
+   g.setDrawRange(far?n:0,far?g.index.count-n:n);
+  }
+ }
+}
 /* マテリアル名→GeoBatch の束 */
 class BatchSet{
 constructor(){ this.b={}; }
-get(name){ if(!this.b[name]){ const g=new GeoBatch(BatchSet.AO[name]||0); g.dust=BatchSet.DUST.includes(name); g.noSplit=name==="solidB"||name==="retroB"; this.b[name]=g; } return this.b[name]; }
+get(name){ if(!this.b[name]){ const g=name==="mound"? new MoundBatch() : new GeoBatch(BatchSet.AO[name]||0); g.dust=BatchSet.DUST.includes(name); g.noSplit=name==="solidB"||name==="retroB"; this.b[name]=g; } return this.b[name]; }
 toGroup(grp){
 for(const k in this.b){ const bt=this.b[k]; if(bt.empty) continue;
  const def=SceneMats.get(k);
- const ms=bt.meshes(def.mat,{cast:def.cast,receive:true}); if(ms.length===1) bt._mesh=ms[0]; for(const m of ms) grp.add(m); }
+ // 幹と葉は細かく分割すると数本しか入らない区画が多い。広めにまとめて描く。
+ const ms=bt.meshes(def.mat,{cast:def.cast,receive:true},k==="bark"?400:k==="leafc"?300:200); if(k==="mound") grp.mounds=ms; if(ms.length===1) bt._mesh=ms[0]; for(const m of ms) grp.add(m); }
 return grp;
 }
 }
 BatchSet.AO={solidB:0.32,veg:0.4,leafc:0.4,bushc:0.45,bark:0.35,solid:0.32,rock:0.4,boulder:0.38,mound:0.3,solidDS:0.25,brick:0.3,corr:0.25,resi:0.3,shop:0.3,office:0.25};   // 根元の暗さ (材質ごと)
 BatchSet.DUST=["solid","solidB","rock","boulder","mound","brick","corr","resi","shop"];   // 根元を赤土の色で汚す材質
+
+/* 遠方の植生・岩は配置と当たり判定を確定してから、頂点展開を数フレームに分ける。
+   行列と色は M4/linCol が使い回すため、呼んだ時点で保存。乱数は後で使わない。
+   キューは道路区画だけが所有し、リセットや区画廃棄のとき一緒に消える。 */
+class StreamBatch extends BatchSet{
+ constructor(){ super(); this.jobs=new Map(); }
+ get(name){
+  if(!StreamBatch.deferred.has(name)) return super.get(name);
+  if(!this.jobs.has(name)){
+   const ops=[];
+   this.jobs.set(name,{ops,add(t,m,c,uv){ ops.push(t,m.clone(),c.clone(),uv); }});
+  }
+  return this.jobs.get(name);
+ }
+ toGroup(group){
+  super.toGroup(group);
+  if(this.jobs.size) group.buildSteps=this.expand(group);
+  return group;
+ }
+ *expand(group){
+  for(const [name,{ops}] of this.jobs){
+   const bs=new BatchSet(), batch=bs.get(name);
+   let vertices=0;
+   for(let i=0;i<ops.length;i+=4){
+    batch.add(ops[i],ops[i+1],ops[i+2],ops[i+3]);
+    vertices+=ops[i].p.length/3;
+    if(vertices>=4096){ vertices=0; yield; }
+   }
+   ops.length=0;
+   bs.toGroup(group);
+   yield;
+  }
+ }
+ static advance(road,s,budgetMs=2){
+  const until=performance.now()+budgetMs;
+  for(const chunk of road.chunks){
+   const group=chunk.mesh;
+   if(!group.buildSteps) continue;
+   // 遠方では時間を分け、位置が飛んで近づいたらそのフレームで仕上げる
+   while(chunk.startS<s+650||performance.now()<until){
+    if(group.buildSteps.next().done){ delete group.buildSteps; break; }
+   }
+   if(group.buildSteps) break;
+  }
+ }
+}
+StreamBatch.deferred=new Set(["mound","rock","boulder","leafc","bushc","palm","veg","bark"]);

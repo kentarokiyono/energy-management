@@ -55,6 +55,8 @@ Without them, the public values in `js/data/vehicle-public.js` are used.
 npm install
 npm test                 # whole game (about 30 min)
 npm run test:model       # model only
+node tests/scenery.js    # scenery LOD, damage and camera changes
+npm run test:perf -- --scene  # high quality at 1 and 400 km, main view draw calls, triangles and geometry array sizes
 npm run test:analysis    # analysis only (about 30 s)
 ```
 

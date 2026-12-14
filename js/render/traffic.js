@@ -20,7 +20,7 @@ const Traffic={
   rt:{L:53, W:2.6, v:[0.95,1.0], a:0.45, b:1.3},   // 上限 100 km/h (cap)
  },
  reset(V){ for(const c of this.cars) this.drop(V,c); this.cars=[]; this.tB=8+Math.random()*10; this.tA=0; this.lastS=null; this.rtMsg=null; },
- drop(V,c){ if(!c.mesh) return; V.scene.remove(c.mesh); c.mesh.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material) o.material.dispose(); }); c.mesh=null; },
+ drop(V,c){ if(!c.mesh) return; V.scene.remove(c.mesh); c.mesh.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material&&!o.userData.sharedMaterial) o.material.dispose(); }); c.mesh=null; },
  passing(){ return this.cars.some(c=>c.mode==="pass"); },
  /* ---------- 見た目 (前方 = -z、原点 = 車の中心。ロードトレインだけは View.mkRoadTrain を反転して使う) ---------- */
  COLORS:[0xe9eaec,0xd9dadc,0x1d1f22,0x9aa0a6,0x7a1d1d,0x23406e,0xc8c2b4,0x3a3f44,0xb7b9bb,0x2f5d3a,0xf1f1ef,0x8c2f1b],
@@ -28,12 +28,22 @@ const Traffic={
   if(kind==="rt"){ const t=V.mkRoadTrain(), g=new THREE.Group(); t.rotation.y=Math.PI; g.add(t); g.userData.zf=-9.4; g.userData.tail=null; g.userData.rt=t; return g; }
   const g=new THREE.Group(), bs=new BatchSet(), col=this.COLORS[Math.floor(Math.random()*this.COLORS.length)], body=linCol(col).clone(), dark=linCol(0x18191b).clone(), glass=linCol(0x1a242b).clone(), K=this.KINDS[kind];   // linCol は使い回しの 1 個を返すので複製する
   const P="paint", plas=linCol(0x222426).clone(), rimC=linCol(Math.random()<0.6?0xb8bcc0:0x3a3c3f).clone();
-  // 車輪: タイヤ (側面は少し丸く) + ホイール (めっき) + 中心のキャップ。タイヤの内側に暗い穴 (ホイールハウス)
-  const wheel=(x,z,r)=>{ const sx=Math.sign(x)||1;
-   bs.get("rubber").add(tpl("cyl12"),M4(x,r,z,r,0.26,r,0,0,Math.PI/2),dark);
-   bs.get("rubber").add(tpl("cyl12"),M4(x+sx*0.005,r,z,r*0.93,0.28,r*0.93,0,0,Math.PI/2),dark);
-   bs.get("chrome").add(tpl("cyl12"),M4(x+sx*0.01,r,z,r*0.62,0.272,r*0.62,0,0,Math.PI/2),rimC);
-   bs.get("rubber").add(tpl("cyl8"),M4(x+sx*0.02,r,z,r*0.18,0.272,r*0.18,0,0,Math.PI/2),plas); };
+  const detailed=GFX.key()==="high", panel=tpl(detailed?"bodyPanel":"box");
+  // 円柱の基部を左右とも車輪の内側に置き、リムとキャップを外へ向ける
+  const wheel=(x,z,r)=>{
+   const sx=Math.sign(x)||1;
+   const layer=(name,radius,inner,outer,color)=>{
+    bs.get(name).add(tpl("cyl12"),M4(x+sx*inner,r,z,radius,outer-inner,radius,0,0,-sx*Math.PI/2),color);
+   };
+   layer("rubber",r,-.13,.13,dark);
+   layer("rubber",r*.93,.13,.145,dark);
+   layer("chrome",r*.62,.145,.153,rimC);
+   if(detailed){
+    layer("rubber",r*.52,.153,.156,plas);
+    for(let i=0;i<3;i++) bs.get("chrome").add(tpl("boxC"),M4(x+sx*.162,r,z,.014,r*1.1,r*.09,0,i*Math.PI/3),rimC);
+   }
+   layer("rubber",r*.17,.153,.175,plas);
+  };
   // 共通の小物: 前後のバンパー (樹脂)・グリル・ナンバー・サイドミラー
   const trim=(w,yb,zF,zR,mirY,mirZ)=>{
    bs.get("rubber").add(tpl("box"),M4(0,yb,zF+0.08,w+0.04,0.28,0.2),plas); bs.get("rubber").add(tpl("box"),M4(0,yb,zR-0.08,w+0.04,0.28,0.2),plas);
@@ -42,14 +52,14 @@ const Traffic={
    for(const sx of [-1,1]){ bs.get(P).add(tpl("box"),M4(sx*(w/2+0.1),mirY,mirZ,0.2,0.12,0.1),body); bs.get("rubber").add(tpl("box"),M4(sx*(w/2+0.04),mirY-0.02,mirZ+0.02,0.1,0.04,0.04),plas); } };
   let zf=-K.L/2, tailZ=K.L/2, tailY=0.85, tailX=0.72;
   if(kind==="sedan"){
-   bs.get(P).add(tpl("box"),M4(0,0.32,0,1.8,0.6,4.7),body);
+   bs.get(P).add(panel,M4(0,0.32,0,1.8,0.6,4.7),body);
    bs.get(P).add(tpl("cabin"),M4(0,0.92,0.25,1.7,0.5,2.6),body);
    bs.get("glass").add(tpl("cabin"),M4(0,0.95,0.25,1.72,0.38,2.5),glass);
    trim(1.8,0.42,-2.35,2.35,1.05,-0.75);
    for(const [x,z] of [[-0.8,1.45],[0.8,1.45],[-0.8,-1.45],[0.8,-1.45]]) wheel(x,z,0.33);
    tailY=0.78;
   } else if(kind==="ute"){
-   bs.get(P).add(tpl("box"),M4(0,0.43,-1.55,1.86,0.7,2.2),body);            // ボンネット
+   bs.get(P).add(panel,M4(0,0.43,-1.55,1.86,0.7,2.2),body);            // ボンネット
    bs.get(P).add(tpl("cabin"),M4(0,0.97,-0.2,1.84,0.85,1.9),body);              // キャブ
    bs.get("glass").add(tpl("cabin"),M4(0,1.22,-0.2,1.87,0.55,1.8),glass);
    trim(1.86,0.45,-2.6,2.65,1.55,-0.85);
@@ -59,7 +69,7 @@ const Traffic={
    tailY=0.95; tailX=0.8;
   } else if(kind==="suv"||kind==="caravan"){
    const zc= kind==="caravan"? -K.L/2+2.45 : 0;
-   bs.get(P).add(tpl("box"),M4(0,0.325,zc,1.92,0.85,4.8),body);
+   bs.get(P).add(panel,M4(0,0.325,zc,1.92,0.85,4.8),body);
    bs.get(P).add(tpl("cabin"),M4(0,1.15,zc+0.4,1.86,0.72,3.6),body);
    bs.get("glass").add(tpl("cabin"),M4(0,1.22,zc+0.4,1.89,0.5,3.45),glass);
    trim(1.92,0.48,zc-2.4,zc+2.4,1.45,zc-0.75);
@@ -83,14 +93,24 @@ const Traffic={
    for(const [x,z] of [[-0.85,1.7],[0.85,1.7],[-0.85,-1.75],[0.85,-1.75]]) wheel(x,z,0.36);
    tailY=1.05; tailX=0.85;
   }
+  // 影の解像度に依存しない車体直下の暗がり。路面を貫く長い板は使わない。
+  if(kind!=="caravan") contactPatch(bs,0,0,0,1.53,this.KINDS[kind].L*.73);
   bs.toGroup(g);
+  // 車体と接地影は街全体で共有。車が消えるたびに材質を破棄しない。
+  for(const m of g.children) m.userData.sharedMaterial=true;
   const tail=new THREE.MeshBasicMaterial({color:0x5a0b0b});   // 尾灯 (ブレーキで明るく)
-  for(const sx of [-tailX,tailX]){ const l=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.16,0.05),tail); l.position.set(sx,tailY,tailZ+0.03); g.add(l); }
+  // 左右の灯火を一括描画。ブレーキとグレアが参照する材質は従来どおり
+  const lamps=(mat,x,y,z,w,h)=>{
+   const pair=new GeoBatch(), white=new THREE.Color(0xffffff);
+   for(const sx of [-x,x]) pair.add(tpl("boxC"),M4(sx,y,z,w,h,.05),white);
+   g.add(pair.mesh(mat));
+  };
   const hl=new THREE.MeshBasicMaterial({color:0xf3f1e6});
-  for(const sx of [-0.62,0.62]){ const l=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.12,0.05),hl); l.position.set(sx,kind==="van"?0.95:0.78,zf-0.02); g.add(l); }
+  lamps(tail,tailX,tailY,tailZ+.03,.22,.16);
+  lamps(hl,.62,kind==="van"?.95:.78,zf-.02,.3,.12);
   if(typeof Glare!=="undefined") Glare.attach(g,[-tailX,tailX].map(x=>({p:[x,tailY,tailZ+0.07],f:[0,0,1],role:"tail",mat:tail})).concat([-0.62,0.62].map(x=>({p:[x,kind==="van"?0.95:0.78,zf-0.06],f:[0,0,-1],role:"head"}))));   // 灯火のグレア
   g.userData.zf=zf; g.userData.tail=tail;
-  g.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+  g.traverse(o=>{ if(o.isMesh&&!o.material.transparent) o.castShadow=true; });
   return g;
  },
  /* ---------- 出す・動かす ---------- */
@@ -148,6 +168,7 @@ const Traffic={
  update(V,es,dtR){
   const k=this.level(), on=P.mode==="race"&&!P.event&&!es.camp&&!es.fire&&(k>0||this.noSpawn)&&V.road;
   if(this.lastS!=null&&Math.abs(V.s-this.lastS)>400) this.reset(V);   // 場所が飛んだ (シナリオ・続きから)
+  const initial=this.lastS==null;
   this.lastS=V.s;
   if(!on){ if(this.cars.length) this.reset(V); return; }
   const town=this.town(es.km), rural=!town;
@@ -160,12 +181,25 @@ const Traffic={
    if(clear&&sF>30){ const c=this.spawn(V,es,kind,sF,0,this.HOME); c.v=Math.min(c.v0,es.v+10);
     if(c.v0<es.v+2.5){ this.drop(V,c); this.cars.pop(); } }   // 自車より遅い車は追いつかないので出さない
   }
-  /* 市街: 前を走る車 (町の中で、前 600 m に 3 台まで) */
-  if(town&&!this.noSpawn&&k>0){ this.tA-=dtR;
+  // 町の途中から始めるときだけ、既に走っている車を前方にも置く。
+  // 走行中の追加は遠方のみ。車列・停止線の直前は空けておく。
+  if(town&&!this.noSpawn&&k>0){
+   this.tA-=dtR;
+   const limit=Math.min(6,Math.ceil(5*k));
    const ahead=this.cars.filter(c=>c.s>V.s+20&&c.s<V.s+700).length;
-   if(this.tA<=0&&ahead<3){ this.tA=5+Math.random()*6;
-    const sF=V.s+480+Math.random()*180;
-    if(sF<V.road.builtS-60&&!this.cars.some(c=>Math.abs(c.s-sF)<60)){ const kind=this.pickKind(true,false), c=this.spawn(V,es,kind,sF,0,this.HOME); c.v=c.v0*0.8; c.ahead=true; } } }
+   if(this.tA<=0&&ahead<limit){
+    this.tA=(4+Math.random()*4)/Math.min(1.5,k);
+    const targets=initial&&!es.lesson&&k>=1?[125,265,520]:[480+Math.random()*180];
+    const obs=this.obstacles(V,es);
+    for(const gap of targets){
+     const sF=V.s+gap;
+     if(sF>=V.road.builtS-60||!this.town(V.kmOfS(sF))) continue;
+     if(obs.some(o=>o.r<sF+60&&o.f>sF-60)) continue;
+     const c=this.spawn(V,es,this.pickKind(true,false),sF,0,this.lanes(V.roadPoint(sF)).left);
+     c.v=c.v0*.8; c.ahead=true;
+    }
+   }
+  }
   const obs=this.obstacles(V,es);
   for(let i=this.cars.length-1;i>=0;i--){
    const c=this.cars[i], rp=V.roadPoint(clamp(c.s-c.L/2,0,V.road.builtS-V.SEG)), ln=this.lanes(rp);

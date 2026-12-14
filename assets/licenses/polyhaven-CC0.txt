@@ -7,3 +7,11 @@ assets/tex/ の写真テクスチャ (地面・路面) は Poly Haven (https://p
   ground-laterite-n.jpg / ground-dry-n.jpg  上の 2 つの法線マップ
   rock-frac.jpg, rock-frac-n.jpg  Marble Rock 03 (角ばった岩)
   rock-gran.jpg, rock-gran-n.jpg  Rock 2 (丸い花崗岩)
+
+市街地の写真テクスチャも同じ CC0 1.0。Diffuse を 512×512 に縮小・JPEG で再圧縮して使用。
+  concrete_pavement.jpg  Concrete Pavement (Charlotte Baglioni)
+  https://polyhaven.com/a/concrete_pavement
+  concrete_panels.jpg    Concrete Panels (Amal Kumar)
+  https://polyhaven.com/a/concrete_panels
+  brick_wall_001.jpg     Brick Wall 001 (Dimitrios Savva, Rob Tuytel)
+  https://polyhaven.com/a/brick_wall_001

@@ -1,0 +1,519 @@
+"use strict";
+// node tests/scenery.js — GPU なしで距離切替・衝突変形・カメラ切替を検証
+const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("node:vm");
+const THREE=require("../js/lib/three.min.js"), mat=new THREE.MeshStandardMaterial();
+const ctx=vm.createContext({THREE, SceneMats:{get:()=>({mat,cast:true})},
+ PHOTO:{use:()=>true}, GFX:{key:()=>"high"}, VR:{on:()=>false}});
+for(const name of ["biome","geobatch","props","crash","grass"]){
+ vm.runInContext(fs.readFileSync(require.resolve("../js/render/"+name+".js"),"utf8"),ctx,{filename:name});
+}
+const {PR,BatchSet,MoundBatch,Crash,Grass,srand}=vm.runInContext("({PR,BatchSet,MoundBatch,Crash,Grass,srand})",ctx);
+const group=new THREE.Group(), bs=new BatchSet(), camera=new THREE.PerspectiveCamera(70,16/9,0.1,3000);
+srand(123);
+PR.termite(bs,30,0,30);
+bs.toGroup(group);
+assert.equal(group.mounds.length,1);
+const g=group.mounds[0].geometry, pos=g.attributes.position, near=g.drawRange.count;
+for(const i of g.index.array) assert.ok(i<pos.count);
+assert.equal(near/3,3*814+4*320);
+const original=pos.array.slice();
+Crash.crumble(group,30,30,0,2,0.4,1,0);
+assert.notDeepEqual(pos.array,original);
+const broken=pos.array.slice();
+camera.position.set(0,0,900);
+MoundBatch.update(group,camera);
+assert.equal(g.drawRange.start,near);
+assert.equal(g.drawRange.count/3,3*209);
+camera.position.set(30,1,30);
+MoundBatch.update(group,camera);
+assert.equal(g.drawRange.start,0);
+assert.equal(g.drawRange.count,near);
+assert.deepEqual(pos.array,broken);
+
+const view={camera,cam:0};
+camera.position.set(0,0,0);
+Grass._setView(view);
+assert.equal(Grass._outside(0,0,-100),false);
+assert.equal(Grass._outside(0,0,100),true);
+Grass.dirty=false;
+camera.rotateY(Math.PI);
+Grass._setView(view);
+assert.ok(Grass.dirty);
+assert.equal(Grass._outside(0,0,100),false);
+view.cam=2; view.rearRT={};
+Grass._setView(view);
+assert.equal(Grass._cull,false);
+view.cam=0; ctx.VR.on=()=>true;
+Grass._setView(view);
+assert.equal(Grass._cull,false);
+console.log("PASS アリ塚の距離切替・変形、草の視野判定・後方カメラ・VR");
+
+// GPU 時間の外れ値・非同期読み取り・固定画質への復帰
+vm.runInContext(fs.readFileSync(require.resolve("../js/render/scene-budget.js"),"utf8"),ctx);
+const budget=vm.runInContext("SceneBudget",ctx);
+for(const ms of [11,10,11,100,10,10,10,10,10]) budget.sample(ms);
+assert.equal(budget.level,0);
+for(let i=0;i<18;i++) budget.sample(23);
+assert.equal(budget.level,2);
+for(let i=0;i<26;i++) budget.sample(9);
+assert.equal(budget.level,2);
+budget.sample(9);
+assert.equal(budget.level,1);
+budget.clear();
+let ready=false,disjoint=false,reads=0,active=false;
+ctx.VR.on=()=>false;
+ctx.GFX.auto=()=>true;
+const gl={
+ QUERY_RESULT_AVAILABLE:1,QUERY_RESULT:2,
+ getExtension:()=>({TIME_ELAPSED_EXT:3,GPU_DISJOINT_EXT:4}),
+ isContextLost:()=>false,getParameter:()=>disjoint,getQuery:()=>active,
+ createQuery:()=>({}),deleteQuery(){},beginQuery(){active=true;},endQuery(){active=false;},
+ getQueryParameter(q,k){ if(k===1) return ready; reads++; return 21000000; }
+};
+const frame=()=>{ if(budget.begin({getContext:()=>gl,capabilities:{isWebGL2:true}})) budget.end(); };
+for(let i=0;i<24;i++) frame();
+assert.equal(reads,0);
+ready=true;
+for(let i=0;i<72;i++) frame();
+assert.equal(budget.level,1);
+disjoint=true;
+for(let i=0;i<8;i++) frame();
+assert.equal(budget.pending,null);
+ctx.GFX.auto=()=>false;
+frame();
+assert.equal(budget.level,0);
+assert.equal(active,false);
+console.log("PASS 自動画質の負荷判定・非同期計測・固定画質");
+
+// 先読みを分割しても行列・色・索引・景観の乱数は同じ。近づいたら時間枠を待たず完成
+ctx.performance={now:()=>0};
+const StreamBatch=vm.runInContext("StreamBatch",ctx);
+const streamed=new THREE.Group(), delayed=new StreamBatch();
+srand(123);
+PR.termite(delayed,30,0,30);
+delayed.toGroup(streamed);
+const road={chunks:[{mesh:streamed,startS:1500}]};
+StreamBatch.advance(road,0,0);
+assert.ok(streamed.buildSteps&&!streamed.mounds);
+StreamBatch.advance(road,1000,0);
+assert.ok(!streamed.buildSteps);
+const expanded=streamed.mounds[0].geometry;
+assert.deepEqual(expanded.attributes.position.array,original);
+assert.deepEqual(expanded.index.array,g.index.array);
+assert.deepEqual(expanded.attributes.color.array,g.attributes.color.array);
+console.log("PASS 分割生成の位置・色・索引と近距離への移動");
+
+// 旧実装と同じ向き・実寸の UV。±Y 面だけ縦方向が奥行きになる。
+const {boxMetric,_tpl,tpl}=vm.runInContext("({boxMetric,_tpl,tpl})",ctx);
+for(const [w,h,d,u,v] of [[6,7,3,6,7],[9.8,3.6,.06,8,4],[13.75,15.2,19,2,2]]){
+ const ref=new THREE.BoxGeometry(w,h,d); ref.translate(0,h/2,0);
+ const uv=ref.attributes.uv, dims=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+ for(let i=0;i<uv.count;i++){
+  const [dx,dy]=dims[Math.floor(i/4)];
+  uv.setXY(i,uv.getX(i)*dx/u,uv.getY(i)*dy/v);
+ }
+ const got=boxMetric(w,h,d,u,v), want=_tpl(ref);
+ for(const attr of ["p","n","uv"]){
+  assert.equal(got[attr].length,want[attr].length);
+  assert.ok(got[attr].every((x,i)=>Math.abs(x-want[attr][i])<1e-5));
+ }
+}
+assert.equal(tpl("stripe").p.length,18);
+assert.ok(tpl("stripe").p.every((x,i)=>i%3!==1||x===.5));
+console.log("PASS 建物の頂点・法線・実寸 UV と白線の高さ");
+
+vm.runInContext(fs.readFileSync(require.resolve("../js/render/scenery.js"),"utf8"),ctx);
+const scenery=vm.runInContext("Scenery",ctx);
+const stripView={SEG:1,road:{builtS:5},roadPoint:s=>({x:0,y:0,z:-s,h:0}),maxCurv:()=>[0,0]};
+const cols=[-5,-1,2,5].map((off,i)=>({off,breakBefore:i===2}));
+const strip=scenery.ribbon(stripView,0,2,cols,mat,()=>({at:()=>({y:0,c:new THREE.Color()})})).geometry;
+assert.equal(strip.index.count,24);
+for(let i=0;i<strip.index.count;i+=3){
+ const xs=[0,1,2].map(k=>strip.attributes.position.getX(strip.index.getX(i+k)));
+ assert.ok(xs.every(x=>x<0)||xs.every(x=>x>0));
+}
+const block={grp:new THREE.Group(),surfaces:new Map()}, asphalt=new THREE.MeshLambertMaterial({vertexColors:true});
+for(const x of [0,10]) scenery.branchSurface(block,asphalt,[x,0,0,x+1,0,0,x,0,-1],[0,1,2],[0,0,1,0,0,1]);
+scenery.branchSurface(block,mat,[0,0,0,1,0,0,0,0,-1],[0,1,2]);
+scenery.finishSurfaces(block);
+assert.equal(block.grp.children.length,2);
+const merged=block.grp.children[0].geometry;
+assert.deepEqual([...merged.index.array],[0,1,2,3,4,5]);
+assert.equal(merged.attributes.uv.count,6);
+assert.equal(merged.attributes.color.count,6);
+assert.ok(block.grp.children.every(m=>m.receiveShadow));
+console.log("PASS 帯の間に面を張らず、分岐の頂点・材質・影を保持");
+
+// ヤシを精細化しても後続の景観の位置と三角形数を変えない。傾いた幹の先に葉が付く。
+{
+ const palm=key=>{
+  const b=new BatchSet(); ctx.GFX.key=()=>key; srand(612);
+  PR.palm(b,11,2,-17);
+  return {batch:b.b,rand:vm.runInContext("rnd()",ctx),vertices:Object.values(b.b).reduce((n,o)=>n+o.p.length,0)};
+ };
+ const low=palm("low"), high=palm("high");
+ assert.equal(low.rand,high.rand);
+ assert.equal(low.vertices,high.vertices);
+ assert.ok(!low.batch.palm&&high.batch.palm);
+ const trunk=low.batch.bark.p, leaves=high.batch.palm.p;
+ const tip=leaves.slice(0,3).map((x,i)=>(x+leaves[3+i])/2);
+ assert.ok(trunk.some((x,i)=>i%3===0&&Math.hypot(x-tip[0],trunk[i+1]-tip[1],trunk[i+2]-tip[2])<.001));
+ console.log("PASS ヤシの葉の付け根・画質間の乱数と頂点数");
+}
+
+// 草は遠近で同じ根元を使う。風で揺らす高さと UV の縦座標が一致すること。
+for(const near of [true,false]){
+ const g=Grass.geo(near), {position:p,uv,normal,color}=g.attributes;
+ assert.equal(g.index.count/3,near?16:4);
+ for(const a of [uv,normal,color]){
+  assert.equal(a.count,p.count);
+  assert.ok(a.array.every(Number.isFinite));
+ }
+ for(const i of g.index.array) assert.ok(i<p.count);
+ for(let i=0;i<p.count;i++){
+  assert.equal(p.getY(i)===0,uv.getY(i)===0);
+  assert.ok(uv.getX(i)>0&&uv.getX(i)<1);
+ }
+}
+console.log("PASS 草の近景・遠景の面数と風で動かない根元");
+
+// 同じシードで従来の木の後に続く乱数を保つ。主枝の根元は傾いた幹の軸上に置く。
+for(const [kind,near,far] of [["woodland",1169337907,424962143],["redgum",844818271,1252591377]]){
+ for(const lod of [0,1]){
+  const b=new BatchSet(), matrices=[], bark=b.get("bark"), add=bark.add.bind(bark);
+  bark.add=(t,m,c)=>{ if(t===tpl("trunk")) matrices.push(m.clone()); add(t,m,c); };
+  srand(12345); PR.tree(b,11,1,-17,kind,1,lod);
+  assert.equal(vm.runInContext("_rngState",ctx),lod?far:near);
+  const inv=matrices.shift().invert();
+  if(!lod) assert.ok(matrices.length>=4);
+  for(const m of matrices){
+   const q=new THREE.Vector3().setFromMatrixPosition(m).applyMatrix4(inv);
+   assert.ok(Math.hypot(q.x,q.z)<1e-5&&q.y>0&&q.y<1);
+  }
+  assert.ok(bark.p.every(Number.isFinite)&&bark.n.every(Number.isFinite));
+ }
+}
+assert.equal(tpl("twig").p.length,27);
+assert.equal(tpl("leafpair").p.buffer,tpl("leafcard").p.buffer);
+console.log("PASS ユーカリの枝の接続・景観の乱数・葉の形の共有");
+
+// 二重の稜線は 1 メッシュ。方角が変わっても位置バッファを送り直さない。
+const horizon=vm.runInContext("Horizon",ctx);
+for(const [key,far,max] of [["low",1400,768],["mid",2200,1280],["high",3000,2048]]){
+ ctx.GFX.key=()=>key;
+ const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(70,1,.1,far);
+ scene.fog=new THREE.Fog(0xabcdef,300,far);
+ let heading=0;
+ const view={scene,camera:cam,sun:new THREE.Object3D(),car:new THREE.Object3D(),sunOff:.15,
+  sunLight:new THREE.DirectionalLight(),roadPoint:()=>({y:3,h:heading})};
+ view.sun.position.set(3,5,1);
+ horizon.build(scene);
+ assert.equal(scene.children.length,1);
+ const {geometry:g,material:m}=horizon.mesh, {position,slope}=g.attributes;
+ assert.ok(g.index.count/3<=max&&m.transparent&&!m.depthWrite);
+ for(const i of g.index.array) assert.ok(i<position.count);
+ for(const km of [1,190,1480,1590,2150,2760]){
+  horizon.update(view,{km});
+  assert.ok(slope.array.every(Number.isFinite));
+  for(let i=0;i<position.count;i++) assert.ok(new THREE.Vector3().fromBufferAttribute(position,i).length()*horizon.mesh.scale.x<far);
+  const version=position.version, rot=horizon.mesh.rotation.y;
+  heading+=.6;
+  horizon.update(view,{km:km+.1});
+  assert.equal(position.version,version);
+  assert.equal(rot,horizon.mesh.rotation.y);
+ }
+ ctx.Rain={I:.9};
+ horizon.update(view,{km:1480});
+ assert.equal(horizon.mesh.visible,false);
+ delete ctx.Rain;
+ horizon.update(view,{km:1480});
+ assert.equal(horizon.mesh.visible,true);
+}
+console.log("PASS 山並みの描画距離・画質別の面数・カーブでの方角と頂点の再利用");
+
+vm.runInContext(fs.readFileSync(require.resolve("../js/render/atmos.js"),"utf8"),ctx);
+const atmosphere=vm.runInContext("Atmos",ctx);
+ctx.GFX.cur=()=>({far:3000}); ctx.GFX.ultra=()=>false;
+const skyView={scene:new THREE.Scene(),camera,sun:new THREE.Object3D(),car:new THREE.Object3D(),
+ sunLight:new THREE.DirectionalLight(),hemiLight:new THREE.HemisphereLight()};
+skyView.sun.position.set(2,3,4);
+atmosphere.build(skyView);
+const noise=atmosphere.su.uNoise.value;
+assert.equal(noise,atmosphere.cu.uNoise.value);
+assert.ok(noise.generateMipmaps&&noise.image.data.byteLength<=256*256*4);
+assert.ok(atmosphere.sky.geometry.index.count+atmosphere.clouds.geometry.index.count<=3*1100);
+vm.runInContext(fs.readFileSync(require.resolve("../js/data/hosek-rgb.js"),"utf8"),ctx);
+ctx.SceneMats.eachRoad=()=>{};
+ctx.SceneMats.get=()=>null;
+const skyFrame=alt=>atmosphere.frame(skyView,{},1/60,new THREE.Color(),new THREE.Color(),alt);
+skyFrame();   // テストコースは固定の太陽方向
+assert.equal(atmosphere.dayA,1);
+atmosphere.post(skyView,{},0);
+assert.ok(atmosphere.sky.visible&&!atmosphere.clouds.visible);
+atmosphere.kS=.3;
+atmosphere.post(skyView,{},0);
+assert.ok(atmosphere.clouds.visible);
+skyFrame(-.04);
+assert.ok(atmosphere.dayA>0&&atmosphere.dayA<1);
+skyFrame(-.25);
+assert.equal(atmosphere.sky.visible,false);
+console.log("PASS 晴天時の積雲省略・雲量変化・薄明と夜・テストコースの空");
+atmosphere.setCut(1);
+assert.equal(noise,atmosphere.su.uNoise.value);
+atmosphere.dispose();
+ctx.GFX.key=()=>"low";
+atmosphere.build(skyView);
+assert.equal(atmosphere.sky,null);
+assert.equal(atmosphere.clouds,null);
+console.log("PASS 空と雲の面数・画質切替時の画像共有・低画質での省略");
+
+// 実際の町区間で商店街を選ぶ。アリススプリングスの郊外や別の町には広げない。
+{
+ const towns=vm.runInNewContext(fs.readFileSync(require.resolve("../js/data/route-osm.js"),"utf8")+"\nOSM_TOWNS");
+ ctx.OsmRoute={townAt:km=>towns.find(t=>km>=t.km0&&km<=t.km0+t.len/1000)};
+ const street=vm.runInContext("highwayStreet",ctx);
+ const shop=(style)=>{
+  srand(511);
+  const b=new BatchSet();
+  PR.shopStrip(b,0,0,0,0,3,style);
+  const f=b.b.retail;
+  assert.equal(f.p.length,3*2*9);
+  assert.ok(f.n.every((v,i)=>i%3!==2||v<-.99));
+  assert.ok(f.uv.every(v=>v>0&&v<1));
+  return f.uv;
+ };
+ for(const [km,style,row] of [[321,"tropical",2],[987.33,"veranda",1],[1494.38,"ochre",1],[2180.31,"opal",0]]){
+  assert.equal(street(km),style);
+  const uv=shop(style);
+  assert.ok(uv.every((v,i)=>i%2===0||Math.floor(v*4)===row));
+  assert.deepEqual(uv,shop(style));
+ }
+ for(const km of [1,320,323,990,1300,1505,2183,2433]) assert.equal(street(km),null);
+ assert.ok(shop("city").every((v,i)=>i%2===0||Math.floor(v*4)===3));
+}
+console.log("PASS 町ごとの店舗・郊外の境界と看板の向き・1 店 2 三角形");
+{
+ const margins=[-1,0,.6,1];
+ const geo=scenery.ribbon(stripView,0,2,cols,mat,s=>({at:c=>({
+  y:0,c:new THREE.Color(),veg:[1,1,1,1],misc:[.1,.2,.3],margin:margins[cols.findIndex(v=>v.off===c.off0)],u:c.off0,v:s
+ })})).geometry;
+ const {aMisc,uv,position}=geo.attributes;
+ assert.equal(aMisc.itemSize,4);
+ assert.equal(aMisc.count,position.count);
+ for(let i=0;i<position.count;i++){
+  assert.ok(Math.abs(aMisc.getW(i)-1-margins[i%4])<1e-5);
+  assert.equal(uv.getX(i),cols[i%4].off);
+  assert.equal(uv.getY(i),Math.floor(i/4));
+ }
+}
+console.log("PASS 既存の地面に店先・土・砂利を区別する属性と駐車枠の座標を保持");
+{
+ const pixels=vm.runInNewContext(fs.readFileSync(require.resolve("../js/render/road-surface.js"),"utf8")+"\nroadPixels",{self:{}});
+ const city=pixels("urban",1), gravel=pixels("rural",1);
+ assert.equal(city.ni.byteLength,city.W*city.H*4);
+ assert.ok(!("ri" in city));
+ assert.deepEqual(city.ni,pixels("urban",1).ni);
+ assert.notDeepEqual(city.ni.slice(0,3*256),gravel.ni.slice(0,3*256));
+ for(const road of [city,gravel]){
+  const a=road.ni;
+  let min=255,max=0;
+  for(let i=0;i<a.length;i+=4){
+   min=Math.min(min,a[i+3]);max=Math.max(max,a[i+3]);
+   assert.ok(a[i+2]>=128);
+  }
+  assert.ok(min>=120&&max<255&&max-min>=50);
+ }
+}
+console.log("PASS 道路の法線・粗さは 1 画素 4 バイトで再現可能");
+
+// 立面の外寸と道路に対する向きを保ち、ビルの端で窓が途中で切れないことを確認。
+{
+ const {floorBox,wheelFace,streetPart}=vm.runInContext("({floorBox,wheelFace,streetPart})",ctx);
+ for(const resi of [false,true]){
+  const f=floorBox(19.7,51.4,15.8,resi);
+  assert.deepEqual(f.p,boxMetric(19.7,51.4,15.8).p);
+  for(let i=0;i<f.uv.length;i+=2){
+   assert.ok(Number.isInteger(f.uv[i]*(resi?1:2)));
+   assert.ok(Number.isInteger(f.uv[i+1]*2));
+  }
+ }
+ // 左右の壁で窓と階段室が同じ面を奪い合わず、外寸の端まで連続している。
+ const shell=vm.runInContext("buildingShell",ctx);
+ for(const seed of [.28,.53,.74,.95]) for(const side of [-1,1]){
+  const b=new BatchSet(), f=shell(b,(x,z)=>[x,z],0,0,16,18,20,seed,false,6,1);
+  const spans=[];
+  for(const p of [f.p.slice(0,36),b.b.solid.p]){
+   for(let i=0;i<p.length;i+=18){
+    if(p[i]*side<0) continue;
+    const z=Array.from(p.slice(i,i+18)).filter((_,j)=>j%3===2);
+    spans.push([Math.min(...z),Math.max(...z)]);
+   }
+  }
+  spans.sort((a,b)=>a[0]-b[0]);
+  let edge=-9;
+  for(const [a,b] of spans){ assert.ok(Math.abs(edge-a)<1e-5&&b>a); edge=b; }
+  assert.ok(Math.abs(edge-9)<1e-5);
+ }
+ for(const key of ["post","trim","panel"]){
+  const a=streetPart(key);
+  assert.equal(a,streetPart(key));
+  assert.ok(a.p.length<tpl("box").p.length);
+  assert.equal(a.p.length,a.n.length);
+  assert.equal(a.p.length*2,a.uv.length*3);
+ }
+ const wheel=wheelFace();
+ assert.equal(wheel,wheelFace());
+ assert.equal(wheel.p.length,wheel.c.length);
+ assert.equal(wheel.p.length/9,32);
+ for(let i=0;i<wheel.p.length;i+=3){
+  assert.ok(wheel.p[i]*wheel.n[i]+wheel.p[i+1]*wheel.n[i+1]+wheel.p[i+2]*wheel.n[i+2]>.85);
+ }
+}
+console.log("PASS 高層階の実寸と窓割り・店舗部品の面削減・ホイールの法線と共有");
+{
+ const build=gfx=>{
+  ctx.GFX.key=()=>gfx;
+  ctx.PHOTO.use=()=>gfx!=="low";
+  srand(615);
+  const b=new BatchSet();
+  for(const style of ["tropical","veranda","ochre","opal","city"]) PR.shopStrip(b,4,0,11,.3,3,style);
+  PR.midrise(b,4,0,12,.3);
+  PR.tower(b,14,0,43,.2,"resi");
+  PR.car(b,5,0,1,.6,true);
+  for(const a of Object.values(b.b)) for(const v of [a.p,a.c,a.uv,a.n]) assert.ok(v.every(Number.isFinite));
+  return {b:b.b,next:vm.runInContext("rnd()",ctx)};
+ };
+ const high=build("high"), low=build("low"), mid=build("mid");
+ assert.equal(high.next,low.next);
+ assert.equal(high.next,mid.next);
+ assert.ok(high.b.renderWall&&high.b.storeBrick&&!low.b.renderWall&&!low.b.storeBrick);
+ assert.ok(high.b.solid.p.length>mid.b.solid.p.length);
+ assert.deepEqual(high.b.retail.uv,low.b.retail.uv);
+ const rng=vm.runInContext("_rngState",ctx);
+ PR.car(new BatchSet(),0,0,0,1,false,0xffffff);
+ assert.equal(vm.runInContext("_rngState",ctx),rng);
+}
+console.log("PASS 画質ごとの店先・材質の切替と配置用の乱数保持");
+
+{
+ // 旧版の実車設定を渡しても側面に社名を描かず、左右の塗装を共有する。
+ vm.runInContext(fs.readFileSync(require.resolve("../js/render/yata.js"),"utf8"),ctx);
+ ctx.document={createElement:()=>({getContext:()=>({
+  createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},fillRect(){}
+ })})};
+ const paint=vm.runInContext("yataSidePaint",ctx), body={L:5,wheels:[]};
+ const tex=paint({...body,get sideLabels(){ throw Error("legacy labels must be ignored"); }});
+ assert.equal(tex.image.height,256);
+ assert.equal(paint(body),tex);
+ delete ctx.document;
+}
+{
+ vm.runInContext(fs.readFileSync(require.resolve("../js/render/billboards.js"),"utf8"),ctx);
+ const ads=vm.runInContext("RoadAds",ctx);
+ ctx.TOTAL_KM=3000;
+ ads.mat=mat;
+ const street={at:(_,s,x)=>({x,y:0,z:-s,h:0}),roadClear:()=>true,
+  brNear:()=>false,pavedSite:()=>false,waterSite:()=>false,salt:()=>false,
+  csZone:()=>false,surfHit:()=>false,ovalHit:()=>false};
+ function signs(town,start=0,overrides={}){
+  const out=[], view={visOrigin:start,kmOfS:s=>(start+s)/1000,roadPoint:()=>({})};
+  for(let s0=-start;s0<45*800-start;s0+=200){
+   const ctx={view,bs:new BatchSet(),signs:[],s0,s1:s0+200};
+   ads.place({...street,...overrides},ctx,town);
+   assert.ok(ctx.signs.length<=1);
+   for(const m of ctx.signs){
+    assert.equal(m.material,mat);
+    const {s,index}=m.userData.roadAd;
+    assert.ok(s>=s0&&s<s0+200);
+    const uv=m.geometry.attributes.uv;
+    for(let i=0;i<4;i++) assert.equal(Math.floor(uv.getX(i)*8)+8*Math.floor((1-uv.getY(i))*512/85),index);
+    out.push([s+start,index]);
+   }
+  }
+  return out;
+ }
+ const rng=vm.runInContext("_rngState",ctx);
+ const town=signs(true);
+ assert.equal(town.length,45);
+ assert.deepEqual(signs(true,125),town);
+ assert.deepEqual(signs(false),town.filter(([,i])=>i%3===1).map(([s],i)=>[s,i+1]));
+ for(const hit of ["brNear","surfHit","csZone","waterSite"]) assert.equal(signs(true,0,{[hit]:()=>true}).length,0);
+ // 手前の街路樹や隣の道路標識で読めない区画には置かない。
+ const site={view:{kmOfS:()=>1,roadPoint:s=>({x:0,z:-s})},signs:[]};
+ ctx.Collide={test:(x,z)=>z>-98};
+ assert.equal(ads.trySite(street,site,true,0,100,1),false);
+ delete ctx.Collide;
+ site.signs.push({position:{x:8,z:-110}});
+ assert.equal(ads.trySite(street,site,true,0,100,1),false);
+ assert.equal(vm.runInContext("_rngState",ctx),rng);
+}
+console.log("PASS 旧設定でも側面は無地・広告45区画のUV・街と郊外の間隔・道路との干渉回避");
+
+// 歩道と駐車枠だけに追加。既存の物体・交差点・水面に重ねず、遠景では区画ごと外す。
+{
+ vm.runInContext(fs.readFileSync(require.resolve("../js/render/street-life.js"),"utf8"),ctx);
+ const life=vm.runInContext("StreetLife",ctx);
+ ctx.SceneMats.get=()=>({mat,cast:true});
+ ctx.PHOTO.use=()=>true;
+ ctx.GFX.key=()=>"high";
+ const obstacles=[];
+ ctx.Collide={test:()=>null,addPR:(...args)=>obstacles.push(args)};
+ const view={SHOULDER:8.5,kmOfS:s=>1+s/1000,roadPoint:s=>({x:0,z:-s,y:0,h:0})};
+ const road={at:(_,s,x)=>({x,y:0,z:-s,h:0,face:Math.sign(x)*Math.PI/2}),
+  brNear:()=>false,pavedSite:()=>false,waterSite:()=>false,csZone:()=>false,
+  surfHit:()=>false,inRab:()=>false,ovalHit:()=>false};
+ const block={view,s0:0,s1:200,grp:new THREE.Group()};
+ const rng=vm.runInContext("_rngState",ctx);
+ life.populate(road,block,"darwin_cbd");
+ assert.equal(vm.runInContext("_rngState",ctx),rng);
+ const count=obstacles.length;
+ assert.ok(obstacles.some(([k])=>k==="person")&&obstacles.some(([k])=>k==="car"));
+ assert.equal(block.grp.children.length,0);
+ const move=z=>life.update(block.grp,{position:{x:0,z}});
+ move(500);
+ assert.equal(block.grp.children.length,0);
+ move(-100);
+ const near=block.grp.children[0], mesh=near.children;
+ assert.ok(mesh.length>0&&mesh.length<=3);
+ for(const m of mesh){
+  const pos=m.geometry.attributes.position;
+  assert.ok(pos.array.every(Number.isFinite));
+  for(let i=0;i<pos.count;i++) assert.ok(Math.abs(pos.getX(i))>5);
+ }
+ move(500);
+ assert.equal(near.visible,false);
+ move(-120);
+ assert.equal(near.visible,true);
+ assert.equal(block.grp.children.length,1);
+ assert.equal(obstacles.length,count);
+ assert.equal(vm.runInContext("_rngState",ctx),rng);
+ for(const key of ["waterSite","brNear","surfHit","csZone","inRab"]){
+  assert.equal(life.site({...road,[key]:()=>true},block,50,6,.44),null);
+ }
+ ctx.Collide.test=()=>true;
+ assert.equal(life.site(road,block,50,12.2,2.5),null);
+ delete ctx.Collide;
+ const b=new BatchSet();
+ PR.car(b,0,0,0,.2,false,0xffffff);
+ assert.equal(b.b.aoblob.p.length/9,10); // 車体とタイヤ4輪
+ console.log("PASS 歩道と駐車枠の配置・遠景での省略・接地影・乱数の保持");
+}
+{
+ const env=vm.createContext({THREE,P:{mode:"race"},PRO:{trafficK:1},Route:{inZone:()=>true},
+  TOTAL_KM:3027,clamp:(x,a,b)=>Math.max(a,Math.min(x,b)),speedLimitAt:()=>60});
+ const traffic=vm.runInContext(fs.readFileSync(require.resolve("../js/render/traffic.js"),"utf8")+"\nTraffic",env);
+ traffic.mkMesh=()=>{ const g=new THREE.Group(); g.userData.zf=-2; return g; };
+ const v={s:300,scene:new THREE.Scene(),road:{builtS:1600},SEG:2.5,lateral:-2.4,kmOfS:s=>s/1000,
+  sOfKm:k=>k*1000,roadPoint:s=>({x:0,y:0,z:-s,h:0,L:5,m1:0})};
+ const run=()=>{ traffic.reset(v); traffic.update(v,{km:1,v:0,stopTimer:0},.016); return traffic.cars; };
+ assert.equal(run().length,3);
+ v.lmMap=new Map([[1,{lm:{t:"signal",km:.428},red:true}]]);
+ const cars=run();
+ assert.equal(cars.length,2);
+ assert.ok(cars.every(c=>Math.abs(c.s-425)>=60));
+ traffic.noSpawn=true;
+ assert.equal(run().length,0);
+ traffic.noSpawn=false; env.PRO.trafficK=0;
+ assert.equal(run().length,0);
+ console.log("PASS 市街地の一般車は停止線と重ならず、一般車なしの設定・練習を尊重");
+}

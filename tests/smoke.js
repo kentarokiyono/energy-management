@@ -46,6 +46,46 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   await p.evaluate(()=>{ P.gfx="high"; P.mode="race"; startGame(); }); await p.waitForTimeout(4000);
   const g=await p.evaluate(()=>({post:!!Post.comp&&Post.want(),env:!!EnvLight.rt&&View.scene.environment===EnvLight.rt.texture,pbr:View.car.userData.upperTilt.children[0].children.some(m=>m.material&&m.material.isMeshPhysicalMaterial&&m.material.clearcoat>0.5)}));
   check("画質「高」: ブルーム・映り込み・塗装",g.post&&g.env&&g.pbr&&noErr(p).length===0,JSON.stringify(g)+" "+noErr(p).slice(0,2).join(" | "));
+  const light=await p.evaluate(()=>{
+   // 8 bit の白い点の周囲だけが発光すること。サイズ変更後は端数も覆う。
+   const r=View.renderer, old=r.getRenderTarget(), bloom=Post.makeBloom();
+   const data=new Uint8Array(32*32*4), tex=new THREE.DataTexture(data,32,32,THREE.RGBAFormat);
+   const pixel=new Uint8Array(4), read=x=>{ r.readRenderTargetPixels(bloom.output,x,4,1,1,pixel); return pixel[0]; };
+   try{
+    bloom.setSize(17,9);
+    const resize=bloom.output.width===5&&bloom.output.height===3;
+    bloom.setSize(32,32); data.fill(128); tex.needsUpdate=true; bloom.render(r,null,{texture:tex});
+    const dark=read(4);
+    for(let y=16;y<20;y++) data.fill(255,(32*y+16)*4,(32*y+20)*4);
+    tex.needsUpdate=true; bloom.render(r,null,{texture:tex});
+    const center=read(4), edge=read(5), far=read(0);
+    const sh=View.sunLight.shadow, offset=-sh.bias*(sh.camera.far-sh.camera.near);
+    return {resize,dark,center,edge,far,offset,ok:resize&&dark===0&&center>edge&&edge>0&&far===0&&offset>0&&offset<.05};
+   }finally{ r.setRenderTarget(old); tex.dispose(); bloom.dispose(); }
+  });
+  check("光のにじみ・縮小サイズ・車体の影のずれ",light.ok,JSON.stringify(light));
+  const paint=await p.evaluate(()=>{
+   const car=View.car.userData, cm=car.canopy, out=cm.userData.extMat;
+   const roof=out[1].map, panel=car.upperTilt.children[0].children.find(m=>m.material&&m.material.clearcoatNormalMap);
+   const copy=buildYATA(VEH.active?VEH.spec.body:YATA_PUBLIC_BODY,false,true);
+   return {roof:!!roof&&roof===yataCanopyPaint(), glass:out[0].transparent&&!out[0].transmission,
+    inside:!cm.userData.inMat[1].map, panel:!!panel&&panel.material.clearcoatNormalMap===yataLaminate(),
+    reflection:!!panel&&panel.material.customProgramCacheKey()==="yataDeckReflection",
+    shadow:copy.group.children.some(m=>m.material&&m.material.map===YATA_CACHE.contact&&Math.abs(m.position.y+(View.carDY||0)-.02)<1e-5)};
+  });
+  check("高画質の車番は外側だけ、封止材の再利用と車高補正後の接地影",Object.values(paint).every(Boolean),JSON.stringify(paint));
+  const mark=await p.evaluate(()=>{
+   // 公開テストでは架空の中抜き図形を使う。設定の有無で画像サイズや外側の画素が変わらないこと。
+   const cv=document.createElement("canvas"); cv.width=32; cv.height=16;
+   const c=cv.getContext("2d"), shape={box:[0,0,10,10],
+    layers:[["M0 0H10V10H0Z M3 3H7V7H3Z",[0,0,10,0,"#ff0000","#0000ff"]]]};
+   const draw=m=>yataDrawMark(c,m,2,2,10,10);
+   const fallback=!draw(null)&&!draw({...shape,layers:[...shape.layers,["M0 0H10V10Z","bad"]]});
+   const ok=draw(shape), px=(x,y)=>c.getImageData(x,y,1,1).data;
+   return {ok,fallback,hole:px(7,7)[3]===0,gradient:px(3,5)[0]>200&&px(10,5)[2]>200,
+    outside:px(1,5)[3]===0,restored:c.getTransform().isIdentity};
+  });
+  check("車両設定のマークと未設定時の代替表示",Object.values(mark).every(Boolean),JSON.stringify(mark));
   await shot(p,"gfx-high"); await p.context().close(); }
  // ---- 朝の打ち合わせ (7:00〜7:50): 場面・議題・走り方・ドライバー交代 ----
  { const p=await newPage(b,base);
@@ -264,13 +304,33 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("メニュー表示",s.modes===5&&s.seg===7&&/BUILD/.test(s.build),JSON.stringify(s));
   check("外部への通信なし",p.ext.length===0,p.ext.slice(0,3).join(" "));
   check("メニューでエラーなし",noErr(p).length===0,noErr(p).slice(0,2).join(" | "));
+  check("広告は既定でオフ・画像を未取得",await p.evaluate(()=>!P.roadAds&&!RoadAds.ready&&document.getElementById("road-ads-edit").hidden));
+  const editLogo=()=>p.evaluate(async()=>{
+   document.getElementById("road-ads-edit").open=true;
+   await RoadAds.load();
+  });
+  await p.evaluate(()=>document.getElementById("road-ads-on").click());
+  await editLogo();
+  await p.waitForSelector("#road-ads-grid canvas",{state:"attached"});
+  const chooser=p.waitForEvent("filechooser");
+  await p.evaluate(()=>document.querySelector("#road-ads-grid button").click());
+  await (await chooser).setFiles(path.join(ROOT,"assets/img/logo-team.png"));
+  await p.waitForFunction(()=>!RoadAdEditor.busy);
+  check("端末のロゴを看板に反映",await p.evaluate(()=>!!RoadAds.saved[0]&&RoadAds.map.image!==RoadAds.base));
   // 設定の保存: 変えて再読み込み → 残る / 既定値に戻す → 消える
   await p.evaluate(()=>{ onSlider("massDriver","75"); selectPanel("perov"); setEventCourse("hv"); document.querySelector('#seg-ts button[data-v="10"]').click(); });
   await p.reload(); await p.waitForFunction(()=>typeof startGame==="function"); await p.waitForTimeout(400);
+  await editLogo();
+  await p.waitForSelector("#road-ads-grid .custom",{state:"attached"});
+  check("広告設定・差し替え復元",await p.evaluate(()=>P.roadAds&&document.getElementById("road-ads-on").checked&&!!RoadAds.saved[0]));
+  await p.evaluate(()=>document.querySelector("#road-ads-grid .custom+button").click());
+  await p.waitForFunction(()=>!RoadAdEditor.busy);
+  check("看板を元に戻す",await p.evaluate(()=>!localStorage.getItem(RoadAds.key)&&RoadAds.map.image===RoadAds.base));
   const kept=await p.evaluate(()=>({d:P.massDriver,pn:P.panel,c:EventGame.course,ts:document.getElementById("time-scale").value,on:document.querySelector('#seg-ts .on').dataset.v,lbl:document.getElementById("settings-state").textContent}));
   check("設定の保存",kept.d===75&&kept.pn==="perov"&&kept.c==="hv"&&kept.ts==="10"&&kept.on==="10",JSON.stringify(kept));
   await p.click('#menu-bar [data-d="set"]'); await p.waitForTimeout(500); p.once("dialog",d=>d.accept()); await p.click("#settings-reset"); await p.waitForFunction(()=>typeof startGame==="function"); await p.waitForTimeout(400);
   const back=await p.evaluate(()=>({d:P.massDriver,pn:P.panel,c:EventGame.course,ts:document.getElementById("time-scale").value,stored:localStorage.getItem("bwsc_settings")}));
+  check("広告設定のリセット",await p.evaluate(()=>!P.roadAds&&!document.getElementById("road-ads-on").checked));
   check("設定を既定値に戻す",back.d!==75&&back.pn!=="perov"&&back.ts==="60",JSON.stringify(back));
   await shot(p,"menu"); await p.context().close(); }
  // ---- レース: スタート待機 → 発進 → 走行 ----

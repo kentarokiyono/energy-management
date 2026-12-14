@@ -53,20 +53,33 @@ const YataMesh={
  geo(g,colorFn,yOff,zOff){ const b=new THREE.BufferGeometry(), pos=Float32Array.from(g.pos); if(yOff) for(let i=1;i<pos.length;i+=3) pos[i]+=yOff; if(zOff) for(let i=2;i<pos.length;i+=3) pos[i]+=zOff; b.setAttribute("position",new THREE.BufferAttribute(pos,3)); b.setAttribute("normal",new THREE.BufferAttribute(g.nrm,3)); b.setAttribute("uv",new THREE.BufferAttribute(g.uv,2)); b.setIndex(new THREE.BufferAttribute(g.idx,1));
   if(colorFn){ const n=g.pos.length/3, col=new Float32Array(n*3); for(let i=0;i<n;i++){ const c=colorFn(g.uv[i*2],g.uv[i*2+1]); col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b; } b.setAttribute("color",new THREE.BufferAttribute(col,3)); }
   return b; },
- /* Y: コードで作った車 (開口・傾ける軸・影の板をもらう)。M: 材質 {paint(c), array, glass} */
+ /* Y: コードで作った車 (開口・傾ける軸・影の板・プレート)。M: 各部位の材質と車輪の配置 */
  build(Y,M){ const {head,G}=this.data, grp=new THREE.Group(), tilt=Y.tilt;
   // 高さ: 車輪カバーの下端が路面から 7 cm (車輪がほぼ隠れる)。傾ける軸はパネルの縁
   const OF=this.offs(), yOff=OF.y, zOff=OF.z;
-  const paint=M.paint(0xffffff); paint.map=this.livTex(); paint.side=THREE.FrontSide;
+  const paint=M.paintSide?M.paintSide.clone():M.paint(0xffffff);
+  if(!M.paintSide) paint.map=this.livTex();
+  paint.side=THREE.FrontSide;
   const mk=(g,mat)=>{ const m=new THREE.Mesh(this.geo(g,null,yOff,zOff),mat); m.castShadow=true; return m; };
   if(G.lower){ // 鼻先の上を向いた面は、太陽電池のない上面と同じオレンジ (つやの塗装だと空を映して白っぽくなる)。uv.x は鼻先からの割合
    const g=G.lower, I=g.idx, N=g.nrm, U=g.uv, L=head.length||5, rest=[], tip=[];
    for(let t=0;t<I.length;t+=3){ const a=I[t],b=I[t+1],c=I[t+2], ny=(N[a*3+1]+N[b*3+1]+N[c*3+1])/3, zN=(U[a*2]+U[b*2]+U[c*2])/3*L;
     (M.tip&&typeof yataTipOrange==="function"&&ny>0.2&&yataTipOrange(zN)?tip:rest).push(a,b,c); }
-   grp.add(mk({...g,idx:Uint32Array.from(rest)},paint)); if(tip.length) grp.add(mk({...g,idx:Uint32Array.from(tip)},M.tip)); }
+   const lower=mk({...g,idx:Uint32Array.from(rest)},paint);
+   if(M.paintSide){
+    // 路面に向いた底面への回り込みを減らす。頂点色なので追加の描画やテクスチャは不要。
+    const shade=new Uint8Array(g.nrm.length);
+    for(let i=0;i<shade.length;i+=3){
+     const v=Math.min(1,Math.max(0,(-g.nrm[i+1]-.22)/.65));
+     shade.fill(Math.round(255*(1-.96*v*v)),i,i+3);
+    }
+    lower.geometry.setAttribute("color",new THREE.BufferAttribute(shade,3,true));
+    paint.vertexColors=true;
+   }
+   grp.add(lower); if(tip.length) grp.add(mk({...g,idx:Uint32Array.from(tip)},M.tip)); }
   // アッパーカウル (上の板・上面・キャノピー): 傾ける軸の入れ物に入れる (中身は元の座標のまま)
   const pivot=new THREE.Group(), upper=new THREE.Group(), pv=new THREE.Vector3(tilt.position.x,head.rimWide+yOff,0); pivot.position.copy(pv); upper.position.copy(pv).multiplyScalar(-1); pivot.add(upper); grp.add(pivot);
-  const paintU=paint.clone(); paintU.side=THREE.DoubleSide;
+  const paintU=M.paintSide?M.tip.clone():paint.clone(); paintU.side=THREE.DoubleSide;
   if(G.upperPaint){ // 上の板: 上向きの縁は塗装、裏 (下向きの面) はカーボン
    const g=G.upperPaint, I=g.idx, N=g.nrm, top=[], bot=[];
    for(let t=0;t<I.length;t+=3){ const ny=(N[I[t]*3+1]+N[I[t+1]*3+1]+N[I[t+2]*3+1])/3; (ny<-0.6?bot:top).push(I[t],I[t+1],I[t+2]); }
@@ -87,9 +100,22 @@ const YataMesh={
   if(G.shadowLower){ for(const o of grp.children.concat(upper.children)) if(o.isMesh) o.castShadow=false;
    const sm=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}), sh=(g,parent)=>{ const m=new THREE.Mesh(this.geo(g,null,yOff,zOff),sm); m.castShadow=true; m.renderOrder=-5; parent.add(m); };
    sh(G.shadowLower,grp); if(G.shadowUpper) sh(G.shadowUpper,upper); }
+  if(Y.plate&&G.lower&&head.length){
+   // 後端ではデッキが低くなるので、最高点でなく後端の高さを使う。
+   const end=head.length/2, pos=G.lower.pos;
+   let y=-Infinity;
+   for(let i=0;i<pos.length;i+=3) if(pos[i+2]>end-.02) y=Math.max(y,pos[i+1]);
+   Y.plate.position.set(0,(Number.isFinite(y)?y:head.rimWide)+yOff-.05,end+.004);
+   Y.plate.scale.set(.8,1,1);
+   Y.plate.material.side=THREE.FrontSide;
+   grp.add(Y.plate);
+  }
   // 接地の影 (コードで作った車のものをもらう)
-  const sh=Y.group.children.find(o=>o.isMesh&&o.geometry&&o.geometry.type==="PlaneGeometry"&&o.material&&o.material.transparent&&o.rotation.x!==0); if(sh){ Y.group.remove(sh); grp.add(sh); }
-  return {group:grp,canopy,opening:Y.opening,tilt:pivot,mesh:true,hull:grp.children.filter(o=>o.isMesh&&o.material===paint)}; },
+  // 車輪に合わせて車全体を下げる分だけ、影の板をあらかじめ持ち上げる。
+  const wheelFit=M.wheels&&M.wheels.length?this.wheelFit(M.wheels):null;
+  if(wheelFit) Y.shadow.position.y+=wheelFit[0].dy;
+  grp.add(Y.shadow);
+  return {group:grp,wheelFit,marked:Y.marked,canopy,opening:Y.opening,tilt:pivot,mesh:true,hull:grp.children.filter(o=>o.isMesh&&o.material===paint)}; },
  /* 側面の灯火など (コードの車体の位置に置いてある小さな部品) を、この車体の表面に付け直す */
  snap(body,hull){ const rc=new THREE.Raycaster(); body.updateMatrixWorld(true);
   for(const o of body.children){ if(!o.isMesh||!o.geometry||o.geometry.type!=="BoxGeometry"||Math.abs(o.position.x)<0.25||o.userData.noSnap) continue; const sx=Math.sign(o.position.x);

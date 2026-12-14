@@ -5,6 +5,7 @@
     実機と比べられず、1 枚 1 秒近くかかるため。描画の重さは実機で画質設定ごとに測る。
  2) ルート全体: 同じページのまま 0〜3,000 km を 150 km おきに走り直し、各地点で数秒走らせてから
     JS のメモリ・GPU のジオメトリ/テクスチャ数・シーンの物体数を記録する。地点を進むほど増え続けるなら解放漏れ。
+ 3) npm run test:perf -- --scene (市街地は --scene --city、植生は --scene --flora) で、同じシード・画質「高」の本描画のみ比較 (影・ポスト処理を除く)。
  実行: npm run test:perf  (数分〜十数分) */
 const http=require("http"), fs=require("fs"), path=require("path");
 const {chromium}=require("playwright");
@@ -48,10 +49,98 @@ function pageTools(){
  const b=await chromium.launch({args:["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist","--enable-precise-memory-info","--js-flags=--expose-gc"]});
  try{
   const p=await b.newPage({viewport:{width:960,height:540}}); const errs=[]; p.on("pageerror",e=>errs.push(e.message));
+  p.on("console",msg=>{ if(/THREE.WebGLProgram: Shader Error|VALIDATE_STATUS false|Shader failed to compile/i.test(msg.text())) errs.push(msg.text().slice(0,900)); });
   await p.goto(base+"index.html"); await p.waitForFunction(()=>typeof startGame==="function"&&typeof View!=="undefined"); await p.waitForTimeout(500);
   await p.evaluate(()=>{ P.gfx="high"; P.coffee=false; if(typeof Settings!=="undefined"&&Settings.apply) try{ Settings.apply(); }catch(e){} });
   await p.evaluate(pageTools);
 
+  if(ARG.includes("--scene")){
+   await p.waitForFunction(()=>preparedRoads.size===2,null,{timeout:10000});
+   const identical=await p.evaluate(()=>[...preparedRoads].every(([key,pixels])=>{
+    const [,kind,F]=key.split("_"), fallback=roadPixels(kind,+F);
+    return pixels.ni.length===fallback.ni.length&&pixels.ni.every((v,i)=>fallback.ni[i]===v);
+   }));
+   check("路面 Worker と同期生成が全画素で一致",identical);
+   if(ARG.includes("--city")){
+    // 追加画像が読めない場合も、低・標準・高の各材質は空白にならない。
+    const isolated=await b.newPage();
+    try{
+     for(const script of ["js/lib/three.min.js","js/render/materials.js"]) await isolated.addScriptTag({path:path.join(ROOT,script)});
+     const fallback=await isolated.evaluate(()=>{
+      let tier="low";
+      window.GFX={key:()=>tier};
+      const requested=[];
+      window.Image=class { set src(url){ requested.push(url); this.onerror?.(); } };
+      const maps=()=>["retail","office","resi"].map(k=>SceneMats.get(k).mat.map);
+      const low=maps();
+      if(requested.length) return false;
+      tier="mid"; const mid=maps();
+      tier="high"; const high=maps();
+      return requested.filter(u=>u.includes("floors.jpg")).length===1&&mid[0]!==low[0]&&mid[1]===high[1]&&
+       [...low,...mid,...high].every(t=>t.repeat.x===1&&t.image.getContext("2d").getImageData(20,20,1,1).data[3]===255);
+     });
+     check("追加画像の通信失敗時も従来の壁面を保持・低画質では取得なし",fallback);
+    }finally{ await isolated.close(); }
+    const low=await p.evaluate(()=>{
+     P.gfx="low";
+     const ok=!SceneMats.get("pavement").mat.map&&SceneMats.get("office").mat.map===officeTex()&&
+      SceneMats.get("brick").mat.map===brickTex()&&SceneMats.get("resi").mat.map===resiTex()&&
+      SceneMats.get("retail").mat.map.image.width===512&&!TEX.offices&&!TEX.apartments;
+     P.gfx="high";
+     for(const k of ["pavement","office","brick","retail","resi","renderWall"]) SceneMats.get(k);
+     return ok;
+    });
+    check("低画質は写真なしで表示",low);
+    await p.waitForFunction(()=>["pavement","office","brick","retail","resi","renderWall"].every(k=>SceneMats.get(k).mat.map.version>=2),null,{timeout:10000});
+    check("高画質で歩道・外壁・店舗・オフィス・住宅の画像を合成",true);
+    const cached=await p.evaluate(()=>{
+     const mat=k=>SceneMats.get(k).mat, high=mat("retail"), office=mat("office"), home=mat("resi");
+     P.gfx="low";
+     const low=mat("retail");
+     P.gfx="high";
+     return high===mat("retail")&&high!==low&&high.map.image.width===1024&&low.map.version===1&&
+      office.map.repeat.x===.5&&home.map.repeat.y===.5&&office.map!==home.map&&
+      high.customProgramCacheKey()!==office.customProgramCacheKey();
+    });
+    check("低画質と高画質の分離・4階分の合成・表示切替で再利用",cached);
+   }
+   const flora=ARG.includes("--flora");
+   for(const km of flora?[80,400,1,1300]:ARG.includes("--city")?[1,2,4]:[1,400]){
+    const stats=await p.evaluate(async k=>{
+     window.requestAnimationFrame=()=>0;
+     Rng.next=12345;
+     await PFgo(k);
+     PFrun(180);
+     // 環境ごとのフレーム内の余り時間に依存せず、先読み完了後の同じ範囲を比較
+     StreamBatch.advance(View.road,View.s,Infinity);
+     for(const c of View.road.chunks) MoundBatch.update(c.mesh,View.camera);
+     const r=View.renderer, buffers=new Set();
+     View.scene.traverse(o=>{
+      if(!o.geometry) return;
+      for(const a of [...Object.values(o.geometry.attributes),o.geometry.index,o.instanceMatrix,o.instanceColor]){
+       if(a) buffers.add((a.data||a).array.buffer);
+      }
+     });
+     if(k===400) SceneMats.eachRoad(u=>{ u.uWet.value=.85; });
+     PF.noRender=false;
+     r.render(View.scene,View.camera);
+     PF.noRender=true;
+     const {calls,triangles}=r.info.render;
+     const near=Grass.mesh, far=Grass.meshFar;
+     const grass=near&&far?{near:near.count,far:far.count,
+      shared:near.material.map===far.material.map&&!!Grass.shade&&Grass.shade.instanceMatrix===near.instanceMatrix,
+      triangles:near.count*near.geometry.index.count/3+far.count*far.geometry.index.count/3}:null;
+     return {calls,triangles,grass,bytes:[...buffers].reduce((n,b)=>n+b.byteLength,0),km:Engine.st.km};
+    },km);
+    if(flora){
+     const g=stats.grass;
+     check(km+" km: 草の遠近と共有データ",g&&g.shared&&(km===1?g.near+g.far===0:g.near>0&&g.far>0)&&
+      g.triangles<=16*g.near+4*g.far,JSON.stringify(g));
+    }
+    check(km+" km: 描画できた",stats.calls>0&&stats.triangles>0&&Math.abs(stats.km-km)<1,
+     stats.calls+" draws, "+stats.triangles+" triangles, 頂点・索引・インスタンス配列 "+(stats.bytes/1048576).toFixed(1)+" MiB");
+   }
+  }else{
   // 1) 連続走行
   for(const [km,tag] of [[1,"Darwin 市街地"],[400,"郊外 (400 km)"]]){
    await p.evaluate(k=>PFgo(k),km); for(let i=0;i<6;i++) await p.evaluate(()=>PFrun(30));   // 景色の作り始め (3 秒分) は数えない
@@ -78,6 +167,7 @@ function pageTools(){
   check("ルート全体: JS メモリが増え続けない (後半 − 前半 < 100 MB)",dHeap<100*1048576,`前半 ${MB(avg(head,x=>x.heap))} MB → 後半 ${MB(avg(tail,x=>x.heap))} MB・最大 ${MB(Math.max(...M.map(x=>x.heap)))} MB`);
   check("ルート全体: GPU のジオメトリが増え続けない (後半 − 前半 < 前半の 50%)",dGeo<0.5*avg(head,x=>x.geo),`前半 ${avg(head,x=>x.geo).toFixed(0)} → 後半 ${avg(tail,x=>x.geo).toFixed(0)}`);
   check("ルート全体: GPU のテクスチャが増え続けない (後半 − 前半 < 前半の 50%)",dTex<0.5*Math.max(1,avg(head,x=>x.tex)),`前半 ${avg(head,x=>x.tex).toFixed(0)} → 後半 ${avg(tail,x=>x.tex).toFixed(0)}`);
+  }
   check("ページのエラーなし",errs.length===0,errs.slice(0,3).join(" | "));
   await p.close();
  } catch(e){ check("テスト実行",false,e.message); }

@@ -1,6 +1,191 @@
 "use strict";
 /* ============ 個別プロップ (BatchSetへ書き込む) ============
  座標はワールド。ry は道路方向(-h)基準で回す。乱数は rnd() (チャンクごとに srand 済み) */
+// 幹と枝を結ぶ先細りの小枝。M4 の YXZ 回転に合わせて、+Y 軸を枝先へ向ける。
+function addTwig(bs,x,y,z,dx,dy,dz,r,color){
+ const d=Math.hypot(dx,dz), len=Math.hypot(d,dy);
+ if(len<.001) return;
+ bs.get("bark").add(tpl("twig"),M4(x,y,z,r,len,r,Math.atan2(dx,dz),Math.atan2(d,dy)),color);
+}
+// 店先の板は道路に向く 2 三角形のみ。奥に壁があるので背面は不要。
+const shopPanels=[];
+function retailFront(bs,x,y,z,ry,w,h,index){
+ const i=index&15;
+ if(!shopPanels[i]){
+  const face=tpl("plane"), uv=face.uv.slice();
+  for(let k=0;k<uv.length;k+=2){
+   uv[k]=(i%4+.009+.982*uv[k])/4;
+   uv[k+1]=(3-Math.floor(i/4)+.014+.972*uv[k+1])/4;
+  }
+  shopPanels[i]={p:face.p,n:face.n,uv};
+ }
+ bs.get("retail").add(shopPanels[i],M4(x,y+h*.5,z,w,h,1,ry+Math.PI),linCol(0xffffff));
+}
+// 端で窓が途切れないよう、建物の外寸を保って間口と階数を整数にそろえる。
+function floorBox(w,h,d,resi,count,spacing=1){
+ const geo=boxMetric(w,h,d), unit=resi?6:3, floorH=resi?3.2:3.5;
+ const bays=length=>Math.max(1,Math.round(length/(unit*spacing)))*unit/6;
+ const front=bays(w), side=bays(d), floors=(count||Math.max(1,Math.round(h/floorH)))*.5;
+ const uv=geo.uv, src=tpl("box").uv;
+ for(let i=0;i<uv.length;i+=2){
+  uv[i]=src[i]*(i<24?side:front);
+  uv[i+1]=src[i+1]*(i>=24&&i<48?side:floors);
+ }
+ return geo;
+}
+// 単位箱から見える面だけを共有。柱は上下、金物は壁側、腰板は壁側と上下を省く。
+const streetParts={};
+function streetPart(part){
+ if(streetParts[part]) return streetParts[part];
+ const t=tpl("box"), faces={post:[0,1,4,5],trim:[0,1,2,3,5],panel:[0,1,5]}[part];
+ const select=(a,n)=>new Float32Array(faces.flatMap(f=>Array.from(a.subarray(f*n,(f+1)*n))));
+ return streetParts[part]={p:select(t.p,18),n:select(t.n,18),uv:select(t.uv,12)};
+}
+// 店先に置くものはひさしの内側に収める。既存の不透明バッチで描き、配置用の乱数を消費しない。
+function shopFurniture(bs,L,ry,y,lx,front,id){
+ const solid=bs.get("solid");
+ const box=(dx,dy,dz,w,h,d,color,rx=0,part=null)=>{
+  const [x,z]=L(lx+dx,front+dz);
+  solid.add(part?streetPart(part):tpl("box"),M4(x,y+dy,z,w,h,d,ry,rx),linCol(color));
+ };
+ if(id===0||id===4||id===11){
+  // テラス席。卓板と座面が斜めからも読める高さにする。
+  box(0,.81,0,.86,.06,.8,0x936140);
+  box(0,0,0,.13,.81,.13,0x31322d,0,"post");
+  for(const side of [-1,1]){
+   box(side*.67,.46,0,.41,.06,.46,0x975935);
+   box(side*.67,0,0,.12,.46,.12,0x2d312f,0,"post");
+   box(side*.85,.52,0,.05,.42,.46,0x8f4d2e);
+  }
+ }else if(id%3===0){
+  // 折り畳み看板。2 枚の板は上で突き合わせる。
+  for(const side of [-1,1]) box(0,0,side*.21,.74,1.14,.07,0xa06b3d,-side*.18);
+  const face=(height,depth,w,h,col)=>{
+   const [x,z]=L(lx,front+depth);
+   solid.add(tpl("plane"),M4(x,y+height,z,w,h,1,ry+Math.PI,-.18),linCol(col));
+  };
+  face(.587,-.156,.64,.94,0x1e3430);
+  for(let i=0;i<4;i++) face(.83-i*.13,-.125-i*.024,i===0 ? .46:.32,.028,0xe3d7b6);
+ }else{
+  // 鉢植え。濃い葉を低く、上側の若い葉を明るくする。
+  box(0,.03,0,.64,.56,.64,0x925138);
+  box(0,.55,0,.7,.12,.7,0xae6447);
+  for(let i=0;i<3;i++){
+   const [x,z]=L(lx+(i-1)*.16,front);
+   solid.add(tpl("ico0"),M4(x,y+.75+i*.14,z,.37,.36,.39,ry+i),linCol([0x344326,0x596937,0x7b8642][i]));
+  }
+ }
+}
+// 駐車車両のホイール。中心側のキャップを省いて外周、タイヤ側面、リムを一体化。
+let parkedWheel;
+function wheelFace(){
+ if(parkedWheel) return parkedWheel;
+ const p=[],c=[],rim=(i,r,x)=>[x,r*Math.sin(i*Math.PI/4),r*Math.cos(i*Math.PI/4)];
+ for(let i=0;i<8;i++){
+  const a=rim(i,1,0), b=rim(i+1,1,0), d=rim(i,1,1), e=rim(i+1,1,1);
+  p.push(...a,...d,...b,...b,...d,...e,...d,1,0,0,...e);
+  for(let k=0;k<27;k++) c.push(.012);
+  p.push(...rim(i,.59,1.03),1.03,0,0,...rim(i+1,.59,1.03));
+  for(let k=0;k<9;k++) c.push(i%2 ? .23:.39);
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
+ g.setAttribute("color",new THREE.Float32BufferAttribute(c,3));
+ return parkedWheel=_tpl(g);
+}
+// 既存の接地影の束を共有する。幅・奥行は半径、ry は物体の向き。
+function contactPatch(bs,x,y,z,rx,rz,ry=0){
+ if(PHOTO.use()) bs.get("aoblob").add(tpl("aoblob"),M4(x,y+.024,z,rx,1,rz,ry),linCol(0xffffff));
+}
+// 側壁の端を階段室・防火壁に置き換える。窓面に板を重ねず、遠くでのちらつきを防ぐ。
+function buildingShell(bs,L,ry,y,w,d,h,seed,resi,count,spacing){
+ const shell=floorBox(w,h,d,resi,count,spacing);
+ if(seed<.19||h<8) return shell;
+ const width=d*(seed<.47 ? .19 : .36+.32*(seed-.47)/.53);
+ const end=seed<.65?1:-1;
+ const color=[0xc3b6a2,0x607780,0xd3d2cc,0xd6ba95,0x9a6856,0xede9dc][Math.floor(seed*13)%6];
+ // boxMetric の最初の2面 (±X) だけ縮める。残した窓の数も間口に合わせる。
+ const unit=resi?6:3, bays=Math.max(1,Math.round((d-width)/(unit*spacing)));
+ for(let i=0;i<12;i++){
+  if(shell.p[i*3+2]*end>0) shell.p[i*3+2]=end*(d/2-width);
+  shell.uv[i*2]=tpl("box").uv[i*2]*bays*unit/6;
+ }
+ for(const side of [-1,1]){
+  const wall=(a,b,tint)=>{
+   const [px,pz]=L(side*w/2,end*(d/2-width*(a+b)/2));
+   bs.get("solid").add(tpl("plane"),M4(px,y+h/2,pz,width*(b-a),h,1,ry+side*Math.PI/2),linCol(tint));
+  };
+  if(seed>.47&&seed<.83){
+   wall(0,.2,color); wall(.2,.29,0x303f47); wall(.29,1,color);
+  }else wall(0,1,color);
+ }
+ return shell;
+}
+// 道に面した建物は外壁の一部を設備コアや日よけで覆う。裏通りは窓の間隔・色だけ変える。
+function streetFacade(bs,L,ry,y,w,d,h,seed){
+ if(!PHOTO.use()) return;
+ const [x,z]=L(0,-d/2-.5);
+ contactPatch(bs,x,y+.07,z,w*.72,2.8,ry);
+ const kind=Math.floor(seed*5), side=seed*5-kind>.5?1:-1;
+ const trim=[0xebdfbf,0x497077,0xb36947,0xe5e6dc,0x546273][kind];
+ const panel=(lx,ly,width,height,depth,color)=>{
+  const [px,pz]=L(lx,-d/2-depth*.48);
+  bs.get("solid").add(streetPart("trim"),M4(px,y+ly,pz,width,height,depth,ry),linCol(color));
+ };
+ if(kind===0||kind===2){
+  // 通りに向いた階段室と細い縦窓
+  const at=side*w*.29;
+  panel(at,3.7,w*.18,h-3.1,1.56,trim);
+  panel(at-side*w*.032,4,w*.035,h-4.6,1.61,0x34444a);
+ }else if(kind===1||kind===3){
+  for(let j=0;j<4;j++) panel(side*w*(.18+j*.086),3.7,.29,h-3.3,1.48,trim);
+ }else{
+  panel(0,h-.95,w+.2,1,1.55,trim);
+  panel(-side*w*.43,3.9,w*.095,h-4.2,1.35,0xddd6c3);
+ }
+}
+// 隣り合う店の幅と組み合わせを変える。同じ端点を使い、隙間や重なりを作らない。
+function lobbyFront(bs,L,ry,y,w,depth,h,seed){
+ const n=w<19?2:w>24?4:3, start=Math.floor(seed*16);
+ let edge=-w/2;
+ for(let i=0;i<n;i++){
+  const end=i===n-1?w/2:w*((i+1+.16*Math.sin(start+4*i))/n-.5);
+  const [px,pz]=L((edge+end)/2,depth);
+  retailFront(bs,px,y,pz,ry,end-edge-.14,h,(start+i*3)%12);
+  edge=end;
+ }
+}
+function parkedCar(bs,x,y,z,ry,ute=false,paint=null){ // 長さ方向=ローカルz
+ contactPatch(bs,x,y,z,1.56,3.32,ry);
+ const col=paint!=null?linCol(paint):linCol(rndPick([0xf2f2f2,0xd8d8d8,0x2b2b2b,0x8a1d1d,0x1f3f7a,0x9a9a9a,0x5b6e5a,0xc9b48a]),0.05);
+ const roof=col.clone();
+ const sin=Math.sin(ry),cos=Math.cos(ry);
+ const at=(lz)=>[x+lz*sin, z+lz*cos];
+ const detail=GFX.key()==="high";
+ bs.get("solid").add(tpl(detail?"bodyPanel":"box"),M4(x,y+.26,z,1.8,.69,4.6,ry),col);
+ const [cx,cz]=at(ute?-.49:.15), h=ute ? .73:.56, len=ute?1.98:2.94;
+ bs.get("glass").add(tpl("cabin"),M4(cx,y+.94,cz,1.72,h,len,ry),linCol(0x293a42));
+ const [rx,rz]=at((ute?-.49:.15)+len*.11);
+ bs.get("solid").add(tpl("box"),M4(rx,y+.91+h,rz,1.46,.078,len*.45,ry),roof);
+ if(detail){
+  // 側面のピラーとサイドシル。道路側から見える面だけを使う。
+  for(const side of [-1,1]){
+   const yaw=ry+side*Math.PI/2;
+   bs.get("solid").add(tpl("plane"),M4(cx+side*.864*cos,y+.94+h*.49,cz-side*.864*sin,.115,h,1,yaw),linCol(0x273034));
+   bs.get("solid").add(tpl("plane"),M4(x+side*.91*cos,y+.405,z-side*.91*sin,2.32,.095,1,yaw),linCol(0x282726));
+  }
+  for(const face of [-1,1]){
+   const [fx,fz]=at(face*2.305), yaw=face>0?ry:ry+Math.PI;
+   for(const side of [-1,1]) bs.get("solid").add(tpl("plane"),M4(fx+side*.6*cos,y+.75,fz-side*.6*sin,.43,.17,1,yaw),linCol(face>0?0xaf2118:0xe1dccc));
+   bs.get("solid").add(tpl("plane"),M4(fx,y+.51,fz,.39,.16,1,yaw),linCol(0xe2dcca));
+  }
+ }
+ for(const side of [-1,1]) for(const lz of [-1.4,1.4]){
+  const lx=side*.70;
+  if(detail) contactPatch(bs,x+lx*cos+lz*sin,y,z-lx*sin+lz*cos,.39,.62,ry);
+  bs.get("solid").add(wheelFace(),M4(x+lx*cos+lz*sin,y+.34,z-lx*sin+lz*cos,.22,.34,.34,ry+(side<0?Math.PI:0)),linCol(0xffffff));
+ }
+}
 const PR={
 /* 建物の細部: 雨どい (軒の前後)・縦どい・玄関ドア・エアコン室外機・窓枠。配置の乱数 rnd() は使わない (景色の並びを変えない)
  L: ローカル→ワールド, w/d/h: 壁の幅・奥行・高さ, ew/ed: 軒の幅・奥行 (屋根の下端), y: 地面 */
@@ -16,39 +201,50 @@ _detail(bs,L,ry,x,y,z,w,d,h,ew,ed,opt={}){
 },
 _frame(bs,wx,wy,wz,ry,fw,fh){ bs.get("solid").add(tpl("box"),M4(wx,wy-0.08,wz,fw+0.16,fh+0.16,0.07,ry),linCol(0xeeeeea)); },   // 窓枠 (ガラスの後ろの白い枠)
 /* 葉の房: 画質「標準」以上は切り抜きの葉 (細長い葉と小枝)、「低」は従来の板の房 */
-_leaf(bs,m,col){ if(PHOTO.use()) bs.get("leafc").add(tpl("leafcard"),m,col); else bs.get("veg").add(tpl("leaves"),m,col); },
+_leaf(bs,m,col,pair=false){ if(PHOTO.use()) bs.get("leafc").add(tpl(pair?"leafpair":"leafcard"),m,col); else bs.get("veg").add(tpl("leaves"),m,col); },
 /* 接地の陰 (足元の地面を丸く暗く)。乱数 rnd() は使わない (景色の並びを変えない) */
 _blob(bs,x,y,z,R){ if(!PHOTO.use()||R<0.25) return; const a=Math.abs(Math.sin(x*3.7+z*5.3))*6.28; bs.get("aoblob").add(tpl("aoblob"),M4(x,y+0.03,z,R,1,R*0.85,a),_gbC.setRGB(1,1,1)); },
 /* ---------- 植物 ---------- */
 tree(bs,x,y,z,kind,sc=1,lod=0){
  const ry=rnd()*6.28;
  const cfg={
-  woodland:{h:[8,16],tr:[0.13,0.22],bark:0x5f5850,crown:0x5f6d42,cr:[1.3,2.1],n:5,spread:1.0,top:0.7},
-  ghost:{h:[6,11],tr:[0.15,0.24],bark:0xe9e5dc,crown:0x7a8f45,cr:[1.6,2.5],n:5,spread:1.1,top:0.55},
-  redgum:{h:[10,18],tr:[0.35,0.6],bark:0xb9b2a6,crown:0x56653a,cr:[1.8,2.8],n:9,spread:1.9,top:0.5},
+  woodland:{h:[8,16],tr:[0.15,0.26],bark:0xa79a86,crown:0x76805b,cr:[1.3,2.1],n:5,spread:1.0,top:0.7},
+  ghost:{h:[6,11],tr:[0.15,0.24],bark:0xe9e5dc,crown:0x84926b,cr:[1.6,2.5],n:5,spread:1.1,top:0.55},
+  redgum:{h:[10,18],tr:[0.35,0.6],bark:0xb9b2a6,crown:0x647458,cr:[1.8,2.8],n:9,spread:1.9,top:0.5},
   mango:{h:[6,9],tr:[0.22,0.3],bark:0x4a3f35,crown:0x2f4a22,cr:[2.6,3.4],n:6,spread:0.9,top:0.35},
   street:{h:[6,10],tr:[0.18,0.26],bark:0x6b6156,crown:0x5a7034,cr:[1.8,2.6],n:5,spread:1.0,top:0.5},
   windbreak:{h:[9,15],tr:[0.2,0.32],bark:0x8d867a,crown:0x4f5c38,cr:[2.0,3.0],n:5,spread:0.9,top:0.5},
  }[kind]||null;
  if(!cfg) return;
  const H=rndr(cfg.h[0],cfg.h[1])*sc, tr=rndr(cfg.tr[0],cfg.tr[1])*sc;
- const lean=(rnd()-0.5)*0.12;
- bs.get("bark").add(tpl("trunk"),M4(x,y,z,tr,H*cfg.top+0.6,tr,ry,lean,0),linCol(cfg.bark,0.08));
+ const gum=kind==="woodland"||kind==="redgum"||kind==="ghost";
+ // 同じ高さでも枝分かれの位置を変える。追加の乱数で後続の景観を動かさない。
+ const fork=H*(gum?(.40+.12*Math.sin(3*ry+x)):cfg.top);
+ const lean=(rnd()-.5)*(gum ? .25 : .12);
+ bs.get("bark").add(tpl("trunk"),M4(x,y,z,tr,fork+.6,tr,ry,lean,0),linCol(cfg.bark,.08));
  PR._blob(bs,x,y,z,Math.min(4.5,1.0+H*0.22));
- // 近い木: 幹の上から 3〜4 本の枝が斜めに伸び、枝先ごとに小さな葉の房を 2〜4 個ずらして重ねる (房の下側は暗く、上は明るい)
+ // 主枝の付け根は傾いた幹の中心。主枝の途中から葉の房まで小枝を伸ばす。
  if(!lod){
-  const nB= cfg.n>=8? 5 : 4, hb=H*cfg.top*rndr(0.8,0.95);
+  const nB= cfg.n>=8? 5 : 4, hb=fork*rndr(.8,.95);
+  const dx=Math.sin(ry)*Math.sin(lean), dz=Math.cos(ry)*Math.sin(lean);
   for(let b=0;b<nB;b++){
-   const a=ry+b*6.283/nB+rnd()*0.7, t=rndr(0.3,0.62), len=H*rndr(0.2,0.3)*(kind==="mango"?0.7:1);
-   bs.get("bark").add(tpl("trunk"),M4(x,y+hb,z,tr*0.42,len,tr*0.42,a,t,0),linCol(cfg.bark,0.08));
-   const tx=x+len*Math.sin(t)*Math.sin(a), ty=y+hb+len*Math.cos(t), tz=z+len*Math.sin(t)*Math.cos(a);
+   const a=ry+b*6.283/nB+rnd()*.7, t=rndr(.3,.62)*(gum?1.33:1);
+   const len=H*rndr(.2,.3)*(gum ? 1.68 : kind==="mango" ? .7 : 1);
+   const base=hb+(fork-hb)*(b/(nB-1)), bx=x+base*dx, by=y+base*Math.cos(lean), bz=z+base*dz;
+   bs.get("bark").add(tpl("trunk"),M4(bx,by,bz,tr*.46,len,tr*.46,a,t,0),linCol(cfg.bark,0.08));
+   const tx=bx+len*Math.sin(t)*Math.sin(a), ty=by+len*Math.cos(t), tz=bz+len*Math.sin(t)*Math.cos(a);
    const k=5+Math.floor(rnd()*3);
    { const r=rndr(cfg.cr[0],cfg.cr[1])*sc*0.32;   // 枝の途中にも房 (枝がむき出しに見えない)
-    PR._leaf(bs,M4(x+(tx-x)*0.55,y+hb+(ty-y-hb)*0.6,z+(tz-z)*0.55,r,r*0.7,r,rnd()*6,rnd()*0.4,0),linCol(cfg.crown,0.16).clone().multiplyScalar(0.8)); }
+    PR._leaf(bs,M4(bx+(tx-bx)*.66,by+(ty-by)*.66,bz+(tz-bz)*.66,r,r*0.7,r,rnd()*6,rnd()*0.4,0),linCol(cfg.crown,0.16).clone().multiplyScalar(0.8)); }
    for(let j=0;j<k;j++){
-    const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango"?0.6:0.38), ox=(rnd()-0.5)*r*4.2, oz=(rnd()-0.5)*r*4.2, oy=(rnd()-0.35)*r*1.8;
+    const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango" ? .6 : gum ? .52 : .38);
+    const ox=(rnd()-.5)*r*3.35, oz=(rnd()-.5)*r*3.35, oy=(rnd()-.35)*r*1.8;
     const col=linCol(cfg.crown,0.18).clone().multiplyScalar(oy<0? 0.78 : 1.06);
-    PR._leaf(bs,M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6),col);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
+    if(gum&&PHOTO.use()&&j%2===0){
+     const m=.64+.055*j, ax=bx+(tx-bx)*m, ay=by+(ty-by)*m, az=bz+(tz-bz)*m;
+     addTwig(bs,ax,ay,az,tx+ox-ax,ty+oy-ay,tz+oz-az,tr*.21,linCol(cfg.bark));
+    }
+    PR._leaf(bs,M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6),col,j>0);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
    }
   }
   // 幹のまわりの小さな房 (中が透けすぎない)
@@ -58,11 +254,14 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  }
  const nC=Math.max(2,Math.ceil(cfg.n/3));
  for(let i=0;i<nC;i++){
-  const cy=y+H*rndr(0.55,0.95);
+  const cy=y+H*rndr(.55,.95);
   const a=rnd()*6.28, d=rnd()*cfg.spread*cfg.cr[1]*sc*0.8;
-  const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango"?1:0.75);
-  if(PHOTO.use()) PR._leaf(bs,M4(x+Math.cos(a)*d,cy,z+Math.sin(a)*d,r*rndr(0.8,1.2)*1.25,r*(kind==="mango"?0.85:rndr(0.6,0.85))*1.3,r*rndr(0.8,1.2)*1.25,rnd()*6,rnd()*0.3,rnd()*0.3),linCol(cfg.crown,0.14));   // 遠くの木も切り抜きの葉 (少し大きめ)
-  else bs.get("veg").add(tpl("ico0"),M4(x+Math.cos(a)*d,cy,z+Math.sin(a)*d,r*rndr(0.8,1.2),r*(kind==="mango"?0.85:rndr(0.6,0.85)),r*rndr(0.8,1.2),rnd()*6,rnd(),rnd()),linCol(cfg.crown,0.14));
+  const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango"||gum?1:.75);
+  const ax=x+fork*Math.sin(lean)*Math.sin(ry), az=z+fork*Math.sin(lean)*Math.cos(ry);
+  const dx=Math.cos(a)*d, dz=Math.sin(a)*d, by=y+fork*Math.cos(lean);
+  if(gum) addTwig(bs,ax,by,az,dx,cy-by,dz,tr*.45,linCol(cfg.bark));
+  if(PHOTO.use()) PR._leaf(bs,M4(ax+dx,cy,az+dz,r*rndr(0.8,1.2)*1.25,r*(kind==="mango"?0.85:rndr(0.6,0.85))*1.3,r*rndr(0.8,1.2)*1.25,rnd()*6,rnd()*0.3,rnd()*0.3),linCol(cfg.crown,0.14));   // 遠くの木も切り抜きの葉 (少し大きめ)
+  else bs.get("veg").add(tpl("ico0"),M4(ax+dx,cy,az+dz,r*rndr(0.8,1.2),r*(kind==="mango"?0.85:rndr(0.6,0.85)),r*rndr(0.8,1.2),rnd()*6,rnd(),rnd()),linCol(cfg.crown,0.14));
  }
 },
 desertoak(bs,x,y,z,sc=1){   // デザートオーク: 細長い柱のような樹形。灰緑の細い葉が垂れる房を縦に重ねる
@@ -106,11 +305,18 @@ pandanus(bs,x,y,z,sc=1){
 },
 palm(bs,x,y,z,sc=1){
  const H=rndr(7,13)*sc, lean=(rnd()-0.5)*0.18, ry=rnd()*6.28;
- bs.get("bark").add(tpl("cyl8"),M4(x,y,z,0.18*sc,H,0.18*sc,ry,lean,0),linCol(0x8a7c68,0.08));
- const tx=x+Math.sin(ry)*Math.sin(lean)*H, tz=z+Math.cos(ry)*Math.sin(lean)*H*-1, ty=y+H*Math.cos(lean);
- for(let i=0;i<11;i++){ const a=i/11*6.28+rnd()*0.3;
-  bs.get("veg").add(tpl("frond"),M4(tx,ty,tz,2.6*sc,2.2*sc,3.4*sc,a,-0.15-rnd()*0.4,0),linCol(0x48702c,0.12)); }
- bs.get("veg").add(tpl("ico0"),M4(tx,ty-0.2,tz,0.45*sc,0.5*sc,0.45*sc),linCol(0x6b5a35));
+ contactPatch(bs,x,y,z,1.25*sc,1.1*sc,ry);
+ bs.get("bark").add(tpl("palmStem"),M4(x,y,z,0.18*sc,H,0.18*sc,ry,lean,0),linCol(0x8a7c68,0.08));
+ // 幹と同じ YXZ 回転で先端を求め、葉の付け根を幹から離さない。
+ const tx=x+Math.sin(ry)*Math.sin(lean)*H, tz=z+Math.cos(ry)*Math.sin(lean)*H, ty=y+H*Math.cos(lean);
+ const fine=GFX.key()==="high";
+ for(let i=0;i<11;i++){
+  const a=i/11*6.28+rnd()*.3, tilt=-.15-rnd()*.4;
+  // 葉ごとの仰角とねじれ。頂点数と乱数の消費数は画質間で共通。
+  const rank=Math.sin(i*2.4+ry), pitch=fine?tilt+.64*rank-.03:tilt;
+  const span=sc*(fine?1+.17*Math.cos(i*4.7+ry):1);
+  bs.get(fine?"palm":"veg").add(tpl("frond"),M4(tx,ty,tz,2.7*span,2.5*span,3.35*span,a,pitch,fine ? .5*Math.cos(3*a) : 0),linCol(fine?(rank>.92?0xa1874c:rank<-.25?0x95a848:0x647932):0x48702c,.12)); }
+ bs.get(fine?"bark":"veg").add(tpl("ico0"),M4(tx,ty-0.2,tz,0.45*sc,0.5*sc,0.45*sc),linCol(0x6b5a35));
 },
 termite(bs,x,y,z,sc=1){   // アリ塚 (大聖堂型)。画質「標準」以上は溝・こぶ・尖塔のある形に赤土の肌。乱数の使う回数は前と同じ
  const H=rndr(1.2,4.2)*sc, r=rndr(0.45,0.9)*sc, col=rnd()<0.6?0xa2552d:0x8d7d6a, real=PHOTO.use();
@@ -246,56 +452,149 @@ windmill(bs,x,y,z){ // サザンクロス型風車
  bs.get("solidDS").add(tpl("plane"),M4(hx-Math.sin(ry)*2.2,hy,hz-Math.cos(ry)*2.2,3.2,1.2,1,ry+Math.PI/2),linCol(0xb52020));
 },
 // 商店街 (歩道上に張り出したポスト付きベランダ=豪州の典型的メインストリート)
-shopStrip(bs,x,y,z,ry,n=3){
+shopStrip(bs,x,y,z,ry,n=3,style="city"){
  const cos=Math.cos(ry),sin=Math.sin(ry);
  const L=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos];
- const bw=rndr(7,10), d=rndr(12,18);
- const total=bw*n;
+ const town=style!=="city", north=style==="tropical", red=style==="ochre", opal=style==="opal";
+ const bw=town?rndr(7.4,8.8):rndr(7,10), d=town?13:rndr(12,18);
+ const row=north?4:opal?12:town?8:0, variant=Math.floor(Math.abs(1.9*x+3.1*z))%4;
+ const trim=north?0x335649:red?0x913e28:opal?0x71604a:0x354558;
+ const total=bw*n, detailed=GFX.key()==="high";
+ const [sx,sz]=L(0,-d/2-.8);
+ contactPatch(bs,sx,y+.07,sz,total*.7,3.1,ry);
+ const masonry=PHOTO.use()?(opal?"storeBrick":"renderWall"):"solid";
  for(let i=0;i<n;i++){
   const lx=-total/2+bw*(i+0.5); const [bx,bz]=L(lx,0);
-  const two=rnd()<0.35, h=two?7.2:rndr(4.2,5.2);
-  bs.get("solid").add(tpl("box"),M4(bx,y,bz,bw,h,d,ry),linCol(rndPick([0xe9e1cf,0xd6c7a8,0xc7b08b,0xf0ece2,0xb7a589,0xcfd3cf]),0.04));
+  const two=rnd()<(opal?0:north ? .72 : red ? .49 : town ? .1 : .35), h=two?7.2:rndr(4.2,5.2);
+  const id=row+(((variant&1?3:1)*i+variant)%4);
+  bs.get(masonry).add(boxMetric(bw,h,d,5,5),M4(bx,y,bz,1,1,1,ry),linCol(rndPick([0xe9e1cf,0xd6c7a8,0xc7b08b,0xf0ece2,0xb7a589,0xcfd3cf]),0.04));
   // 前面ファサード(ガラス+看板帯)
   const [fx,fz]=L(lx,-d/2-0.04);
-  bs.get("shop").add(boxMetric(bw-0.2,4,0.06,8,4),M4(fx,y,fz,1,1,1,ry),linCol(0xffffff));
-  // パラペット(看板)
-  bs.get("solid").add(tpl("box"),M4(fx-sin*0.02,y+h-0.2,fz-cos*0.02,bw,1.0,0.25,ry),linCol(rndPick([0xc0392b,0x1f5f9b,0xe5b324,0x2e7d4f,0xf0f0f0,0x333333])));
-  if(two){ for(const k of [-0.25,0.25]){ const [wx,wz]=L(lx+k*bw,-d/2-0.06);
-   bs.get("glass").add(tpl("box"),M4(wx,y+4.7,wz,1.4,1.6,0.06,ry),linCol(0x2b3740)); } }
+  retailFront(bs,fx,y,fz,ry,bw-.32,4.12,id);
+  if(detailed){
+   shopFurniture(bs,L,ry,y,lx+bw*.28,-d/2-1.58,id);
+   // 間口の境と短い袖壁。看板の面よりも少し手前に出す。
+   for(const k of [-1,1]){
+    const [px,pz]=L(lx+k*(bw/2-.09),-d/2-.12);
+    bs.get("solid").add(streetPart("panel"),M4(px,y,pz,.18,h-.09,.32,ry),linCol(0xd9cfb4));
+   }
+  }
+  const fascia=rndPick([0xe4ded1,0xc2af8d,0xb6b09f,0xeee4cd,0xcdbaa1,0x899c98]);
+  bs.get("solid").add(streetPart("trim"),M4(fx,y+h-.16,fz,bw,.24,.38,ry),linCol(town?trim:fascia));
+  if(!two&&id%3!==1){
+   // 屋根を隠す段付き看板壁。内陸部では間口ごとに高さが異なる。
+   const [px,pz]=L(lx,-d/2);
+   bs.get("solid").add(tpl("box"),M4(px,y+h,pz,bw*.72,.49,.31,ry),linCol(fascia));
+   bs.get("solid").add(tpl("box"),M4(px,y+h+.49,pz,bw*.75,.11,.42,ry),linCol(trim));
+  }
+  // 端の店舗の側面。波板の搬入口、腰壁と雨樋。隣に隠れる面には付けない。
+  if(i===0||i===n-1){
+   const side=i===0?-1:1, end=side*(total/2+.035), yaw=ry+side*Math.PI/2;
+   const panel=(offset,base,w,h,col,mat="solid")=>{
+    const [px,pz]=L(end,offset);
+    bs.get(mat).add(tpl("plane"),M4(px,y+base+h*.5,pz,w,h,1,yaw),linCol(col));
+   };
+   panel(0,0,d,.55,trim);
+   panel(0,h-.24,d,.24,trim);
+   panel(d*.18,.55,3.4,2.44,0xa9a49b,"corr");
+   for(const t of [-.34,-.18]){
+    panel(d*t,1.06,1.33,1.49,0x394751);
+    if(two) panel(d*t,4.46,1.33,1.95,0x364952);
+   }
+   const [dx,dz]=L(end,-d*.445);
+   bs.get("solid").add(streetPart("post"),M4(dx,y,dz,.15,h,.15,ry),linCol(fascia));
+  }
+  if(two){
+   for(const k of [-.25,.25]){
+    const [wx,wz]=L(lx+k*bw,-d/2-.06);
+    bs.get("glass").add(tpl("plane"),M4(wx,y+5.43,wz,bw*.38,1.95,1,ry+Math.PI),linCol(0x465362));
+    if(detailed){
+     bs.get("solid").add(streetPart("trim"),M4(wx,y+4.36,wz,bw*.41,.13,.44,ry),linCol(fascia));
+     bs.get("solid").add(streetPart("panel"),M4(wx,y+4.48,wz,.085,1.94,.13,ry),linCol(fascia));
+    }
+   }
+   if(north){
+    for(let j=0;j<5;j++){
+     const [ax,az]=L(lx,-d/2-.99);
+     bs.get("corr").add(tpl("plane"),M4(ax,y+4.22+j*.53,az,bw-.24,.38,1,ry,1.04),linCol(0x486f59));
+    }
+    const [gx,gz]=L(lx,-d/2-.45);
+    bs.get("corr").add(tpl("gable"),M4(gx,y+h,gz,bw+.1,1.18,2.25,ry),linCol(0xc9c4b4));
+   }
+  }
+  if(detailed&&i===0){
+   // 端の店の庇を側面にも回す。
+   const [sx,sz]=L(-total*.5-.68,-d/2+.75);
+   bs.get("corr").add(tpl("box"),M4(sx,y+3.12,sz,1.42,.12,7.9,ry),linCol(fascia));
+   for(const dz of [-3,4.5]){
+    const [px,pz]=L(-total*.5-1.29,-d/2+dz);
+    bs.get("solid").add(streetPart("post"),M4(px,y,pz,.115,3.13,.115,ry),linCol(trim));
+   }
+  }
  }
  // ベランダ屋根と柱 (歩道上)
  const [vx,vz]=L(0,-d/2-1.6);
+ const [ax,az]=L(0,-d/2-3.17);
+ bs.get("solid").add(tpl("box"),M4(ax,y+3.12,az,total,.22,.13,ry),linCol(trim));
  bs.get("corr").add(tpl("box"),M4(vx,y+3.15,vz,total,0.1,3.2,ry,0.05,0),linCol(rndPick([0xd9d6c8,0x9aa39b,0x8d3b2a]),0.04));
  for(let k=0;k<=n*2;k++){ const [px,pz]=L(-total/2+k*total/(n*2),-d/2-3.0);
-  bs.get("solid").add(tpl("box"),M4(px,y,pz,0.12,3.1,0.12,ry),linCol(0x2e3a35)); }
+  bs.get("solid").add(streetPart("post"),M4(px,y,pz,0.12,3.1,0.12,ry),linCol(0x2e3a35)); }
 },
-tower(bs,x,y,z,ry,style){ // CBDの高層ビル (高さはばらつかせる: 多くは 10〜15 階、ときどき 30 階)
+tower(bs,x,y,z,ry,style,front=true){ // CBDの高層ビル (高さはばらつかせる: 多くは 10〜15 階、ときどき 30 階)
  const w=rndr(16,30), d=rndr(14,24), u=rnd(), h= u<0.65? rndr(26,48) : u<0.9? rndr(48,70) : rndr(70,98);
  const isResi=style==="resi", cos=Math.cos(ry), sin=Math.sin(ry), L=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos];
  const tint=isResi? rndPick([0xffffff,0xf4ead8,0xe9eef0,0xf1e3d2]) : rndPick([0xffffff,0xe0ecf2,0xf2ece0,0xcfe0ea,0xd9d2c4]);
+ const seed=hash2(x,z), spacing=.84+.42*seed;
  const set=rnd()<0.45&&h>40, h1= set? h*rndr(0.6,0.78) : h;   // 上の階を一回り細くする (段のあるビル)
- bs.get(isResi?"resi":"office").add(boxMetric(w,h1,d,6,isResi?6.4:7),M4(x,y,z,1,1,1,ry),linCol(tint,0.03));
- if(set) bs.get(isResi?"resi":"office").add(boxMetric(w*0.7,h-h1,d*0.7,6,isResi?6.4:7),M4(x,y+h1,z,1,1,1,ry),linCol(tint,0.03));
+ bs.get(isResi?"resi":"office").add(buildingShell(bs,L,ry,y,w,d,h1,seed,isResi,null,spacing),M4(x,y,z,1,1,1,ry),linCol(tint,0.03));
+ if(set) bs.get(isResi?"resi":"office").add(floorBox(w*.7,h-h1,d*.7,isResi,null,spacing),M4(x,y+h1,z,1,1,1,ry),linCol(tint,0.03));
+ // ダーウィンの高層住宅。正面を立体的な日よけと縦の袖壁で分ける。
+ if(isResi&&PHOTO.use()&&front){
+  const pitch=h1/Math.round(h1/3.2);
+  for(let level=pitch*2;level<h1-.1;level+=pitch){
+   const [sx,sz]=L(0,-d/2-.56);
+   // バルコニーは下面と正面のみ。見えない壁側と端面を省く。
+   bs.get("solid").add(tpl("plane"),M4(sx,y+level-.18,sz,w+.18,1.22,1,ry,Math.PI/2),linCol(0xd4d2c9));
+   bs.get("solid").add(tpl("plane"),M4(sx-.61*sin,y+level-.065,sz-.61*cos,w+.18,.23,1,ry+Math.PI),linCol(0xe9e6db));
+  }
+  for(const side of [-1,1]){
+   const [sx,sz]=L(side*w*.46,-d/2-.4);
+   bs.get("solid").add(streetPart("panel"),M4(sx,y+4.2,sz,.42,h1-4.2,1.24,ry),linCol(0xe3d3bc));
+  }
+ }
  const tw=set?w*0.7:w, td=set?d*0.7:d;
+ if(front) streetFacade(bs,L,ry,y,w,d,h1,seed);
+ if(front&&GFX.key()==="high"){
+  // 屋上の縁、設備コアの縦帯。位置で外装を選び、建物の配置は変えない。
+  const accent=[0x657781,0xe0d5bb,0x987053,0xdeddd6][Math.floor(Math.abs(x-z))%4];
+  bs.get("solid").add(tpl("box"),M4(x,y+h-.24,z,tw+.48,.46,td+.48,ry),linCol(accent));
+ }
  bs.get("solid").add(tpl("box"),M4(x,y+h,z,tw*0.6,rndr(1.5,4),td*0.6,ry),linCol(0xbfc3c5));   // 屋上の機械室
  { const [ax,az]=L(tw*0.22,td*0.18); bs.get("solid").add(tpl("box"),M4(ax,y+h,az,1.6,1.1,2.4,ry),linCol(0x9aa0a3)); }   // 空調の室外機
  if(rnd()<0.3) bs.get("solid").add(tpl("cyl8"),M4(x,y+h,z,0.12,rndr(6,12),0.12),linCol(0xd8d8d8));   // アンテナ
  bs.get("solid").add(tpl("box"),M4(x,y,z,w+1.2,4.2,d+1.2,ry),linCol(rndPick([0x8d9599,0x7d8589,0xa39a8c])));   // 低層部
- { const [fx,fz]=L(0,-d/2-0.66); bs.get("shop").add(boxMetric(w-1,3.6,0.06,8,4),M4(fx,y,fz,1,1,1,ry),linCol(0xffffff));   // 1 階の店・入口
+ { lobbyFront(bs,L,ry,y,w,-d/2-.66,3.78,seed);
    const [vx,vz]=L(0,-d/2-2.0); bs.get("corr").add(tpl("box"),M4(vx,y+3.9,vz,w+1.2,0.12,2.8,ry),linCol(rndPick([0xd9d6c8,0x9aa39b,0x39424a]),0.04)); }   // ひさし
 },
-midrise(bs,x,y,z,ry){ // ダーウィン中心部に多い 3〜8 階の建物 (ホテル・事務所・集合住宅)。暑いので日よけ・ベランダが深い
+midrise(bs,x,y,z,ry,front=true){ // ダーウィン中心部に多い 3〜8 階の建物 (ホテル・事務所・集合住宅)。暑いので日よけ・ベランダが深い
  const w=rndr(16,26), d=rndr(13,20), fl=3+Math.floor(rnd()*6), h=fl*3.3+1.2, cos=Math.cos(ry), sin=Math.sin(ry), L=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos];
  const resi=rnd()<0.55, tint=rndPick([0xf3ead7,0xe8d9bd,0xf2f0ea,0xdcc9a6,0xe6ddd0,0xd9e2e4,0xeccfb0]);
- bs.get(resi?"resi":"office").add(boxMetric(w,h,d,6,resi?6.4:7),M4(x,y,z,1,1,1,ry),linCol(tint,0.04));
+ const seed=hash2(x,z);
+ if(front) streetFacade(bs,L,ry,y,w,d,h,seed);
+ bs.get(resi?"resi":"office").add(buildingShell(bs,L,ry,y,w,d,h,seed,resi,fl,.82+.42*seed),M4(x,y,z,1,1,1,ry),linCol(tint,0.04));
  // 階ごとの日よけ (ベランダの床) を前面に
- if(resi) for(let k=1;k<=fl;k++){ const [bx,bz]=L(0,-d/2-0.7); bs.get("solid").add(tpl("box"),M4(bx,y+1.2+k*3.3-0.25,bz,w*0.94,0.18,1.4,ry),linCol(0xe9e6de,0.03)); }
+ if(resi) for(let k=1;k<=fl;k++){
+  const [bx,bz]=L(0,-d/2-.7), color=linCol(0xe9e6de,.03), level=y+k*h/fl;
+  if(!front) continue;
+  bs.get("solid").add(tpl("plane"),M4(bx,level-.18,bz,w*.94,1.4,1,ry,Math.PI/2),color);
+  bs.get("solid").add(tpl("plane"),M4(bx-.7*sin,level-.09,bz-.7*cos,w*.94,.18,1,ry+Math.PI),color);
+ }
  bs.get("corr").add(tpl("box"),M4(x,y+h,z,w+0.8,0.5,d+0.8,ry),linCol(rndPick([0xb9b5a8,0x8d3b2a,0x7c8a86,0xc9c4b6]),0.04));   // 屋根
  { const [ax,az]=L(w*0.25,d*0.2); bs.get("solid").add(tpl("box"),M4(ax,y+h+0.5,az,2.2,1.2,1.6,ry),linCol(0x9aa0a3)); }
  // 1 階: 店と、歩道の上のひさし (柱付き)
- const [fx,fz]=L(0,-d/2-0.05); bs.get("shop").add(boxMetric(w-0.6,3.6,0.06,8,4),M4(fx,y,fz,1,1,1,ry),linCol(0xffffff));
+ lobbyFront(bs,L,ry,y,w,-d/2-.05,3.44,seed);
  const [vx,vz]=L(0,-d/2-1.7); bs.get("corr").add(tpl("box"),M4(vx,y+3.5,vz,w,0.12,3.4,ry,0.04,0),linCol(rndPick([0xd9d6c8,0x8d3b2a,0x2f5d50,0x39424a]),0.04));
- for(let k=0;k<=4;k++){ const [px,pz]=L(-w/2+k*w/4,-d/2-3.2); bs.get("solid").add(tpl("box"),M4(px,y,pz,0.14,3.45,0.14,ry),linCol(0x2e3a35)); }
+ if(front) for(let k=0;k<=4;k++){ const [px,pz]=L(-w/2+k*w/4,-d/2-3.2); bs.get("solid").add(streetPart("post"),M4(px,y,pz,0.14,3.45,0.14,ry),linCol(0x2e3a35)); }
 },
 /* 衛星画像の建物の形 (js/data/route-buildings.js) に合わせた建物。長さ L (ローカル x)・幅 W (ローカル z)、ローカル -z が道の側。
  H: 壁の高さ。o: {kind:'house'|'small'|'big'|'tall'|'canopy', reg:'adl'|'dwn'|'out', det: 細部, shop: 店の前面, roof: 0 形から 1 平 2 切妻 3 寄棟 4 片流れ}。乱数は位置から (rnd() は使わない) */
@@ -315,10 +614,11 @@ footprint(bs,x,y,z,ry,L,W,H,o){
   if(rf===1||rf===4){ rf===1? flat(0xb7b9b4,0.2) : skil(0xb7b9b4,0.3); return; }
   bs.get("corr").add(tpl("gable"),M4(x,y+H,z,W+0.3,Math.min(0.6,W*0.12),L+0.3,ry+Math.PI/2),linCol(0xb7b9b4,0.04),2); return; }
  if(k==="tall"){   // 高い建物 (事務所・集合住宅)
-  const resi=r()<0.5;
-  bs.get(resi?"resi":"office").add(boxMetric(L,H+0.6,W,6,resi?6.4:7),M4(x,y0,z,1,1,1,ry),linCol(pick([0xf3ead7,0xe8d9bd,0xf2f0ea,0xe0ecf2,0xd9e2e4,0xcfe0ea])));
+  const resi=r()<0.5, seed=hash2(x,z);
+  if(o.det&&L>9) streetFacade(bs,Lf,ry,y,L,W,H,seed);
+  bs.get(resi?"resi":"office").add(buildingShell(bs,Lf,ry,y0,L,W,H+.6,L>9?seed:0,resi,null,.84+.42*seed),M4(x,y0,z,1,1,1,ry),linCol(pick([0xf3ead7,0xe8d9bd,0xf2f0ea,0xe0ecf2,0xd9e2e4,0xcfe0ea])));
   bs.get("solid").add(tpl("box"),M4(x,y+H,z,L*0.5,1.6,W*0.5,ry),linCol(0xbfc3c5));
-  if(o.det){ const [fx,fz]=Lf(0,-W/2-0.05); bs.get("shop").add(boxMetric(L-0.6,3.6,0.06,8,4),M4(fx,y,fz,1,1,1,ry),linCol(0xffffff)); }
+  if(o.det&&L>3) lobbyFront(bs,Lf,ry,y,L,-W/2-.05,3.6,seed);
   return; }
  if(k==="big"){   // 倉庫・店・学校など (低い大きな建物)
   bs.get("corr").add(boxMetric(L,H+0.6,W,1,1),M4(x,y0,z,1,1,1,ry),linCol(pick([0xd9d6c8,0x9aa39b,0xb7b9b4,0xe4e2d5,0xc9c4b6,0xd6c7a8]),0.04));
@@ -379,17 +679,7 @@ roadhouse(bs,x,y,z,ry){ // ロードハウス: 給油キャノピー+店舗+タ�
  const [t2x,t2z]=L(16,6); PR.tank(bs,t2x,y,t2z,1.1);
  const [ax,az]=L(-4,-6); bs.get("solid").add(tpl("box"),M4(ax,y-0.1,az,30,0.12,26,ry),linCol(0x7d6a58,0.1));
 },
-car(bs,x,y,z,ry,ute=false){ // 長さ方向=ローカルz
- const col=linCol(rndPick([0xf2f2f2,0xd8d8d8,0x2b2b2b,0x8a1d1d,0x1f3f7a,0x9a9a9a,0x5b6e5a,0xc9b48a]),0.05);
- const sin=Math.sin(ry),cos=Math.cos(ry);
- const at=(lz)=>[x+lz*sin, z+lz*cos];
- bs.get("solid").add(tpl("box"),M4(x,y+0.3,z,1.8,0.75,4.6,ry),col);
- const [cx,cz]=at(ute?-0.9:0.2);
- bs.get("solid").add(tpl("box"),M4(cx,y+1.05,cz,1.6,0.6,ute?1.8:2.5,ry),col);
- bs.get("glass").add(tpl("box"),M4(cx,y+1.08,cz,1.66,0.48,ute?1.5:2.3,ry),linCol(0x1c252c));
- for(const [lx,lz] of [[-0.85,1.4],[0.85,1.4],[-0.85,-1.4],[0.85,-1.4]])
-  bs.get("solid").add(tpl("cyl8"),M4(x+lx*cos+lz*sin,y+0.34,z-lx*sin+lz*cos,0.34,0.22,0.34,ry,0,Math.PI/2),linCol(0x161616));
-},
+car:parkedCar,
 /* ---------- 人物 (簡易シルエット) ---------- */
 person(bs,x,y,z,ry,shirt){
  const sin=Math.sin(ry),cos=Math.cos(ry);
@@ -451,6 +741,7 @@ woodPole(bs,x,y,z,ry){
  return y+9.1;
 },
 streetLight(bs,x,y,z,dx,dz){ // (dx,dz)=道路方向の単位ベクトル
+ contactPatch(bs,x,y,z,.6,.6);
  bs.get("solid").add(tpl("cyl5"),M4(x,y,z,0.09,9,0.09),linCol(0x8a8d90));
  const ry=Math.atan2(dx,dz);
  bs.get("solid").add(tpl("boxC"),M4(x+dx*1.1,y+9,z+dz*1.1,0.08,0.08,2.2,ry),linCol(0x8a8d90));
