@@ -1406,7 +1406,7 @@ const fovT= this.cam===4&&this.replayFov? this.replayFov : this.cam===2&&typeof 
 if(Math.abs(fovT-this.camera.fov)>0.15){this.camera.fov=lerp(this.camera.fov,fovT,this.cam===4?0.25:0.12);this.camera.updateProjectionMatrix();}
 for(const chunk of this.road.chunks){
  MoundBatch.update(chunk.mesh,this.camera,SceneBudget.current().mound);
- StreetLife.update(chunk.mesh,this.camera);
+ StreetLife.update(chunk.mesh,this.camera,dtR);
 }
 if(typeof Grass!=="undefined") Grass.update(this,es,dtR);   // 近くの草 (js/render/grass.js)
 const sInt=0

@@ -234,6 +234,7 @@ buildChunk(view,s0,s1){
  const bs=s0>view.s+1000? new StreamBatch() : new BatchSet();
  const signs=[];
  const ctx={view,grp,bs,signs,s0,s1,kmA,kmB,street,branches:[]};
+ if(P.mode==="race"&&urban&&typeof Collide!=="undefined"&&GFX.key()==="high") ctx.parked=[];
  if(this._bld&&this._bld.length>400) this._bld=this._bld.filter(b=>b.o&&b.o.parent);   // 捨てたチャンクの建物を台帳から外す
  if(typeof Collide!=="undefined"){ this.guardPR(); Collide.owner=grp; }   // このチャンクの障害物 (チャンクを捨てるときに消す)
  grp.userData.branches=ctx.branches;
@@ -409,6 +410,8 @@ guardPR(){
    if(decor&&typeof GFX!=="undefined"&&GFX.skip(x,z)) return;
    const bo=Scenery._bOcc; if(bo&&(decor||BR[k])&&bo.cells.has(Math.floor(x/bo.CS)+","+Math.floor(z/bo.CS))) return;   // 衛星画像の建物の中には置かない   // 画質設定で景観の小物を間引く
    if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.addPR(k,x,z,y,typeof r[0]==="number"?r[0]:typeof r[1]==="number"?r[1]:1);   // 当たり判定に登録
+   // 色指定済みの駐車車両は乱数を消費しない。登録だけ先に済ませて街路の追加車両と一括描画。
+   if(k==="car"&&g&&g.parked&&r[2]!=null){ g.parked.push([k,x,y,z,...r]); return; }
    return f.call(this,bs,x,y,z,...r); }; }
 },
 /* 分岐道路の入口付近か (街灯・ガイドポスト・フェンスを置かない) */

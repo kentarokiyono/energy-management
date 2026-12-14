@@ -15,7 +15,8 @@ _put(it){
  const o=this.owner; if(o!=null){ let l=this.owners.get(o); if(!l) this.owners.set(o,l=[]); l.push(it); }
  return it;
 },
-circle(x,z,r,kind="solid"){ if(!Number.isFinite(x+z)) return null; return this._put({t:0,x,z,r,kind,minx:x-r,maxx:x+r,minz:z-r,maxz:z+r}); },
+// 歩行者は移動範囲を含む格子に一度だけ登録。接触判定には現在地と実際の半径を使う。
+circle(x,z,r,kind="solid",dx=0,dz=0){ if(!Number.isFinite(x+z)) return null; return this._put({t:0,x,z,r,kind,minx:x-r-dx,maxx:x+r+dx,minz:z-r-dz,maxz:z+r+dz}); },
 seg(ax,az,bx,bz,r=0.15,kind="wall"){ if(!Number.isFinite(ax+az+bx+bz)) return null; return this._put({t:1,ax,az,bx,bz,r,kind,minx:Math.min(ax,bx)-r,maxx:Math.max(ax,bx)+r,minz:Math.min(az,bz)-r,maxz:Math.max(az,bz)+r}); },
 polyline(pts,r=0.15,kind="wall"){ for(let i=0;i<pts.length-1;i++) this.seg(pts[i].x,pts[i].z,pts[i+1].x,pts[i+1].z,r,kind); },
 /* 回転箱: 中心 (x,z)、向き h (前方 = (sin h, -cos h))、長さ L (前後)・幅 W */
@@ -38,7 +39,7 @@ PR_R:{tree:0.45,palm:0.35,pandanus:0.35,desertoak:0.4,ghost:0.4,redgum:0.5,mango
  termite:0.7,rock:0.6,marbles:3.0,mullock:3.0,tank:1.6,windmill:0.6,tower:3.5,midrise:3.5,person:0.3,car:2.0,solarCar:2.2,
  houseOutback:6,houseTropical:6,houseBrick:6,shopStrip:8,shed:9,roadhouse:9},
 PR_KIND:{person:"person",car:"vehicle",solarCar:"vehicle"},
-addPR(name,x,z,y,sc){ const r=this.PR_R[name]; if(!r) return; const it=this.circle(x,z,r,this.PR_KIND[name]||"solid"); if(it){ it.pr=name; it.y=y; it.sc=sc; } },
+addPR(name,x,z,y,sc,dx=0,dz=0){ const r=this.PR_R[name]; if(!r) return; const it=this.circle(x,z,r,this.PR_KIND[name]||"solid",dx,dz); if(it){ it.pr=name; it.y=y; it.sc=sc; } return it; },
 /* 車の形 (前後の円) */
 carCircles(x,z,h,L,W){ const r=W/2, fx=Math.sin(h), fz=-Math.cos(h), d=Math.max(0,L/2-r), out=[];
  for(const t of [-d,0,d]) out.push([x+fx*t,z+fz*t,r]); return out; },

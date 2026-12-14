@@ -140,6 +140,22 @@ function pageTools(){
     check(km+" km: 描画できた",stats.calls>0&&stats.triangles>0&&Math.abs(stats.km-km)<1,
      stats.calls+" draws, "+stats.triangles+" triangles, 頂点・索引・インスタンス配列 "+(stats.bytes/1048576).toFixed(1)+" MiB");
    }
+   if(ARG.includes("--city")){
+    const repair=await p.evaluate(()=>{
+     const mask=repairMask(), c=mask.image.getContext("2d");
+     const a=c.getImageData(0,0,512,512).data;
+     let cracks=0,patches=0,seals=0;
+     for(let i=0;i<a.length;i+=4){
+      if(a[i]>100) cracks++;
+      if(a[i+1]>100) patches++;
+      if(a[i+2]>100) seals++;
+     }
+     const road=k=>SceneMats.get("road_"+k).mat.userData.uniforms;
+     return mask===road("urban").uRepairs.value&&mask===road("rural").uRepairs.value&&
+      cracks>500&&patches>500&&seals>500;
+    });
+    check("補修材・亀裂のマスクを市街地と郊外で共有",repair);
+   }
   }else{
   // 1) 連続走行
   for(const [km,tag] of [[1,"Darwin 市街地"],[400,"郊外 (400 km)"]]){
