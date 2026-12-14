@@ -53,15 +53,21 @@ const Traffic={
   let zf=-K.L/2, tailZ=K.L/2, tailY=0.85, tailX=0.72;
   if(kind==="sedan"){
    bs.get(P).add(panel,M4(0,0.32,0,1.8,0.6,4.7),body);
-   bs.get(P).add(tpl("cabin"),M4(0,0.92,0.25,1.7,0.5,2.6),body);
-   bs.get("glass").add(tpl("cabin"),M4(0,0.95,0.25,1.72,0.38,2.5),glass);
+   if(detailed) autoCabin(bs,0,.904,.25,0,1.72,.47,2.91,body);
+   else{
+    bs.get(P).add(tpl("cabin"),M4(0,0.92,0.25,1.7,0.5,2.6),body);
+    bs.get("glass").add(tpl("cabin"),M4(0,0.95,0.25,1.72,0.38,2.5),glass);
+   }
    trim(1.8,0.42,-2.35,2.35,1.05,-0.75);
    for(const [x,z] of [[-0.8,1.45],[0.8,1.45],[-0.8,-1.45],[0.8,-1.45]]) wheel(x,z,0.33);
    tailY=0.78;
   } else if(kind==="ute"){
-   bs.get(P).add(panel,M4(0,0.43,-1.55,1.86,0.7,2.2),body);            // ボンネット
-   bs.get(P).add(tpl("cabin"),M4(0,0.97,-0.2,1.84,0.85,1.9),body);              // キャブ
-   bs.get("glass").add(tpl("cabin"),M4(0,1.22,-0.2,1.87,0.55,1.8),glass);
+   bs.get(P).add(panel,M4(0,0.43,detailed?-.9:-1.55,1.86,0.7,detailed?3.5:2.2),body);            // ボンネット
+   if(detailed) autoCabin(bs,0,1.09,-.2,0,1.8,.636,2.04,body);
+   else{
+    bs.get(P).add(tpl("cabin"),M4(0,0.97,-0.2,1.84,0.85,1.9),body);              // キャブ
+    bs.get("glass").add(tpl("cabin"),M4(0,1.22,-0.2,1.87,0.55,1.8),glass);
+   }
    trim(1.86,0.45,-2.6,2.65,1.55,-0.85);
    bs.get("solid").add(tpl("box"),M4(0,0.475,1.65,1.86,0.75,2.0),linCol(0x2b2d30)); // 荷台
    bs.get("chrome").add(tpl("box"),M4(0,0.2,-2.72,1.95,0.5,0.12),linCol(0x8a8e92)); // ブルバー
@@ -70,8 +76,11 @@ const Traffic={
   } else if(kind==="suv"||kind==="caravan"){
    const zc= kind==="caravan"? -K.L/2+2.45 : 0;
    bs.get(P).add(panel,M4(0,0.325,zc,1.92,0.85,4.8),body);
-   bs.get(P).add(tpl("cabin"),M4(0,1.15,zc+0.4,1.86,0.72,3.6),body);
-   bs.get("glass").add(tpl("cabin"),M4(0,1.22,zc+0.4,1.89,0.5,3.45),glass);
+   if(detailed) autoCabin(bs,0,1.148,zc+.4,0,1.86,.653,3.61,body);
+   else{
+    bs.get(P).add(tpl("cabin"),M4(0,1.15,zc+0.4,1.86,0.72,3.6),body);
+    bs.get("glass").add(tpl("cabin"),M4(0,1.22,zc+0.4,1.89,0.5,3.45),glass);
+   }
    trim(1.92,0.48,zc-2.4,zc+2.4,1.45,zc-0.75);
    bs.get("rubber").add(tpl("box"),M4(0,1.9,zc+0.6,1.5,0.05,2.4),plas);   // ルーフレール
    for(const [x,z] of [[-0.86,1.55],[0.86,1.55],[-0.86,-1.5],[0.86,-1.5]]) wheel(x,zc+z,0.38);

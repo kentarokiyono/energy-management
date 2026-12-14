@@ -77,11 +77,11 @@ function shopFurniture(bs,L,ry,y,lx,front,id){
  }
 }
 // 駐車車両のホイール。中心側のキャップを省いて外周、タイヤ側面、リムを一体化。
-let parkedWheel;
-function wheelFace(){
- if(parkedWheel) return parkedWheel;
- const p=[],c=[],rim=(i,r,x)=>[x,r*Math.sin(i*Math.PI/4),r*Math.cos(i*Math.PI/4)];
- for(let i=0;i<8;i++){
+const parkedWheels={};
+function wheelFace(n=8){
+ if(parkedWheels[n]) return parkedWheels[n];
+ const p=[],c=[],rim=(i,r,x)=>[x,r*Math.sin(i*2*Math.PI/n),r*Math.cos(i*2*Math.PI/n)];
+ for(let i=0;i<n;i++){
   const a=rim(i,1,0), b=rim(i+1,1,0), d=rim(i,1,1), e=rim(i+1,1,1);
   p.push(...a,...d,...b,...b,...d,...e,...d,1,0,0,...e);
   for(let k=0;k<27;k++) c.push(.012);
@@ -91,7 +91,7 @@ function wheelFace(){
  const g=new THREE.BufferGeometry();
  g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
  g.setAttribute("color",new THREE.Float32BufferAttribute(c,3));
- return parkedWheel=_tpl(g);
+ return parkedWheels[n]=_tpl(g);
 }
 // 既存の接地影の束を共有する。幅・奥行は半径、ry は物体の向き。
 function contactPatch(bs,x,y,z,rx,rz,ry=0){
@@ -155,6 +155,25 @@ function lobbyFront(bs,L,ry,y,w,depth,h,seed){
   edge=end;
  }
 }
+// 走行車と駐車車両で同じ客室を使う。ガラスと屋根を上下に接続し、四隅に塗装色のピラーを置く。
+function autoCabin(bs,x,y,z,ry,w,h,len,paint){
+ const sin=Math.sin(ry),cos=Math.cos(ry), roofH=.086;
+ bs.get("glass").add(tpl("autoGlass"),M4(x,y,z,w,h,len,ry),linCol(0x223039));
+ const coat=bs.get("paint");
+ coat.add(tpl("autoRoof"),M4(x,y+h-.008,z,w,roofH,len,ry),paint);
+ for(const side of [-1,1]){
+  for(const front of [-1,1]){
+   const dx=-side*.083*w, dz=(front<0 ? .373:-.196)*len;
+   const u=side*.465*w, v=front*.481*len;
+   coat.add(tpl("box"),M4(x+cos*u+sin*v,y,z+cos*v-sin*u,.083,Math.hypot(dx,h,dz)+.022,.095,
+    ry+Math.atan2(dx,dz),Math.atan2(Math.hypot(dx,dz),h)),paint);
+  }
+  // Bピラーはガラスの傾きに合わせる。
+  const u=side*w*.506,v=len*.066;
+  bs.get("solid").add(tpl("plane"),M4(x+cos*(u-side*.032*w)+sin*v,y+.45*h,z+cos*v-sin*(u-side*.032*w),
+    .106,h*.94,1,ry+side*Math.PI/2,-Math.atan(.073*w/h)),linCol(0x191d20));
+ }
+}
 function parkedCar(bs,x,y,z,ry,ute=false,paint=null){ // 長さ方向=ローカルz
  contactPatch(bs,x,y,z,1.56,3.32,ry);
  const col=paint!=null?linCol(paint):linCol(rndPick([0xf2f2f2,0xd8d8d8,0x2b2b2b,0x8a1d1d,0x1f3f7a,0x9a9a9a,0x5b6e5a,0xc9b48a]),0.05);
@@ -162,28 +181,35 @@ function parkedCar(bs,x,y,z,ry,ute=false,paint=null){ // 長さ方向=ローカ�
  const sin=Math.sin(ry),cos=Math.cos(ry);
  const at=(lz)=>[x+lz*sin, z+lz*cos];
  const detail=GFX.key()==="high";
- bs.get("solid").add(tpl(detail?"bodyPanel":"box"),M4(x,y+.26,z,1.8,.69,4.6,ry),col);
+ bs.get(detail?"paint":"solid").add(tpl(detail?"bodyPanel":"box"),M4(x,y+.26,z,1.8,.69,4.6,ry),col);
  const [cx,cz]=at(ute?-.49:.15), h=ute ? .73:.56, len=ute?1.98:2.94;
- bs.get("glass").add(tpl("cabin"),M4(cx,y+.94,cz,1.72,h,len,ry),linCol(0x293a42));
- const [rx,rz]=at((ute?-.49:.15)+len*.11);
- bs.get("solid").add(tpl("box"),M4(rx,y+.91+h,rz,1.46,.078,len*.45,ry),roof);
+ if(detail) autoCabin(bs,cx,y+.928,cz,ry,1.71,h,len,roof);
+ else{
+  bs.get("glass").add(tpl("cabin"),M4(cx,y+.94,cz,1.72,h,len,ry),linCol(0x293a42));
+  const [rx,rz]=at((ute?-.49:.15)+len*.11);
+  bs.get("solid").add(tpl("box"),M4(rx,y+.91+h,rz,1.46,.078,len*.45,ry),roof);
+ }
  if(detail){
-  // 側面のピラーとサイドシル。道路側から見える面だけを使う。
+  // サイドシル・前後の灯火とグリル。
   for(const side of [-1,1]){
    const yaw=ry+side*Math.PI/2;
-   bs.get("solid").add(tpl("plane"),M4(cx+side*.864*cos,y+.94+h*.49,cz-side*.864*sin,.115,h,1,yaw),linCol(0x273034));
    bs.get("solid").add(tpl("plane"),M4(x+side*.91*cos,y+.405,z-side*.91*sin,2.32,.095,1,yaw),linCol(0x282726));
   }
   for(const face of [-1,1]){
    const [fx,fz]=at(face*2.305), yaw=face>0?ry:ry+Math.PI;
-   for(const side of [-1,1]) bs.get("solid").add(tpl("plane"),M4(fx+side*.6*cos,y+.75,fz-side*.6*sin,.43,.17,1,yaw),linCol(face>0?0xaf2118:0xe1dccc));
-   bs.get("solid").add(tpl("plane"),M4(fx,y+.51,fz,.39,.16,1,yaw),linCol(0xe2dcca));
+   for(const side of [-1,1]){
+    const sx=fx+side*.58*cos,sz=fz-side*.58*sin;
+    bs.get("solid").add(tpl("plane"),M4(sx,y+.748,sz,.405,.152,1,yaw),linCol(face>0?0xb01917:0xe1dccc));
+    bs.get("solid").add(tpl("plane"),M4(sx+face*.008*sin,y+.735,sz+face*.008*cos,.36,.032,1,yaw),linCol(face>0?0xff5840:0xffffff));
+   }
+   if(face<0) bs.get("solid").add(tpl("plane"),M4(fx,y+.67,fz,.81,.29,1,yaw),linCol(0x191c20));
+   bs.get("solid").add(tpl("plane"),M4(fx+face*.014*sin,y+.51,fz+face*.014*cos,.39,.16,1,yaw),linCol(0xe2dcca));
   }
  }
  for(const side of [-1,1]) for(const lz of [-1.4,1.4]){
   const lx=side*.70;
   if(detail) contactPatch(bs,x+lx*cos+lz*sin,y,z-lx*sin+lz*cos,.39,.62,ry);
-  bs.get("solid").add(wheelFace(),M4(x+lx*cos+lz*sin,y+.34,z-lx*sin+lz*cos,.22,.34,.34,ry+(side<0?Math.PI:0)),linCol(0xffffff));
+  bs.get("solid").add(wheelFace(detail?12:8),M4(x+lx*cos+lz*sin,y+.34,z-lx*sin+lz*cos,.22,.34,.34,ry+(side<0?Math.PI:0)),linCol(0xffffff));
  }
 }
 const PR={

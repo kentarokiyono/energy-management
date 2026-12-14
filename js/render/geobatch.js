@@ -70,6 +70,35 @@ function _moundGeo(seed,slim=0){
  return {p:g.attributes.position.array,n:g.attributes.normal.array,c:new Float32Array(col),near,far:indices(2)};
 }
 const TPL={};
+// 車体は角を丸めた断面を積み上げる。隣の面と頂点を共有してから法線を求め、
+// ボンネット・肩・ドアを横切る空の映り込みをつなげる。形は全車で共有。
+function autoShell(name){
+ const glass=name==="autoGlass", roof=name==="autoRoof";
+ // 高さ、幅、前端、後端。客室の+Z側は立て気味にする。
+ const rings=glass?[[0,1,-.5,.5],[.78,.884,-.219,.361],[1,.83,-.126,.304]]:
+  roof?[[0,.837,-.13,.31],[.68,.801,-.112,.295],[1,.677,-.072,.261]]:
+  [[0,.92,-.473,.473],[.19,.993,-.5,.5],[.72,1,-.498,.5],[.93,.976,-.485,.49],[1,.89,-.414,.425]];
+ const p=[],idx=[], n=12;
+ for(let j=0;j<rings.length;j++){
+  const [y,w,front,rear]=rings[j], x=w/2, r=.083*w, t=(rear-front)*.049;
+  for(const [u,v] of [[-x+r,front],[x-r,front],[x-.2*r,front+.24*t],[x,front+t],
+   [x,rear-t],[x-.2*r,rear-.24*t],[x-r,rear],[-x+r,rear],[-x+.2*r,rear-.24*t],[-x,rear-t],
+   [-x,front+t],[-x+.2*r,front+.24*t]]) p.push(u,y,v);
+  if(j) for(let i=0;i<n;i++){
+   const a=(j-1)*n+i,b=(j-1)*n+(i+1)%n;
+   idx.push(a,a+n,b,b,a+n,b+n);
+  }
+ }
+ if(!glass){
+  const top=(rings.length-1)*n;
+  p.push(0,1,0);
+  for(let i=0;i<n;i++) idx.push(top+n,top+(i+1)%n,top+i);
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
+ g.setIndex(idx); g.computeVertexNormals();
+ return _tpl(g,false);
+}
 function tpl(name){
 if(TPL[name]) return TPL[name];
 let g;
@@ -103,18 +132,8 @@ case "palmStem": {
 }
 case "trunk": g=new THREE.CylinderGeometry(0.55,1,1,6,1,true); g.translate(0,0.5,0); break;
 case "blade": g=new THREE.ConeGeometry(1,1,3,1,true); g.translate(0,0.5,0); break;
-case "bodyPanel": { // 面取りした一般車の車体。底面を原点とし、外寸は box と同じ
- const outline=[[-.42,-.5],[.42,-.5],[.5,-.46],[.5,.46],[.42,.5],[-.42,.5],[-.5,.46],[-.5,-.46]];
- const pos=[],ring=(i,y,k)=>{ const [x,z]=outline[i%8]; return [x*k,y,z*k]; };
- for(let i=0;i<8;i++){
-  for(const [y0,y1,k0,k1] of [[0,.12,.94,1],[.12,.86,1,1],[.86,1,1,.95]]){
-   const a=ring(i,y0,k0), b=ring(i+1,y0,k0), c=ring(i,y1,k1), d=ring(i+1,y1,k1);
-   pos.push(...a,...c,...b,...b,...c,...d);
-  }
-  pos.push(0,0,0,...ring(i,0,.94),...ring(i+1,0,.94),0,1,0,...ring(i+1,1,.95),...ring(i,1,.95));
- }
- g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); break;
-}
+case "bodyPanel": case "autoRoof": case "autoGlass":
+ return TPL[name]=autoShell(name);
 case "box": g=new THREE.BoxGeometry(1,1,1); g.translate(0,0.5,0); break;
 case "stripe": // 道路の白線。従来の箱の上面だけを残す
  g=new THREE.PlaneGeometry(1,1); g.rotateX(-Math.PI/2); g.translate(0,.5,0); break;
