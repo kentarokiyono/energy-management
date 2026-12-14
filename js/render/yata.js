@@ -81,11 +81,11 @@ function yataSidePaint(BD){
  c.putImageData(im,0,0);
  c.fillStyle="rgba(30,18,10,.65)"; c.fillRect(0,34,W,2);
  if(BD.hatches&&front){
-  const x=W*(.5+front[1]/BD.L), w=W*front[2]*1.3/BD.L;
+  const {left,right,top,radius:r}=YataHatches.outline(BD);
   c.strokeStyle="rgba(22,26,33,.59)"; c.lineWidth=1.6;
-  c.beginPath(); c.moveTo(x-w,H); c.lineTo(x-w,74); c.arcTo(x-w,60,x,60,14);
-  c.arcTo(x+w,60,x+w,H,14); c.lineTo(x+w,H); c.stroke();
-  for(const px of [x-w+12,x+w-12]) for(const y of [74,213]){
+  c.beginPath(); c.moveTo(left,H); c.lineTo(left,top+r); c.arcTo(left,top,right,top,r);
+  c.arcTo(right,top,right,H,r); c.lineTo(right,H); c.stroke();
+  for(const px of [left+12,right-12]) for(const y of [top+r,213]){
    c.fillStyle="#86888a"; c.beginPath(); c.arc(px,y,3,0,Math.PI*2); c.fill();
    c.fillStyle="#303339"; c.fillRect(px-2,y-1,4,2);
   }
@@ -319,7 +319,7 @@ if((detail||race)&&LIV&&PBR){
 // キャノピーの窓: 透過 (外から中が少し見える濃い色のガラス)
 const glassMat=(c,fallback)=> PBR? new THREE.MeshPhysicalMaterial({color:c,transmission:.9,transparent:true,opacity:1,ior:1.5,roughness:.05,metalness:0,clearcoat:1,clearcoatRoughness:.03,side:DS,envMapIntensity:1,depthWrite:false}) : fallback;
 const grp=new THREE.Group();
-let plate=null;
+let plate=null,lower=null;
 const mkB=mat=>({mat,v:[],uv:[],idx:[],map:new Map()});
 const vid=(b,Pp,Uv,i,r)=>{const k=i*1000+r;let id=b.map.get(k);
 if(id===undefined){id=b.v.length/3;b.map.set(k,id);
@@ -329,27 +329,33 @@ const g2=new THREE.BufferGeometry();
 g2.setAttribute("position",new THREE.Float32BufferAttribute(b.v,3));
 g2.setAttribute("uv",new THREE.Float32BufferAttribute(b.uv,2));
 g2.setIndex(b.idx);g2.computeVertexNormals();
-const ms=new THREE.Mesh(g2,b.mat);ms.castShadow=true;grp.add(ms);};
+const ms=new THREE.Mesh(g2,b.mat);ms.castShadow=true;grp.add(ms);return ms;};
 /* ==== ハル(閉じた立体。上面はハル上端で閉じる) ==== */
 {
 const bW=mkB(matWhite),bO=mkB(matOrange),bS=mkB(matSkirt),bT=LIV?mkB(matBare):bS, bT2=LIV?mkB(matTip):bS;   // bT: 胴体の上面 (実車の塗り分けでは電池のない黒い面)
 // 実車の塗り分け: 絵にして貼る (面ごとに色を分けると境目がギザギザになる)
 const bL= LIV&&typeof YataMesh!=="undefined"? mkB(paintSide||Object.assign(paint(0xffffff),{map:YataMesh.livTex()})) : null;
-const HT= BD.hatches&&Array.isArray(BD.wheels)? BD.wheels.filter(w=>w[1]<0).map(w=>({x:w[0],z:w[1],half:w[2]*1.3,top:w[2]*2-0.02,b:mkB(bL?bL.mat:matWhite)})) : null;
+const front=fitted&&BD.wheels.find(w=>w[1]<0);
 const R=2*(O.side+O.deckK)-1,Pp=[],Uv=[],TYP=[];
 for(let i=0;i<=O.seg;i++){
 const u=i/O.seg,xl=u*O.L,wh=hullW(u),zb=zBell(u),hd=shoulder(u),zPos=xl-HL;
 const pts=[],typ=[];
 // 前輪の間だけ底を持ち上げ、左右の覆いから肩に丸みを持たせる。
 const arch=fitted?Math.min((hd-zb)*.78,.235)*Math.exp(-((u-.21)**2)/.05):0;
+// 2 cm 刻みの公開断面で下端が直進中のタイヤに食い込まないよう、前輪の範囲だけ広げる。
+let bottom=wh*.82;
+if(front){
+ const t=clamp((front[2]+.07-Math.abs(zPos-front[1]))/.08,0,1);
+ bottom+=Math.max(0,Math.abs(front[0])+front[3]*.5+.009-bottom)*t*t*(3-2*t);
+}
 const flank=(r,sd)=>{
  if(fitted){
   if(r<=5){
    const a=r*Math.PI/10;
-   return new THREE.Vector3(sd*wh*.82*Math.sin(a),zb+arch*Math.cos(a)**3,zPos);
+   return new THREE.Vector3(sd*bottom*Math.sin(a),zb+arch*Math.cos(a)**3,zPos);
   }
-  const t=(r-5)/(O.side-5), f=.82+.18*(t+.48*Math.sqrt(t)*(1-t));
-  return new THREE.Vector3(sd*wh*f,zb+(hd-zb)*t,zPos);
+  const t=(r-5)/(O.side-5), f=t+.48*Math.sqrt(t)*(1-t);
+  return new THREE.Vector3(sd*(bottom+(wh-bottom)*f),zb+(hd-zb)*t,zPos);
  }
  const t=r/O.side;
  return BF!=null?new THREE.Vector3(sd*wh*(bfAt(u)+(1-bfAt(u))*t),zb+(hd-zb)*t,zPos)
@@ -380,9 +386,6 @@ if(LIV&&TYP[i][r]!=="K"){ const uc=(i+.5)/O.seg, zb2=zBell(uc), hd2=zHull(uc), z
  if(floor) c= uc<0.12? "O" : "K";   // 底面 (平らな部分): 黒。先端だけオレンジ
  b= c==="O"?bO : c==="K"?bS : bW;
  if(bL&&!floor) b=bL; }
-// メンテナンスハッチ (BD.hatches): 前輪の横の胴体を切り取って別の板にする (上辺が蝶番。ハンドルを切ると前輪が押して開く)
-if(HT&&TYP[i][r]==="S"){ const xc=(Pp[i][r].x+Pp[i][r2].x)/2, zc=Pp[i][r].z+(Pp[i+1][r].z-Pp[i][r].z)/2;
- const h=HT.find(q=>Math.sign(xc)===Math.sign(q.x)&&Math.abs(zc-q.z)<q.half&&zm<q.top&&Math.abs(xc)>hullW((i+.5)/O.seg)*0.86); if(h){ b=h.b; } }   /* 側面だけ (底は含めない) */
 const a=vid(b,Pp,Uv,i,r),c=vid(b,Pp,Uv,i,r2),d=vid(b,Pp,Uv,i+1,r2),e=vid(b,Pp,Uv,i+1,r);
 b.idx.push(a,c,e,c,d,e);
 }
@@ -394,15 +397,7 @@ if(fitted){
  const n=Pp[0].length;
  for(let r=1;r<n-1;r++) bO.idx.push(vid(bO,Pp,Uv,0,0),vid(bO,Pp,Uv,0,r+1),vid(bO,Pp,Uv,0,r));
 }
-finish(bW);finish(bO);finish(bS); if(bT!==bS){ finish(bT); finish(bT2); } if(bL) finish(bL);
-if(HT){ grp.userData.hatches=[];
- for(const h of HT){ if(!h.b.idx.length) continue; let yt=-1e9, xt=0; for(let k=0;k<h.b.v.length;k+=3) if(h.b.v[k+1]>yt){ yt=h.b.v[k+1]; xt=h.b.v[k]; }
-  const n0=grp.children.length; finish(h.b); const m=grp.children[n0]; grp.remove(m); m.material=m.material.clone(); m.material.side=THREE.DoubleSide;   // 開いたとき裏側も見える
-  const pv=new THREE.Group(); pv.position.set(xt,yt,h.z); m.position.set(-xt,-yt,-h.z); pv.add(m); grp.add(pv); grp.userData.hatches.push({g:pv,sd:Math.sign(h.x)});
-  // ハッチの奥の囲い (開いたとき、穴から胴体の中や反対側の内側が見えないように)。内側の面だけ描くので、中の車輪は見える
-  let ax0=1e9, y0=1e9, y1=-1e9, z0=1e9, z1=-1e9; for(let k=0;k<h.b.v.length;k+=3){ ax0=Math.min(ax0,Math.abs(h.b.v[k])); y0=Math.min(y0,h.b.v[k+1]); y1=Math.max(y1,h.b.v[k+1]); z0=Math.min(z0,h.b.v[k+2]); z1=Math.max(z1,h.b.v[k+2]); }
-  const D=0.3, sd=Math.sign(h.x)||1, well=new THREE.Mesh(new THREE.BoxGeometry(D,y1-y0,z1-z0),new THREE.MeshLambertMaterial({color:0x101216,side:THREE.BackSide}));
-  well.position.set(sd*(ax0-0.004-D/2),(y0+y1)/2,(z0+z1)/2); grp.add(well); } }
+finish(bW);finish(bO);finish(bS); if(bT!==bS){ finish(bT); finish(bT2); } if(bL) lower=finish(bL);
 if(OPN.w>0) grp.userData.opening=OPN;
 // 胴体の上端からパネルの下面までの側面 (パネルは胴体に載っている。すき間から向こうが見えないように閉じる)
 { const bWl=mkB(LIV?matOrange:matWhite);
@@ -563,10 +558,11 @@ const sw=2*Math.max(.8,halfW(.6))+(race ? .4 : 0), sl=O.L+.6;
 const shM=new THREE.Mesh(new THREE.PlaneGeometry(sw,sl),
 new THREE.MeshBasicMaterial({map:race?yataContact(BD,sw,sl,hullW,zBell):T.shadow,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
 shM.rotation.x=-Math.PI/2;shM.position.y=.02;grp.add(shM);
-const Yp={group:grp,plate,shadow:shM,marked,canopy,opening:grp.userData.opening||null,tilt:tiltPivot};
+let Yp={group:grp,plate,shadow:shM,marked,canopy,opening:grp.userData.opening||null,tilt:tiltPivot};
 // 自分の車で、実車の外形のデータ (非公開) が手元にあれば、胴体・上面・キャノピーをその形にする
 if(!noMesh&&PBR&&typeof YataMesh!=="undefined"&&YataMesh.ready()&&typeof VEH!=="undefined"&&VEH.active&&BD===VEH.spec.body){
- try{ return YataMesh.build(Yp,{wheels:BD.wheels,paint,paintSide,array:matArray,bare:matBare,tip:matTip,glass:new THREE.MeshPhysicalMaterial({color:0x06080a,roughness:.08,metalness:0,clearcoat:1,clearcoatRoughness:.03,envMapIntensity:1.2,side:DS})}); }catch(e){ console.error(e); } }
+ try{ Yp=YataMesh.build(Yp,{wheels:BD.wheels,paint,paintSide,array:matArray,bare:matBare,tip:matTip,glass:new THREE.MeshPhysicalMaterial({color:0x06080a,roughness:.08,metalness:0,clearcoat:1,clearcoatRoughness:.03,envMapIntensity:1.2,side:DS})}); }catch(e){ console.error(e); } }
+if(BD.hatches&&Array.isArray(BD.wheels)&&!noMesh) YataHatches.build(Yp.group,Yp.mesh?Yp.hull[0]:lower,BD);
 return Yp;
 }
 

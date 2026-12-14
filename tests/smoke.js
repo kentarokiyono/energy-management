@@ -100,6 +100,31 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
      !standard.tilt.children[0].children.some(m=>m.material&&m.material.clearcoatNormalMap)};
   });
   check("YATA の翼断面・丸いキャノピー・可動部・ガラスレンズと標準画質の外装",Object.values(form).every(Boolean),JSON.stringify(form));
+  const hatch=await p.evaluate(()=>{
+   const car=View.buildCarModelCopy().group, {wheels,hatches}=car.userData;
+   const state=d=>{
+    for(const w of wheels) if(w.front) w.g.rotation.set(0,d,0,"YZX");
+    YataHatches.update(car,1);
+    return hatches.map(h=>h.a);
+   };
+   const closed=state(0), left=state(.4), right=state(-.4);
+   const attached=hatches.every(h=>h.g.children[0].children.some(m=>m.userData.noSnap));
+   const fixed=hatches.every(h=>h.axis.clone().applyQuaternion(h.g.quaternion).distanceTo(h.axis)<1e-6);
+   const {a,index}=hatches[0];
+   wheels[index].g.rotation.x=1.8;
+   YataHatches.update(car,1/60);
+   const spin=Math.abs(hatches[0].a-a)<1e-7;
+   for(const w of wheels) w.g.rotation.y=0;
+   YataHatches.update(car,1/60);
+   const returning=hatches[0].a>0&&hatches[0].a<a;
+   const returned=state(0);
+   wheels[index].g.rotation.y=.4;
+   YataHatches.update(car,1/60);
+   const separate=hatches[0].a>.1&&hatches[1].a===0;
+   return {fixed,attached,spin,returning,separate,closed,left,right,returned};
+  });
+  check("ハッチは前輪ごとに上辺で開閉し、側面灯が追従",hatch.fixed&&hatch.attached&&hatch.spin&&hatch.returning&&hatch.separate&&
+   [...hatch.closed,...hatch.returned].every(x=>x===0)&&[...hatch.left,...hatch.right].every(x=>x>.1&&x<.7),JSON.stringify(hatch));
   const logos=await p.evaluate(()=>{
    const gfx=P.gfx;
    try{
