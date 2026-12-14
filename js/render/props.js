@@ -97,21 +97,29 @@ function wheelFace(){
 function contactPatch(bs,x,y,z,rx,rz,ry=0){
  if(PHOTO.use()) bs.get("aoblob").add(tpl("aoblob"),M4(x,y+.024,z,rx,1,rz,ry),linCol(0xffffff));
 }
-// 道から斜めに見える側壁。階段室・防火壁の幅と位置を棟ごとに変える。
-// 窓を塞ぐ面と採光スリットだけを既存の不透明バッチに載せる。
-function sideWalls(bs,L,ry,y,w,d,h,seed){
- if(seed<.19||h<8) return;
- const band=seed<.47, width=d*(band ? .19:.36+.32*(seed-.47)/.53);
- const center=(seed<.65?1:-1)*(d-width)*.49;
+// 側壁の端を階段室・防火壁に置き換える。窓面に板を重ねず、遠くでのちらつきを防ぐ。
+function buildingShell(bs,L,ry,y,w,d,h,seed,resi,count,spacing){
+ const shell=floorBox(w,h,d,resi,count,spacing);
+ if(seed<.19||h<8) return shell;
+ const width=d*(seed<.47 ? .19 : .36+.32*(seed-.47)/.53);
+ const end=seed<.65?1:-1;
  const color=[0xc3b6a2,0x607780,0xd3d2cc,0xd6ba95,0x9a6856,0xede9dc][Math.floor(seed*13)%6];
- for(const side of [-1,1]){
-  const wall=(u,depth,size,tint)=>{
-   const [px,pz]=L(side*(w/2+depth),u);
-   bs.get("solid").add(tpl("plane"),M4(px,y+(h+4.2)/2,pz,size,h-4.2,1,ry+side*Math.PI/2),linCol(tint));
-  };
-  wall(center,.042,width,color);
-  if(seed>.47&&seed<.83) wall(center+width*.27,.082,width*.09,0x303f47);
+ // boxMetric の最初の2面 (±X) だけ縮める。残した窓の数も間口に合わせる。
+ const unit=resi?6:3, bays=Math.max(1,Math.round((d-width)/(unit*spacing)));
+ for(let i=0;i<12;i++){
+  if(shell.p[i*3+2]*end>0) shell.p[i*3+2]=end*(d/2-width);
+  shell.uv[i*2]=tpl("box").uv[i*2]*bays*unit/6;
  }
+ for(const side of [-1,1]){
+  const wall=(a,b,tint)=>{
+   const [px,pz]=L(side*w/2,end*(d/2-width*(a+b)/2));
+   bs.get("solid").add(tpl("plane"),M4(px,y+h/2,pz,width*(b-a),h,1,ry+side*Math.PI/2),linCol(tint));
+  };
+  if(seed>.47&&seed<.83){
+   wall(0,.2,color); wall(.2,.29,0x303f47); wall(.29,1,color);
+  }else wall(0,1,color);
+ }
+ return shell;
 }
 // 道に面した建物は外壁の一部を設備コアや日よけで覆う。裏通りは窓の間隔・色だけ変える。
 function streetFacade(bs,L,ry,y,w,d,h,seed){
@@ -537,7 +545,7 @@ tower(bs,x,y,z,ry,style,front=true){ // CBDの高層ビル (高さはばらつ�
  const tint=isResi? rndPick([0xffffff,0xf4ead8,0xe9eef0,0xf1e3d2]) : rndPick([0xffffff,0xe0ecf2,0xf2ece0,0xcfe0ea,0xd9d2c4]);
  const seed=hash2(x,z), spacing=.84+.42*seed;
  const set=rnd()<0.45&&h>40, h1= set? h*rndr(0.6,0.78) : h;   // 上の階を一回り細くする (段のあるビル)
- bs.get(isResi?"resi":"office").add(floorBox(w,h1,d,isResi,null,spacing),M4(x,y,z,1,1,1,ry),linCol(tint,0.03));
+ bs.get(isResi?"resi":"office").add(buildingShell(bs,L,ry,y,w,d,h1,seed,isResi,null,spacing),M4(x,y,z,1,1,1,ry),linCol(tint,0.03));
  if(set) bs.get(isResi?"resi":"office").add(floorBox(w*.7,h-h1,d*.7,isResi,null,spacing),M4(x,y+h1,z,1,1,1,ry),linCol(tint,0.03));
  // ダーウィンの高層住宅。正面を立体的な日よけと縦の袖壁で分ける。
  if(isResi&&PHOTO.use()&&front){
@@ -554,7 +562,6 @@ tower(bs,x,y,z,ry,style,front=true){ // CBDの高層ビル (高さはばらつ�
   }
  }
  const tw=set?w*0.7:w, td=set?d*0.7:d;
- sideWalls(bs,L,ry,y,w,d,h1,seed);
  if(front) streetFacade(bs,L,ry,y,w,d,h1,seed);
  if(front&&GFX.key()==="high"){
   // 屋上の縁、設備コアの縦帯。位置で外装を選び、建物の配置は変えない。
@@ -572,9 +579,8 @@ midrise(bs,x,y,z,ry,front=true){ // ダーウィン中心部に多い 3〜8 階�
  const w=rndr(16,26), d=rndr(13,20), fl=3+Math.floor(rnd()*6), h=fl*3.3+1.2, cos=Math.cos(ry), sin=Math.sin(ry), L=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos];
  const resi=rnd()<0.55, tint=rndPick([0xf3ead7,0xe8d9bd,0xf2f0ea,0xdcc9a6,0xe6ddd0,0xd9e2e4,0xeccfb0]);
  const seed=hash2(x,z);
- sideWalls(bs,L,ry,y,w,d,h,seed);
  if(front) streetFacade(bs,L,ry,y,w,d,h,seed);
- bs.get(resi?"resi":"office").add(floorBox(w,h,d,resi,fl,.82+.42*seed),M4(x,y,z,1,1,1,ry),linCol(tint,0.04));
+ bs.get(resi?"resi":"office").add(buildingShell(bs,L,ry,y,w,d,h,seed,resi,fl,.82+.42*seed),M4(x,y,z,1,1,1,ry),linCol(tint,0.04));
  // 階ごとの日よけ (ベランダの床) を前面に
  if(resi) for(let k=1;k<=fl;k++){
   const [bx,bz]=L(0,-d/2-.7), color=linCol(0xe9e6de,.03), level=y+k*h/fl;
@@ -599,9 +605,8 @@ footprint(bs,x,y,z,ry,L,W,H,o){
   bs.get("corr").add(tpl("gable"),M4(x,y+H,z,W+0.3,Math.min(0.6,W*0.12),L+0.3,ry+Math.PI/2),linCol(0xb7b9b4,0.04),2); return; }
  if(k==="tall"){   // 高い建物 (事務所・集合住宅)
   const resi=r()<0.5, seed=hash2(x,z);
-  if(L>9) sideWalls(bs,Lf,ry,y,L,W,H,seed);
   if(o.det&&L>9) streetFacade(bs,Lf,ry,y,L,W,H,seed);
-  bs.get(resi?"resi":"office").add(floorBox(L,H+.6,W,resi,null,.84+.42*seed),M4(x,y0,z,1,1,1,ry),linCol(pick([0xf3ead7,0xe8d9bd,0xf2f0ea,0xe0ecf2,0xd9e2e4,0xcfe0ea])));
+  bs.get(resi?"resi":"office").add(buildingShell(bs,Lf,ry,y0,L,W,H+.6,L>9?seed:0,resi,null,.84+.42*seed),M4(x,y0,z,1,1,1,ry),linCol(pick([0xf3ead7,0xe8d9bd,0xf2f0ea,0xe0ecf2,0xd9e2e4,0xcfe0ea])));
   bs.get("solid").add(tpl("box"),M4(x,y+H,z,L*0.5,1.6,W*0.5,ry),linCol(0xbfc3c5));
   if(o.det&&L>3) lobbyFront(bs,Lf,ry,y,L,-W/2-.05,3.6,seed);
   return; }

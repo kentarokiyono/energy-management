@@ -337,6 +337,23 @@ console.log("PASS 道路の法線・粗さは 1 画素 4 バイトで再現可�
    assert.ok(Number.isInteger(f.uv[i+1]*2));
   }
  }
+ // 左右の壁で窓と階段室が同じ面を奪い合わず、外寸の端まで連続している。
+ const shell=vm.runInContext("buildingShell",ctx);
+ for(const seed of [.28,.53,.74,.95]) for(const side of [-1,1]){
+  const b=new BatchSet(), f=shell(b,(x,z)=>[x,z],0,0,16,18,20,seed,false,6,1);
+  const spans=[];
+  for(const p of [f.p.slice(0,36),b.b.solid.p]){
+   for(let i=0;i<p.length;i+=18){
+    if(p[i]*side<0) continue;
+    const z=Array.from(p.slice(i,i+18)).filter((_,j)=>j%3===2);
+    spans.push([Math.min(...z),Math.max(...z)]);
+   }
+  }
+  spans.sort((a,b)=>a[0]-b[0]);
+  let edge=-9;
+  for(const [a,b] of spans){ assert.ok(Math.abs(edge-a)<1e-5&&b>a); edge=b; }
+  assert.ok(Math.abs(edge-9)<1e-5);
+ }
  for(const key of ["post","trim","panel"]){
   const a=streetPart(key);
   assert.equal(a,streetPart(key));
