@@ -381,7 +381,7 @@ buildSurf(ctx){
       for(let j=0;j<n;j++){ const u0=j/n, u1=(j+1)/n, p0={x:A.x+(Cq.x-A.x)*u0,z:A.z+(Cq.z-A.z)*u0}, p1={x:A.x+(Cq.x-A.x)*u1,z:A.z+(Cq.z-A.z)*u1}; put((p0.x+p1.x)/2,(p0.z+p1.z)/2,{m:0,a:p0,c:p1,hw:a[1]+0.5}); } } } } }
   // 町の外の立体交差の上・下を通る道路・線路 (と取付の盛土)
   for(const g of OsmRoute.gseps()){ const su=view.sOfKm(g.km); if(su<0||su>=view.road.builtS-1||Math.abs(su-c0s)>BOX+200) continue;
-   const p=view.roadPoint(su), hu=p.h+g.a, ux=Math.sin(hu), uz=-Math.cos(hu), L=g.rel===1? 140 : 130;
+   const p=view.roadPoint(su), hu=p.h+g.a, ux=Math.sin(hu), uz=-Math.cos(hu), L=g.rel===1? 140 : 260;
    for(const l of g.lines){ const cx=p.x+Math.sin(p.h)*l.d, cz=p.z-Math.cos(p.h)*l.d;
     for(let d=-L;d<L;d+=4){ const a={x:cx+ux*d,z:cz+uz*d}, c={x:cx+ux*(d+4),z:cz+uz*(d+4)}; put((a.x+c.x)/2,(a.z+c.z)/2,{m:0,a,c,hw:g.half+1.5}); } } }
  const uk=biomeAt((kA+kB)/2).urban;
@@ -1107,13 +1107,13 @@ gradeSeps(ctx){
    for(const l of g.lines){ const c=ctr(l.d);
     if(l.rail){
      if(!this._ballastMat) this._ballastMat=new THREE.MeshLambertMaterial({color:new THREE.Color(0x7c776c).convertSRGBToLinear(),map:detailTex(),side:THREE.DoubleSide});
-     strip(c,half,base+0.03,120,this._ballastMat);
-     for(let d=-120;d<=120;d+=0.65){ const x=c.x+ux*d, z=c.z+uz*d; B.add(tpl("box"),M4(x,base+0.04,z,2.4,0.12,0.22,-hu+Math.PI/2),linCol(0x5a4a3a)); }
-     for(const sd of [-0.72,0.72]) B.add(tpl("boxC"),M4(c.x+rx*sd,base+0.23,c.z+rz*sd,0.07,0.14,240,-hu),linCol(0x8f9399));
+     strip(c,half,base+0.03,220,this._ballastMat);
+     for(let d=-220;d<=220;d+=0.65){ const x=c.x+ux*d, z=c.z+uz*d; B.add(tpl("box"),M4(x,base+0.04,z,2.4,0.12,0.22,-hu+Math.PI/2),linCol(0x5a4a3a)); }
+     for(const sd of [-0.72,0.72]) B.add(tpl("boxC"),M4(c.x+rx*sd,base+0.23,c.z+rz*sd,0.07,0.14,440,-hu),linCol(0x8f9399));
     } else {
-     strip(c,half,base+0.02,130,this._brMat.asph);
-     for(let d=-126;d<=126;d+=9) B.add(tpl("box"),M4(c.x+ux*d,base+0.03,c.z+uz*d,0.14,0.012,3.2,-hu),linCol(0xf2f0e6));   // 中央の破線
-     for(const sd of [-1,1]) B.add(tpl("boxC"),M4(c.x+rx*sd*(half-0.4),base+0.035,c.z+rz*sd*(half-0.4),0.14,0.012,260,-hu),linCol(0xf2f0e6));
+     strip(c,half,base+0.02,260,this._brMat.asph);
+     for(let d=-256;d<=256;d+=9) B.add(tpl("box"),M4(c.x+ux*d,base+0.03,c.z+uz*d,0.14,0.012,3.2,-hu),linCol(0xf2f0e6));   // 中央の破線
+     for(const sd of [-1,1]) B.add(tpl("boxC"),M4(c.x+rx*sd*(half-0.4),base+0.035,c.z+rz*sd*(half-0.4),0.14,0.012,520,-hu),linCol(0xf2f0e6));
     } }
    const bh=p.bh||(g.rail?OsmRoute.CLEAR_RAIL:OsmRoute.CLEAR);
    for(const [d,sd] of [[ds[0],-1],[ds[ds.length-1],1]]){ const c=ctr(d), o=sd*(half+2.0)/g.sin;
@@ -1160,6 +1160,7 @@ laneArrow(ctx,s,lat,dir){
  ・本線の別の区間 (ループ・並走) に重なったところで打ち切る */
 makeBranch(ctx,sJ,angle,opt){
  const view=ctx.view, p=view.roadPoint(sJ), h0=(opt.h!=null?opt.h:p.h);
+ if((p.bh||0)>0.25&&!OsmRoute.townAt(view.kmOfS(sJ))) return null;   // 町の外の立体交差で持ち上げた路面 (坂・橋) からは脇道を出さない
  const half=opt.half||3.6, step=2.5, len=opt.len||220;
  const side=Math.sin(h0+angle-p.h)>=0?1:-1;                    // 分岐が出る側 (右 +1 / 左 -1)
  const edge= side>0? p.R : p.L;
