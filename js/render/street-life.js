@@ -35,7 +35,7 @@ const StreetLife={
  },
  populate(sc,ctx,urban){
   const {view,s0,s1,street}=ctx, dense=urban==="darwin_cbd"||!!street;
-  const low=GFX.key()==="low", step=dense?19:46, jobs=ctx.parked||[];
+  const low=GFX.key()==="low", step=dense?19:urban==="adelaide"?28:46, jobs=ctx.parked||[];   // アデレードの幹線沿いは郊外の町より人が多い
   // 当たり判定は生成時に確定。先読み中の区画にはまだ頂点を持たない。
   const enqueue=(name,q,yaw,a,b,path=null)=>{
    const hit=Collide.addPR(name,q.x,q.z,q.y,1,path?path.dx:0,path?path.dz:0);

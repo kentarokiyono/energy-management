@@ -224,6 +224,7 @@ finishSurfaces(ctx){
 buildChunk(view,s0,s1){
  const grp=new THREE.Group();
  const kmA=this.kmOfS(view,s0), kmB=this.kmOfS(view,s1), kmM=(kmA+kmB)/2;
+ if(typeof TreeData!=="undefined"&&TreeData.on()){ TreeData.need(kmA); TreeData.need(kmB); }   // 地面の舗装 (町) にも使うので、地形より先に読み始める
  const bioM=biomeAt(kmM);
  const urban=bioM.urban;
  const street=P.mode==="race"&&Route.real(kmM)&&!this.realBld(kmM)?highwayStreet(kmM):null;
@@ -316,9 +317,15 @@ buildChunk(view,s0,s1){
     const edge=Math.abs(c.off0)===SH ? .25+.62*vnoise(x*.26,z*.26) : 0;
     const a=this.groundAttrs(bio,c.off0,km,!bio.urban,edge);
     // 既存の地形の上で歩道から店先までを舗装。道路形状と分岐の高さは変えない。
-    const d=Math.abs(c.off0)-SH, hard=kerb||urban==="darwin_cbd";
-    const apron=hard&&!c.skirt&&!this._rowDeck&&this._rowWd<=0?Math.max(0,Math.min(1,(22-d)/9)):0;
-    return {y,c:a.c,veg:a.veg,misc:a.misc,margin:-apron,u:d,v:s};
+    const d=Math.abs(c.off0)-SH, hard=kerb||urban==="darwin_cbd", open=!c.skirt&&!this._rowDeck&&this._rowWd<=0;
+    let apron=hard&&open?Math.max(0,Math.min(1,(22-d)/9)):0, u=d;
+    // アデレード (実際の建物の区間): 歩道 (道の端から 4 m) と、衛星の 10 m マスで「建物・舗装」の所 (駐車場・敷地) を舗装に。
+    // u をずらして、店先用の斜めの駐車枠・油染みは描かない
+    if(open&&bio.urban==="adelaide"&&d<130&&this.realBld(km)){
+     let pv=Math.max(0,Math.min(1,(5.5-d)/2));
+     if(d>3&&typeof TreeData!=="undefined"){ let n=0, m=0; for(const e of [-6,0,6]){ const v=TreeData.cls(km,c.off0+e); if(v>=0){ m++; if(v===0) n++; } } if(m) pv=Math.max(pv,n/m); }
+     apron=Math.max(apron,pv); u=d+30; }
+    return {y,c:a.c,veg:a.veg,misc:a.misc,margin:-apron,u,v:s};
    }};
   }); tm.userData.terrain=true; tm.userData.nc=cols.length; tm.userData.skirtCol=cols.findIndex(c=>c.skirt);
   this.capMesh(tm,capL); grp.add(tm);   // 近くを通る本線のほかの区間の上にかぶらない
@@ -329,6 +336,7 @@ buildChunk(view,s0,s1){
  if(P.mode==="race"){ this.sites(ctx); this.bridges(ctx); }
  this.dataBuildings(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
+ if(urban==="adelaide"&&P.mode==="race"&&this.realBld(kmM)&&typeof TreeData!=="undefined"&&TreeData.on()){ TreeData.need(kmA); TreeData.need(kmB); if(TreeData.state(kmA,kmB)==="ok") this.dataTrees(ctx,true); }   // 実際の木 (衛星の 10 m マス)
  this.townOverlay(ctx);
  this.features(ctx);
  this.roadSigns(ctx);
@@ -672,7 +680,7 @@ skyline(ctx,sf){
 },
 /* 実際の植生 (js/treedata.js): 道から 150 m 以内を、衛星画像の 10 m マス (木・低木) どおりに置く。種類は土地の決まり (biome の植生) の重みで
  (位置から決まる値で選ぶ。乱数の並びを変えない) */
-dataTrees(ctx){
+dataTrees(ctx,treesOnly=false){   // treesOnly: 木のマスだけ (町の中: 低木のマスは庭・空き地なので置かない)
  const {view,bs,s0,s1,kmA,kmB}=ctx, SH=view.SHOULDER;
  const TREE=["woodland","ghost","redgum","mango","desertoak","palm","pandanus"], SHRUB=["mulga","saltbush"];
  const H=(a,b)=>{ const v=Math.sin(a*127.1+b*311.7)*43758.5453; return v-Math.floor(v); };
@@ -681,7 +689,7 @@ dataTrees(ctx){
  // 時間を縮めた区間 (道 1 m で実際の何 m も進む) は、チャンクの真ん中の実際の道 (チャンクと同じ長さ) の植生をそのまま並べる (密度・並びは実際どおり)
  const L=(s1-s0)/1000, cmp=(kmB-kmA)>L*1.2, wA= cmp? (kmA+kmB)/2-L/2 : kmA, wB= cmp? wA+L : kmB;
  TreeData.each(wA,wB,(km,off0,v,cell)=>{
-  if(v===3) return;   // 草は grass.js と決まりの草で
+  if(v===3||(treesOnly&&v!==1)) return;   // 草は grass.js と決まりの草で
   const n= v===1? (H(km,off0)<0.75?1:0) : (H(km,off0)<0.85?1:0)+(H(off0,km)<0.35?1:0);
   for(let i=0;i<n;i++){
    const kmi=km+(H(km+i,off0*3.1)-0.5)*cell/1000, off=off0+(H(off0+i*7,km*5.3)-0.5)*cell;
@@ -772,6 +780,18 @@ dataBuildings(ctx){
    for(let a=-p.L/2;a<=p.L/2+0.01;a+=Math.min(CS,p.L/2)) for(let b=-p.W/2;b<=p.W/2+0.01;b+=Math.min(CS,p.W/2)){ const [px,pz]=P3(a,b); cells.add(Math.floor(px/CS)+","+Math.floor(pz/CS)); }   // 木・草を建物の中に置かない
   }
   led.push({x:q.x,z:q.z,r:R,o:ctx.grp,data:true});
+  // アデレードの店・倉庫の前の駐車場: 道に平行に近い建物の前 (衛星の 10 m マスで舗装の所) に、建物へ頭を向けて並べる
+  if(reg==="adl"&&!past&&(kind==="big"||cls===4)&&GFX.key()!=="low"&&typeof TreeData!=="undefined"){
+   const cr=Math.abs(Math.cos(rel)), sr=Math.abs(Math.sin(rel)), hn=sr*L/2+cr*W/2, ha=cr*L/2+sr*W/2;   // 道の横向き・道沿いの半分の幅
+   const oc=off-sg*(hn+6), n=Math.floor((2*ha-2)/2.7);
+   if(Math.abs(oc)-view.SHOULDER>6) for(let j=0;j<n;j++){
+    const a=-ha+1+2.7*(j+0.5), hj=Math.abs(Math.sin(km*9301+off*49.3+j*17.1)*43758.5)%1; if(hj>0.62) continue;
+    const sc=view.sOfKm(km+a/1000); if(sc<s0||sc>=s1) continue;
+    if(TreeData.cls(km+a/1000,oc)!==0) continue;
+    const qc=this.at(view,sc,oc); if(qc.blocked||!Number.isFinite(qc.y)||this.surfHit(ctx,qc.x,qc.z,3)||!this.roadClear(view,qc.x,qc.z,sc)) continue;
+    if(typeof Collide!=="undefined"&&Collide.test(qc.x,qc.z,qc.h,2.2,4.8)) continue;
+    PR.car(bs,qc.x,qc.y,qc.z,qc.face,hj<0.12,[0xeeeae4,0x5e6c75,0xa5a5a5,0x792921,0xf4f3ed,0x354555,0x1d2a44][Math.floor(hj*97)%7]);
+   } }
  }
 },
 // 斜めの駐車枠の中央にそろえる。道路の両側で車体の向きを反転。
