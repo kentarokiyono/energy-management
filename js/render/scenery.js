@@ -334,7 +334,7 @@ buildChunk(view,s0,s1){
  // ---- 景観オブジェクト ----
  this.buildOcc(ctx); this._ctxOcc=ctx.occ;
  this.buildSurf(ctx); this.guardPR(); this._guard=ctx;
- if(P.mode==="race"){ this.sites(ctx); this.bridges(ctx); }
+ if(P.mode==="race"){ this.sites(ctx); this.bridges(ctx); this.gradeSeps(ctx); }
  this.dataBuildings(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
  if((urban==="adelaide"||urban==="parklands")&&ctx.vegOK) this.dataTrees(ctx,true);   // 実際の木 (衛星の 10 m マス)
@@ -351,9 +351,9 @@ buildChunk(view,s0,s1){
 /* 路面 (本線の全区間・分岐・環道) の空間索引: 景観オブジェクトを道路の上に置かないための最終チェック用 */
 buildSurf(ctx){
  const view=ctx.view, G=8, cells=new Map(), RP=view.road.pts;
- const c0=view.roadPoint(clamp((ctx.s0+ctx.s1)/2,0,view.road.builtS-0.01)), BOX=520;
+ const c0s=clamp((ctx.s0+ctx.s1)/2,0,view.road.builtS-0.01), c0=view.roadPoint(c0s), BOX=520;
  const put=(x,z,item)=>{ const k=Math.floor(x/G)+","+Math.floor(z/G); let a=cells.get(k); if(!a) cells.set(k,a=[]); a.push(item); };
- for(let i=0;i<RP.length;i++){ const q=RP[i]; if(Math.abs(q.x-c0.x)>BOX||Math.abs(q.z-c0.z)>BOX) continue; if((q.bh||0)>3) continue;   // 橋の上の路面は下の物と干渉しない
+ for(let i=0;i<RP.length;i++){ const q=RP[i]; if(Math.abs(q.x-c0.x)>BOX||Math.abs(q.z-c0.z)>BOX) continue; if((q.bh||0)>3&&OsmRoute.townAt(view.kmOfS(i*view.SEG))) continue;   // 町の橋の上の路面は下の物と干渉しない (町の外の立体交差の橋は、建物が橋に重ならないよう入れる)
   put(q.x,q.z,{m:1,x:q.x,z:q.z,h:q.h,L:q.L||5,R:q.R||5}); }
  for(const b of view.branches){ if(b.island) continue; if(Math.abs(b.cx-c0.x)>BOX+b.R||Math.abs(b.cz-c0.z)>BOX+b.R) continue;
   const B=b.pts; for(let i=0;i<B.length-1;i++){ const a=B[i], c=B[i+1]; put((a.x+c.x)/2,(a.z+c.z)/2,{m:0,a,c,hw:b.half}); } }
@@ -379,7 +379,12 @@ buildSurf(ctx){
     for(const a of r.arms){ if(a[2]) continue; const ps=a[5].map(([b2,rr])=>W(b2,rr));
      for(let i=0;i<ps.length-1;i++){ const A=ps[i], Cq=ps[i+1], n=Math.max(1,Math.ceil(Math.hypot(Cq.x-A.x,Cq.z-A.z)/4));   // 長い辺は 4 m ごとに分けて格子へ
       for(let j=0;j<n;j++){ const u0=j/n, u1=(j+1)/n, p0={x:A.x+(Cq.x-A.x)*u0,z:A.z+(Cq.z-A.z)*u0}, p1={x:A.x+(Cq.x-A.x)*u1,z:A.z+(Cq.z-A.z)*u1}; put((p0.x+p1.x)/2,(p0.z+p1.z)/2,{m:0,a:p0,c:p1,hw:a[1]+0.5}); } } } } }
-  const uk=biomeAt((kA+kB)/2).urban;
+  // 町の外の立体交差の上・下を通る道路・線路 (と取付の盛土)
+  for(const g of OsmRoute.gseps()){ const su=view.sOfKm(g.km); if(su<0||su>=view.road.builtS-1||Math.abs(su-c0s)>BOX+200) continue;
+   const p=view.roadPoint(su), hu=p.h+g.a, ux=Math.sin(hu), uz=-Math.cos(hu), L=g.rel===1? 140 : 130;
+   for(const l of g.lines){ const cx=p.x+Math.sin(p.h)*l.d, cz=p.z-Math.cos(p.h)*l.d;
+    for(let d=-L;d<L;d+=4){ const a={x:cx+ux*d,z:cz+uz*d}, c={x:cx+ux*(d+4),z:cz+uz*(d+4)}; put((a.x+c.x)/2,(a.z+c.z)/2,{m:0,a,c,hw:g.half+1.5}); } } }
+ const uk=biomeAt((kA+kB)/2).urban;
   if(uk&&uk!=="parklands") for(let sq=Math.ceil(sA/330)*330+40;sq<sB;sq+=330){ const kk=view.kmOfS(sq); if(OsmRoute.townAt(kk)&&Route.real(kk)) continue; for(const sd of [-1,1]) seg(sq,sd*90*D,180,4.4); }
   for(const e of Route.eventsIn(kA,kB,"signal")) for(const sd of [-1,1]) seg(view.sOfKm(e.km),sd*90*D,160,4.0);
   for(const e of Route.eventsIn(kA,kB,"sideroad")) seg(view.sOfKm(e.km),(e.v==="R"?1:-1)*90*D,200,4.2);
@@ -1067,6 +1072,75 @@ bridges(ctx){
     const m=new THREE.Mesh(g,this._brMat.asph); m.receiveShadow=true; m.matrixAutoUpdate=false; ctx.grp.add(m); }
     if(name){ const q={x:p.x+ux*(-24)+Math.cos(hu)*(half+2),z:p.z+uz*(-24)+Math.sin(hu)*(half+2),y:base,h:hu,nx:Math.cos(hu),nz:Math.sin(hu)}; this.signMesh(ctx,q,"green",name.slice(0,18),2.6,0.55,2.2); }
    }
+  }
+ }
+},
+/* ---- 町の外の立体交差 (OsmRoute.gseps: Overture の道路・鉄道とルートの交点)。位置は見た目の距離 (時間を縮めた区間でも置く)、形は実寸 ----
+ rel -1: ルートが橋で上を渡る (路面は view の持ち上げ bh)。欄干・床版・橋台・下をくぐる道路/線路
+ rel 1: 上を高架が通る。橋桁・柱・欄干と、両側へ下りる盛土 (擁壁) の取付道路 */
+gradeSeps(ctx){
+ const {view,bs}=ctx, B=bs.get("solid");
+ for(const g of OsmRoute.gseps()){
+  const su=view.sOfKm(g.km); if(su<ctx.s0||su>=ctx.s1||su>=view.road.builtS-2) continue;
+  const p=view.roadPoint(su), fx=Math.sin(p.h), fz=-Math.cos(p.h), nx=Math.cos(p.h), nz=Math.sin(p.h);
+  const hu=p.h+g.a, ux=Math.sin(hu), uz=-Math.cos(hu), rx=Math.cos(hu), rz=Math.sin(hu);
+  const W=(p.L||5)+(p.R||5), cLat=((p.R||5)-(p.L||5))/2, base=p.y-(p.bh||0), half=g.half;
+  const ctr=(d)=>({x:p.x+fx*d+nx*cLat, z:p.z+fz*d+nz*cLat});
+  if(!this._brMat) this.makeBranchMats();
+  const strip=(c,hw,y,L,mat)=>{ const pos=[],uv=[],idx=[], n=Math.ceil(2*L/5);
+   for(let i=0;i<=n;i++){ const d=-L+i*(2*L/n), x=c.x+ux*d, z=c.z+uz*d; pos.push(x-rx*hw,y,z-rz*hw, x+rx*hw,y,z+rz*hw); uv.push(0,(d+L)/12, 1,(d+L)/12);
+    if(i>0){ const q=(i-1)*2; idx.push(q,q+1,q+2, q+1,q+3,q+2); } }
+   this.upWind(pos,idx); const ge=new THREE.BufferGeometry(); ge.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); ge.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); ge.setIndex(idx); ge.computeVertexNormals();
+   const m=new THREE.Mesh(ge,mat); m.receiveShadow=true; m.matrixAutoUpdate=false; ctx.grp.add(m); };
+  const wall=(x,z,y,thk,hgt,len,head,col)=>{ B.add(tpl("box"),M4(x,y,z,thk,hgt,len,-head),linCol(col)); };
+  const col=(x,z)=>{ if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.box(x,z,0,1.4,1.4); };
+  if(g.rel===-1){
+   // 欄干・床版 (ルートの路面に沿って)
+   const sa=Math.max(su-g.Ld,ctx.s0-40), sb=Math.min(su+g.Ld,view.road.builtS-1);
+   for(let s=sa;s<sb;s+=2.5){ const e=Math.min(2.5,sb-s), q=view.roadPoint(s+e/2), qx=Math.cos(q.h), qz=Math.sin(q.h), c=((q.R||5)-(q.L||5))/2;
+    for(const lat of [-((q.L||5)+1.6),(q.R||5)+1.6]){ const x=q.x+qx*lat, z=q.z+qz*lat;
+     if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.seg(x-Math.sin(q.h)*e/2,z+Math.cos(q.h)*e/2,x+Math.sin(q.h)*e/2,z-Math.cos(q.h)*e/2,0.2,"wall");
+     B.add(tpl("box"),M4(x,q.y-0.05,z,0.35,1.05,e+0.05,-q.h),linCol(0xc8c6be)); B.add(tpl("box"),M4(x,q.y+0.98,z,0.45,0.12,e+0.05,-q.h),linCol(0xdedcd4)); }
+    B.add(tpl("boxC"),M4(q.x+qx*c,q.y-0.6,q.z+qz*c,(q.L||5)+(q.R||5)+3.6,1.1,e+0.1,-q.h),linCol(0xb7b4aa)); }
+   // 下をくぐる道路・線路と、その両側の橋台 (外側の線の外) と線の間の橋脚
+   const Lsk=(W+3.6)/g.sin+4, ds=g.lines.map(l=>l.d).sort((a,b)=>a-b);
+   for(const l of g.lines){ const c=ctr(l.d);
+    if(l.rail){
+     if(!this._ballastMat) this._ballastMat=new THREE.MeshLambertMaterial({color:new THREE.Color(0x7c776c).convertSRGBToLinear(),map:detailTex(),side:THREE.DoubleSide});
+     strip(c,half,base+0.03,120,this._ballastMat);
+     for(let d=-120;d<=120;d+=0.65){ const x=c.x+ux*d, z=c.z+uz*d; B.add(tpl("box"),M4(x,base+0.04,z,2.4,0.12,0.22,-hu+Math.PI/2),linCol(0x5a4a3a)); }
+     for(const sd of [-0.72,0.72]) B.add(tpl("boxC"),M4(c.x+rx*sd,base+0.23,c.z+rz*sd,0.07,0.14,240,-hu),linCol(0x8f9399));
+    } else {
+     strip(c,half,base+0.02,130,this._brMat.asph);
+     for(let d=-126;d<=126;d+=9) B.add(tpl("box"),M4(c.x+ux*d,base+0.03,c.z+uz*d,0.14,0.012,3.2,-hu),linCol(0xf2f0e6));   // 中央の破線
+     for(const sd of [-1,1]) B.add(tpl("boxC"),M4(c.x+rx*sd*(half-0.4),base+0.035,c.z+rz*sd*(half-0.4),0.14,0.012,260,-hu),linCol(0xf2f0e6));
+    } }
+   const bh=p.bh||(g.rail?OsmRoute.CLEAR_RAIL:OsmRoute.CLEAR);
+   for(const [d,sd] of [[ds[0],-1],[ds[ds.length-1],1]]){ const c=ctr(d), o=sd*(half+2.0)/g.sin;
+    wall(c.x+fx*o,c.z+fz*o,base-0.2,1.2,bh-0.5,Lsk,hu,0xa9a69c); }
+   for(let i=0;i+1<ds.length;i++){ const c=ctr((ds[i]+ds[i+1])/2); if(ds[i+1]-ds[i]<2*half/g.sin+3) continue;
+    wall(c.x,c.z,base-0.2,0.9,bh-0.9,Lsk-2,hu,0xb2afa6); }
+   if(g.name){ const c=ctr(ds[0]), q={x:c.x-fx*(half/g.sin+6)+ux*30,z:c.z-fz*(half/g.sin+6)+uz*30,y:base,h:hu,nx:rx,nz:rz}; this.signMesh(ctx,q,"green",g.name.slice(0,18),2.6,0.55,2.2); }
+  } else {
+   // 上を通る高架: 線ごとに橋桁・欄干・柱。橋桁の端から両側へ 6 % で下りる盛土 (擁壁) の取付道路
+   const Hd=OsmRoute.CLEAR+1.2, Lsp=(W/2+11)/g.sin, Lr=Hd/0.06, top=base+Hd;
+   for(const l of g.lines){ const c=ctr(l.d), w2=2*half+1.4;
+    B.add(tpl("boxC"),M4(c.x,top-0.6,c.z,w2,1.2,2*Lsp,-hu),linCol(0xa8a8a4));
+    B.add(tpl("boxC"),M4(c.x,top+0.02,c.z,2*half,0.06,2*Lsp,-hu),linCol(0x3c3e42));
+    for(const sd of [-1,1]){ const ox=rx*sd*(half+0.45), oz=rz*sd*(half+0.45);
+     B.add(tpl("boxC"),M4(c.x+ox,top+0.55,c.z+oz,0.4,1.1,2*Lsp,-hu),linCol(0xc8c5bc)); }
+    // 柱: ルートの両端の外 (路肩の先)
+    for(const sd of [-1,1]){ const t=sd*(W/2+3.5)/g.sin;
+     for(const k of [-1,0,1]){ const x=c.x+ux*t+rx*k*half*0.65, z=c.z+uz*t+rz*k*half*0.65; B.add(tpl("cyl8"),M4(x,base-0.2,z,0.55,Hd-1.0,0.55),linCol(0xb3b0a6)); col(x,z); }
+     B.add(tpl("boxC"),M4(c.x+ux*t,top-1.5,c.z+uz*t,w2,0.7,1.4,-hu),linCol(0xaaa79d)); }
+    // 取付道路 (盛土・擁壁): 4 m ごとの箱。上が路面
+    for(const sd of [-1,1]) for(let d=0;d<Lr;d+=4){ const e=Math.min(4,Lr-d), t=sd*(Lsp+d+e/2), hh=Hd*(1-(d+e/2)/Lr), x=c.x+ux*t, z=c.z+uz*t;
+     B.add(tpl("box"),M4(x,base-0.6,z,w2,hh+0.6-0.03,e+0.02,-hu),linCol(0xb9b5aa));
+     B.add(tpl("box"),M4(x,base+hh-0.04,z,2*half,0.05,e+0.02,-hu),linCol(0x3c3e42));
+     for(const s2 of [-1,1]) B.add(tpl("box"),M4(x+rx*s2*(half+0.45),base+hh-0.03,z+rz*s2*(half+0.45),0.4,1.1,e+0.02,-hu),linCol(0xc8c5bc));
+     if(d<36&&typeof Collide!=="undefined"&&Collide.owner!=null) for(const s2 of [-1,1]){ const ex=x+rx*s2*w2/2, ez=z+rz*s2*w2/2; Collide.seg(ex-ux*e/2,ez-uz*e/2,ex+ux*e/2,ez+uz*e/2,0.3,"wall"); } }
+   }
+   if(g.name){ const c=ctr(g.lines[0].d); this.signMesh(ctx,{x:c.x,z:c.z,y:top-0.2,h:p.h,nx,nz},"green",g.name.slice(0,18),3.2,0.6,0.01); }
   }
  }
 },
