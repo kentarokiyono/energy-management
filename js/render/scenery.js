@@ -1124,14 +1124,17 @@ gradeSeps(ctx){
   } else {
    // 上を通る高架: 線ごとに橋桁・欄干・柱。橋桁の端から両側へ 6 % で下りる盛土 (擁壁) の取付道路
    const Hd=OsmRoute.CLEAR+1.2, Lsp=(W/2+11)/g.sin, Lr=Hd/0.06, top=base+Hd;
-   for(const l of g.lines){ const c=ctr(l.d), w2=2*half+1.4;
+   // 近い線 (上下線・乗り口の坂) は 1 枚の広い橋にまとめる
+   const ds=g.lines.map(l=>l.d).sort((a,b)=>a-b), grp=[[ds[0],ds[0]]];
+   for(const d of ds.slice(1)){ const z=grp[grp.length-1]; if((d-z[1])*g.sin<2*half+6) z[1]=d; else grp.push([d,d]); }
+   for(const [d0,d1] of grp){ const c=ctr((d0+d1)/2), half=g.half+(d1-d0)*g.sin/2, w2=2*half+1.4;
     B.add(tpl("boxC"),M4(c.x,top-0.6,c.z,w2,1.2,2*Lsp,-hu),linCol(0xa8a8a4));
     B.add(tpl("boxC"),M4(c.x,top+0.02,c.z,2*half,0.06,2*Lsp,-hu),linCol(0x3c3e42));
     for(const sd of [-1,1]){ const ox=rx*sd*(half+0.45), oz=rz*sd*(half+0.45);
      B.add(tpl("boxC"),M4(c.x+ox,top+0.55,c.z+oz,0.4,1.1,2*Lsp,-hu),linCol(0xc8c5bc)); }
     // 柱: ルートの両端の外 (路肩の先)
     for(const sd of [-1,1]){ const t=sd*(W/2+3.5)/g.sin;
-     for(const k of [-1,0,1]){ const x=c.x+ux*t+rx*k*half*0.65, z=c.z+uz*t+rz*k*half*0.65; B.add(tpl("cyl8"),M4(x,base-0.2,z,0.55,Hd-1.0,0.55),linCol(0xb3b0a6)); col(x,z); }
+     const nk=Math.max(1,Math.round(half/4.5)); for(let k=-nk;k<=nk;k++){ const x=c.x+ux*t+rx*k*half*0.75/nk, z=c.z+uz*t+rz*k*half*0.75/nk; B.add(tpl("cyl8"),M4(x,base-0.2,z,0.55,Hd-1.0,0.55),linCol(0xb3b0a6)); col(x,z); }
      B.add(tpl("boxC"),M4(c.x+ux*t,top-1.5,c.z+uz*t,w2,0.7,1.4,-hu),linCol(0xaaa79d)); }
     // 取付道路 (盛土・擁壁): 4 m ごとの箱。上が路面
     for(const sd of [-1,1]) for(let d=0;d<Lr;d+=4){ const e=Math.min(4,Lr-d), t=sd*(Lsp+d+e/2), hh=Hd*(1-(d+e/2)/Lr), x=c.x+ux*t, z=c.z+uz*t;
