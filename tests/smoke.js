@@ -77,10 +77,10 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   const form=await p.evaluate(()=>{
    const car=View.car.userData, lenses=[];
    View.car.traverse(m=>{ if(m.isMesh&&m.material===car.headMat) lenses.push(m); });
-   const led=lenses.length===2&&lenses.every(m=>{
-    const uv=m.geometry.attributes.uv;
-    return m.material.emissiveMap===yataLed()&&uv&&uv.count===m.geometry.attributes.position.count&&
-     uv.array.every(x=>Number.isFinite(x)&&x>=-.001&&x<=1.001);
+   const glass=lenses.length===2&&lenses.every(m=>{
+    const a=m.material, tint=m.geometry.attributes.color;
+    return !a.map&&!a.emissiveMap&&a.metalness===0&&a.transparent&&!a.depthWrite&&
+     a.vertexColors&&tint.itemSize===4&&tint.count===m.geometry.attributes.position.count&&tint.getW(0)<tint.getW(tint.count-1);
    });
    const body=buildYATA(YATA_PUBLIC_BODY,false,true), wing=body.tilt.children[0];
    const panel=wing.children.find(m=>m.material&&m.material.clearcoatNormalMap);
@@ -93,12 +93,13 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    body.group.traverse(m=>{ if(m.isMesh) for(const a of Object.values(m.geometry.attributes)) finite=finite&&a.array.every(Number.isFinite); });
    const standard=buildYATA(YATA_PUBLIC_BODY,false,false);
    canopyWindow(standard.canopy,standard.marked);
-   return {led,finite,crown:center>edge&&Number.isFinite(edge),tilt:body.canopy.parent===wing&&body.plate.parent===body.group,
+   const rounded=[body,standard].every(y=>y.canopy.geometry.type==="SphereGeometry");
+   return {glass,rounded,finite,crown:center>edge&&Number.isFinite(edge),tilt:body.canopy.parent===wing&&body.plate.parent===body.group,
     hatch:body.group.userData.hatches.length===2,opening:body.opening.w>0,
     standard:standard.marked&&!standard.canopy.material[0].transmission&&standard.canopy.material[1].map===yataCanopyPaint()&&
      !standard.tilt.children[0].children.some(m=>m.material&&m.material.clearcoatNormalMap)};
   });
-  check("YATA の翼断面・開口・可動部・灯火と標準画質の外装",Object.values(form).every(Boolean),JSON.stringify(form));
+  check("YATA の翼断面・丸いキャノピー・可動部・ガラスレンズと標準画質の外装",Object.values(form).every(Boolean),JSON.stringify(form));
   const mark=await p.evaluate(()=>{
    // 公開テストでは架空の中抜き図形を使う。設定の有無で画像サイズや外側の画素が変わらないこと。
    const cv=document.createElement("canvas"); cv.width=32; cv.height=16;

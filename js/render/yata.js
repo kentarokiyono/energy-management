@@ -208,21 +208,6 @@ function yataNose(){
  t.repeat.set(2,2); t.offset.set(.5-(YATA_BARE.tip+.084)*2,.5-.9*2);
  return YATA_CACHE.nose=t;
 }
-// 小径の LED と反射鏡を 1 枚に焼き、点灯時もレンズ全体を白く飛ばさない。
-function yataLed(){
- if(YATA_CACHE.led) return YATA_CACHE.led;
- const cv=document.createElement("canvas"); cv.width=128; cv.height=96;
- const c=cv.getContext("2d");
- c.fillStyle="#151d29"; c.fillRect(0,0,128,96);
- for(const x of [22,50,78,106]) for(const y of [30,66]){
-  const r=c.createRadialGradient(x,y,1,x,y,13);
-  r.addColorStop(0,"#fff"); r.addColorStop(.46,"#f3faff"); r.addColorStop(.58,"#96bce0");
-  r.addColorStop(.78,"#334151"); r.addColorStop(.9,"#8093a2"); r.addColorStop(1,"#151d29");
-  c.fillStyle=r; c.fillRect(x-13,y-13,26,26);
- }
- const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.anisotropy=4;
- return YATA_CACHE.led=t;
-}
 function buildYATA(BD,noMesh,detail=false){
 BD=BD||{};
 const O=Object.assign({L:5,noseTip:.23,canopyX:1.83,canopyLen:1.55,canopyW:.44,canopyTop:1.15,orangeU:.16,skirtZ:.30,seg:48,side:10,deckK:4},
@@ -435,21 +420,18 @@ if(BD.plate||fitted){ const cv=document.createElement("canvas"); cv.width=256; c
  pl.position.set(0,shoulder(1)-.062,O.L-HL+.004); grp.add(pl); plate=pl; }
 }
 const nUpper0=grp.children.length;   // ここからアッパーカウル (パネル翼 + キャノピー)
-// 縦断面と幅。前は傾斜した風防、後ろは垂直に近い丸いカット。
-// 公開車の窓枠にも同じ超楕円の断面を使う。
-const center=O.canopyX/O.L, baseY=panelY(center)-.03;
-const hf=u=>u<.5?Math.sin(Math.PI/2*Math.pow(u/.5,.8)):u<.93?1-.08*Math.pow((u-.5)/.43,2):.92*(1-(u-.93)/.07*.25);
-const wf=u=>u<.35 ? .55+.45*Math.sin(Math.PI/2*u/.35) : fitted ? 1-.13*Math.pow((u-.35)/.65,8) : 1;
 /* ==== パネル翼 ==== */
 {
+// 公開車の窓枠は丸いキャノピーと上面の交線に沿わせる。
+const center=O.canopyX/O.L, baseY=panelY(center)-.05;
 const bA=mkB(matArray),bO=mkB(matOrange),bK=mkB(matBare),bTp=mkB(matTip),PW=LIV?28:12,Gp=[],Uv=[];
 for(let i=0;i<=O.seg;i++){
 const u=i/O.seg,xl=u*O.L,wa=halfW(u);
 const ap=panelY(u),zPos=xl-HL;
 const row=[];
-const t=(xl-O.canopyX)/O.canopyLen+.5;
-const rim=fitted&&t>0&&t<1;
-const cut=rim?Math.max(0,O.canopyW*.5*wf(t)*Math.pow(Math.max(0,1-((ap-baseY)/((O.canopyTop-baseY)*hf(t)))**4),.25)-.004):0;
+const t=(xl-O.canopyX)*2/O.canopyLen, f=1-(t>0?.45:.25)*t*t;
+const rim=fitted&&Math.abs(t)<1;
+const cut=rim?Math.max(0,O.canopyW*.5*Math.sqrt(Math.max(0,f*f*(1-t*t)-((ap-baseY)/(O.canopyTop-baseY))**2))-.005):0;
 for(let j=0;j<=PW;j++){
  const n=j-PW/2;
  let x=wa*n*2/PW;
@@ -504,9 +486,11 @@ finish(bA);finish(bO);finish(bK);finish(bTp);
 }
 /* ==== キャノピー ==== */
 let canopy=null;
-if(fitted||BD.canopyShape==="yata61"){
+if(BD.canopyShape==="yata61"){
  // 横: 前は低く斜めに立ち上がり、上面は丸く平ら、後端はほぼ垂直。前: 側面が立った細い形 (上は丸い)
- const apC=panelY(center), Hc=O.canopyTop-baseY;
+ const apC=panelY(O.canopyX/O.L), baseY=apC-.03, Hc=O.canopyTop-baseY;
+ const hf=u=> u<0.5? Math.sin(Math.PI/2*Math.pow(u/0.5,0.8)) : u<0.93? 1-0.08*Math.pow((u-0.5)/0.43,2) : 0.92*(1-(u-0.93)/0.07*0.25);
+ const wf=u=> u<0.35? 0.55+0.45*Math.sin(Math.PI/2*u/0.35) : 1;
  const z0=O.canopyX-O.canopyLen/2-HL, Lc=O.canopyLen, NU=detail?56:40, NT=detail?36:28;
  const pos=[],uv=[],grp0=[],grp1=[];
  const vtx=(iu,it)=>iu*(NT+1)+it;
@@ -530,12 +514,12 @@ if(fitted||BD.canopyShape==="yata61"){
   new THREE.MeshPhysicalMaterial({color:BD.canopyCol!=null?BD.canopyCol:0x050607,roughness:.35,clearcoat:.5,envMapIntensity:.2,side:DS})]);  // 本体 (黒。他チームは BD.canopyCol)
  canopy.castShadow=true; grp.add(canopy);
  // 「61 YATA」(キャノピー後半の両側。他チームの車には付けない)
- if(!fitted&&!BD.noLogo&&!race&&!YATA_CACHE.logo){ const cv=document.createElement("canvas"); cv.width=256; cv.height=160; const c=cv.getContext("2d");
+ if(!BD.noLogo&&!race&&!YATA_CACHE.logo){ const cv=document.createElement("canvas"); cv.width=256; cv.height=160; const c=cv.getContext("2d");
   c.font="italic bold 78px Arial Black,Arial,sans-serif"; c.textAlign="center";
   const g1=c.createLinearGradient(0,10,0,80); g1.addColorStop(0,"#ff6a00"); g1.addColorStop(1,"#ffd21f"); c.fillStyle=g1; c.fillText("61",120,74);
   c.font="italic bold 58px Arial Black,Arial,sans-serif"; c.fillStyle="#ffd21f"; c.fillText("YATA",128,140);
   YATA_CACHE.logo=new THREE.CanvasTexture(cv); YATA_CACHE.logo.encoding=THREE.sRGBEncoding; }
- if(!fitted&&!BD.noLogo&&!race) for(const sd of [-1,1]){ const u=0.74, a=O.canopyW/2*wf(u)*Math.pow(Math.abs(Math.cos(Math.PI*0.3)),.5);
+ if(!BD.noLogo&&!race) for(const sd of [-1,1]){ const u=0.74, a=O.canopyW/2*wf(u)*Math.pow(Math.abs(Math.cos(Math.PI*0.3)),.5);
   const lg=new THREE.Mesh(new THREE.PlaneGeometry(0.34,0.21),new THREE.MeshBasicMaterial({map:YATA_CACHE.logo,transparent:true,side:DS,depthWrite:false}));
   lg.position.set(sd*(O.canopyW/2+0.004),apC-0.03+Hc*hf(u)*0.55,z0+u*Lc); lg.rotation.y=sd*Math.PI/2; canopy.add(lg); }
 } else {
