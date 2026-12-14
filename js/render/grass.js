@@ -12,23 +12,24 @@ const Grass={
  // 形は画質・端末によらず一定。地形と景観に使う乱数列には触れない。
  atlas(){
   if(this._atlas) return this._atlas;
-  const [cv,c]=_cv(512,256);
+  const [cv,c]=_cv(512,512);
   let seed=737;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  for(const tall of [false,true]){
-   c.save(); c.translate(tall?384:128,0);
+  for(const windblown of [false,true]) for(const tall of [false,true]){
+   c.save(); c.translate(tall?384:128,windblown?256:0);
    // 外側ほど短い葉を扇状に出す。根元を複数に分けて、棒状の輪郭を避ける。
-   for(let i=0;i<154;i++){
-    const a=rand()*2-1, x=a*31+rand()*24-12, end=a*118;
-    const h=(tall?175:220)*(.32+.68*rand())*(1-.52*a*a);
-    const mid=255-h*(.75+.53*Math.abs(a)), bend=x+(end-x)*.38;
+   for(let i=0;i<(windblown?114:146);i++){
+    const a=rand()*2-1, x=a*40+rand()*25-12, end=a*117;
+    const broken=windblown&&a<-.26 ? .57 : 1;
+    const h=(tall?175:220)*(.28+.72*rand())*(1-.44*a*a)*broken;
+    const mid=255-h*(.75+.53*Math.abs(a)), bend=x+(end-x)*.36+(windblown?21:0);
     const l=132+rand()*118, w=1.3+rand()*3;
     c.fillStyle=`rgb(${l},${l*.98},${l*(.7+.3*rand())})`;
     c.beginPath(); c.moveTo(x-w,256); c.quadraticCurveTo(bend-w,mid,end,255-h);
     c.quadraticCurveTo(bend+w,mid,x+w,256); c.fill();
    }
-   if(tall) for(let i=0;i<22;i++){
-    const x=rand()*96-48, dx=rand()*132-66, y=26+rand()*97;
+   if(tall) for(let i=0;i<(windblown?7:19);i++){
+    const x=rand()*96-48, dx=windblown?rand()*54+8:rand()*132-66, y=26+rand()*97;
     c.strokeStyle="#ffefcc"; c.lineWidth=1.25;
     c.beginPath(); c.moveTo(x,256); c.quadraticCurveTo(x,y+64,x+dx,y); c.stroke();
     c.save(); c.translate(x+dx,y); c.rotate(dx/86);
@@ -75,7 +76,10 @@ const Grass={
    #ifdef USE_INSTANCING
    { // 背丈と幅の比から穂の有無を選ぶ。既存のインスタンス行列だけを使う。
      float tall=step(.86*length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
-     vUv.x=.5*(uv.x+tall);
+     // 回転から草姿を選ぶ。同じ株は遠近とも同じ輪郭にする。
+     float bent=step(0.,instanceMatrix[0].z);
+     vUv=.5*(vec2(uv.x,mix(.008,.992,uv.y))+vec2(tall,bent));
+     transformed.x+=.14*uv.y*(bent*2.-1.);
      float aT=uv.y;
      float ph=instanceMatrix[3].x*0.23+instanceMatrix[3].z*0.19; float s=sin(uTime*1.9+ph)*0.6+sin(uTime*3.7+ph*1.7)*0.25+0.35;
      transformed.xz+=uWind*s*0.10*aT*aT; }

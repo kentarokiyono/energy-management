@@ -337,6 +337,23 @@ console.log("PASS 道路の法線・粗さは 1 画素 4 バイトで再現可�
    assert.ok(Number.isInteger(f.uv[i+1]*2));
   }
  }
+ // 左右の壁で窓と階段室が同じ面を奪い合わず、外寸の端まで連続している。
+ const shell=vm.runInContext("buildingShell",ctx);
+ for(const seed of [.28,.53,.74,.95]) for(const side of [-1,1]){
+  const b=new BatchSet(), f=shell(b,(x,z)=>[x,z],0,0,16,18,20,seed,false,6,1);
+  const spans=[];
+  for(const p of [f.p.slice(0,36),b.b.solid.p]){
+   for(let i=0;i<p.length;i+=18){
+    if(p[i]*side<0) continue;
+    const z=Array.from(p.slice(i,i+18)).filter((_,j)=>j%3===2);
+    spans.push([Math.min(...z),Math.max(...z)]);
+   }
+  }
+  spans.sort((a,b)=>a[0]-b[0]);
+  let edge=-9;
+  for(const [a,b] of spans){ assert.ok(Math.abs(edge-a)<1e-5&&b>a); edge=b; }
+  assert.ok(Math.abs(edge-9)<1e-5);
+ }
  for(const key of ["post","trim","panel"]){
   const a=streetPart(key);
   assert.equal(a,streetPart(key));
@@ -431,3 +448,72 @@ console.log("PASS 画質ごとの店先・材質の切替と配置用の乱数�
  assert.equal(vm.runInContext("_rngState",ctx),rng);
 }
 console.log("PASS 旧設定でも側面は無地・広告45区画のUV・街と郊外の間隔・道路との干渉回避");
+
+// 歩道と駐車枠だけに追加。既存の物体・交差点・水面に重ねず、遠景では区画ごと外す。
+{
+ vm.runInContext(fs.readFileSync(require.resolve("../js/render/street-life.js"),"utf8"),ctx);
+ const life=vm.runInContext("StreetLife",ctx);
+ ctx.SceneMats.get=()=>({mat,cast:true});
+ ctx.PHOTO.use=()=>true;
+ ctx.GFX.key=()=>"high";
+ const obstacles=[];
+ ctx.Collide={test:()=>null,addPR:(...args)=>obstacles.push(args)};
+ const view={SHOULDER:8.5,kmOfS:s=>1+s/1000,roadPoint:s=>({x:0,z:-s,y:0,h:0})};
+ const road={at:(_,s,x)=>({x,y:0,z:-s,h:0,face:Math.sign(x)*Math.PI/2}),
+  brNear:()=>false,pavedSite:()=>false,waterSite:()=>false,csZone:()=>false,
+  surfHit:()=>false,inRab:()=>false,ovalHit:()=>false};
+ const block={view,s0:0,s1:200,grp:new THREE.Group()};
+ const rng=vm.runInContext("_rngState",ctx);
+ life.populate(road,block,"darwin_cbd");
+ assert.equal(vm.runInContext("_rngState",ctx),rng);
+ const count=obstacles.length;
+ assert.ok(obstacles.some(([k])=>k==="person")&&obstacles.some(([k])=>k==="car"));
+ assert.equal(block.grp.children.length,0);
+ const move=z=>life.update(block.grp,{position:{x:0,z}});
+ move(500);
+ assert.equal(block.grp.children.length,0);
+ move(-100);
+ const near=block.grp.children[0], mesh=near.children;
+ assert.ok(mesh.length>0&&mesh.length<=3);
+ for(const m of mesh){
+  const pos=m.geometry.attributes.position;
+  assert.ok(pos.array.every(Number.isFinite));
+  for(let i=0;i<pos.count;i++) assert.ok(Math.abs(pos.getX(i))>5);
+ }
+ move(500);
+ assert.equal(near.visible,false);
+ move(-120);
+ assert.equal(near.visible,true);
+ assert.equal(block.grp.children.length,1);
+ assert.equal(obstacles.length,count);
+ assert.equal(vm.runInContext("_rngState",ctx),rng);
+ for(const key of ["waterSite","brNear","surfHit","csZone","inRab"]){
+  assert.equal(life.site({...road,[key]:()=>true},block,50,6,.44),null);
+ }
+ ctx.Collide.test=()=>true;
+ assert.equal(life.site(road,block,50,12.2,2.5),null);
+ delete ctx.Collide;
+ const b=new BatchSet();
+ PR.car(b,0,0,0,.2,false,0xffffff);
+ assert.equal(b.b.aoblob.p.length/9,10); // 車体とタイヤ4輪
+ console.log("PASS 歩道と駐車枠の配置・遠景での省略・接地影・乱数の保持");
+}
+{
+ const env=vm.createContext({THREE,P:{mode:"race"},PRO:{trafficK:1},Route:{inZone:()=>true},
+  TOTAL_KM:3027,clamp:(x,a,b)=>Math.max(a,Math.min(x,b)),speedLimitAt:()=>60});
+ const traffic=vm.runInContext(fs.readFileSync(require.resolve("../js/render/traffic.js"),"utf8")+"\nTraffic",env);
+ traffic.mkMesh=()=>{ const g=new THREE.Group(); g.userData.zf=-2; return g; };
+ const v={s:300,scene:new THREE.Scene(),road:{builtS:1600},SEG:2.5,lateral:-2.4,kmOfS:s=>s/1000,
+  sOfKm:k=>k*1000,roadPoint:s=>({x:0,y:0,z:-s,h:0,L:5,m1:0})};
+ const run=()=>{ traffic.reset(v); traffic.update(v,{km:1,v:0,stopTimer:0},.016); return traffic.cars; };
+ assert.equal(run().length,3);
+ v.lmMap=new Map([[1,{lm:{t:"signal",km:.428},red:true}]]);
+ const cars=run();
+ assert.equal(cars.length,2);
+ assert.ok(cars.every(c=>Math.abs(c.s-425)>=60));
+ traffic.noSpawn=true;
+ assert.equal(run().length,0);
+ traffic.noSpawn=false; env.PRO.trafficK=0;
+ assert.equal(run().length,0);
+ console.log("PASS 市街地の一般車は停止線と重ならず、一般車なしの設定・練習を尊重");
+}

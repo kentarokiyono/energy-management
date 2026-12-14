@@ -254,8 +254,11 @@ function facadeMaterial(kind,map){
     outgoingLight*=1.+pane*.65;
    `:`
     // 引いた画面で同じ色の窓が整列しないよう部屋ごとに明るさを変える。
-    vec2 room=floor(vUv*4.);
-    float blind=fract(dot(room,vec2(.38197,.75488)));
+    vec2 room=floor(vUv*vec2(6.,4.));
+    // 同じ階でも列ごとにブラインドの開き具合を変える。
+    float blind=fract(52.982*fract(dot(room,vec2(.06711,.005837))+vColor.g*.21));
+    float closed=smoothstep(.80,.95,blind)*smoothstep(.34,.44,fract(vUv.y*4.));
+    outgoingLight+=vec3(.043,.035,.024)*closed*pane*(1.-smoothstep(80.,210.,fd));
     outgoingLight*=1.+pane*(blind-.42)*.47;
     if(fd<155.){
      vec2 reflected=vec2(dot(ray.xz,vec2(.78,-.63)),ray.y)*1.35;
@@ -866,14 +869,16 @@ function leafTex(kind="euc"){
  const key="leaf_"+kind; if(TEX[key]) return TEX[key];
  const N=512,[cv,c]=_cv(N,N), bush=kind==="bush"; let sd=bush?913:777; const R=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
  c.clearRect(0,0,N,N); c.lineCap="round";
- const nb=bush? 22 : 19;
+ // 小枝の向きを房ごとにまとめて隙間を残す。葉先を切り落とさない余白を確保する。
+ const nb=bush? 34 : 25;
  for(let b=0;b<nb;b++){   // 小枝: 房の中心付近から外へ。葉は小枝に沿って互い違いに付く
-  const a=b/nb*6.283+R()*0.5, L=N*(bush? 0.18+R()*0.22 : 0.26+R()*0.2), r0=N*(bush?0.12:0.06)*R(), x0=N/2+Math.cos(a)*r0, y0=N/2+Math.sin(a)*r0;
-  const x1=x0+Math.cos(a)*L, y1=y0+Math.sin(a)*L+(bush?0:L*.23);
-  c.strokeStyle=bush?"rgb(150,140,120)":"rgb(110,96,80)"; c.lineWidth=bush?1.4:2.2; c.beginPath(); c.moveTo(x0,y0); c.quadraticCurveTo((x0+x1)/2,(y0+y1)/2-L*0.1,x1,y1); c.stroke();
+  const a=Math.floor(b/3)*2.4+R()*.78, reach=.68+.32*Math.sin(b*1.8)**2;
+  const L=N*(bush ? .412 : .35)*reach, r0=N*.026*R(), x0=N/2+Math.cos(a)*r0, y0=N/2+Math.sin(a)*r0;
+  const x1=x0+Math.cos(a)*L, y1=y0+Math.sin(a)*L+(bush?0:L*.07);
+  c.strokeStyle=bush?"rgb(150,140,120)":"rgb(110,96,80)"; c.lineWidth=bush?1.4:2.2; c.beginPath(); c.moveTo(x0,y0); c.quadraticCurveTo((x0+x1)/2,(y0+y1)/2-L*0.2,x1,y1); c.stroke();
   const n=bush? 16+Math.floor(R()*8) : 14+Math.floor(R()*6);
-  for(let i=0;i<n;i++){ const t=0.08+0.92*i/n, px=x0+(x1-x0)*t, py=y0+(y1-y0)*t-L*0.1*4*t*(1-t), side=i%2?1:-1;
-   const la=a+side*(0.45+R()*0.6)+(bush?0:.78*Math.cos(a)), ll=N*(bush? 0.028+R()*0.02 : 0.085+R()*0.06), lw=ll*(bush? 0.45+R()*0.2 : 0.17+R()*0.07);
+  for(let i=0;i<n;i++){ const t=0.08+0.92*i/n, px=x0+(x1-x0)*t, py=y0+(y1-y0)*t-L*0.4*t*(1-t), side=i%2?1:-1;
+   const la=a+side*(0.45+R()*0.6)+(bush?0:.78*Math.cos(a)), ll=N*(bush? 0.034+R()*0.025 : 0.07+R()*0.038), lw=ll*(bush? 0.45+R()*0.2 : 0.17+R()*0.07);
    const l=.78+R()*.22, gg=218+R()*37;   // 明暗のばらつき (色は頂点色で付ける。平均は白に近く)
    c.save(); c.translate(px,py); c.rotate(la); c.fillStyle=`rgb(${Math.round(gg*l*0.93)},${Math.round(gg*l)},${Math.round(gg*l*0.88)})`;
    c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*0.45,-lw,ll,lw*0.25); c.quadraticCurveTo(ll*0.45,lw*0.9,0,0); c.fill();
@@ -903,22 +908,21 @@ function palmTex(){
  const [cv,c]=_cv(128,512);
  for(const side of [-1,1]){
   for(let i=0;i<42;i++){
-   const phase=i*73+side, t=i/42, y=480-460*t+3*Math.sin(phase);
-   const len=(.88+.11*Math.cos(phase*2))*(1-.26*t*t);
+   const phase=i*73+side, t=i/42, y=476-407*t+3*Math.sin(phase);
+   const len=(.83+.15*Math.cos(phase*2))*(1-.55*t*t)*(i%13===4 ? .65 : 1);
    const x=64+side*62*len, bend=28+12*Math.sin(phase*.3);
    const v=195+Math.round(45*Math.sin(phase*1.3));
    c.fillStyle=`rgb(${v},${v+10},${v-28})`;
    c.beginPath(); c.moveTo(64,y);
-   c.quadraticCurveTo(64+side*35,y-bend,x,y-bend*.7);
-   c.quadraticCurveTo(64+side*42,y-bend+14,64,y+13); c.fill();
+   c.quadraticCurveTo(64+side*35,y-bend,x,y-bend*1.45);
+   c.quadraticCurveTo(64+side*28,y-bend+18,64,y+12); c.fill();
   }
  }
- c.fillStyle="#f9edba"; c.beginPath(); c.moveTo(59,512); c.lineTo(64,0); c.lineTo(69,512); c.fill();
- const t=_tex(cv,true,4); t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
- return TEX.palm=t;
+ c.fillStyle="#f9edba"; c.beginPath(); c.moveTo(59,512); c.lineTo(64,12); c.lineTo(69,512); c.fill();
+ return TEX.palm=foliageTexture(cv,[193,203,165],4);
 }
 function makeLeafMaterial(kind){
- const m=new THREE.MeshLambertMaterial({vertexColors:true,map:kind==="palm"?palmTex():leafTex(kind),alphaTest:0.4,side:THREE.DoubleSide,color:new THREE.Color(1,1,1).multiplyScalar(kind==="bush"?1.75:1.45)});   // 葉の間の隙間と房の内側の陰の分、明るく
+ const m=new THREE.MeshLambertMaterial({vertexColors:true,map:kind==="palm"?palmTex():leafTex(kind),alphaTest:kind==="bush" ? .31 : .36,side:THREE.DoubleSide,color:new THREE.Color(1,1,1).multiplyScalar(kind==="bush"?1.75:kind==="palm"?1.95:1.45)});   // 葉の間の隙間と房の内側の陰の分、明るく
  m.customProgramCacheKey=()=>"leaf_"+kind;
  m.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,WindU); const amp=kind==="palm"? "uv.y" : kind==="bush"? "0.45" : "1.0";
   sh.vertexShader="uniform float uTime;\nuniform vec2 uWind;\n"+sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>

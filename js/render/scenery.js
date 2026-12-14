@@ -328,6 +328,7 @@ buildChunk(view,s0,s1){
  this.features(ctx);
  this.roadSigns(ctx);
  if(P.mode==="race"&&P.roadAds) RoadAds.place(this,ctx,!!(urban||street));
+ if(P.mode==="race"&&(urban||street)&&typeof Collide!=="undefined") StreetLife.populate(this,ctx,urban);
  this._ctxOcc=null; this._capBr=null; this._guard=null; this._bOcc=null; if(typeof Collide!=="undefined") Collide.owner=null;
  bs.toGroup(grp);
  for(const sg of signs) grp.add(sg);
@@ -604,9 +605,9 @@ urban(ctx,kind){
      if(key>.36) this.parkCar(ctx,s,sd,key,true);
      if(key>.63) this.parkCar(ctx,s-3.15,sd,1-key,true);
     }
-    if(front? r<0.55 : r<0.3) PR.midrise(bs,q.x,y,q.z,q.face);
+    if(front? r<0.55 : r<0.3) PR.midrise(bs,q.x,y,q.z,q.face,front);
     else if(front&&r<0.72){ PR.shopStrip(bs,q.x,y,q.z,q.face,3+Math.floor(rnd()*2)); const t=this.at(view,s+lotW*0.5,off-sd*9); if(!t.blockedFar&&this.roadClear(view,t.x,t.z,s)) PR.palm(bs,t.x,t.y,t.z,0.85); }
-    else PR.tower(bs,q.x,y,q.z,q.face,rnd()<0.55?"resi":"office"); }
+    else PR.tower(bs,q.x,y,q.z,q.face,rnd()<0.55?"resi":"office",front); }
    else if(kind==="darwin_sub"){
     const ind=km>5&&km<10.5;
     if(ind&&rnd()<0.8) PR.shed(bs,q.x,y,q.z,q.face);
