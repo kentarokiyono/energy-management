@@ -75,7 +75,7 @@ const Glare={
  update(car,camera,es,dk){
   const L0=car&&car.userData.glare; if(!L0||!es) return;
   const rk=typeof Rain!=="undefined"? clamp(Rain.I||0,0,1) : 0;   // 雨: 雨粒・しぶきで光が散って、にじみが大きく濃くなる
-  const on=(performance.now()%800)<400, L=es.signal===-1||es.signal===2, R=es.signal===1||es.signal===2, brk=es.brakePhys>0.05||es.brakeRegen>0.05, head=!!car.userData.headLit;
+  const on=(performance.now()%800)<400, L=es.signal===-1||es.signal===2, R=es.signal===1||es.signal===2, brk=es.brakePhys>0.05, head=!!car.userData.headLit;
   for(const q of L0){
    let col=null, k=0;
    if(q.role==="head"){ if(head){ col=0xfff1dc; k=0.8; } }
