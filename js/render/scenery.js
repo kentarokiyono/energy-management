@@ -237,6 +237,7 @@ buildChunk(view,s0,s1){
  const signs=[];
  const ctx={view,grp,bs,signs,s0,s1,kmA,kmB,street,branches:[]};
  if(P.mode==="race"&&urban&&typeof Collide!=="undefined"&&GFX.key()==="high") ctx.parked=[];
+ ctx.vegOK=(urban==="adelaide"||urban==="parklands")&&P.mode==="race"&&this.realBld(kmM)&&typeof TreeData!=="undefined"&&TreeData.on()&&TreeData.state(kmA,kmB)==="ok";   // 町の中の木を衛星の 10 m マスで置ける
  if(this._bld&&this._bld.length>400) this._bld=this._bld.filter(b=>b.o&&b.o.parent);   // 捨てたチャンクの建物を台帳から外す
  if(typeof Collide!=="undefined"){ this.guardPR(); Collide.owner=grp; }   // このチャンクの障害物 (チャンクを捨てるときに消す)
  grp.userData.branches=ctx.branches;
@@ -321,7 +322,7 @@ buildChunk(view,s0,s1){
     let apron=hard&&open?Math.max(0,Math.min(1,(22-d)/9)):0, u=d;
     // アデレード (実際の建物の区間): 歩道 (道の端から 4 m) と、衛星の 10 m マスで「建物・舗装」の所 (駐車場・敷地) を舗装に。
     // u をずらして、店先用の斜めの駐車枠・油染みは描かない
-    if(open&&bio.urban==="adelaide"&&d<130&&this.realBld(km)){
+    if(open&&(bio.urban==="adelaide"||bio.urban==="parklands")&&d<130&&this.realBld(km)){
      let pv=Math.max(0,Math.min(1,(5.5-d)/2));
      if(d>3&&typeof TreeData!=="undefined"){ let n=0, m=0; for(const e of [-6,0,6]){ const v=TreeData.cls(km,c.off0+e); if(v>=0){ m++; if(v===0) n++; } } if(m) pv=Math.max(pv,n/m); }
      apron=Math.max(apron,pv); u=d+30; }
@@ -336,7 +337,7 @@ buildChunk(view,s0,s1){
  if(P.mode==="race"){ this.sites(ctx); this.bridges(ctx); }
  this.dataBuildings(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
- if(urban==="adelaide"&&P.mode==="race"&&this.realBld(kmM)&&typeof TreeData!=="undefined"&&TreeData.on()){ TreeData.need(kmA); TreeData.need(kmB); if(TreeData.state(kmA,kmB)==="ok") this.dataTrees(ctx,true); }   // 実際の木 (衛星の 10 m マス)
+ if((urban==="adelaide"||urban==="parklands")&&ctx.vegOK) this.dataTrees(ctx,true);   // 実際の木 (衛星の 10 m マス)
  this.townOverlay(ctx);
  this.features(ctx);
  this.roadSigns(ctx);
@@ -653,7 +654,7 @@ urban(ctx,kind){
   }
  }
  if(kind==="parklands"){
-  for(let i=0;i<34;i++){ const sd=rnd()<0.5?-1:1, q=this.at(view,rndr(s0,s1),sd*(SH+rndr(8,160))); PR.tree(bs,q.x,q.y,q.z,"redgum",rndr(0.8,1.2)); }
+  for(let i=0;i<34;i++){ const sd=rnd()<0.5?-1:1, q=this.at(view,rndr(s0,s1),sd*(SH+rndr(8,160))), sc=rndr(0.8,1.2); if(!ctx.vegOK) PR.tree(bs,q.x,q.y,q.z,"redgum",sc); }   // 衛星の木のマスがあればそちら (乱数の並びは変えない)
   // 右手(西)にアデレードCBDのスカイライン
   for(let i=0;i<10;i++){ const q=this.at(view,rndr(s0,s1),rndr(300,520)); if(this.realBld(this.kmOfS(view,s0))) continue; PR.tower(bs,q.x,q.y,q.z,q.face,rnd()<0.3?"resi":"office"); }
  }
@@ -772,9 +773,12 @@ dataBuildings(ctx){
   if(!pc.length) pc.push({x:q.x,y:q.y,z:q.z,L,W,d:Math.abs(off)-W/2});
   const yb=Math.min(...pc.map(p=>p.y)), front=pc.reduce((m,p)=>p.d<m.d?p:m,pc[0]);
   const shop= kind==="big"&&front.d<26&&A<2500&&(cls===4||OsmRoute.townAt(km)||km<60||km>2900);
+  // アデレードの幹線沿いの店 (道の端から 20 m 以内・道に平行に近い): 2 階建ての古い店並び。ひさしは建物の前 (車道には出さない)
+  const hnF=Math.abs(Math.sin(rel))*L/2+Math.abs(Math.cos(rel))*W/2, gap=Math.abs(off)-hnF-view.SHOULDER;
+  const her= reg==="adl"&&!past&&km<3022&&gap>1.6&&gap<20&&A<1800&&(cls===4&&A>=40||cls===0&&A>=120)&&(kind==="house"||kind==="big")&&Math.abs(Math.sin(rel))<0.5? Math.min(3,gap-0.6) : 0;
   for(const p of pc){
    const one=p===front;
-   PR.footprint(bs,p.x,yb-0.05,p.z,ry,p.L,p.W,H,{kind,reg,det:det&&one,shop:shop&&one,roof,part:pc.length>1});
+   PR.footprint(bs,p.x,yb-0.05,p.z,ry,p.L,p.W,her?7:H,{kind,reg,det:det&&one,shop:shop&&one,roof,part:pc.length>1,heritage:her&&one?her:her?0.0001:0});
    if(typeof Collide!=="undefined"&&Collide.owner!=null&&kind!=="small"&&kind!=="canopy") Collide.box(p.x,p.z,Math.PI/2-ry,p.L,p.W);
    const P3=(lx,lz)=>[p.x+lx*c+lz*sn, p.z-lx*sn+lz*c];
    for(let a=-p.L/2;a<=p.L/2+0.01;a+=Math.min(CS,p.L/2)) for(let b=-p.W/2;b<=p.W/2+0.01;b+=Math.min(CS,p.W/2)){ const [px,pz]=P3(a,b); cells.add(Math.floor(px/CS)+","+Math.floor(pz/CS)); }   // 木・草を建物の中に置かない
