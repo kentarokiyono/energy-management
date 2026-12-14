@@ -100,6 +100,23 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
      !standard.tilt.children[0].children.some(m=>m.material&&m.material.clearcoatNormalMap)};
   });
   check("YATA の翼断面・丸いキャノピー・可動部・ガラスレンズと標準画質の外装",Object.values(form).every(Boolean),JSON.stringify(form));
+  const logos=await p.evaluate(()=>{
+   const gfx=P.gfx;
+   try{
+    P.gfx="low";
+    const y=buildYATA(YATA_PUBLIC_BODY,false,false);
+    canopyWindow(y.canopy,y.marked);
+    const map=y.canopy.material[1].map, nose=yataNose();
+    const c=document.createElement("canvas").getContext("2d");
+    const {number,wordmark}=YATA_PUBLIC_MARKS;
+    return {paths:[number,wordmark].every(m=>yataDrawMark(c,m,0,0,120,40)),
+     public:VEH.active||yataMarks().number===number&&yataMarks().wordmark===wordmark,
+     sides:!!map&&map===yataCanopyPaint()&&map.image.width===512&&!y.canopy.userData.inMat[1].map,
+     nose:y.tilt.children[0].children.some(m=>m.material&&m.material.map===nose),
+     ghost:!buildYATA(YATA_PUBLIC_BODY,true).marked};
+   }finally{ P.gfx=gfx; }
+  });
+  check("公開版の YATA・61 と低画質のキャノピー・ノーズ",Object.values(logos).every(Boolean),JSON.stringify(logos));
   const mark=await p.evaluate(()=>{
    // 公開テストでは架空の中抜き図形を使う。設定の有無で画像サイズや外側の画素が変わらないこと。
    const cv=document.createElement("canvas"); cv.width=32; cv.height=16;
