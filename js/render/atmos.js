@@ -14,6 +14,18 @@
  ・重さ: 自動の画質では、重いとき解像度を下げる前に雲の細かさ・粒の数を下げる (Atmos.cut)
  画質: 「低」は空・雲・雲の影を使わない (従来の空)。粒の数・雲の細かさは画質で変える
  Preetham の空の式は three.js examples/js/objects/Sky.js (MIT License, (c) three.js authors) から */
+// 空と太陽電池の鏡面反射で同じ雲の位置・風・模様を使う。
+const ATM_CIRRUS=`
+ uniform sampler2D uNoise;
+ float atmCirrus(vec3 direction,float ct,out float threads){
+   vec2 q=direction.xz/(ct+.08)*.18+atmB.xy*.008;
+   vec2 warp=texture2D(uNoise,q*.61).rg-.5;
+   vec2 wind=mat2(.8,.6,-.6,.8)*q;
+   float veil=texture2D(uNoise,wind*vec2(.58,2.4)+warp*.53).r;
+   threads=texture2D(uNoise,wind*vec2(.92,6.8)+warp*.93).r;
+   return smoothstep(.52,.90,veil*.63+threads*.37+warp.y*.43);
+ }
+`;
 const ATM_GLSL=`
 uniform vec4 atmA; uniform vec4 atmB; uniform vec4 atmC;
 float atmH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -78,6 +90,7 @@ function makeSkyNoise(){
 }
 
 const Atmos={
+ cirrusLight:{value:0},
  on:false, view:null, sky:null, clouds:null, kS:0, cover:0, ovc:0, rainI:0, q:{x:0,y:0}, last:null, ccT:0, cc:0,
  T:2.0, ALB:0.2, SKY_EXP:0.02,   // 空の濁度 (Hosek-Wilkie、1 澄んだ〜10 かすんだ)・地面の反射率・空の露出
  /* 画質の段: 0 = 使わない (低)、1 = 標準、2 = 高、3 = 最高 */
@@ -119,7 +132,7 @@ const Atmos={
  SKY_F:`varying vec3 vDir;
  uniform vec3 sunPosition; uniform vec3 uHw[9]; uniform vec3 uHwR; uniform vec3 uSunDisk;
  uniform float uSkyK; uniform float uOvc; uniform float uRain; uniform float uAlpha; uniform vec3 uFog; uniform float uRay; uniform vec3 uRayCol;
- uniform sampler2D uNoise;
+ ${ATM_CIRRUS}
  const float sunAngularDiameterCos=0.9999566769464484;
  void main(){ vec3 direction=normalize(vDir), vSunDirection=normalize(sunPosition);
   float cosTheta=dot(direction,vSunDirection), g=acos(clamp(cosTheta,-1.0,1.0)), ct=max(direction.y,0.0);
@@ -139,12 +152,8 @@ const Atmos={
   /* 高い筋雲。視線を上空の平面に投影し、風向に沿って細い繊維を引き伸ばす。 */
   float highCloud=clearAir*(1.-smoothstep(.45,.72,atmA.x));
   if(ct>.008 && highCloud>.005){
-   vec2 q=direction.xz/(ct+.08)*.18+atmB.xy*.008;
-   vec2 warp=texture2D(uNoise,q*.61).rg-.5;
-   vec2 wind=mat2(.8,.6,-.6,.8)*q;
-   float veil=texture2D(uNoise,wind*vec2(.58,2.4)+warp*.53).r;
-   float threads=texture2D(uNoise,wind*vec2(.92,6.8)+warp*.93).r;
-   float cirrus=smoothstep(.52,.90,veil*.63+threads*.37+warp.y*.43);
+   float threads;
+   float cirrus=atmCirrus(direction,ct,threads);
    float fade=smoothstep(.012,.13,ct)*highCloud;
    vec3 ice=light*(.69+.25*threads+.24*glow)*mix(.52,1.0,smoothstep(-.03,.18,vSunDirection.y));
    rc+=max(vec3(0.),ice-rc)*cirrus*fade*.46;
@@ -210,7 +219,7 @@ const Atmos={
  canCut(){ return this.on&&this.lv()>1; },
  base(){ const k=GFX.key(); return k==="low"||(typeof location!=="undefined"&&/[?&]noatmos\b/.test(location.search))? 0 : GFX.ultra()? 3 : k==="high"? 2 : 1; },
  setCut(n){ n=Math.max(0,Math.min(2,n)); if(n===this.cut) return false; this.cut=n; if(this.view) this.build(this.view); Spray.reset(); Steam.dispose(); return true; },
- dispose(){ Shafts.dispose(); for(const m of [this.sky,this.clouds]) if(m){ if(m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }
+ dispose(){ this.cirrusLight.value=0; Shafts.dispose(); for(const m of [this.sky,this.clouds]) if(m){ if(m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }
   this.sky=this.clouds=null; this.on=false; ATM_U.atmA.w=0; ATM_U.atmB.w=0; },
  /* 映り込み (EnvLight) の空は envSky で頂点の色に入れる (空・雲のシェーダーを半精度の映り込みに描くと、値があふれて車体・路面が黒くなるため)。雲の量は灰色の度合いで入れる */
  envMeshes(){ return []; },
@@ -267,6 +276,7 @@ const Atmos={
   const su=this.su, cu=this.cu, s=this.sunDir||new THREE.Vector3(0,1,0);
   // atmCov が常に 0 の晴天では、積雲のパス全体を省く。薄い巻雲は空と一緒に描く。
   this.clouds.visible=this.kS*.97>=.005;
+  this.cirrusLight.value=this.dayA*(1-this.ovc)*(1-rI);
   su.uOvc.value=this.ovc; su.uRain.value=rI; cu.uCover.value=this.kS; cu.uRain.value=rI; cu.uSun.value.copy(s);
   const lc=view.sunLight.color, I=Math.max(0.05,view.sunLight.intensity); cu.uSunCol.value.setRGB(lc.r*I,lc.g*I,lc.b*I);
   cu.uAmb.value.copy(view.hemiLight.color).multiplyScalar(view.hemiLight.intensity*0.9);

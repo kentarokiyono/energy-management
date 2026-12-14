@@ -74,6 +74,31 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     shadow:copy.group.children.some(m=>m.material&&m.material.map===YATA_CACHE.contact&&Math.abs(m.position.y+(View.carDY||0)-.02)<1e-5)};
   });
   check("高画質の車番は外側だけ、封止材の再利用と車高補正後の接地影",Object.values(paint).every(Boolean),JSON.stringify(paint));
+  const form=await p.evaluate(()=>{
+   const car=View.car.userData, lenses=[];
+   View.car.traverse(m=>{ if(m.isMesh&&m.material===car.headMat) lenses.push(m); });
+   const led=lenses.length===2&&lenses.every(m=>{
+    const uv=m.geometry.attributes.uv;
+    return m.material.emissiveMap===yataLed()&&uv&&uv.count===m.geometry.attributes.position.count&&
+     uv.array.every(x=>Number.isFinite(x)&&x>=-.001&&x<=1.001);
+   });
+   const body=buildYATA(YATA_PUBLIC_BODY,false,true), wing=body.tilt.children[0];
+   const panel=wing.children.find(m=>m.material&&m.material.clearcoatNormalMap);
+   const p=panel.geometry.attributes.position;
+   let edge=-Infinity, center=-Infinity, finite=true;
+   for(let i=0;i<p.count;i++) if(p.getZ(i)>YATA_PUBLIC_BODY.L/2-.01){
+    if(Math.abs(p.getX(i))<.01) center=Math.max(center,p.getY(i));
+    if(Math.abs(p.getX(i))>.75) edge=Math.max(edge,p.getY(i));
+   }
+   body.group.traverse(m=>{ if(m.isMesh) for(const a of Object.values(m.geometry.attributes)) finite=finite&&a.array.every(Number.isFinite); });
+   const standard=buildYATA(YATA_PUBLIC_BODY,false,false);
+   canopyWindow(standard.canopy,standard.marked);
+   return {led,finite,crown:center>edge&&Number.isFinite(edge),tilt:body.canopy.parent===wing&&body.plate.parent===body.group,
+    hatch:body.group.userData.hatches.length===2,opening:body.opening.w>0,
+    standard:standard.marked&&!standard.canopy.material[0].transmission&&standard.canopy.material[1].map===yataCanopyPaint()&&
+     !standard.tilt.children[0].children.some(m=>m.material&&m.material.clearcoatNormalMap)};
+  });
+  check("YATA の翼断面・開口・可動部・灯火と標準画質の外装",Object.values(form).every(Boolean),JSON.stringify(form));
   const mark=await p.evaluate(()=>{
    // 公開テストでは架空の中抜き図形を使う。設定の有無で画像サイズや外側の画素が変わらないこと。
    const cv=document.createElement("canvas"); cv.width=32; cv.height=16;
