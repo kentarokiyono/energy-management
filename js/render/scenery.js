@@ -1,5 +1,7 @@
 "use strict";
-const view_SH=()=>View.SHOULDER;
+const view_SH=()=>View.SHOULDER, view_W=()=>View.ROAD_W;
+/* Emerald Springs の実際の駐車帯 (見た目と路面だけ。ゲームの交代は左の路肩のまま): 道の右 15 m の側道 (Overture transportation, km 191.59〜191.95) と店の前庭 */
+const DC_PARK={km0:191.585, km1:191.951, shop0:191.69, shop1:191.80};
 /* ============ チャンク単位の地形・道路・景観生成 ============
  視覚空間の距離 s[m] と実距離 km の対応: km = 現在km + (s - View.s) * timeScale / 1000 */
 const TERRAIN_OFFS=[0,3.5,7,12,18,26,38,55,80,115,165,235,330,460,640,900];
@@ -35,6 +37,7 @@ pavedSite(view,s,lat){
  for(const c of RP_CS){ const osm=OsmRoute.townAt(c.km); if(Math.abs(km-c.km)<(osm?0.045:0.16)&&Math.abs(lat)<(osm?14:24)) return {y:0.02,cs:c}; }
  const dc=RP_RULES.driverChange;
  if(km>dc.km-0.03&&km<dc.km+dc.len+0.03&&lat<-view.ROAD_W+0.5&&lat>-view.ROAD_W-16) return {y:0.02,dc:true};
+ if(km>DC_PARK.km0-0.02&&km<DC_PARK.km1+0.02&&lat>view.ROAD_W-0.5&&lat<view.ROAD_W+18) return {y:0.02,dcPark:true};
  if(km>RP_FINISH.km-0.12&&Math.abs(lat)<40) return {y:0.02,finish:true};
  return null;
 },
@@ -64,6 +67,7 @@ groundRaw(x,z,off,bio,km){
  if(this._rowWd>0) return -this._rowWd-0.6;           // 水面の橋: 下は川底/海 (水面は bridges() で描く)
  if(this._rowBh>0&&(this._rowDeck||Math.abs(off)>=view_SH()+3.4)) return -this._rowBh-0.18;   // 立体交差: 盛土の外/橋桁の下は元の地面
  if(this.salt(km,off)) return -0.25;
+ { const dr=this.dcRelief(km,off); if(dr!=null) return dr; }
  const zf=Route.zoneFade(km);      // 等倍ゾーン(町中の右左折区間)は平坦: 他の道路区間を地形が覆わないように。境界は滑らかに
  if(zf<=0){
   // 町の地面が平坦なとき、離れた区間の赤土が駐車場に重ならないよう、路面より低い範囲で少し持ち上げる。
@@ -76,6 +80,16 @@ groundRaw(x,z,off,bio,km){
   const cmp=Route.base>1&&!Route.real(km);
   return -0.18+terrainH(x,z,a,bio.hill*urb*zf*0.3)*0.5+(cmp?Relief.atGame(km,off):Relief.at(km,off,false))*urb*zf; }
  return -0.18+terrainH(x,z,a,bio.hill*urb*zf);
+},
+/* Emerald Springs (強制ドライバー交代) の等倍区間: 実際の起伏 (DEM。左は丘、右はゆるい下り) を入れる。区間の端と駐車帯の下は平ら */
+dcRelief(km,off){
+ if(typeof Relief==="undefined"||!Relief.active||P.mode!=="race") return null;
+ const dc=RP_RULES.driverChange, a0=dc.km-0.5, b0=dc.km+0.4;   // rpScaleZones の区間
+ if(km<=a0||km>=b0||!Route.inZone(km)) return null;
+ const t=clamp(Math.min(km-a0,b0-km)/0.15,0,1), f=t*t*(3-2*t), W=view_W();
+ const pad= off<0? (km>dc.km-0.06&&km<dc.km+dc.len+0.06? W+16 : 0) : (km>DC_PARK.km0-0.05&&km<DC_PARK.km1+0.05? W+18 : 0);
+ const A=Math.abs(off), g=(pad? clamp((A-pad-2)/12,0,1) : 1)*clamp((360-A)/130,0,1);   // 道から 230 m までの丘 (その先は先の道の高さの上限で削られ、木が浮くので 0 へ戻す)
+ return -0.18+Relief.at(km,off,false)*f*g;
 },
 /* 本線から離れた点 (x, z) の地表の絶対の高さ (分岐道路の高さを決める用)。本線の点 iJ の近く (± win 点) で最も近い行を基準にする */
 groundAbs(view,x,z,iJ,win){
@@ -96,7 +110,8 @@ capList(view,s0,s1,i0){
  const P=view.road.pts, SEG=view.SEG, a=Math.max(0,Math.floor(s0/SEG)), b=Math.min(P.length-1,Math.ceil(s1/SEG));
  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity; for(let n=a;n<=b;n++){ const q=P[n]; if(q.x<x0) x0=q.x; if(q.x>x1) x1=q.x; if(q.z<z0) z0=q.z; if(q.z>z1) z1=q.z; }
  const M=SKIRT_OFF, out=[], st=Math.max(1,Math.round(5/SEG));
- for(let n=i0||0;n<P.length;n+=st){ const sn=n*SEG; if(sn>s0-this.CAP_SELF&&sn<s1+this.CAP_SELF) continue; const q=P[n];
+ const dc=RP_RULES.driverChange, k0=view.kmOfS(s0), k1=view.kmOfS(s1), SELF= k1>dc.km-0.5&&k0<dc.km+0.4? 450 : this.CAP_SELF;   // Emerald Springs の丘 (dcRelief): まっすぐな道の続きで削らない
+ for(let n=i0||0;n<P.length;n+=st){ const sn=n*SEG; if(sn>s0-SELF&&sn<s1+SELF) continue; const q=P[n];
   if((q.bh||0)>0.5||q.deck) continue;   // 橋・立体交差の上の路面は下の地面と関係ない
   if(q.x<x0-M||q.x>x1+M||q.z<z0-M||q.z>z1+M) continue; out.push({x:q.x,z:q.z,y:q.y,r:Math.max(q.L||5,q.R||5)+3}); }
  return out;
@@ -307,7 +322,7 @@ buildChunk(view,s0,s1){
   }};
  }));
  // ---- 周辺地形 ----
- const capL=this.capList(view,s0,s1);   // 近くを通る本線のほかの区間
+ const capL=this.capList(view,s0,s1); ctx.capL=capL;   // 近くを通る本線のほかの区間 (木も同じ高さの上限で置く)
  for(const sd of [-1,1]){
   let cols=TERRAIN_OFFS.map(o=>({off:sd*(SH+o)})).concat([{off:sd*SKIRT_OFF,skirt:true}]);
   if(sd<0) cols=cols.slice().reverse();
@@ -704,7 +719,11 @@ dataTrees(ctx,treesOnly=false){   // treesOnly: 木のマスだけ (町の中: �
    if(Math.floor(km*10)!==wk){ wk=Math.floor(km*10); w=this.floraWeights(km); }
    if(this.salt(km,off)) continue;
    const q=this.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)) continue;
-   const u=H(kmi*3.7,off*1.3), y=q.y-0.05;
+   let y=q.y-0.05; const u=H(kmi*3.7,off*1.3);
+   if(ctx.capL&&ctx.capL.length){   // 地面はほかの区間の道の下へ削ってある (capMesh): 木も同じ上限で (浮かせない)
+    const d=Math.abs(off)-SH; let j=0; while(j<TERRAIN_OFFS.length-2&&TERRAIN_OFFS[j+1]<d) j++;
+    const sp=Math.max(TERRAIN_OFFS[j+1]-TERRAIN_OFFS[j],j>0?TERRAIN_OFFS[j]-TERRAIN_OFFS[j-1]:0);
+    y=Math.min(y,this.capY(ctx.capL,q.x,y,q.z,sp)); }
    if(v===1){
     const sp=pick(TREE,w,u,"woodland"), lod=Math.abs(off)>45?1:0;
     switch(sp){
@@ -1562,15 +1581,25 @@ sites(ctx){
   for(let k=0;k<16;k++){ const t=this.at(view,sc-80+k*10,(k%2?1:-1)*(W+1.2)); bs.get("solid").add(tpl("cone7"),M4(t.x,t.y,t.z,0.2,0.7,0.2),linCol(0xff6a00)); }
   const lim=this.at(view,sc-140,-(W+3.2)); this.signMesh(ctx,lim,"speed","25",0.9,1.12,1.9);
  }
- // 強制ドライバー交代 (Emerald Springs, ロードトレイン駐車帯 左側)
+ // 強制ドライバー交代 (Emerald Springs)。ゲームの停車帯は左の路肩。実際の場所は左が丘、右に駐車帯と店 (建物は実データ)
  const dc=RP_RULES.driverChange;
+ { const pk=DC_PARK, km=(pk.km0+pk.km1)/2;
+  if(km>=kmA&&km<kmB){
+   const s0=sAt(pk.km0), s1=sAt(pk.km1), T=60;
+   this.padRibbon(ctx,s0,s1,W+0.2,W+18,0x8c705a,0.004);                 // 砂利の路肩
+   this.padRibbon(ctx,s0+T,s1-T,W+6,W+14,0x55575a,0.008);              // 舗装の側道
+   for(const [a,b,sg] of [[s0,s0+T,1],[s1-T,s1,-1]]) for(let k=0;k<20;k++){   // 両端は本線へ斜めに寄る
+    const u=(k+0.5)/20, f=sg>0? u : 1-u, sa=a+(b-a)*k/20, sb=a+(b-a)*(k+1)/20;
+    this.padRibbon(ctx,sa,sb+0.5,W+0.2+5.8*f,W+4+10*f,0x55575a,0.008); }
+   this.padRibbon(ctx,sAt(pk.shop0),sAt(pk.shop1),W+14,W+24,0x8c705a,0.006);   // 店の前庭
+   for(let k=0;k<3;k++){ const t=this.at(view,sAt(pk.shop0)+20+k*14,W+19); PR.car(bs,t.x,t.y,t.z,-t.h+Math.PI/2,rnd()<0.5); }
+  } }
  if(dc.km>=kmA&&dc.km<kmB){
   const sa=sAt(dc.km-0.03), sb=sAt(dc.km+dc.len+0.03);
   this.padRibbon(ctx,sa,sb,-W-16,-W+0.2,0x6a6560,0.005);
   this.banner(ctx,sa+20,-W-8,14,"COMPULSORY DRIVER CHANGE","#1f4f9c","#ffffff",3.6);
   this.crowd(ctx,(sa+sb)/2,-W-15,4,40,[0xf6c400]);
   const q=this.at(view,sa-80,-(W+4.2)); this.signMesh(ctx,q,"blue","DRIVER CHANGE\nUSE LEFT LANES",3.6,1.6,2.0);
-  const e=this.at(view,(sa+sb)/2+30,-W-40); PR.roadhouse(bs,e.x,e.y,e.z,e.face);
  }
  // スタート: State Square (Darwin) ― Parliament House 前
  if(kmA<=0.001&&ctx.s0<view.sOfKm(0.01)){
