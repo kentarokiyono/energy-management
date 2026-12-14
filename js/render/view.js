@@ -2,7 +2,7 @@ const _WHITE=new THREE.Color(1,1,1);
 "use strict";
 /* キャノピーの窓 (実車の写真から): 前から横の前寄り (長さの約 2/3 まで) の、高さの 61 % までが透明。屋根と後ろ寄りは黒。
  同じ形を 2 回描く (材質 0 = 窓、材質 1 = 黒)。描く点ごとに、キャノピーの外枠 (前が -z) の中の位置で窓か黒かを決め、合わない方を描かない (境目がなめらか) */
-function canopyMask(mat,bb,win,seal=false){ const m=mat.clone(), lo=bb.min.clone(), hi=bb.max.clone();
+function canopyMask(mat,bb,win,seal=false,probe=null){ const m=mat.clone(), lo=bb.min.clone(), hi=bb.max.clone();
  m.onBeforeCompile=(sh)=>{ sh.uniforms.uCanLo={value:lo}; sh.uniforms.uCanHi={value:hi};
   sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vCanP;").replace("#include <begin_vertex>","#include <begin_vertex>\nvCanP=position;");
   sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vCanP; uniform vec3 uCanLo; uniform vec3 uCanHi;").replace("void main() {",`void main() {
@@ -29,20 +29,24 @@ function canopyMask(mat,bb,win,seal=false){ const m=mat.clone(), lo=bb.min.clone
    float lip=1.0-smoothstep(.0005,.0025,abs(sealDistance-.010));
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.010,.013,.016),gasket)+lip*vec3(.082,.09,.1);`)
    .replace("#include <roughnessmap_fragment>","#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.76,gasket);");
+  if(probe&&probe.map.value){
+   const local=probe.shader(sh,"reflect(-normalize(vViewPosition),normal)");
+   sh.fragmentShader=sh.fragmentShader.replace("#include <aomap_fragment>","#include <aomap_fragment>\n"+local);
+  }
  };
- m.customProgramCacheKey=()=>"canwin"+(seal?2:win?1:0)+(mat.type||""); m.userData.canopyMask=win; return m; }
-function canopyWindow(cm,marked=false){ const g=cm&&cm.geometry; if(!g) return;
+ m.customProgramCacheKey=()=>"canwin"+(probe&&probe.map.value?"street":"")+(seal?2:win?1:0)+(mat.type||""); m.userData.canopyMask=win; return m; }
+function canopyWindow(cm,marked=false,probe=null){ const g=cm&&cm.geometry; if(!g) return;
  g.computeBoundingBox(); const bb=g.boundingBox, n=g.index? g.index.count : g.attributes.position.count;
  g.clearGroups(); g.addGroup(0,n,0); g.addGroup(0,n,1);
  const M=Array.isArray(cm.material)? cm.material : [cm.material];
  const body=new THREE.MeshPhysicalMaterial({color:0x050607,roughness:.3,clearcoat:.7,clearcoatRoughness:.12,envMapIntensity:.35,side:THREE.DoubleSide});   // 黒い本体 (つや)
  if(marked){
-  body.map=yataCanopyPaint(); body.color.setHex(0xffffff); body.envMapIntensity=.86; body.roughness=.21; body.clearcoatRoughness=.075;
+  body.map=yataCanopyPaint(); body.color.setHex(0xffffff); body.envMapIntensity=probe ? 1.25 : .86; body.roughness=.21; body.clearcoatRoughness=.075;
   // スモーク窓の奥に内装をうっすら残す。全景の再描画が必要な transmission は使わない。
-  Object.assign(M[0],{transmission:0,transparent:true,opacity:.76,depthWrite:false,roughness:.085,clearcoat:.94,envMapIntensity:1.06});
+  Object.assign(M[0],{transmission:0,transparent:true,opacity:.76,depthWrite:false,roughness:.085,clearcoat:.94,envMapIntensity:probe ? 1.8 : 1.06});
   M[0].color.setHex(0x030609);
  }
- cm.material=[canopyMask(M[0],bb,true),canopyMask(body,bb,false,marked||GFX.key()==="high")];
+ cm.material=[canopyMask(M[0],bb,true,false,probe),canopyMask(body,bb,false,marked||GFX.key()==="high",probe)];
  // 内側から (運転席視点): 窓はほぼ透明、黒い部分は見えない (写真と同じ視界)
  const smoke=new THREE.MeshBasicMaterial({color:0x0a0f16,transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide}), dark=new THREE.MeshBasicMaterial({color:0x07080a,side:THREE.DoubleSide});
  cm.userData.extMat=cm.material; cm.userData.inMat=[canopyMask(smoke,bb,true),canopyMask(dark,bb,false)]; }
@@ -156,7 +160,9 @@ replayCam(dtR,vv,hCar){ const R=this.rp||(this.rp={i:-1,t:1e9}), car=this.car.po
 buildCar(){
 if(this.car) this.scene.remove(this.car);
 if(typeof Crash!=="undefined") Crash.clear();
-const m=this.buildCarModelImpl();
+if(this.streetProbe) this.streetProbe.dispose();
+this.streetProbe=P.shape==="wadai"&&GFX.key()==="high"&&P.mode==="race"&&GFX.pbr()&&!/[?&]noenv\b/.test(location.search)?new YataReflections():null;
+const m=this.buildCarModelImpl(this.streetProbe);
 this.car=m.group; this.carBody=m.body; this.canopyMesh=m.canopy; if(typeof Cockpit!=="undefined") Cockpit.attachRearView(this);
 this.scene.add(this.car);
 },
@@ -165,7 +171,7 @@ this.scene.add(this.car);
 buildCarModelCopy(){ const K=["dashCanvas","dashTex","rearCam","rearFrame","rearMon","rearRT","rearScreen","yokeMesh","yokePivot","cockDeckY","cockE0","cockOpening"], sv={};
  for(const k of K) sv[k]=this[k]; const ck=typeof Cockpit!=="undefined"? Object.assign({},Cockpit) : null;
  try{ return this.buildCarModelImpl(); } finally{ for(const k of K) this[k]=sv[k]; if(ck) for(const k in ck) if(typeof ck[k]!=="function") Cockpit[k]=ck[k]; } },
-buildCarModelImpl(){
+buildCarModelImpl(probe=null){
 const g=new THREE.Group();
 const body=new THREE.Group();
 const panelMat=new THREE.MeshPhongMaterial({color:0x0d1b2e,shininess:140,specular:0x5588cc});
@@ -184,8 +190,8 @@ if(P.shape==="wadai"){
 const SB=VEH.active?VEH.spec.body:(typeof YATA_PUBLIC_BODY!=="undefined"?YATA_PUBLIC_BODY:null);   // 実車の値が無い端末は公開用の形 (2 cm 単位に丸めた値)
 const Y=buildYATA(SB,false,GFX.key()==="high"); this.cockOpening=Y.opening; g.userData.yMesh=Y.mesh? Y : null; g.userData.hatches=Y.group.userData.hatches||null;   // メンテナンスハッチ
 body.add(Y.group); g.userData.shell=Y.group;   // 外板 (衝突のへこみ・割れを付ける所)
-if(Y.canopy) canopyWindow(Y.canopy,Y.marked);
-if(Y.marked&&Y.canopy) yataDeckReflection(Y.tilt.children[0],Y.canopy);
+if(Y.canopy) canopyWindow(Y.canopy,Y.marked,probe);
+if(Y.marked&&Y.canopy) yataDeckReflection(Y.tilt.children[0],Y.canopy,probe);
 g.userData.canopy=Y.canopy; g.userData.upperTilt=Y.tilt;
 // 車輪 (諸元にある場合): [x, z(車体中心基準, 前方 -), 半径, 幅]
 if(SB&&SB.wheels){ g.userData.wheels=[];
@@ -714,6 +720,7 @@ return g;
 },
 /* 画質を「低」に下げたとき: 物理ベースの材質 (クリア塗装・透過) を軽い材質に置き換え、路面の凹凸マップを外す */
 lighten(){
+ if(this.streetProbe){ this.streetProbe.dispose(); this.streetProbe=null; }
  if(!this.scene) return; const map=new Map();
  const lite=(m)=>{ if(!m) return m; if(map.has(m)) return map.get(m); let n=m;
   if(m.isMeshPhysicalMaterial){ n=new THREE.MeshStandardMaterial({color:m.color,map:m.map,roughness:Math.max(0.35,m.roughness),metalness:Math.min(0.5,m.metalness),side:m.side,
@@ -1359,6 +1366,7 @@ this.hemiLight.intensity=clamp(0.14+0.66*dayK+0.12*t1,0.12,0.8)*(1-0.4*WX);
 this.hemiLight.color.copy(top).lerp(hor,0.35).lerp(_WHITE,0.45);
 // 車体などに映る空 (時刻・天気・土地の色に合わせて作り直す。画質「低」は作らない)
 EnvLight.update(this.renderer,this.scene,top,hor,new THREE.Color(biomeAt(es.km).soil),this.sun.position.clone().sub(this.car.position).normalize(),clamp(Math.sin(alt)*1.3,0,1)*(1-0.8*WX),this.sunLight.color);
+if(this.streetProbe) this.streetProbe.update(this);
 this.updateEnvironment(es,pHere,alt,hor);
 if(typeof Rain!=="undefined") Rain.update(this,es,dtR);
 if(typeof Crash!=="undefined") Crash.update(this,dtR);   // 衝突の見た目 (倒れる標識・破片・土煙・火花)   // 雨 (雨筋・しぶき・濡れた路面・視界・音・雷)

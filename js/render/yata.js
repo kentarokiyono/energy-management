@@ -573,7 +573,7 @@ return Yp;
 /* 太陽電池に映るキャノピー。空の環境マップに自車は入らないため、クリア層の
    反射方向とキャノピーの外形を近似した楕円体を、同じ上部カウルの座標系で交差させる。
    車体の傾きや視点に追従し、鏡用のシーン描画とテクスチャの追加は不要。 */
-function yataDeckReflection(upper,canopy){
+function yataDeckReflection(upper,canopy,probe=null){
  const bb=canopy.geometry.boundingBox, paint=canopy.userData.extMat[1].map;
  const span=bb.getSize(new THREE.Vector3()), base=bb.getCenter(new THREE.Vector3());
  if(!paint||Math.min(span.x,span.y,span.z)<.001) return;
@@ -581,7 +581,7 @@ function yataDeckReflection(upper,canopy){
  for(const m of upper.children){
   const mat=m.material;
   if(!mat||!mat.clearcoatNormalMap) continue;
-  mat.customProgramCacheKey=()=>"yataDeckReflection";
+  mat.customProgramCacheKey=()=>probe&&probe.map.value?"yataDeckReflection":"yataDeckReflectionSky";
   mat.onBeforeCompile=sh=>{
    Object.assign(sh.uniforms,{cabBase:{value:base},cabSpan:{value:span},cabPaint:{value:paint}});
    // 環境マップで平均化される薄雲だけを復元。別カメラ・追加の描画は不要。
@@ -593,6 +593,7 @@ function yataDeckReflection(upper,canopy){
    }
    sh.vertexShader="varying vec3 deckPos;\n"+sh.vertexShader.replace("#include <begin_vertex>",
     "#include <begin_vertex>\ndeckPos=transformed;");
+   const local=probe&&probe.map.value?probe.shader(sh,"bounce"):"";
    sh.fragmentShader=`varying vec3 deckPos;
     uniform mat4 modelViewMatrix;
     uniform vec3 cabBase, cabSpan;
@@ -611,6 +612,7 @@ function yataDeckReflection(upper,canopy){
      float cloud=atmCirrus(skyRay,ct,threads)*thin;
      vec3 skyTint=reflectedLight.indirectSpecular;
      reflectedLight.indirectSpecular+=cloud*skyTint.b*vec3(.96,.90,.78);`:""}
+     ${local}
      // モジュール境界の樹脂は鏡面が鈍る。縮小されたら平均に戻す。
      vec2 seam=abs(fract(vUv*2.+.5)-.5);
      vec2 px=max(fwidth(vUv)*2.,vec2(.001));

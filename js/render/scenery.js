@@ -232,6 +232,7 @@ buildChunk(view,s0,s1){
  const W=view.ROAD_W, SH=view.SHOULDER;
  // ---- 分岐道路を先に作る (周囲の地形をその高さに合わせるため) ----
  const bs=s0>view.s+1000? new StreamBatch() : new BatchSet();
+ if(view.streetProbe) bs.reflectors=grp.userData.reflectors=[];
  const signs=[];
  const ctx={view,grp,bs,signs,s0,s1,kmA,kmB,street,branches:[]};
  if(P.mode==="race"&&urban&&typeof Collide!=="undefined"&&GFX.key()==="high") ctx.parked=[];
@@ -716,6 +717,7 @@ dataKm(view,s){
 treeOverlay(view,chunk){
  const grp=chunk.mesh, u=grp.userData; if(!u.treeMiss) return; u.treeMiss=false;
  const bs=new BatchSet(), ctx={view,grp,bs,signs:[],s0:chunk.startS,s1:chunk.endS,kmA:u.kmA,kmB:u.kmB,branches:[]};
+ if(view.streetProbe){ bs.reflectors=u.reflectors||(u.reflectors=[]); view.streetProbe.road=null; }
  this.buildOcc(ctx); this._ctxOcc=ctx.occ; this.buildSurf(ctx); this.guardPR(); this._guard=ctx; this._bOcc=u.bOcc||null;
  if(typeof Collide!=="undefined") Collide.owner=grp;
  srand(Math.floor(u.kmA*1000)+Math.floor(chunk.startS)*7+29);
