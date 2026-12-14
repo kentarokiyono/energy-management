@@ -519,9 +519,10 @@ const pad=new THREE.Mesh(new THREE.BoxGeometry(14,0.06,20),new THREE.MeshLambert
 pad.position.y=0.01; g.add(pad);
 const tent=new THREE.Mesh(new THREE.ConeGeometry(3,2.4,4),new THREE.MeshLambertMaterial({color:0x1d4ed8}));
 tent.position.set(4.5,1.2,-5); tent.rotation.y=Math.PI/4; g.add(tent);
-const flag=new THREE.Mesh(new THREE.BoxGeometry(0.08,3,0.08),new THREE.MeshBasicMaterial({color:0xffffff}));
+// 旗・幕・看板は光らない (照明の当たる材質)。以前は夜も明るく光って見えていた
+const flag=new THREE.Mesh(new THREE.BoxGeometry(0.08,3,0.08),new THREE.MeshLambertMaterial({color:0xffffff}));
 flag.position.set(-3,1.5,8); g.add(flag);
-const banner=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.5,0.05),new THREE.MeshBasicMaterial({color:0xf97316}));
+const banner=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.5,0.05),new THREE.MeshLambertMaterial({color:0xf97316}));
 banner.position.set(-3,2.6,8); g.add(banner);
 g.visible=false;
 this.pitGroup=g; this.scene.add(g);
@@ -532,14 +533,14 @@ const pad=new THREE.Mesh(new THREE.BoxGeometry(16,0.05,44),new THREE.MeshLambert
 pad.position.y=0.01; g.add(pad);
 const post=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,4,8),new THREE.MeshLambertMaterial({color:0x444}));
 post.position.set(-6,2,-20); g.add(post);
-const board=new THREE.Mesh(new THREE.BoxGeometry(5,1.6,0.15),new THREE.MeshBasicMaterial({color:0xf97316}));
+const board=new THREE.Mesh(new THREE.BoxGeometry(5,1.6,0.15),new THREE.MeshLambertMaterial({color:0xf97316}));
 board.position.set(-6,4.2,-20); g.add(board);
-const board2=new THREE.Mesh(new THREE.BoxGeometry(4.4,1.0,0.16),new THREE.MeshBasicMaterial({color:0xffffff}));
+const board2=new THREE.Mesh(new THREE.BoxGeometry(4.4,1.0,0.16),new THREE.MeshLambertMaterial({color:0xffffff}));
 board2.position.set(-6,4.2,-19.9); g.add(board2);
 const tent=new THREE.Mesh(new THREE.ConeGeometry(3,2.4,4),new THREE.MeshLambertMaterial({color:0x1d4ed8}));
 tent.position.set(-5,1.2,5); tent.rotation.y=Math.PI/4; g.add(tent);
 for(let i=0;i<6;i++){
-const cone=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.6,8),new THREE.MeshBasicMaterial({color:0xff5500}));
+const cone=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.6,8),new THREE.MeshLambertMaterial({color:0xff5500}));
 cone.position.set(7.4,0.3,-20+i*8); g.add(cone);
 }
 g.visible=false;
