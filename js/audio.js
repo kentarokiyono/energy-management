@@ -74,18 +74,25 @@ const Snd={
   for(const [rt,T] of this.trucks){ this.set(T.g.gain,0,0.1); setTimeout(()=>{ try{ T.o.stop(); T.o2.stop(); }catch(e){} },600); } this.trucks.clear();
  },
  /* 毎フレーム: v [m/s], 電流の割合 (0〜1), 炎上中か */
+ /* ドップラー: カメラと車の距離の変わる速さ (遠ざかる +) から音の高さの倍率。カメラが車と一緒に動く視点ではほぼ 1。カットで飛んだら 0 から */
+ doppler(now){ const V=typeof View!=="undefined"? View : null; if(!V||!V.camera||!V.car||V.cam===2){ this._dd=null; this._vr=0; return 1; }
+  const d=V.camera.position.distanceTo(V.car.position), dt=now-(this._dT||0); this._dT=now;
+  let vr=0; if(this._dd!=null&&dt>0.004&&dt<0.25&&Math.abs(d-this._dd)<Math.max(6,dt*120)) vr=(d-this._dd)/dt;
+  this._dd=d; if(!Number.isFinite(vr)) vr=0; this._vr=(this._vr||0)+(vr-(this._vr||0))*clamp(dt*12,0,1);
+  return clamp(343/(343+this._vr),0.75,1.3); },
  update(vMs,ampFrac,fire){
   if(!this.started) return;
   if(this.muted){ this.muted=false; this.set(this.master.gain,0.55,0.15); }
   const es=typeof Engine!=="undefined"&&Engine.st, v=Math.max(0,vMs||0), now=this.ctx.currentTime;
   const regenW= es&&es.lastRegenW>0? es.lastRegenW : 0;
   // ---- モーター ----
-  const load=clamp(Math.abs(ampFrac||0),0,1), rg=clamp(regenW/700,0,1), f=30+v*13;    // 回転の音の高さ (前の版と同じ)
+  const D=this.doppler(now);   // 外から撮るカメラ: 近づくと高く、離れると低く
+  const load=clamp(Math.abs(ampFrac||0),0,1), rg=clamp(regenW/700,0,1), f=(30+v*13)*D;    // 回転の音の高さ (前の版と同じ)
   for(const m of this.motorOsc) this.set(m.o.frequency,f*m.mult,0.05);
   this.set(this.motorBus.gain,clamp(0.02+load*0.16+rg*0.08,0,0.22)*clamp(v/4+0.2,0.2,1)*(this.inCab?0.35:1),0.08);   // 車内: 回転の音は殻・タイヤの音に埋もれる (動画では目立たない)
   // インバーター: キャリアの上下に「回転の高さ × 2」ずつ離れた音。加速で強く、速度が上がると (約 50 km/h まで) 消える
   const fe=f*0.5;
-  for(const k of this.carrier) this.set(k.o.frequency,Math.max(20,this.FC+k.k*fe),0.04);
+  for(const k of this.carrier) this.set(k.o.frequency,Math.max(20,(this.FC+k.k*fe/D)*D),0.04);
   this.set(this.invBus.gain,(0.08*load+0.035*rg)*clamp(1-v/14,0,1)*clamp(v/0.6,0,1),0.06);
   // ---- 路面 ----
   let rough=0.55, gravel=false;
@@ -99,10 +106,10 @@ const Snd={
   if(inTest){ rough=0.6; gravel=!!Test.offTrack; }
   if(gravel) rough=1.4;
   const sp=clamp(v/30,0,1.4);
-  this.set(this.tyre.f.frequency,120+v*9+(gravel?300:0),0.2);
+  this.set(this.tyre.f.frequency,(120+v*9+(gravel?300:0))*D,0.2);
   this.set(this.tyre.g.gain,0.10*Math.pow(sp,0.9),0.12);
   this.set(this.grain.g.gain,0.05*rough*Math.pow(sp,1.2)*(gravel?2:1),0.1);
-  this.set(this.grain.f.frequency,gravel?3200:1900+v*20,0.2);
+  this.set(this.grain.f.frequency,(gravel?3200:1900+v*20)*D,0.2);
   // ---- 風 (対気速度) ----
   const head= es&&Number.isFinite(es.lastHead)? es.lastHead : 0, gust= es&&Number.isFinite(es.wGust)? es.wGust : 0;
   const air=Math.max(0,v+head*0.8), a=clamp(air/30,0,1.6), wob=1+0.25*gust;

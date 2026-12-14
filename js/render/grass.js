@@ -113,12 +113,15 @@ const Grass={
   for(let j=0;j<n;j++){
    const sd=rnd()<0.5?-1:1, off=sd*(SH+this.OFF0+Math.pow(rnd(),1.45)*(this.OFF1-this.OFF0)), s=s0+rnd()*this.CELL;
    if(Scenery.salt(km,off)) continue;
-   if(typeof LandCover!=="undefined"&&LandCover.ok()&&rnd()*1.6>LandCover.k(km,sd,off,"grass")) continue;   // 衛星画像の草地の多さ (この側)
+   // 衛星の 10 m マス (WorldCover) があればその分類で: 0 裸地・建物・水 1 木 2 低木 3 草地。無ければ 300 m の草地の多さ
+   const vc= typeof TreeData!=="undefined"? TreeData.cls(Scenery.dataKm(view,s),off) : -1, u0=rnd();
+   if(vc>=0){ if(u0>[0.08,0.45,0.55,1][vc]) continue; }
+   else if(typeof LandCover!=="undefined"&&LandCover.ok()&&u0*1.6>LandCover.k(km,sd,off,"grass")) continue;
    const q=Scenery.at(view,s,off); if(!Number.isFinite(q.y)) continue;
    // まばらにまとまる (広い濃淡)
-   if(vnoise(q.x*0.045+1.3,q.z*0.045-2.1)<0.18+0.3*(1-bio.cov)) continue;
+   if(vc!==3&&vnoise(q.x*0.045+1.3,q.z*0.045-2.1)<0.18+0.3*(1-bio.cov)) continue;
    const r=rnd()*tot; let kind= r<sp? 0 : r<sp+gr? 1 : 2;
-   const big=0.75+rnd()*0.6;
+   const big=(0.75+rnd()*0.6)*(vc===3?1.25:1);
    let sx,sy;
    if(kind===0){ sx=(0.6+rnd()*0.5)*big; sy=(0.5+rnd()*0.25)*big; c.setHex(rnd()<0.6?0x8c8a48:0x7c8550); }        // スピニフェックス: 低く丸い、くすんだ黄緑
    else if(kind===1){ sx=(0.35+rnd()*0.2)*big; sy=(0.9+rnd()*0.8)*big; c.setHex(rnd()<0.7?0xb39758:0x9c8754); }      // 枯れ草: 細く高い、麦わら色

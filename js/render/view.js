@@ -204,7 +204,8 @@ const deckY=SB&&SB.profiles? .68 : .62;
 this.cockE0=E0; this.cockDeckY=deckY;   // 乗降手順 (crew.js) の配置基準
 Cockpit.build(this,cock,E0,deckY,carbon);   // 内装は js/render/cockpit.js
 if(typeof ChassisMesh!=="undefined"){ g.userData.chassis=ChassisMesh.build(this,body,SB,E0,carbon);
- if(g.userData.yMesh&&YataMesh.section()){ const n=ChassisMesh.fit(g.userData.chassis,YataMesh.section()); if(n) console.info(`[chassis] 実車の外形に合わせて ${n} 個の部品を胴体の内側へ寄せた`); } }   // 車内の構造 (前の足回り・上面の板・後部の板・バッテリー・ロールバー)
+ if(g.userData.yMesh&&YataMesh.section()){ const n=ChassisMesh.fit(g.userData.chassis,YataMesh.section()); if(n) console.info(`[chassis] 実車の外形に合わせて ${n} 個の部品を胴体の内側へ寄せた`); }
+ if(g.userData.chassis){ const sec=g.userData.yMesh&&YataMesh.section(); ChassisMesh.fitRollbar(g.userData.chassis,g.userData.canopy,sec? sec.top : g.userData.chassis.top); } }   // 車内の構造 (前の足回り・上面の板・後部の板・バッテリー・ロールバー)
 body.add(cock);
 } else if(P.shape==="catamaran"){
 for(const sx of [-0.72,0.72]){
@@ -955,6 +956,7 @@ maxCurv(s,w){
 buildRoadChunk(s0,s1){ return Scenery.buildChunk(this,s0,s1); },
 /* 現在kmで道路と景観を作り直す (スタート/ワープ/デバッグ用) */
 resetRoad(){
+ if(typeof Relief!=="undefined") Relief.begin();
  if(this.road) for(const c of this.road.chunks){ this.scene.remove(c.mesh); c.mesh.traverse(ch=>{ if(ch.geometry) ch.geometry.dispose(); }); }
  if(typeof Collide!=="undefined") Collide.clear();
  const es=Engine.st, km=es?es.km:0;
@@ -1423,6 +1425,7 @@ Cockpit.renderRear(this);
 if(this._camCls!==this.cam){ this._camCls=this.cam; document.body.classList.toggle("cam-drv",this.cam===2); }   // 運転席視点: ハンドルの液晶を隠さないよう、指示の欄を上へ
 Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/36,0,1);
 Post.dof= this.cam===4&&this.rp&&this.rp.kind!=="wheel"? {focus:this.camera.position.distanceTo(this.car.position),k:this.rp.kind==="side"||this.rp.kind==="low"||this.rp.kind==="crane"? 0.4 : 1} : null;   /* 道ばたの望遠カメラは弱めに */   // リプレイ: 車にピント (車載カメラは掛けない)   // 速度のぶれ (最高画質。リプレイの固定カメラ・後ろ向きでは掛けない)
+if(/[?&]noshadow\b/.test(location.search)){ if(this.sunLight) this.sunLight.castShadow=false; if(this.farSun) this.farSun.castShadow=false; }   // 切り分け用: 影なし
 if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=/[?&]nodof\b/.test(location.search)? null : Demo.dofV;   // ?nodof: 切り分け用   // デモ映像: カットごとのピント (ピント送り)
 if(typeof VR!=="undefined"&&VR.on()){
  if(SceneBudget.frames||SceneBudget.gl) SceneBudget.clear();

@@ -29,6 +29,7 @@ const GFX={
  down:0,   // 自動のとき、描画が重くて下げた段数 (0〜2)
  ultra(){ return P.gfx==="ultra"; },
  /* 画質の段 (最高は「高」と同じ扱いで、追加の効果は ultra() で見る) */
+ pbr(){ return this.key()!=="low"&&!/[?&]nopbr\b/.test(location.search); },   // 写真の質感・PBR の材質 (?nopbr: 切り分け用)
  key(){ const m=P.gfx||"auto"; let k= m==="auto"? (this.mobile()?"mid":"high") : m==="ultra"? "high" : m;   
   if(m==="auto"&&this.down){ const L=["high","mid","low"]; k=L[Math.min(2,L.indexOf(k)+this.down)]; } return k; },
  cur(){ return this.ultra()? this.PRESET.ultra : this.PRESET[this.key()]||this.PRESET.high; },
@@ -42,14 +43,14 @@ const GFX={
  解像度を下げる前に、空と雲 (js/render/atmos.js) の細かさ・しぶきの粒の数を 1 段ずつ下げる (見た目の変化が小さい順) */
 const Perf={acc:0,fr:0,lv:0,good:0,bad:0,mAcc:0,mFr:0,fps:0,
   mob(){ return GFX.mobile(); },
-  steps(){ const d=Math.min(devicePixelRatio||1,GFX.cur().pr,typeof Demo!=="undefined"&&Demo.on?(this.mob()?1.25:Demo.MAX_PR):9);    return [d,1.5,1.25,1.0].filter((x,i,a)=>x<=d&&a.indexOf(x)===i); },
+  steps(){ const q=/[?&]pr=([\d.]+)/.exec(location.search), d=Math.min(devicePixelRatio||1,GFX.cur().pr,typeof Demo!=="undefined"&&Demo.on?(this.mob()?1.25:Demo.MAX_PR):9,q?Math.max(0.5,+q[1]):9); /* ?pr=1: 切り分け用に解像度の上限 */    return [d,1.5,1.25,1.0].filter((x,i,a)=>x<=d&&a.indexOf(x)===i); },
   apply(){ const r=View.renderer; if(!r) return; const st=this.steps(), pr=st[Math.min(this.lv,st.length-1)];
-    if(Math.abs(r.getPixelRatio()-pr)>0.01){ r.setPixelRatio(pr); r.setSize(innerWidth,innerHeight); }
+    DynRes.base=pr;   // 解像度は次に描く直前に変える (描いた後に変えると画面が 1 コマ消える)
     r.shadowMap.enabled= GFX.cur().shadow>0&&this.lv<2; },
   reset(){ this.acc=0; this.fr=0; this.lv=0; this.good=0; this.bad=0; GFX.down=0; if(typeof Atmos!=="undefined") Atmos.cut=0; this.apply(); },
   /* fps の表示 (OPTIONS の「fps を表示」) */
   meter(){ const now=performance.now(); if(!this.mT) this.mT=now; this.mFr++; const el0=(now-this.mT)/1000; if(el0<0.5) return; this.fps=this.mFr/el0; this.mT=now; this.mFr=0;
-    const el=document.getElementById("fps-meter"); if(!el) return; el.style.display=P.showFps?"block":"none"; if(!P.showFps) return;
+    const el=document.getElementById("fps-meter"); if(!el) return; const sf=P.showFps||/[?&]fps\b/.test(location.search); el.style.display=sf?"block":"none"; if(!sf) return;
     const r=View.renderer; el.textContent=`${this.fps.toFixed(this.fps<10?1:0)} fps ・ 画質 ${GFX.ultra()?"最高":({high:"高",mid:"標準",low:"低"})[GFX.key()]}${GFX.down?" (自動で下げた)":""}${typeof Atmos!=="undefined"&&Atmos.cut?` ・ 空と雲を${Atmos.cut}段軽く`:""} ・ 解像度 ${r?r.getPixelRatio().toFixed(2):"-"}${r&&r.shadowMap.enabled?"":" ・ 影なし"}`; },
   tick(dt){ this.meter(); if(!GFX.auto()) return; this.acc+=dt; this.fr++;
     if(this.acc<3) return; const fps=this.fr/this.acc; this.acc=0; this.fr=0;
@@ -63,3 +64,31 @@ const Perf={acc:0,fr:0,lv:0,good:0,bad:0,mAcc:0,mFr:0,fps:0,
     else if(fps>55&&this.lv>0){ if(++this.good>=2){ this.lv--; this.good=0; this.apply(); } }
     else if(fps>55&&A&&A.cut>0){ if(++this.good>=3){ A.setCut(A.cut-1); this.good=0; } }   // 解像度が戻った後で、雲などを戻す
     else this.good=0; }};
+
+/* ============ 解像度の自動調整 (GPU の時間を測って) ============
+ 車に寄ったカットなど、画面いっぱいに重い材質が映ると GPU が 1 コマ 20〜30 ms かかる (内蔵 GPU)。
+ GPU が詰まると一部の計算が抜けて画面が一瞬暗くなる GPU もある (Intel + Direct3D11 で確認)。
+ GPU の実時間 (EXT_disjoint_timer_query) を毎コマ測り、重ければ描く解像度を下げ (最低 0.6 倍)、軽くなれば戻す。
+ 画面の大きさは変わらない (少し粗い絵を引き伸ばす)。測れないブラウザでは何もしない。?nodynres で止める */
+const DynRes={
+ base:1, s:1, MIN:0.6, TGT:13, HI:16, LO:9, samp:[], qs:[], tq:null, gl:null, last:0, med:0, tCheck:0, q:null,
+ off(){ return P.dynRes===false||/[?&]nodynres\b/.test(location.search); },
+ /* 描く直前: 解像度をそろえ、GPU の時間を測り始める */
+ pre(r){ const eff=Math.round(this.base*(this.off()?1:this.s)*100)/100;
+  if(Math.abs(r.getPixelRatio()-eff)>0.005) r.setPixelRatio(eff);
+  if(this.gl!==r.getContext()){ this.gl=r.getContext(); this.tq=r.capabilities.isWebGL2? this.gl.getExtension("EXT_disjoint_timer_query_webgl2") : null; this.qs=[]; }
+  if(this.tq&&!this.q){ try{ this.q=this.gl.createQuery(); this.gl.beginQuery(this.tq.TIME_ELAPSED_EXT,this.q); }catch(e){ this.q=null; } } },
+ /* 描いた後: 測り終え、結果の出たものを集めて解像度を決める */
+ post(){ const gl=this.gl, tq=this.tq; if(!tq) return;
+  if(this.q){ try{ gl.endQuery(tq.TIME_ELAPSED_EXT); this.qs.push(this.q); }catch(e){} this.q=null; }
+  const dis=gl.getParameter(tq.GPU_DISJOINT_EXT);
+  while(this.qs.length&&gl.getQueryParameter(this.qs[0],gl.QUERY_RESULT_AVAILABLE)){ const q=this.qs.shift(), ns=gl.getQueryParameter(q,gl.QUERY_RESULT); gl.deleteQuery(q);
+   if(!dis){ this.last=ns/1e6; this.samp.push(this.last); if(this.samp.length>30) this.samp.shift(); } }
+  if(this.qs.length>20) for(const q of this.qs.splice(0,this.qs.length-20)) gl.deleteQuery(q);
+  const now=performance.now(); if(now<this.tCheck||this.samp.length<8||this.off()) return; this.tCheck=now+600;
+  const a=this.samp.slice().sort((x,y)=>x-y), med=this.med=a[a.length>>1]; let s=this.s;
+  if(med>this.HI) s=Math.max(this.MIN,Math.floor(s*Math.sqrt(this.TGT/med)*20)/20);   // 画素の数 ∝ 時間 として一度に下げる
+  else if(med<this.LO&&s<1) s=Math.min(1,Math.round((s+0.05)*20)/20);   // 戻すのはゆっくり
+  if(s!==this.s){ this.s=s; this.samp=[]; this.tCheck=now+800; } },
+ reset(){ this.s=1; this.samp=[]; },
+};
