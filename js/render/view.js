@@ -1484,7 +1484,7 @@ updateLandmarks(es){
 const range=1000;
 const visNow=Route.vis(es.km);
 for(const lm of LANDMARKS){
-if((lm.t==="bridge"||lm.t==="rail")&&P.mode==="race"&&OsmRoute.gsepNear(lm.km,0.15)) continue;   // 町の外の立体交差はチャンク側 (Scenery.gradeSeps) で描く
+if((lm.t==="bridge"||lm.t==="rail")&&P.mode==="race"&&OsmRoute.gsepNear(lm.km,0.35)) continue;   // 町の外の立体交差はチャンク側 (Scenery.gradeSeps) で描く
 if(lm.t==="hwmarker"||lm.t==="distsign"||lm.t==="warn"||lm.t==="otl"||lm.t==="works"||lm.t==="gravel"||lm.t==="tower"||lm.t==="solarfarm") continue; // チャンク側で生成
 const distVis=Route.vis(lm.km)-visNow;
 const interactive=Route.inZone(lm.km);

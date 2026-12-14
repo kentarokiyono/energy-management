@@ -5,7 +5,7 @@
  道 (km 2998 まで js/data/route-shape.js・その先は tools/real-cache/adelaide-tail/line.json: ゲームの道と同じ形) と
  交わる線を探し、交わる所の km・向き・高さの関係 (上を通る / 下を通る / 同じ高さ) を出す。
  高さ: Overture の level_rules (立体の段) と road_flags の is_bridge / is_tunnel。ルート側は交点の近くで道に平行な線から取る。
- 使い方: python3 tools/fetch_crossings.py [km0 km1]   (既定 2900 3027。キャッシュ: tools/real-cache/overture/)
+ 使い方: python3 tools/fetch_crossings.py [km0 km1]   (既定 2900 3027。範囲の外の既存の行は残す。キャッシュ: tools/real-cache/overture/)
 """
 import json, math, os, re, sys, urllib.request
 import numpy as np
@@ -169,7 +169,11 @@ def main():
     hdr = ('"use strict";\n/* ルートと交わる道路・鉄道 (tools/fetch_crossings.py が作成。Overture Maps Foundation の transportation: '
            '© OpenStreetMap contributors ほか, ODbL)\n 立体交差だけ。[km, 交わる向き rad (道の進む向きから右へ +), 種類 m 高速 t 幹線 p 主要 s 二次 q 三次 l ランプ r 鉄道, '
            '高さ 1 上を通る -1 下を通る 0 同じ高さ, 2 本の間の距離 m, 本数, 名前] */\n')
-    open(os.path.join(ROOT, "js", "data", "route-crossings.js"), "w", encoding="utf-8").write(
+    fp = os.path.join(ROOT, "js", "data", "route-crossings.js")
+    if os.path.exists(fp):   # ほかの区間 (前に作った分) は残す
+        old = json.loads(re.search(r"ROUTE_CROSSINGS=(\[.*\]);", open(fp, encoding="utf-8").read(), re.S).group(1))
+        rows = sorted([r for r in old if not (KM0 <= r[0] <= KM1)] + rows, key=lambda r: r[0])
+    open(fp, "w", encoding="utf-8").write(
         hdr + "const ROUTE_CROSSINGS=" + json.dumps(rows, ensure_ascii=False, separators=(",", ":")) + ";\n")
     print(f"→ js/data/route-crossings.js ({len(rows)} 件)")
 

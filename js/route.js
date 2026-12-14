@@ -168,6 +168,7 @@ CLEAR_RAIL:6.6,
 /* 町の外の立体交差 (js/data/route-crossings.js: Overture の道路・鉄道とルートの交点と段の上下)。上下線・複線など並ぶ線は 1 か所にまとめ、
  lines に中心からの道沿いの距離 d (m, 実寸) を持つ。rel 1 = 上を高架が通る / -1 = ルートが橋で上を渡る。a: 交わる線の向き (道の進む向きから右へ +, ±90° が直交) */
 gseps(){
+ try{ if(P.event) return []; }catch(e){ return []; }   // イベントの演出は変えない
  if(this._gs) return this._gs; const out=[]; this._gs=out;
  if(typeof ROUTE_CROSSINGS==="undefined") return out;
  const norm=a=>{ a=((a%Math.PI)+Math.PI)%Math.PI; return a>Math.PI/2? a-Math.PI : a; };
