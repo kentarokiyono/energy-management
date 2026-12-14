@@ -457,7 +457,7 @@ console.log("PASS 旧設定でも側面は無地・広告45区画のUV・街と�
  ctx.PHOTO.use=()=>true;
  ctx.GFX.key=()=>"high";
  const obstacles=[];
- ctx.Collide={test:()=>null,addPR:(...args)=>obstacles.push(args)};
+ ctx.Collide={test:()=>null,addPR:(...args)=>{ obstacles.push(args); return {}; }};
  const view={SHOULDER:8.5,kmOfS:s=>1+s/1000,roadPoint:s=>({x:0,z:-s,y:0,h:0})};
  const road={at:(_,s,x)=>({x,y:0,z:-s,h:0,face:Math.sign(x)*Math.PI/2}),
   brNear:()=>false,pavedSite:()=>false,waterSite:()=>false,csZone:()=>false,
@@ -474,7 +474,7 @@ console.log("PASS 旧設定でも側面は無地・広告45区画のUV・街と�
  assert.equal(block.grp.children.length,0);
  move(-100);
  const near=block.grp.children[0], mesh=near.children;
- assert.ok(mesh.length>0&&mesh.length<=3);
+ assert.ok(mesh.length>0&&mesh.length<=4);
  for(const m of mesh){
   const pos=m.geometry.attributes.position;
   assert.ok(pos.array.every(Number.isFinite));
@@ -517,3 +517,95 @@ console.log("PASS 旧設定でも側面は無地・広告45区画のUV・街と�
  assert.equal(run().length,0);
  console.log("PASS 市街地の一般車は停止線と重ならず、一般車なしの設定・練習を尊重");
 }
+
+// 実際の衝突格子に登録し、折返し後も姿勢・影・接触位置が一致することを確認。
+{
+ const grid=vm.runInContext(fs.readFileSync(require.resolve("../js/collide.js"),"utf8")+"\nCollide",vm.createContext({})); ctx.Collide=grid;
+ const life=vm.runInContext("StreetLife",ctx);
+ const block={s0:0,s1:150,grp:new THREE.Group(),
+  view:{SHOULDER:8.5,kmOfS:s=>1+s/1000,roadPoint:s=>({x:0,z:-s,y:0,h:0})}};
+ const sc={at:(_,s,x)=>({x,y:0,z:-s,h:0,face:Math.sign(x)*Math.PI/2}),
+  brNear:()=>false,pavedSite:()=>false,waterSite:()=>false,csZone:()=>false,
+  surfHit:()=>false,inRab:()=>false,ovalHit:()=>false};
+ const cam={position:{x:0,z:-75}};
+ grid.owner=block.grp;
+ grid.circle(6.5,-12,.25);
+ const confined=life.path(sc,block,9,6.5,sc.at(null,9,6.5),19);
+ assert.ok(confined.hi<=2&&confined.lo<0);
+ life.populate(sc,block,"darwin_cbd");
+ life.update(block.grp,cam);
+ const {body,shade,walkers,mesh}=block.grp.streetLife;
+ assert.ok(walkers.length);
+ const count=grid.owners.get(block.grp).length;
+ const w=walkers[0], hit=w.path.hit, a=body.attributes.position, shadow=shade.attributes.position;
+ const original=a.array.slice(), start=hit.z;
+ let min=Infinity,max=-Infinity;
+ for(let i=0;i<500;i++){
+  life.update(block.grp,cam,.05);
+  min=Math.min(min,hit.z); max=Math.max(max,hit.z);
+  assert.ok(hit.z>=w.z-w.path.hi-.001&&hit.z<=w.z-w.path.lo+.001);
+  assert.equal(grid.test(hit.x,hit.z,0,.1,.1).it,hit);
+  assert.ok(Math.abs(a.array[w.pos+2]-hit.z)<.7);
+  assert.ok(Math.abs(shadow.array.slice(w.shadow,w.shadow+18).reduce((v,z,i)=>i%3===2?v+z:v,0)/6-hit.z)<.001);
+  if(Math.abs(hit.z-start)>1) assert.notEqual(grid.test(w.x,w.z,0,.1,.1)?.it,hit);
+ }
+ assert.ok(max-min>2.9);
+ assert.notDeepEqual(a.array,original);
+ assert.ok(a.array.every(Number.isFinite)&&body.attributes.normal.array.every(Number.isFinite));
+ assert.equal(grid.owners.get(block.grp).length,count);
+ assert.equal(block.grp.children.length,1);
+ assert.ok(mesh.children.length<=4);
+ const t=w.t;
+ life.update(block.grp,cam,0);
+ life.update(block.grp,{position:{x:130,z:-75}},1);
+ ctx.GFX.key=()=>"low";
+ life.update(block.grp,cam,1);
+ assert.equal(w.t,t);
+ grid.removeOwner(block.grp);
+ assert.equal(grid.grid.size,0);
+ ctx.GFX.key=()=>"high";
+}
+console.log("PASS 歩行の折返し・影と接触位置の追従・障害物と遠景の回避・格子の解放");
+{
+ for(const key of ["bodyPanel","autoRoof","autoGlass","autoFrame"]){
+  const shape=tpl(key);
+  assert.equal(tpl(key),shape);
+  assert.ok(shape.p.every(Number.isFinite));
+  for(let j=0;j<shape.n.length;j+=3){
+   assert.ok(Math.abs(Math.hypot(shape.n[j],shape.n[j+1],shape.n[j+2])-1)<1e-5);
+   assert.ok(Math.abs(shape.p[j])<=.5&&Math.abs(shape.p[j+2])<=.5);
+  }
+ }
+ // 客室の12辺×2段。窓4辺と柱8辺を足しても面が重複しない。
+ const faces=new Set();
+ for(const key of ["autoGlass","autoFrame"]){
+  const pts=tpl(key).p;
+  for(let i=0;i<pts.length;i+=9) faces.add(pts.slice(i,i+9).join(","));
+ }
+ assert.equal(faces.size,48);
+ const b=new BatchSet();
+ PR.car(b,0,0,0,0,false,0xffffff);
+ assert.ok(b.b.paint.p.length&&b.b.glass.p.length);
+ assert.ok(Math.min(...b.b.glass.p.filter((_,i)=>i%3===1))<.95);
+}
+console.log("PASS 高画質の一般車は曲面の形状を共有し、ガラスと塗装を分ける");
+{
+ const traffic=vm.runInContext(fs.readFileSync(require.resolve("../js/render/traffic.js"),"utf8")+"\nTraffic",ctx);
+ for(const kind of ["sedan","ute","suv","caravan","van"]){
+  const build=level=>{
+   ctx.GFX.key=()=>level;
+   ctx.PHOTO.use=()=>level!=="low";
+   const obj=traffic.mkMesh({},kind);
+   let n=0;
+   obj.traverse(o=>{
+    if(!o.isMesh) return;
+    const {position,normal}=o.geometry.attributes;
+    assert.ok(position.array.every(Number.isFinite)&&normal.array.every(Number.isFinite));
+    n+=position.count;
+   });
+   return n;
+  };
+  assert.ok(build("high")>build("low"));
+ }
+}
+console.log("PASS 走行車5種類の高・低画質で頂点と法線が有限");

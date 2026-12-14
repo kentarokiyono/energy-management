@@ -648,6 +648,50 @@ function roadDetail(kind){
  normal.magFilter=THREE.LinearFilter; normal.anisotropy=8; normal.needsUpdate=true;
  return TEX[key]={normal,rough:null};  // 粗さは法線の A 成分。別の roughnessMap は使わない。
 }
+// 2×2 区画に異なる補修跡を焼き込む。R=亀裂、G=継ぎ当て、B=目地のシール材。
+// 画質「標準」以上で市街地・郊外に1枚を共有。配置・天候の乱数は進めない。
+function repairMask(){
+ if(TEX.repairs) return TEX.repairs;
+ const [cv,c]=_cv(512,512);
+ let seed=723;
+ const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ c.fillStyle="#000"; c.fillRect(0,0,512,512);
+ c.lineJoin=c.lineCap="round";
+ for(let i=0;i<4;i++){
+  c.save(); c.translate((i%2)*256,(i>>1)*256);
+  c.beginPath(); c.rect(6,6,244,244); c.clip();
+  const crack=(x,y,angle,n,width,branch)=>{
+   let a=angle;
+   c.beginPath(); c.moveTo(x,y);
+   const forks=[];
+   for(let j=0;j<n;j++){
+    a+=.35*(angle-a)+(rnd()-.5)*1.53;
+    x+=Math.sin(a)*(1+5*rnd()); y+=Math.cos(a)*(1+3*rnd());
+    c.lineTo(x,y);
+    if(branch&&rnd()<.135) forks.push([x,y,a+(rnd()<.5?-1:1)*(.7+rnd()),5+Math.floor(rnd()*14)]);
+   }
+   c.strokeStyle="#560034"; c.lineWidth=width*2.6; c.stroke();
+   c.strokeStyle="#ff0000"; c.lineWidth=width; c.stroke();
+   for(const f of forks) crack(...f,width*.57,false);
+  };
+  if(i===1||i===3){
+   // 切り直した舗装。縁は骨材が欠け、シール材が少し外へにじむ。
+   const x=i===1?46:136, y=i===1?59:85, w=i===1?98:65, h=i===1?114:54;
+   c.beginPath();
+   for(const [u,v,dx,dy] of [[x,y,w,0],[x+w,y,0,h],[x+w,y+h,-w,0],[x,y+h,0,-h]]){
+    for(let j=0;j<28;j++) c.lineTo(u+dx*j/28+rnd()*3,v+dy*j/28+rnd()*1.8);
+   }
+   c.closePath(); c.fillStyle="#00ec00"; c.fill();
+   c.strokeStyle="#2e00ca"; c.lineWidth=2.6; c.stroke();
+   crack(x+w,y+h,.56,22,1.1,true);
+  }else{
+   crack(56+94*rnd(),21,i===0 ? .23:-.19,85,1.45,true);
+   if(i===2) for(let j=0;j<4;j++) crack(40+rnd()*48,70+j*24,1.5,28,1.03,true);
+  }
+  c.restore();
+ }
+ return TEX.repairs=_tex(cv,false,4);
+}
 function makeRoadMaterial(kind){
 // 画質「標準」以上は物理ベース (凹凸と粗さで光が散らばる)。「低」は軽い材質
 const pbr=typeof GFX!=="undefined"&&GFX.key()!=="low", D=pbr? roadDetail(kind) : null;
@@ -657,14 +701,16 @@ mat.userData.gfx=pbr?"pbr":"low";
 const RPH=pbr&&PHOTO.use()? 1 : 0;   // 写真の路面 (骨材の粒・小さなひび)
 mat.userData.uniforms={uMirage:{value:0},uSkyCol:{value:new THREE.Color(0.7,0.8,0.9)},uTime:{value:0},uWet:{value:0},uSunDir:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color(0,0,0)},
  uAtm:{value:0},uSkyTop:{value:new THREE.Color(0.4,0.6,0.9)},uSkyHor:{value:new THREE.Color(0.7,0.8,0.9)},uCldCol:{value:new THREE.Color(0.7,0.7,0.72)},uDry:{value:0}};   // uAtm 以下: 物理の空のとき、濡れた路面に空・雲を映す (js/render/atmos.js)
+if(pbr) mat.userData.uniforms.uRepairs={value:repairMask()};
 if(RPH){ const S=PHOTO.set(["asphalt"]); Object.assign(mat.userData.uniforms,{uPhOn:S.on,uPhR:{value:S.t[0]}}); }
 const RURAL=kind==="rural"? 1 : 0, PBR=pbr? 1 : 0;   // 「低」(Lambert) は cameraPosition が来ないので、距離を使う粒と照り返しは入れない
 mat.customProgramCacheKey=()=>"road_"+kind+"_"+PBR+"_"+RPH;
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
  sh.vertexShader="varying vec3 vWPos;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;");
- sh.fragmentShader=(RPH? "#define RPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhR;\n" : "")+"uniform float uMirage;uniform vec3 uSkyCol;uniform float uTime;uniform float uWet;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform float uAtm;uniform vec3 uSkyTop;uniform vec3 uSkyHor;uniform vec3 uCldCol;uniform float uDry;varying vec3 vWPos;\n"+GLSL_NOISE+sh.fragmentShader
+ sh.fragmentShader=(pbr?"uniform sampler2D uRepairs;\n":"")+(RPH? "#define RPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhR;\n" : "")+"uniform float uMirage;uniform vec3 uSkyCol;uniform float uTime;uniform float uWet;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform float uAtm;uniform vec3 uSkyTop;uniform vec3 uSkyHor;uniform vec3 uCldCol;uniform float uDry;varying vec3 vWPos;\n"+GLSL_NOISE+sh.fragmentShader
   .replace("#include <map_fragment>",`#include <map_fragment>
+float roadTar=0.;
 #ifdef USE_MAP
 { // 路面の変化 (繰り返しの模様の上に、場所ごとに違うものを重ねる)。vUv.x = 車線の横の位置、vUv.y * 12 = 道に沿った距離 m
  float vv=vUv.y*12.0, uu=vUv.x;
@@ -679,12 +725,30 @@ mat.onBeforeCompile=(sh)=>{
  // 舗装の打ち替えの区間: 数十〜数百 m ごとに色が少し違う
  float sec=floor(vv/95.0+gVn(vec2(vv*0.003,7.0))*1.6), hs=fract(sin(sec*91.7+3.1)*4375.85);
  diffuseColor.rgb*=0.9+0.2*hs;
+ // 区画ごとに柄と向きを選び、轍のひびと打ち替えを近距離だけ強調する。
+ #ifdef USE_NORMALMAP
+ if(roadDist<70.){
+  vec2 lane=vec2(uu*2.,vv/8.);
+  vec2 cell=mod(floor(lane),991.);
+  float key=gHash(cell+vec2(15.,37.));
+  vec2 st=fract(lane);
+  float edge=min(min(st.x,1.-st.x),min(st.y,1.-st.y));
+  vec2 tile=floor(2.*fract(key*vec2(19.,63.)));
+  vec2 flip=step(vec2(.5),fract(key*vec2(41.,103.)));
+  vec3 mask=texture2D(uRepairs,.5*(tile+mix(st,1.-st,flip))).rgb;
+  float intensity=smoothstep(.05,.105,edge)*(1.-smoothstep(26.,70.,roadDist));
+  mask*=intensity*smoothstep(.34,.69,key)*(1.-smoothstep(.22,.48,diffuseColor.g));
+  diffuseColor.rgb*=1.-dot(mask,vec3(.67,.38,.61));
+  roadTar=mask.b+.55*mask.g;
+ }
+ #else
  // 補修の跡: 片側の車線の中の四角い継ぎ当て (色が濃い)。車線の線にはかからない
  float pc=floor(vv/27.0), ph=fract(sin(pc*12.989+1.7)*43758.5);
  if(ph<0.24){ float pv=fract(vv/27.0), side=step(0.5,fract(ph*17.3)), w=0.08+fract(ph*91.1)*0.16, u0=side*0.5+0.06+fract(ph*37.7)*(0.36-w), l=0.1+fract(ph*53.3)*0.45;
   float inP=step(u0,uu)*step(uu,u0+w)*step(0.25,pv)*step(pv,0.25+l), e=0.004;
   float edge=inP*(1.0-step(u0+e,uu)*step(uu,u0+w-e)*step(0.25+e*3.0,pv)*step(pv,0.25+l-e*3.0));
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.66,0.66,0.68),inP*0.9); diffuseColor.rgb*=1.0-edge*0.35; }
+ #endif
  // タイヤの通り道: ゴムの黒い筋 (道に沿って長く伸びる)
  float wp=max(max(1.0-smoothstep(0.012,0.048,abs(uu-0.14)),1.0-smoothstep(0.012,0.048,abs(uu-0.36))),max(1.0-smoothstep(0.012,0.048,abs(uu-0.64)),1.0-smoothstep(0.012,0.048,abs(uu-0.86))));
  float st=gVn(vec2(uu*70.0,vv*0.12))*0.7+gVn(vec2(uu*150.0,vv*0.5))*0.3;
@@ -759,6 +823,9 @@ mat.onBeforeCompile=(sh)=>{
  roadSample.xy=mix(vec2(.5),roadSample.xy,.54+.46*closeUp);
  // 乾いた轍で光沢が強い帯がどこまでも伸びるのを抑える。雨では元の磨耗の差を残す。
  roughnessFactor=mix(roughnessFactor,${RURAL}==1?0.87:0.79,0.63*(1.0-uWet));
+ // アスファルトより滑らかな補修材。雨による変化はこの上に適用。
+ roughnessFactor=mix(roughnessFactor,.49,roadTar);
+ roadSample.xy=mix(roadSample.xy,vec2(.5),.48*roadTar);
  // 近くの濡れた骨材は反射が鋭くなる。遠景でハイライトが点滅しないよう滑らかに戻す
  roughnessFactor=mix(roughnessFactor,max(0.32,roughnessFactor*0.64),
   uWet*(1.0-smoothstep(20.0,85.0,length(vWPos-cameraPosition))));
