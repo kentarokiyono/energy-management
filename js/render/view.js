@@ -195,12 +195,13 @@ if(Y.marked&&Y.canopy) yataDeckReflection(Y.tilt.children[0],Y.canopy,probe);
 g.userData.canopy=Y.canopy; g.userData.upperTilt=Y.tilt;
 // 車輪 (諸元にある場合): [x, z(車体中心基準, 前方 -), 半径, 幅]
 if(SB&&SB.wheels){ g.userData.wheels=[];
- for(const [x,z,r,w] of SB.wheels){ const wg=new THREE.Group(); wg.position.set(x,r,z); wg.add(this.mkWheel(r,w||0.1,x<0?-1:1));
+ for(const [x,z,r,w] of SB.wheels){ const wg=new THREE.Group(); wg.position.set(x,r,z); const wheel=this.mkWheel(r,w||0.1,x<0?-1:1); wg.add(wheel);
   if(Y.marked) wg.traverse(o=>{ if(o.isMesh) o.receiveShadow=true; });
-  g.add(wg); g.userData.wheels.push({g:wg,r,front:z<0}); }
+  g.add(wg); g.userData.wheels.push({g:wg,r,front:z<0,profile:wheel.userData.profile}); }
  // 実車の外形 (STL のタイヤの位置が分かるとき): 車輪を形のタイヤの位置へ (7 cm 上・前後) 置き、車全体を 7 cm 下げて接地させる
  const WF=Y.wheelFit; this.carDY=0;
- if(WF){ g.userData.wheels.forEach((w,i)=>{ w.dy=WF[i].dy; w.g.position.z=WF[i].z; w.g.position.y=w.r+w.dy; }); this.carDY=-WF[0].dy; } }
+ if(WF){ g.userData.wheels.forEach((w,i)=>{ w.dy=WF[i].dy; w.g.position.z=WF[i].z; w.g.position.y=w.r+w.dy; }); this.carDY=-WF[0].dy; }
+ YataHatches.fit(g); }
 // ---- コックピット内装(ドライバーカメラで体感) ----
 const cock=new THREE.Group();
 // カーボン調 (2x2 綾織) の質感: 濃いグレー〜黒
@@ -334,7 +335,7 @@ for(const [wx,wz,wy] of winkPos){
    const h=rc.intersectObjects(hullMeshes,false)[0];
    if(h){ wk.geometry.dispose(); wk.geometry=new THREE.BoxGeometry(0.008,0.04,0.22); const n=h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
     const out=new THREE.Vector3(sd,0,0).transformDirection(body.matrixWorld); if(n.dot(out)<0) n.negate();   // 面が裏向きでも外を向ける
-    const par=h.object.userData.upper? h.object : body; par.updateMatrixWorld(true); const pw=h.point.clone().addScaledVector(n,0.004); wk.position.copy(par.worldToLocal(pw)); par.add(wk);   // 面の 4 mm 外 (内側に置くと車体とちらつく)
+    const par=h.object.userData.upper||h.object.userData.hatch? h.object : body; par.updateMatrixWorld(true); const pw=h.point.clone().addScaledVector(n,0.004); wk.position.copy(par.worldToLocal(pw)); par.add(wk);   // 面の 4 mm 外 (内側に置くと車体とちらつく)
     // 向き: 厚み = 面の向き、長い辺 = 車の前後 (面に沿わせる)、残り = 上下。斜めにならない
     const fwd=new THREE.Vector3(0,0,1).transformDirection(body.matrixWorld), zt=fwd.clone().addScaledVector(n,-fwd.dot(n)).normalize(), yt=new THREE.Vector3().crossVectors(zt,n).normalize();
     const pq=new THREE.Quaternion(); par.getWorldQuaternion(pq); wk.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(n,yt,zt)).premultiply(pq.invert()); wk.userData.noSnap=true; } }   // アッパーカウルに付くものは一緒に傾く
@@ -396,7 +397,7 @@ mkWheel(r,w,side){
    c.fillStyle="#08090a"; for(const v0 of [0.35,0.39,0.61,0.65]) for(let i=0;i<128;i++){ c.beginPath(); c.ellipse(i*4+(v0>0.5?2:0),v0*128,0.9,1.4,0,0,Math.PI*2); c.fill(); }   // 肩の小さな点
    c.strokeStyle="rgba(0,0,0,0.6)"; c.lineWidth=1; for(const v0 of [0.12,0.2,0.8,0.88]){ c.beginPath(); c.moveTo(0,v0*128); c.lineTo(512,v0*128); c.stroke(); }   // サイドウォールの細い線
    View._tireTex=new THREE.CanvasTexture(cv); View._tireTex.anisotropy=4; }
-  C[key]={tire,rimG,hubG,spG,rb,rIn,rOut};
+  C[key]={tire,rimG,hubG,spG,rb,rIn,rOut,profile:{rc,a,b,n}};
  }
  const K=C[key], M=View._wheelM||(View._wheelM={
   tire:new THREE.MeshStandardMaterial({map:View._tireTex,roughness:0.86,metalness:0}),
@@ -411,6 +412,7 @@ mkWheel(r,w,side){
  const holeG=View._holeG||(View._holeG=new THREE.CylinderGeometry(1,1,1,12));
  const va=new THREE.Mesh(holeG,M.valve); va.scale.set(0.004,0.03,0.004); va.position.set(K.rb-0.03,0.1*w,0); va.rotation.z=Math.PI/2; rot.add(va);
  const cp=new THREE.Mesh(holeG,M.cap); cp.scale.set(0.006,0.012,0.006); cp.position.set(K.rb-0.05,0.1*w,0); cp.rotation.z=Math.PI/2; rot.add(cp);
+ rot.userData.profile=K.profile;
  return rot;
 },
 mkVan(color){ // 随伴車: 4WDワゴン(ブルバー・ルーフラック・回転灯)  前方=-z
@@ -1209,7 +1211,6 @@ if(this.car.userData.wheels) this.car.userData.wheels.forEach((w,i)=>{   // 車�
  w.spin=((w.spin||0)+vv*dtR/w.r)%(Math.PI*2); w.g.rotation.order="YZX";
  const tp=Tire.params(), tw=tp.wh[i]; w.g.rotation.y= w.front? -(tw? Tire.steerOf(tp,tw,this.delta||0,Tire.align()) : (this.delta||0)) : 0; w.g.rotation.x=-w.spin; });   // 前輪の舵角は実際の値 (アッカーマン・トー込み)
  if(typeof ChassisMesh!=="undefined") ChassisMesh.sync(this.car);   // ステアリングラック・タイロッド
-updateHatches(this.car,dtR);
 /* サスペンション (Susp): 車体の上下・前後の傾き・左右の傾きはばねとダンパーの計算から (加減速・旋回・横風)。路面のうねり・荒れで上下に揺れる分を足す。
  車輪は路面に着いたまま (車体の動きの分を打ち消す)。前輪はアームの幾何でキャンバーが変わる */
 { const S=this.susp, hv=0;   // 路面の凸凹による揺れはサスペンションの計算 (Susp) の中
@@ -1223,6 +1224,7 @@ updateHatches(this.car,dtR);
   this.car.position.y+=zb; this.heave=zb; this.pitchS=th; this.suspRoll=ph;
   this.car.rotation.x=slopeA+th;
   if(typeof SuspMesh!=="undefined") SuspMesh.pose(this.car,th,ph,zb,S&&S.zu); }
+YataHatches.update(this.car,dtR);
 this.car.rotation.order="YXZ";
 { const want= es.rolledOver? 1.75*(es.tipDir||1) : (this.tipA>0? this.tipA*(es.tipDir||1) : clamp((es.tipRatio||0)*0.06,0,0.08)*(es.tipDir||1));   // 片輪が浮いている間は計算した傾き   // 横転: 風下へ倒れる (旋回・横風の傾きはサスペンションの計算 suspRoll)
   this.carRoll=lerp(this.carRoll||0,want,clamp(dtR*(es.rolledOver?2.2:6),0,1)); this.car.rotation.z=-(this.carRoll+(this.suspRoll||0)); if(es.rolledOver) this.car.position.y+=Math.sin(Math.abs(this.carRoll))*0.5;
@@ -1560,7 +1562,3 @@ this.roadTrains.splice(i,1); }
 }
 },
 };
-
-/* メンテナンスハッチ: ハンドルを切った分だけ、前輪が胴体の横の板を外へ押し開く (直進では閉じる) */
-function updateHatches(car,dt){ const H=car&&car.userData.hatches; if(!H) return; const st=Math.abs(Input.steer||0), want=clamp((st-0.08)/0.6,0,1)*0.24;
- for(const h of H){ h.a=lerp(h.a||0,want,clamp(dt*12,0,1)); h.g.rotation.z=h.sd*h.a; } }
