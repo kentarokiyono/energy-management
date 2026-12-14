@@ -86,6 +86,21 @@ case "twig": { // 先端は 1 点。底面と面積 0 の三角形を作らな�
  const p=[0,0,1,.866,0,-.5,-.866,0,-.5,0,1,0];
  g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
  g.setIndex([0,1,3,1,2,3,2,0,3]); break; }
+case "limb": g=new THREE.CylinderGeometry(1,.69,1,5,1,true); g.translate(0,.5,0); return TPL[name]=_tpl(g,false);
+case "shirt": // 肩を丸めた胴体。裾・腰・肩・首の4断面を全員で共有する
+ g=new THREE.LatheGeometry([[.84,0],[.76,.37],[1,.86],[.36,1]].map(([r,y])=>new THREE.Vector2(r,y)),6);
+ return TPL[name]=_tpl(g,false);
+case "palmStem": {
+ // 幹の裾と葉柄の基部は太く、古い葉痕で上部ほど明るくする。
+ g=new THREE.LatheGeometry([[1.36,0],[.96,.13],[.72,.86],[1,1],[0,1]].map(([r,y])=>new THREE.Vector2(r,y)),6);
+ const colors=[];
+ for(let i=0;i<g.attributes.position.count;i++){
+  const v=[.58,1,1.32,.84,.84][i%5];
+  colors.push(v,v,v*.92);
+ }
+ g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+ return TPL[name]=_tpl(g,false);
+}
 case "trunk": g=new THREE.CylinderGeometry(0.55,1,1,6,1,true); g.translate(0,0.5,0); break;
 case "blade": g=new THREE.ConeGeometry(1,1,3,1,true); g.translate(0,0.5,0); break;
 case "bodyPanel": { // 面取りした一般車の車体。底面を原点とし、外寸は box と同じ
@@ -140,11 +155,13 @@ case "leafcard": { // 葉の房 (切り抜き): 縦に交差する 2 枚 + 寝�
  TPL[name]=_tpl(g,false); return TPL[name]; }
 case "aoblob": g=new THREE.PlaneGeometry(2,2); g.rotateX(-Math.PI/2); break;
 case "frond": { // 垂れ下がるヤシの葉(先端に向かって細く下がる)
- const pos=[],uv=[]; const N=5;
+ // 葉身の先まで細く曲げる。根元は幹の頂点、外側は重みで弓なりに垂らす。
+ const pos=[],uv=[], N=5;
+ const width=t=>.022+.244*Math.sin(Math.PI*Math.pow(t,.84));
+ const drop=t=>.12*t-.22*t*t-.57*t*t*t;
  for(let i=0;i<N;i++){
   const t0=i/N,t1=(i+1)/N;
-  const w0=0.22*Math.sin(Math.PI*Math.min(1,t0*1.1+0.08)), w1=0.22*Math.sin(Math.PI*Math.min(1,t1*1.1+0.08));
-  const y0=-0.55*t0*t0, y1=-0.55*t1*t1;
+  const w0=width(t0),w1=width(t1),y0=drop(t0),y1=drop(t1);
   pos.push(-w0,y0,t0, w0,y0,t0, w1,y1,t1, -w0,y0,t0, w1,y1,t1, -w1,y1,t1);
   uv.push(0,t0,1,t0,1,t1,0,t0,1,t1,0,t1);
  }

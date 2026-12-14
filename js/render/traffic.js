@@ -20,7 +20,7 @@ const Traffic={
   rt:{L:53, W:2.6, v:[0.95,1.0], a:0.45, b:1.3},   // 上限 100 km/h (cap)
  },
  reset(V){ for(const c of this.cars) this.drop(V,c); this.cars=[]; this.tB=8+Math.random()*10; this.tA=0; this.lastS=null; this.rtMsg=null; },
- drop(V,c){ if(!c.mesh) return; V.scene.remove(c.mesh); c.mesh.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material) o.material.dispose(); }); c.mesh=null; },
+ drop(V,c){ if(!c.mesh) return; V.scene.remove(c.mesh); c.mesh.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material&&!o.userData.sharedMaterial) o.material.dispose(); }); c.mesh=null; },
  passing(){ return this.cars.some(c=>c.mode==="pass"); },
  /* ---------- 見た目 (前方 = -z、原点 = 車の中心。ロードトレインだけは View.mkRoadTrain を反転して使う) ---------- */
  COLORS:[0xe9eaec,0xd9dadc,0x1d1f22,0x9aa0a6,0x7a1d1d,0x23406e,0xc8c2b4,0x3a3f44,0xb7b9bb,0x2f5d3a,0xf1f1ef,0x8c2f1b],
@@ -93,7 +93,11 @@ const Traffic={
    for(const [x,z] of [[-0.85,1.7],[0.85,1.7],[-0.85,-1.75],[0.85,-1.75]]) wheel(x,z,0.36);
    tailY=1.05; tailX=0.85;
   }
+  // 影の解像度に依存しない車体直下の暗がり。路面を貫く長い板は使わない。
+  if(kind!=="caravan") contactPatch(bs,0,0,0,1.53,this.KINDS[kind].L*.73);
   bs.toGroup(g);
+  // 車体と接地影は街全体で共有。車が消えるたびに材質を破棄しない。
+  for(const m of g.children) m.userData.sharedMaterial=true;
   const tail=new THREE.MeshBasicMaterial({color:0x5a0b0b});   // 尾灯 (ブレーキで明るく)
   // 左右の灯火を一括描画。ブレーキとグレアが参照する材質は従来どおり
   const lamps=(mat,x,y,z,w,h)=>{
@@ -106,7 +110,7 @@ const Traffic={
   lamps(hl,.62,kind==="van"?.95:.78,zf-.02,.3,.12);
   if(typeof Glare!=="undefined") Glare.attach(g,[-tailX,tailX].map(x=>({p:[x,tailY,tailZ+0.07],f:[0,0,1],role:"tail",mat:tail})).concat([-0.62,0.62].map(x=>({p:[x,kind==="van"?0.95:0.78,zf-0.06],f:[0,0,-1],role:"head"}))));   // 灯火のグレア
   g.userData.zf=zf; g.userData.tail=tail;
-  g.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+  g.traverse(o=>{ if(o.isMesh&&!o.material.transparent) o.castShadow=true; });
   return g;
  },
  /* ---------- 出す・動かす ---------- */
@@ -164,6 +168,7 @@ const Traffic={
  update(V,es,dtR){
   const k=this.level(), on=P.mode==="race"&&!P.event&&!es.camp&&!es.fire&&(k>0||this.noSpawn)&&V.road;
   if(this.lastS!=null&&Math.abs(V.s-this.lastS)>400) this.reset(V);   // 場所が飛んだ (シナリオ・続きから)
+  const initial=this.lastS==null;
   this.lastS=V.s;
   if(!on){ if(this.cars.length) this.reset(V); return; }
   const town=this.town(es.km), rural=!town;
@@ -176,12 +181,25 @@ const Traffic={
    if(clear&&sF>30){ const c=this.spawn(V,es,kind,sF,0,this.HOME); c.v=Math.min(c.v0,es.v+10);
     if(c.v0<es.v+2.5){ this.drop(V,c); this.cars.pop(); } }   // 自車より遅い車は追いつかないので出さない
   }
-  /* 市街: 前を走る車 (町の中で、前 600 m に 3 台まで) */
-  if(town&&!this.noSpawn&&k>0){ this.tA-=dtR;
+  // 町の途中から始めるときだけ、既に走っている車を前方にも置く。
+  // 走行中の追加は遠方のみ。車列・停止線の直前は空けておく。
+  if(town&&!this.noSpawn&&k>0){
+   this.tA-=dtR;
+   const limit=Math.min(6,Math.ceil(5*k));
    const ahead=this.cars.filter(c=>c.s>V.s+20&&c.s<V.s+700).length;
-   if(this.tA<=0&&ahead<3){ this.tA=5+Math.random()*6;
-    const sF=V.s+480+Math.random()*180;
-    if(sF<V.road.builtS-60&&!this.cars.some(c=>Math.abs(c.s-sF)<60)){ const kind=this.pickKind(true,false), c=this.spawn(V,es,kind,sF,0,this.HOME); c.v=c.v0*0.8; c.ahead=true; } } }
+   if(this.tA<=0&&ahead<limit){
+    this.tA=(4+Math.random()*4)/Math.min(1.5,k);
+    const targets=initial&&!es.lesson&&k>=1?[125,265,520]:[480+Math.random()*180];
+    const obs=this.obstacles(V,es);
+    for(const gap of targets){
+     const sF=V.s+gap;
+     if(sF>=V.road.builtS-60||!this.town(V.kmOfS(sF))) continue;
+     if(obs.some(o=>o.r<sF+60&&o.f>sF-60)) continue;
+     const c=this.spawn(V,es,this.pickKind(true,false),sF,0,this.lanes(V.roadPoint(sF)).left);
+     c.v=c.v0*.8; c.ahead=true;
+    }
+   }
+  }
   const obs=this.obstacles(V,es);
   for(let i=this.cars.length-1;i>=0;i--){
    const c=this.cars[i], rp=V.roadPoint(clamp(c.s-c.L/2,0,V.road.builtS-V.SEG)), ln=this.lanes(rp);
