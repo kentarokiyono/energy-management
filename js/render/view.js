@@ -394,8 +394,8 @@ mkWheel(r,w,side){
  }
  const K=C[key], M=View._wheelM||(View._wheelM={
   tire:new THREE.MeshStandardMaterial({map:View._tireTex,roughness:0.86,metalness:0}),
-  rim:new THREE.MeshStandardMaterial({color:0x111419,roughness:0.32,metalness:0.55,side:THREE.DoubleSide}),
-  hub:new THREE.MeshStandardMaterial({color:0x151618,roughness:0.4,metalness:0.5,side:THREE.DoubleSide}),
+  rim:new THREE.MeshStandardMaterial({color:0xb01722,roughness:0.32,metalness:0.55,side:THREE.DoubleSide}),
+  hub:new THREE.MeshStandardMaterial({color:0x6e1c22,roughness:0.4,metalness:0.5,side:THREE.DoubleSide}),
   valve:new THREE.MeshStandardMaterial({color:0x9aa0a6,roughness:0.3,metalness:0.8}), cap:new THREE.MeshStandardMaterial({color:0x2f6fd6,roughness:0.5}) });
  const rot=new THREE.Group(); rot.rotation.z= side<0? Math.PI/2 : -Math.PI/2;   // 中の +Y = 車輪の外側
  const t=new THREE.Mesh(K.tire,M.tire); t.castShadow=true; rot.add(t);
