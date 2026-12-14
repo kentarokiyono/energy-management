@@ -67,7 +67,7 @@ groundRaw(x,z,off,bio,km){
  if(this._rowWd>0) return -this._rowWd-0.6;           // 水面の橋: 下は川底/海 (水面は bridges() で描く)
  if(this._rowBh>0&&(this._rowDeck||Math.abs(off)>=view_SH()+3.4)) return -this._rowBh-0.18;   // 立体交差: 盛土の外/橋桁の下は元の地面
  if(this.salt(km,off)) return -0.25;
- { const dr=this.dcRelief(km,off); if(dr!=null) return dr; }
+ { const zr=this.zoneRelief(km,off,bio); if(zr!=null) return zr; }
  const zf=Route.zoneFade(km);      // 等倍ゾーン(町中の右左折区間)は平坦: 他の道路区間を地形が覆わないように。境界は滑らかに
  if(zf<=0){
   // 町の地面が平坦なとき、離れた区間の赤土が駐車場に重ならないよう、路面より低い範囲で少し持ち上げる。
@@ -81,15 +81,33 @@ groundRaw(x,z,off,bio,km){
   return -0.18+terrainH(x,z,a,bio.hill*urb*zf*0.3)*0.5+(cmp?Relief.atGame(km,off):Relief.at(km,off,false))*urb*zf; }
  return -0.18+terrainH(x,z,a,bio.hill*urb*zf);
 },
-/* Emerald Springs (強制ドライバー交代) の等倍区間: 実際の起伏 (DEM。左は丘、右はゆるい下り) を入れる。区間の端と駐車帯の下は平ら */
-dcRelief(km,off){
- if(typeof Relief==="undefined"||!Relief.active||P.mode!=="race") return null;
- const dc=RP_RULES.driverChange, a0=dc.km-0.5, b0=dc.km+0.4;   // rpScaleZones の区間
- if(km<=a0||km>=b0||!Route.inZone(km)) return null;
- const t=clamp(Math.min(km-a0,b0-km)/0.15,0,1), f=t*t*(3-2*t), W=view_W();
- const pad= off<0? (km>dc.km-0.06&&km<dc.km+dc.len+0.06? W+16 : 0) : (km>DC_PARK.km0-0.05&&km<DC_PARK.km1+0.05? W+18 : 0);
- const A=Math.abs(off), g=(pad? clamp((A-pad-2)/12,0,1) : 1)*clamp((360-A)/130,0,1);   // 道から 230 m までの丘 (その先は先の道の高さの上限で削られ、木が浮くので 0 へ戻す)
- return -0.18+Relief.at(km,off,false)*f*g;
+/* 等倍区間 (町の外: 信号・CS・交代地点など) の範囲 [a, b]。町の区間 (OSM の実形状) は除いて切る。町の中・区間外は null */
+zoneSpan(km){
+ if(!Route.inZone(km)||OsmRoute.townAt(km)) return null;
+ if(this._zsZ!==Route.zones){ this._zsZ=Route.zones; this._zs=[];
+  const T=(OsmRoute.towns||[]).map(t=>[t.km0,t.km1]);
+  for(const [a,b] of Route.zones){ let parts=[[a,b]];
+   for(const [ta,tb] of T) parts=parts.flatMap(([x,y])=> tb<=x||ta>=y? [[x,y]] : [[x,ta],[tb,y]].filter(([u,v])=>v-u>0.02));
+   this._zs.push(...parts); } }
+ for(const z of this._zs) if(km>=z[0]&&km<=z[1]) return z;
+ return null;
+},
+/* 等倍区間で平らにしておく横の幅 (道の中心から m): CS の会場・交代の駐車帯・右の駐車場。0 = なし */
+zonePad(km,off){
+ const W=view_W(), dc=RP_RULES.driverChange; let pad=0;
+ if(off<0&&km>dc.km-0.06&&km<dc.km+dc.len+0.06) pad=W+16;
+ if(off>0&&km>DC_PARK.km0-0.05&&km<DC_PARK.km1+0.05) pad=Math.max(pad,W+18);
+ for(const c of RP_CS) if(Math.abs(km-c.km)<0.25) pad=Math.max(pad,(c.site==="park"||c.site==="oval")&&off>0? 96 : 64);
+ return pad;
+},
+/* 等倍区間 (町の外) の地面: 実際の起伏 (DEM) を等倍で。区間・町の境で 0 へ戻し、会場・駐車帯の下は平ら。
+ 道から 230 m までの起伏 (その先は先の道の高さの上限で削られて段になるので 0 へ戻す)。イベントは今のまま平ら */
+zoneRelief(km,off,bio){
+ if(typeof Relief==="undefined"||!Relief.active||P.mode!=="race"||P.event) return null;
+ const z=this.zoneSpan(km); if(!z) return null;
+ const R=Math.min(0.15,(z[1]-z[0])/3), t=clamp(Math.min(km-z[0],z[1]-km)/R,0,1), f=t*t*(3-2*t);
+ const A=Math.abs(off), pad=this.zonePad(km,off), g=(pad? clamp((A-pad-2)/12,0,1) : 1)*clamp((360-A)/130,0,1);
+ return -0.18+Relief.at(km,off,false)*f*g*(bio&&bio.urban?0.25:1);
 },
 /* 本線から離れた点 (x, z) の地表の絶対の高さ (分岐道路の高さを決める用)。本線の点 iJ の近く (± win 点) で最も近い行を基準にする */
 groundAbs(view,x,z,iJ,win){
@@ -110,8 +128,11 @@ capList(view,s0,s1,i0){
  const P=view.road.pts, SEG=view.SEG, a=Math.max(0,Math.floor(s0/SEG)), b=Math.min(P.length-1,Math.ceil(s1/SEG));
  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity; for(let n=a;n<=b;n++){ const q=P[n]; if(q.x<x0) x0=q.x; if(q.x>x1) x1=q.x; if(q.z<z0) z0=q.z; if(q.z>z1) z1=q.z; }
  const M=SKIRT_OFF, out=[], st=Math.max(1,Math.round(5/SEG));
- const dc=RP_RULES.driverChange, k0=view.kmOfS(s0), k1=view.kmOfS(s1), SELF= k1>dc.km-0.5&&k0<dc.km+0.4? 450 : this.CAP_SELF;   // Emerald Springs の丘 (dcRelief): まっすぐな道の続きで削らない
- for(let n=i0||0;n<P.length;n+=st){ const sn=n*SEG; if(sn>s0-SELF&&sn<s1+SELF) continue; const q=P[n];
+ // 等倍区間 (zoneRelief の起伏) の塊: 450 m 以内で、この塊の道をまっすぐ延ばした線から 20 m 以内の点 (同じ道の続き) では削らない。曲がる所は今までどおり
+ const k0=view.kmOfS(s0), k1=view.kmOfS(s1), zr=P.length>b&&(this.zoneSpan(k0)||this.zoneSpan(k1)||this.zoneSpan((k0+k1)/2)), SELF=zr? 450 : this.CAP_SELF;
+ const A0=P[a], dl=zr? Math.hypot(P[b].x-A0.x,P[b].z-A0.z)||1 : 1, ux=zr? (P[b].x-A0.x)/dl : 0, uz=zr? (P[b].z-A0.z)/dl : 0;
+ for(let n=i0||0;n<P.length;n+=st){ const sn=n*SEG; if(sn>s0-this.CAP_SELF&&sn<s1+this.CAP_SELF) continue; const q=P[n];
+  if(sn>s0-SELF&&sn<s1+SELF&&Math.abs((q.x-A0.x)*uz-(q.z-A0.z)*ux)<20) continue;
   if((q.bh||0)>0.5||q.deck) continue;   // 橋・立体交差の上の路面は下の地面と関係ない
   if(q.x<x0-M||q.x>x1+M||q.z<z0-M||q.z>z1+M) continue; out.push({x:q.x,z:q.z,y:q.y,r:Math.max(q.L||5,q.R||5)+3}); }
  return out;
