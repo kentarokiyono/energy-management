@@ -244,6 +244,7 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  }[kind]||null;
  if(!cfg) return;
  const H=rndr(cfg.h[0],cfg.h[1])*sc, tr=rndr(cfg.tr[0],cfg.tr[1])*sc;
+ if(bs.reflectors&&!lod) bs.reflectors.push({x,y,z,w:cfg.cr[1]*sc*2.6,d:0,h:H,ry});
  const gum=kind==="woodland"||kind==="redgum"||kind==="ghost";
  // 同じ高さでも枝分かれの位置を変える。追加の乱数で後続の景観を動かさない。
  const fork=H*(gum?(.40+.12*Math.sin(3*ry+x)):cfg.top);
@@ -336,6 +337,7 @@ palm(bs,x,y,z,sc=1){
  bs.get("bark").add(tpl("palmStem"),M4(x,y,z,0.18*sc,H,0.18*sc,ry,lean,0),linCol(0x8a7c68,0.08));
  // 幹と同じ YXZ 回転で先端を求め、葉の付け根を幹から離さない。
  const tx=x+Math.sin(ry)*Math.sin(lean)*H, tz=z+Math.cos(ry)*Math.sin(lean)*H, ty=y+H*Math.cos(lean);
+ if(bs.reflectors) bs.reflectors.push({x:tx,y,z:tz,w:6*sc,d:0,h:ty-y,ry,palm:true});
  const fine=GFX.key()==="high";
  for(let i=0;i<11;i++){
   const a=i/11*6.28+rnd()*.3, tilt=-.15-rnd()*.4;
@@ -493,6 +495,7 @@ shopStrip(bs,x,y,z,ry,n=3,style="city"){
  for(let i=0;i<n;i++){
   const lx=-total/2+bw*(i+0.5); const [bx,bz]=L(lx,0);
   const two=rnd()<(opal?0:north ? .72 : red ? .49 : town ? .1 : .35), h=two?7.2:rndr(4.2,5.2);
+  if(bs.reflectors) bs.reflectors.push({x:bx,y,z:bz,w:bw,d,h,ry});
   const id=row+(((variant&1?3:1)*i+variant)%4);
   bs.get(masonry).add(boxMetric(bw,h,d,5,5),M4(bx,y,bz,1,1,1,ry),linCol(rndPick([0xe9e1cf,0xd6c7a8,0xc7b08b,0xf0ece2,0xb7a589,0xcfd3cf]),0.04));
   // 前面ファサード(ガラス+看板帯)
@@ -569,6 +572,7 @@ shopStrip(bs,x,y,z,ry,n=3,style="city"){
 },
 tower(bs,x,y,z,ry,style,front=true){ // CBDの高層ビル (高さはばらつかせる: 多くは 10〜15 階、ときどき 30 階)
  const w=rndr(16,30), d=rndr(14,24), u=rnd(), h= u<0.65? rndr(26,48) : u<0.9? rndr(48,70) : rndr(70,98);
+ if(bs.reflectors) bs.reflectors.push({x,y,z,w,d,h,ry});
  const isResi=style==="resi", cos=Math.cos(ry), sin=Math.sin(ry), L=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos];
  const tint=isResi? rndPick([0xffffff,0xf4ead8,0xe9eef0,0xf1e3d2]) : rndPick([0xffffff,0xe0ecf2,0xf2ece0,0xcfe0ea,0xd9d2c4]);
  const seed=hash2(x,z), spacing=.84+.42*seed;
@@ -605,6 +609,7 @@ tower(bs,x,y,z,ry,style,front=true){ // CBDの高層ビル (高さはばらつ�
 },
 midrise(bs,x,y,z,ry,front=true){ // ダーウィン中心部に多い 3〜8 階の建物 (ホテル・事務所・集合住宅)。暑いので日よけ・ベランダが深い
  const w=rndr(16,26), d=rndr(13,20), fl=3+Math.floor(rnd()*6), h=fl*3.3+1.2, cos=Math.cos(ry), sin=Math.sin(ry), L=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos];
+ if(bs.reflectors) bs.reflectors.push({x,y,z,w,d,h,ry});
  const resi=rnd()<0.55, tint=rndPick([0xf3ead7,0xe8d9bd,0xf2f0ea,0xdcc9a6,0xe6ddd0,0xd9e2e4,0xeccfb0]);
  const seed=hash2(x,z);
  if(front) streetFacade(bs,L,ry,y,w,d,h,seed);
@@ -628,6 +633,7 @@ midrise(bs,x,y,z,ry,front=true){ // ダーウィン中心部に多い 3〜8 階�
 footprint(bs,x,y,z,ry,L,W,H,o){
  let sd=(Math.abs(Math.floor(x*7.3+z*13.1))%9973)+1; const r=()=>((sd=(sd*16807)%2147483647)/2147483647), pick=a=>a[Math.floor(r()*a.length)];
  const cos=Math.cos(ry), sin=Math.sin(ry), Lf=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos], k=o.kind, y0=y-0.6, rf=o.roof||0;
+ if(bs.reflectors&&k!=="canopy") bs.reflectors.push({x,y,z,w:L,d:W,h:H,ry});
  const flat=(col,ov=0.3)=>bs.get("corr").add(tpl("box"),M4(x,y+H,z,L+ov,0.3,W+ov,ry),linCol(col,0.04));   // 平らな屋根
  const skil=(col,ov)=>bs.get("corr").add(tpl("box"),M4(x,y+H,z,L+ov,0.2,W+ov,ry,Math.atan(Math.min(1.2,W*0.12)/W),0),linCol(col,0.04));   // 片流れ (幅の向きに傾く)
  if(k==="canopy"){   // 屋根だけ (給油所・駐車場のひさし): 屋根と柱

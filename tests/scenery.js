@@ -122,6 +122,54 @@ assert.equal(tpl("stripe").p.length,18);
 assert.ok(tpl("stripe").p.every((x,i)=>i%3!==1||x===.5));
 console.log("PASS 建物の頂点・法線・実寸 UV と白線の高さ");
 
+{
+ const Probe=vm.runInContext(fs.readFileSync(require.resolve("../js/render/yata-reflections.js"),"utf8")+"\nYataReflections",ctx);
+ const probe=new Probe(), texture=probe.map.value, {data,width}=texture.image;
+ const car=new THREE.Group(), mesh=new THREE.Group();
+ const view={s:100,car,road:{chunks:[{mesh,startS:0,endS:200}]}};
+ const wall={x:-20,y:0,z:0,w:8,d:10,h:9,ry:0};
+ mesh.userData.reflectors=[wall];
+ const rng=vm.runInContext("_rngState",ctx);
+ probe.update(view,0);
+ // 西側の壁が経度の継ぎ目をまたぎ、真上と反対側は空のまま。
+ const at=(x,y)=>data[(y*width+x)*4];
+ assert.ok(probe.active.value&&at(0,6)&&at(width-1,6));
+ assert.equal(at(width/2,6),0);
+ assert.equal(at(0,90),0);
+ const version=texture.version;
+ car.position.z=1;
+ probe.update(view,25);
+ assert.equal(texture.version,version);
+ probe.update(view,90);
+ assert.equal(texture.version,version+1);
+ probe.update(view,200);
+ assert.equal(texture.version,version+1);
+ car.position.x=-40;
+ probe.update(view,201);
+ assert.ok(!at(0,6)&&at(width/2,6));
+ const prev=ctx.GFX.key;
+ ctx.GFX.key=()=>"mid";
+ probe.update(view,280);
+ assert.equal(probe.active.value,false);
+ ctx.GFX.key=prev;
+ probe.update(view,281);
+ assert.equal(probe.active.value,true);
+ // 同じ地点でも新しいコースの木だけを拾い、前の建物を残さない。
+ mesh.userData.reflectors=[{x:-40,y:0,z:14,w:6,d:0,h:9,ry:0,palm:true}];
+ view.road={chunks:view.road.chunks};
+ probe.update(view,282);
+ assert.ok(at(width*3/4,45)&&!at(width/2,6));
+ view.road={chunks:[]};
+ probe.update(view,283);
+ assert.equal(probe.active.value,false);
+ assert.equal(vm.runInContext("_rngState",ctx),rng);
+ let disposed=false;
+ texture.addEventListener("dispose",()=>{disposed=true;});
+ probe.dispose();
+ assert.ok(disposed&&!probe.map.value);
+}
+console.log("PASS 自車の映り込みの方位、更新間隔、コース移動、画質低下と解放");
+
 vm.runInContext(fs.readFileSync(require.resolve("../js/render/scenery.js"),"utf8"),ctx);
 const scenery=vm.runInContext("Scenery",ctx);
 const stripView={SEG:1,road:{builtS:5},roadPoint:s=>({x:0,y:0,z:-s,h:0}),maxCurv:()=>[0,0]};
