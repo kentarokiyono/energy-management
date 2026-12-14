@@ -207,7 +207,7 @@ if(this.car.userData.wheels){ const tp=Tire.params(); this.car.userData.wheels.f
  w.g.rotation.y= w.front? -(tw? Tire.steerOf(tp,tw,this.delta||0,Tire.align()) : (this.delta||0)) : 0; w.g.rotation.x=-w.spin; }); }
 if(typeof SuspMesh!=="undefined") SuspMesh.pose(this.car,S.th,S.ph,S.z,S.zu); if(typeof ChassisMesh!=="undefined") ChassisMesh.sync(this.car);   // 車輪は路面に着いたまま (傾くのは車体だけ)
 if(this.car.userData.brakeMat)
-this.car.userData.brakeMat.color.setHex((es.brakePhys>0.05||es.brakeRegen>0.05)?0xff2222:0x4a0505);
+this.car.userData.brakeMat.color.setHex((es.brakePhys>0.05)?0xff2222:0x4a0505);
 updateWinkers(this.car,es); updateRearCombo(this.car,es); reverseBeep(es); YataHatches.update(this.car,dtR);
 View.updateDash(es);
 if(View.yokeMesh) View.yokeMesh.rotation.z=-Input.steer*.9; // 右ステア→右へ回転

@@ -426,10 +426,11 @@ bs.get("glass").add(tpl("box"),M4(0,1.42,-1.24,1.7,0.7,0.06,0,-0.45,0),linCol(0x
 bs.get("solid").add(tpl("box"),M4(0,0.62,-2.42,1.9,0.55,0.08),linCol(0x2a2d30));            // グリル
 bs.get("solid").add(tpl("box"),M4(0,0.32,-2.6,2.0,0.7,0.22),linCol(0x34383b));             // ブルバー
 bs.get("solid").add(tpl("box"),M4(0,2.25,0.45,1.7,0.08,2.8),linCol(0x2a2a2a));             // ルーフラック
-bs.get("solid").add(tpl("cyl8"),M4(0.6,2.33,-0.6,0.1,0.14,0.1),linCol(0xffa000));          // 回転灯
-for(const [x,z] of [[-0.86,1.55],[0.86,1.55],[-0.86,-1.5],[0.86,-1.5]]){
- bs.get("solid").add(tpl("cyl12"),M4(x,0.38,z,0.38,0.3,0.38,0,0,Math.PI/2),linCol(dark));
- bs.get("solid").add(tpl("cyl8"),M4(x*1.01,0.38,z,0.2,0.31,0.2,0,0,Math.PI/2),linCol(0x9a9da0)); }
+bs.get("solid").add(tpl("cyl8"),M4(0.6,2.29,-0.6,0.13,0.04,0.13),linCol(0x2a2a2a));          // 回転灯の台
+// タイヤ: 円柱の付け根を内側に置いて外へ向ける (左右とも同じ向きに回すと片側が車体へ沈み、反対側がはみ出す)。外の面は車体の横 (±0.96) の内側
+for(const [x,z] of [[-0.8,1.55],[0.8,1.55],[-0.8,-1.5],[0.8,-1.5]]){ const sx=Math.sign(x);
+ bs.get("solid").add(tpl("cyl12"),M4(x-sx*0.15,0.38,z,0.38,0.3,0.38,0,0,-sx*Math.PI/2),linCol(dark));
+ bs.get("solid").add(tpl("cyl8"),M4(x-sx*0.15,0.38,z,0.2,0.31,0.2,0,0,-sx*Math.PI/2),linCol(0x9a9da0)); }
 bs.get("solid").add(tpl("cyl12"),M4(0,0.95,2.5,0.36,0.25,0.36,0,Math.PI/2,0),linCol(dark));  // 背面スペア
 bs.toGroup(v);
 const dm=new THREE.MeshBasicMaterial({color:0xffffff});
@@ -440,9 +441,13 @@ for(const sx of [-0.85,0.85]){ const tl=new THREE.Mesh(new THREE.BoxGeometry(0.1
 const hz=new THREE.MeshBasicMaterial({color:0x7a5512});
 for(const [x,z] of [[-0.9,-2.44],[0.9,-2.44],[-0.9,2.44],[0.9,2.44]]){ const l=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.12,0.05),hz); l.position.set(x,0.62,z); v.add(l); }
 v.userData.hazMat=hz;
+// 回転灯 (黄色): 走行中はいつも点灯して回る (明暗の点滅)。光る材質
+const bm=new THREE.MeshBasicMaterial({color:0xffb000}), bc=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.11,0.16,10),bm); bc.position.set(0.6,2.41,-0.6); v.add(bc);
+v.userData.beaconMat=bm;
 if(typeof Glare!=="undefined") Glare.attach(v,[   // 灯火のグレア
  ...[-0.7,0.7].map(x=>({p:[x,0.82,-2.5],f:[0,0,-1],role:"head"})), ...[-0.85,0.85].map(x=>({p:[x,0.9,2.48],f:[0,0,1],role:"tail"})),
- ...[[-0.9,-2.5,-1],[0.9,-2.5,-1],[-0.9,2.5,1],[0.9,2.5,1]].map(([x,z,f])=>({p:[x,0.62,z],f:[0,0,f],role:"haz",mat:hz,s:0.8}))]);
+ ...[[-0.9,-2.5,-1],[0.9,-2.5,-1],[-0.9,2.5,1],[0.9,2.5,1]].map(([x,z,f])=>({p:[x,0.62,z],f:[0,0,f],role:"haz",mat:hz,s:0.8})),
+ ...[[0,-1],[0,1],[-1,0],[1,0]].map(([fx,fz])=>({p:[0.6+fx*0.12,2.41,-0.6+fz*0.12],f:[fx,0,fz],role:"haz",mat:bm,s:0.7}))]);
 return v;
 },
 buildEscorts(){
@@ -478,7 +483,7 @@ for(let k=0;k<6;k++) bs.get("rubber").add(tpl("box"),M4(0,1.22+k*0.17,9.03,2.1,0
 bs.get("chrome").add(tpl("box"),M4(0,0.55,9.25,2.6,1.25,0.35),linCol(0xb9bcbf));    // ブルバー
 for(const sx of [-1.15,1.15]) bs.get("chrome").add(tpl("cyl8"),M4(sx,1.6,3.75,0.09,3.6,0.09),linCol(chrome)); // 排気スタック
 for(const sx of [-0.95,0.95]) bs.get("chrome").add(tpl("cyl12"),M4(sx,0.95,3.9,0.36,1.5,0.36,0,Math.PI/2,0),linCol(chrome)); // 燃料タンク (車体の下・前後方向)
-const wheel=(x,z,bs=units[0])=>{ bs.get("rubber").add(tpl("cyl12"),M4(x,0.52,z,0.52,0.3,0.52,0,0,Math.PI/2),linCol(tyre)); bs.get("chrome").add(tpl("cyl12"),M4(x*1.01,0.52,z,0.3,0.305,0.3,0,0,Math.PI/2),linCol(0xc4c8cc)); };   // タイヤ + アルミホイール
+const wheel=(x,z,bs=units[0])=>{ const sx=Math.sign(x)||1; bs.get("rubber").add(tpl("cyl12"),M4(x-sx*0.15,0.52,z,0.52,0.3,0.52,0,0,-sx*Math.PI/2),linCol(tyre)); bs.get("chrome").add(tpl("cyl12"),M4(x-sx*0.15,0.52,z,0.3,0.305,0.3,0,0,-sx*Math.PI/2),linCol(0xc4c8cc)); };   // 付け根を内側に (左右対称)   // タイヤ + アルミホイール
 for(const z of [8.2,2.6,1.2]) for(const x of [-1.1,1.1]) wheel(x,z);
 // トレーラ ×3 (サイドティッパー/バン)
 const trCol=rndPick([0xb4b7ba,0x9aa0a6,0xc9c9c2,0x7a8288]);
@@ -519,9 +524,10 @@ const pad=new THREE.Mesh(new THREE.BoxGeometry(14,0.06,20),new THREE.MeshLambert
 pad.position.y=0.01; g.add(pad);
 const tent=new THREE.Mesh(new THREE.ConeGeometry(3,2.4,4),new THREE.MeshLambertMaterial({color:0x1d4ed8}));
 tent.position.set(4.5,1.2,-5); tent.rotation.y=Math.PI/4; g.add(tent);
-const flag=new THREE.Mesh(new THREE.BoxGeometry(0.08,3,0.08),new THREE.MeshBasicMaterial({color:0xffffff}));
+// 旗・幕・看板は光らない (照明の当たる材質)。以前は夜も明るく光って見えていた
+const flag=new THREE.Mesh(new THREE.BoxGeometry(0.08,3,0.08),new THREE.MeshLambertMaterial({color:0xffffff}));
 flag.position.set(-3,1.5,8); g.add(flag);
-const banner=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.5,0.05),new THREE.MeshBasicMaterial({color:0xf97316}));
+const banner=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.5,0.05),new THREE.MeshLambertMaterial({color:0xf97316}));
 banner.position.set(-3,2.6,8); g.add(banner);
 g.visible=false;
 this.pitGroup=g; this.scene.add(g);
@@ -532,14 +538,14 @@ const pad=new THREE.Mesh(new THREE.BoxGeometry(16,0.05,44),new THREE.MeshLambert
 pad.position.y=0.01; g.add(pad);
 const post=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,4,8),new THREE.MeshLambertMaterial({color:0x444}));
 post.position.set(-6,2,-20); g.add(post);
-const board=new THREE.Mesh(new THREE.BoxGeometry(5,1.6,0.15),new THREE.MeshBasicMaterial({color:0xf97316}));
+const board=new THREE.Mesh(new THREE.BoxGeometry(5,1.6,0.15),new THREE.MeshLambertMaterial({color:0xf97316}));
 board.position.set(-6,4.2,-20); g.add(board);
-const board2=new THREE.Mesh(new THREE.BoxGeometry(4.4,1.0,0.16),new THREE.MeshBasicMaterial({color:0xffffff}));
+const board2=new THREE.Mesh(new THREE.BoxGeometry(4.4,1.0,0.16),new THREE.MeshLambertMaterial({color:0xffffff}));
 board2.position.set(-6,4.2,-19.9); g.add(board2);
 const tent=new THREE.Mesh(new THREE.ConeGeometry(3,2.4,4),new THREE.MeshLambertMaterial({color:0x1d4ed8}));
 tent.position.set(-5,1.2,5); tent.rotation.y=Math.PI/4; g.add(tent);
 for(let i=0;i<6;i++){
-const cone=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.6,8),new THREE.MeshBasicMaterial({color:0xff5500}));
+const cone=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.6,8),new THREE.MeshLambertMaterial({color:0xff5500}));
 cone.position.set(7.4,0.3,-20+i*8); g.add(cone);
 }
 g.visible=false;
@@ -932,7 +938,7 @@ const grade0=gen.grade+macroSlope;
 const h=last.h+gen.curv*this.SEG;
 // 路面高さ = 地形に沿った基準高さ yb + 立体交差の持ち上げ bh (等倍ゾーン内のみ)
 const yb=(last.yb!=null?last.yb:last.y)+grade0*this.SEG;
-const bm= P.mode==="race"&&Route.real(km)? OsmRoute.bumpAt(km) : null, bh=bm?bm.h:0;
+const bm= P.mode==="race"? (Route.real(km)&&OsmRoute.bumpAt(km))||OsmRoute.gsepBump(km) : null, bh=bm?bm.h:0;
 const y=yb+bh, grade=grade0+(bh-(last.bh||0))/this.SEG;
 const x=last.x+Math.sin(h)*this.SEG;
 const z=last.z-Math.cos(h)*this.SEG;
@@ -1239,7 +1245,7 @@ if(UT){ UT.rotation.z=lerp(UT.rotation.z,targetRoll,dtR*2); this.carBody.rotatio
 else this.carBody.rotation.z=lerp(this.carBody.rotation.z,targetRoll,dtR*2);
 if(es.burst&&es.v>2) this.car.position.y+=Math.random()*0.04;
 if(this.car.userData.brakeMat)
-this.car.userData.brakeMat.color.setHex((es.brakePhys>0.05||es.brakeRegen>0.05)?0xff2222:0x4a0505);
+this.car.userData.brakeMat.color.setHex((es.brakePhys>0.05)?0xff2222:0x4a0505);
 updateWinkers(this.car,es);
 updateRearCombo(this.car,es); reverseBeep(es);
 View.updateDash(es);
@@ -1422,6 +1428,8 @@ this.escortLead.rotation.y=-lead.h;
 const chase=this.roadPoint(Math.max(this.s-32,0));
 this.escortChase.position.set(chase.x+Math.cos(chase.h)*this.chaseLat,chase.y,chase.z+Math.sin(chase.h)*this.chaseLat);
 this.escortChase.rotation.y=-chase.h;
+{ const t=performance.now()%760, k=t<300? 1 : t<380? 0.6 : 0.25;   // 回転灯: 光が回って来たときだけ強く光る
+ for(const m of [this.escortLead,this.escortChase]) if(m&&m.userData.beaconMat) m.userData.beaconMat.color.setRGB(1,0.69*k+0.06,0.02*k).multiplyScalar(0.35+0.65*k); }
 this.escortLead.visible=(P.mode==="race"&&!es.camp&&es.stopTimer<=0);
 this.escortChase.visible=(P.mode==="race"&&!es.camp&&es.stopTimer<=0&&this.s>45);
 this.updateAITeams(es,dtR);
@@ -1484,6 +1492,7 @@ updateLandmarks(es){
 const range=1000;
 const visNow=Route.vis(es.km);
 for(const lm of LANDMARKS){
+if((lm.t==="bridge"||lm.t==="rail")&&P.mode==="race"&&OsmRoute.gsepNear(lm.km,0.35)) continue;   // 町の外の立体交差はチャンク側 (Scenery.gradeSeps) で描く
 if(lm.t==="hwmarker"||lm.t==="distsign"||lm.t==="warn"||lm.t==="otl"||lm.t==="works"||lm.t==="gravel"||lm.t==="tower"||lm.t==="solarfarm") continue; // チャンク側で生成
 const distVis=Route.vis(lm.km)-visNow;
 const interactive=Route.inZone(lm.km);

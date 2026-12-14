@@ -29,7 +29,7 @@ const Traffic={
   const g=new THREE.Group(), bs=new BatchSet(), col=this.COLORS[Math.floor(Math.random()*this.COLORS.length)], body=linCol(col).clone(), dark=linCol(0x18191b).clone(), glass=linCol(0x1a242b).clone(), K=this.KINDS[kind];   // linCol は使い回しの 1 個を返すので複製する
   const P="paint", plas=linCol(0x222426).clone(), rimC=linCol(Math.random()<0.6?0xb8bcc0:0x3a3c3f).clone();
   const detailed=GFX.key()==="high", panel=tpl(detailed?"bodyPanel":"box");
-  // 円柱の基部を左右とも車輪の内側に置き、リムとキャップを外へ向ける
+  // 円柱の基部を左右とも車輪の内側に置き、リムとキャップを外へ向ける。車輪の x は、外の面 (x+0.175) が車体の横の面とそろう所
   const wheel=(x,z,r)=>{
    const sx=Math.sign(x)||1;
    const layer=(name,radius,inner,outer,color)=>{
@@ -59,7 +59,7 @@ const Traffic={
     bs.get("glass").add(tpl("cabin"),M4(0,0.95,0.25,1.72,0.38,2.5),glass);
    }
    trim(1.8,0.42,-2.35,2.35,1.05,-0.75);
-   for(const [x,z] of [[-0.8,1.45],[0.8,1.45],[-0.8,-1.45],[0.8,-1.45]]) wheel(x,z,0.33);
+   for(const [x,z] of [[-0.75,1.45],[0.75,1.45],[-0.75,-1.45],[0.75,-1.45]]) wheel(x,z,0.33);
    tailY=0.78;
   } else if(kind==="ute"){
    bs.get(P).add(panel,M4(0,0.43,detailed?-.9:-1.55,1.86,0.7,detailed?3.5:2.2),body);            // ボンネット
@@ -71,7 +71,7 @@ const Traffic={
    trim(1.86,0.45,-2.6,2.65,1.55,-0.85);
    bs.get("solid").add(tpl("box"),M4(0,0.475,1.65,1.86,0.75,2.0),linCol(0x2b2d30)); // 荷台
    bs.get("chrome").add(tpl("box"),M4(0,0.2,-2.72,1.95,0.5,0.12),linCol(0x8a8e92)); // ブルバー
-   for(const [x,z] of [[-0.82,1.75],[0.82,1.75],[-0.82,-1.6],[0.82,-1.6]]) wheel(x,z,0.4);
+   for(const [x,z] of [[-0.78,1.75],[0.78,1.75],[-0.78,-1.6],[0.78,-1.6]]) wheel(x,z,0.4);
    tailY=0.95; tailX=0.8;
   } else if(kind==="suv"||kind==="caravan"){
    const zc= kind==="caravan"? -K.L/2+2.45 : 0;
@@ -83,14 +83,14 @@ const Traffic={
    }
    trim(1.92,0.48,zc-2.4,zc+2.4,1.45,zc-0.75);
    bs.get("rubber").add(tpl("box"),M4(0,1.9,zc+0.6,1.5,0.05,2.4),plas);   // ルーフレール
-   for(const [x,z] of [[-0.86,1.55],[0.86,1.55],[-0.86,-1.5],[0.86,-1.5]]) wheel(x,zc+z,0.38);
+   for(const [x,z] of [[-0.81,1.55],[0.81,1.55],[-0.81,-1.5],[0.81,-1.5]]) wheel(x,zc+z,0.38);
    if(kind==="caravan"){ // キャンピングトレーラー (白い箱・窓・1 軸)
     const zt=zc+2.4+0.9+3.0, cw=linCol(0xf2f1ec);
     bs.get("solid").add(tpl("box"),M4(0,0.44,zc+2.4+0.45,0.12,0.12,0.9),dark);
     bs.get("paint").add(tpl("box"),M4(0,0.425,zt,2.3,2.25,6.0),cw);
     bs.get("solid").add(tpl("box"),M4(0,0.96,zt,2.32,0.18,6.02),linCol(0x6b4a2b));
     bs.get("glass").add(tpl("box"),M4(0,1.55,zt-0.6,2.34,0.6,1.6),glass);
-    for(const x of [-1.05,1.05]) wheel(x,zt+0.3,0.34);
+    for(const x of [-1.0,1.0]) wheel(x,zt+0.3,0.34);
    } else tailZ=2.4;
    tailY=1.0; tailX=0.82;
   } else { // van (箱型のバン)
@@ -99,7 +99,7 @@ const Traffic={
    for(const sx of [-1,1]) bs.get("glass").add(tpl("box"),M4(sx*0.995,1.45,-1.5,0.02,0.5,0.9),glass);   // 横の窓
    trim(1.98,0.45,-2.6,2.6,1.5,-1.95);
    bs.get("glass").add(tpl("box"),M4(0,1.45,-2.24,1.9,0.6,0.08,0,-0.35,0),glass);
-   for(const [x,z] of [[-0.85,1.7],[0.85,1.7],[-0.85,-1.75],[0.85,-1.75]]) wheel(x,z,0.36);
+   for(const [x,z] of [[-0.83,1.7],[0.83,1.7],[-0.83,-1.75],[0.83,-1.75]]) wheel(x,z,0.36);
    tailY=1.05; tailX=0.85;
   }
   // 影の解像度に依存しない車体直下の暗がり。路面を貫く長い板は使わない。

@@ -149,7 +149,7 @@ const StormFx={
   this.debris.frustumCulled=false; this.debris.visible=false; scene.add(this.debris);
   this.scene=scene;
  },
- reset(){ this.bolt=0; this.nextBolt=0; if(this.grp) this.grp.visible=false; if(this.debris) this.debris.visible=false; },
+ reset(){ this.bolt=0; this.nextBolt=0; this.dir=null; if(this.grp) this.grp.visible=false; if(this.debris) this.debris.visible=false; },
  /* 次の嵐 {tMin: 前縁まで何分 (負 = もう中), dir: 来る方向 (ワールド), dur} */
  next(es,view){ if(!es) return null; const abs=(es.day-1)*24+es.hour, h=view.ch, fx=Math.sin(h), fz=-Math.cos(h), rx=Math.cos(h), rz=Math.sin(h);
   const c=typeof Scenario!=="undefined"&&Scenario.cur&&es.scenario&&Scenario.cur.sc.storm? Scenario.cur : null;
@@ -161,13 +161,15 @@ const StormFx={
  update(view,es,dtR){
   if(!this.grp||this.scene!==view.scene) this.build(view.scene);
   const N= P.mode==="race"? this.next(es,view) : null, now=performance.now()/1000;
+  // 来る方向は嵐ごとに最初に決めたワールドの向きで固定 (車の向きで計算し直すと、曲がるたびに雲が車と一緒に回る)
+  if(!N||this.dirRoad!==view.road) this.dir=null; this.dirRoad=view.road; if(N&&!this.dir) this.dir={x:N.dx,z:N.dz};   // 道を作り直したら (座標が変わる) 決め直す
   let a=0, ca=0, r=1000;
   if(N){ const t=N.tMin; a= t>0? clamp((40-t)/35,0,1) : clamp(1+t/3,0,1); ca= t>0? clamp((25-t)/23,0,1)*0.8 : clamp(1+t/1.5,0,1)*0.8; r= 130+clamp(t/25,0,1)*870; }
   this.grp.visible=a>0.01||ca>0.01;
   // 前縁の手前 (12 分前から): 棚雲が頭上に来て、空が暗く・光が弱くなる
   if(N&&N.tMin>0&&N.tMin<12){ const d=clamp((12-N.tMin)/10,0,1)*0.65, sd=view.skyDome; if(sd){ const u=sd.material.uniforms; u.uTop.value.lerp(new THREE.Color(0.24,0.26,0.29),d); u.uHor.value.lerp(new THREE.Color(0.45,0.48,0.5),d*0.8); u.uCover.value=Math.max(u.uCover.value,0.3+0.6*d); }
    view.sunLight.intensity*=1-0.5*d; view.hemiLight.intensity*=1-0.25*d; if(view.scene.fog) view.scene.fog.color.lerp(new THREE.Color(0.38,0.4,0.43),d*0.5); }
-  if(this.grp.visible){ const cam=view.camera.position; this.grp.position.set(cam.x,(view.car? view.car.position.y : cam.y),cam.z); this.grp.rotation.y=Math.atan2(N.dx,N.dz);
+  if(this.grp.visible){ const cam=view.camera.position; this.grp.position.set(cam.x,(view.car? view.car.position.y : cam.y),cam.z); this.grp.rotation.y=Math.atan2(this.dir.x,this.dir.z);
    const cu=this.cloud.material.uniforms, cu2=this.cloud2.material.uniforms; cu.uA.value=a; cu.uT.value=now; cu2.uA.value=a*0.9; cu2.uT.value=now;
    const k=this.curtain.material.uniforms; k.uA.value=ca; k.uT.value=now; this.curtain.scale.set(r/1000,240,r/1000); this.curtain.position.y=118;
    // 遠くの稲光 (雲の中が光る)。近いほど雷鳴が大きく早い

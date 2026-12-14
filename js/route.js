@@ -165,6 +165,36 @@ bumpAt(km){
  return h>0? {h,deck} : null;
 },
 CLEAR_RAIL:6.6,
+/* 町の外の立体交差 (js/data/route-crossings.js: Overture の道路・鉄道とルートの交点と段の上下)。上下線・複線など並ぶ線は 1 か所にまとめ、
+ lines に中心からの道沿いの距離 d (m, 実寸) を持つ。rel 1 = 上を高架が通る / -1 = ルートが橋で上を渡る。a: 交わる線の向き (道の進む向きから右へ +, ±90° が直交) */
+gseps(){
+ try{ if(P.event) return []; }catch(e){ return []; }   // イベントの演出は変えない
+ if(this._gs) return this._gs; const out=[]; this._gs=out;
+ if(typeof ROUTE_CROSSINGS==="undefined") return out;
+ const norm=a=>{ a=((a%Math.PI)+Math.PI)%Math.PI; return a>Math.PI/2? a-Math.PI : a; };
+ const R=ROUTE_CROSSINGS.filter(r=>r[3]!==0&&Math.abs(Math.sin(r[1]))>0.4&&!this.townAt(r[0])).sort((a,b)=>a[0]-b[0]);
+ for(const r of R){ const a=norm(r[1]), g=out[out.length-1];
+  if(g&&g.rel===r[3]&&r[0]-g.k1<=0.06&&Math.abs(norm(a-g.a))<0.3){ g.k1=r[0]; g.m.push(r); continue; }
+  out.push({k0:r[0],k1:r[0],a,rel:r[3],m:[r]}); }
+ for(const g of out){
+  g.km=(g.k0+g.k1)/2; g.rail=g.m.every(r=>r[2]==="r"); g.name=(g.m.find(r=>r[6])||[])[6]||"";
+  g.half= g.rail? 2.3 : g.m.some(r=>r[2]==="m")? 6.0 : 4.8;   // 1 本の線の半分の幅 (上下線は別の線): 線路 1 本 / 高速 3 車線+路肩 / 幹線 2 車線+路肩
+  g.lines=g.m.map(r=>({d:(r[0]-g.km)*1000, rail:r[2]==="r"}));
+  g.sin=Math.max(0.45,Math.abs(Math.sin(g.a)));
+  g.Ld=(g.k1-g.k0)*500+(g.half+3)/g.sin;   // 橋桁 (ルートが上を渡る所) の道沿いの半分の長さ
+ }
+ return out;
+},
+/* 町の外の立体交差でルートが上を渡る所の持ち上げ (見た目の距離で: 時間を縮めた区間でも同じ形) → {h, deck} */
+gsepBump(km){
+ const G=this.gseps(); if(!G.length) return null; let h=0, deck=false, v=null;
+ for(const g of G){ if(g.rel!==-1||Math.abs(km-g.km)>6) continue;
+  if(v==null) v=Route.vis(km); const d=Math.abs(v-Route.vis(g.km)), C=g.rail? this.CLEAR_RAIL : this.CLEAR;
+  if(d<=g.Ld){ h=Math.max(h,C); deck=true; continue; }
+  if(d<g.Ld+90){ const x=(d-g.Ld)/90; h=Math.max(h,C*0.5*(1+Math.cos(Math.PI*x))); } }
+ return h>0? {h,deck} : null;
+},
+gsepNear(km,w){ for(const g of this.gseps()) if(km>=g.k0-w&&km<=g.k1+w) return g; return null; },
 /* 水面 (川・海) の上の橋の区間か → {depth: 水面下の深さ m, edge: 0..1 岸からの近さ, k0, k1} */
 waterAt(km){
  const t=this.townAt(km); if(!t||!t.bridges) return null;
@@ -229,7 +259,7 @@ mergeAttrs(){
  const out=(k)=>!this.townAt(k), A=OSM_ATTRS;
  const osm={signal:[],grid:[],rail:[],bridge:[]};
  for(const [k,t] of A.pts) if(out(k)&&osm[t]) osm[t].push({km:k,t:""});
- let pb=false; for(const [a,,t] of A.seg){ const b=t.bridge==="yes"||t.bridge==="viaduct"; if(b&&!pb&&out(a)) osm.bridge.push({km:a,t:t.name||""}); pb=b; }
+ let pb=false; for(const [a,,t] of A.seg){ const b=(t.bridge==="yes"||t.bridge==="viaduct")&&!/^motorway/.test(t.highway||"");   /* 高速は並行する別の道を拾った物 (ルートは高速を通らない) */ if(b&&!pb&&out(a)) osm.bridge.push({km:a,t:t.name||""}); pb=b; }
  const kindOf=(e)=>{   // ノートの出来事 → 比べる種類 (踏切ではない鉄道の橋・立体交差、上を道が通る橋は比べない)
   if(e.k==="signal"||e.k==="grid") return e.k;
   if(e.k==="rail") return /level crossing|rail(way)? crossing(?!.*overpass)/i.test(e.t||"")? "rail" : null;

@@ -636,6 +636,26 @@ footprint(bs,x,y,z,ry,L,W,H,o){
  if(bs.reflectors&&k!=="canopy") bs.reflectors.push({x,y,z,w:L,d:W,h:H,ry});
  const flat=(col,ov=0.3)=>bs.get("corr").add(tpl("box"),M4(x,y+H,z,L+ov,0.3,W+ov,ry),linCol(col,0.04));   // 平らな屋根
  const skil=(col,ov)=>bs.get("corr").add(tpl("box"),M4(x,y+H,z,L+ov,0.2,W+ov,ry,Math.atan(Math.min(1.2,W*0.12)/W),0),linCol(col,0.04));   // 片流れ (幅の向きに傾く)
+ if(o.heritage){   // アデレードの古い店並び: 2 階建て、砂岩・レンガ・塗り壁の正面、上は平らな壁 (パラペット)、歩道の上に柱付きのひさし (o.heritage = ひさしの奥行き m)
+  const brick=r()<0.4, wc= brick? pick([0xb6644a,0xa85a42,0xc07a5a]) : pick([0xd8c3a0,0xcdb48c,0xe8dcc0,0xe6e0d0,0xc9b79a,0xb9c4bd]);
+  bs.get(brick?"storeBrick":"renderWall").add(boxMetric(L,H+0.6,W,2,2),M4(x,y0,z,1,1,1,ry),linCol(wc,0.04));
+  flat(0x8f8f8a,0.05);
+  const [px,pz]=Lf(0,-W/2+0.15), pH=1.2+r()*0.8;   // パラペット (正面の壁の上の延長) と軒の帯 (コーニス)
+  bs.get(brick?"storeBrick":"renderWall").add(boxMetric(L,pH,0.3,2,2),M4(px,y+H,pz,1,1,1,ry),linCol(wc,0.04));
+  const [cx,cz]=Lf(0,-W/2-0.05); bs.get("solid").add(tpl("box"),M4(cx,y+H-0.25,cz,L+0.1,0.3,0.4,ry),linCol(0xeeeae0,0.03));
+  bs.get("solid").add(tpl("box"),M4(cx,y+H+pH-0.1,cz,L+0.1,0.2,0.4,ry),linCol(0xeeeae0,0.03));
+  if(!o.det) return;
+  const nw=Math.max(1,Math.floor(L/3.4));   // 2 階の縦長の窓
+  for(let i=0;i<nw;i++){ const lx=-L/2+L*(i+0.5)/nw, [wx,wz]=Lf(lx,-W/2-0.05);
+   PR._frame(bs,wx+sin*0.03,y+4.4,wz+cos*0.03,ry,0.95,1.7); bs.get("glass").add(tpl("box"),M4(wx,y+4.4,wz,0.95,1.7,0.08,ry),linCol(0x2c363a)); }
+  const n=Math.max(1,Math.round(L/7)), bw=L/n;   // 1 階: 店のガラス面
+  for(let i=0;i<n;i++){ const lx=-L/2+bw*(i+0.5), [fx,fz]=Lf(lx,-W/2-0.06); bs.get("shop").add(boxMetric(bw-0.4,3.2,0.06,8,4),M4(fx,y,fz,1,1,1,ry),linCol(0xffffff)); }
+  const vd=o.heritage, [vx,vz]=Lf(0,-W/2-vd/2);   // ひさし (少し外へ下がる波板) と柱・前の帯
+  bs.get("corr").add(tpl("box"),M4(vx,y+3.35,vz,L,0.08,vd,ry,-0.06,0),linCol(pick([0x9aa39b,0xb7b9b4,0x5e6c75,0x8d3b2a]),0.04));
+  const [bx,bz]=Lf(0,-W/2-vd+0.05); bs.get("solid").add(tpl("box"),M4(bx,y+3.05,bz,L,0.35,0.08,ry),linCol(pick([0x2f5d50,0x3a3f44,0xeeeae0,0x7a2e22])));
+  const np=Math.max(1,Math.round(L/3.2));
+  for(let i=0;i<=np;i++){ const [qx,qz]=Lf(-L/2+0.15+i*(L-0.3)/np,-W/2-vd+0.12); bs.get("solid").add(tpl("cyl8"),M4(qx,y,qz,0.07,3.1,0.07,ry),linCol(0x2e3a35)); }
+  return; }
  if(k==="canopy"){   // 屋根だけ (給油所・駐車場のひさし): 屋根と柱
   bs.get("solid").add(tpl("box"),M4(x,y+H,z,L,0.45,W,ry),linCol(pick([0xe9e6df,0xd9d6c8,0xc4c7c6])));
   const nx=Math.max(1,Math.round(L/8)), nz=Math.max(1,Math.round(W/8));
