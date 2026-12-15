@@ -52,11 +52,11 @@ const Perf={acc:0,fr:0,lv:0,good:0,bad:0,mAcc:0,mFr:0,fps:0,
   meter(){ const now=performance.now(); if(!this.mT) this.mT=now; this.mFr++; const el0=(now-this.mT)/1000; if(el0<0.5) return; this.fps=this.mFr/el0; this.mT=now; this.mFr=0;
     const el=document.getElementById("fps-meter"); if(!el) return; const sf=P.showFps||/[?&]fps\b/.test(location.search); el.style.display=sf?"block":"none"; if(!sf) return;
     const r=View.renderer; el.textContent=`${this.fps.toFixed(this.fps<10?1:0)} fps ・ 画質 ${GFX.ultra()?"最高":({high:"高",mid:"標準",low:"低"})[GFX.key()]}${GFX.down?" (自動で下げた)":""}${typeof Atmos!=="undefined"&&Atmos.cut?` ・ 空と雲を${Atmos.cut}段軽く`:""} ・ 解像度 ${r?r.getPixelRatio().toFixed(2):"-"}${r&&r.shadowMap.enabled?"":" ・ 影なし"}`; },
-  tick(dt){ this.meter(); if(!GFX.auto()) return; this.acc+=dt; this.fr++;
+  tick(dt){ this.meter(); if(!GFX.auto()&&!GFX.mobile()) return;   // スマホは画質を選んでいても、重いときは解像度・雲の細かさ・影だけ下げる (画質の段は変えない) this.acc+=dt; this.fr++;
     if(this.acc<3) return; const fps=this.fr/this.acc; this.acc=0; this.fr=0;
     const n=this.steps().length;
     // 解像度と影を下げ切っても重いとき: 画質を 1 段ずつ下げる (高 → 標準: ポストプロセスなし / 標準 → 低: 材質を軽く)
-    if(fps<24&&this.lv>=n-1&&GFX.down<2&&GFX.key()!=="low"){ if(++this.bad>=2){ this.bad=0; GFX.down++; if(GFX.key()==="low") View.lighten(); toast("描画が重いため画質を自動で下げました","#f59e0b"); } return; }
+    if(GFX.auto()&&fps<24&&this.lv>=n-1&&GFX.down<2&&GFX.key()!=="low"){ if(++this.bad>=2){ this.bad=0; GFX.down++; if(GFX.key()==="low") View.lighten(); toast("描画が重いため画質を自動で下げました","#f59e0b"); } return; }
     this.bad=0;
     const A=typeof Atmos!=="undefined"? Atmos : null;
     if(fps<28&&A&&A.canCut()&&this.lv===0){ A.setCut(A.cut+1); this.good=0; return; }   // 解像度より先に、雲の細かさ・粒の数を下げる

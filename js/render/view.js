@@ -81,6 +81,11 @@ init(){
 // 描画エンジンは最初の 1 回だけ作って使い回す (同じ canvas に作り直すと GL の状態がずれ、2 回目以降に車体が真っ白になる)
 if(!this.renderer){ const canvas=document.getElementById("three-canvas");
  this.renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+ /* GPU のメモリ不足などで描画が途切れたとき (画面が真っ白・真っ黒になる): three.js が作り直すので、戻ったら解像度を一番下げ、影を切って続ける */
+ canvas.addEventListener("webglcontextlost",e=>{ e.preventDefault(); this.ctxLost=(this.ctxLost||0)+1; },false);
+ canvas.addEventListener("webglcontextrestored",()=>{ if(typeof Perf!=="undefined"){ Perf.lv=Math.max(Perf.lv,Perf.steps().length-1); Perf.good=0; Perf.apply(); }
+  if(typeof Atmos!=="undefined"&&Atmos.canCut&&Atmos.canCut()) Atmos.setCut(Atmos.cut+1);
+  if(typeof toast==="function") toast("描画が途切れたため、解像度を下げて再開しました","#f59e0b"); },false);
  }
 this.renderer.setSize(innerWidth,innerHeight);
 disposeScene(this.scene,this.renderer); if(typeof Test!=="undefined"&&Test.scene&&!Test.active){ disposeScene(Test.scene,this.renderer); Test.scene=null; }
