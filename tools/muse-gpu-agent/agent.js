@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 31;
+const AGENT_VERSION = 32;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -279,7 +279,7 @@ async function capture(opts) {
                 } catch (e) {}
                 const stormStop = (es.tipRatio || 0) > 0.35 || Math.abs(latVel) > 3 || (ap.holding && ((es.tipRatio || 0) > 0.2 || Math.abs(latVel) > 1));
                 ap.holding = stormStop;
-                const laneTarget = stormStop ? -4.6 : ap.lane;
+                const laneTarget = stormStop ? -6.8 : ap.lane;
                 const latErr = laneTarget - View.lateral;
                 let desiredHeading = Math.max(-0.22, Math.min(0.22, latErr * 0.12));
                 // Feed-forward road curvature ahead.
