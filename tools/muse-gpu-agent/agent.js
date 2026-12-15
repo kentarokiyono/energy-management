@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 37;
+const AGENT_VERSION = 38;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -841,7 +841,14 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === 'GET' && req.url === '/view') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end('<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>PC画面</title><body style="margin:0;background:#000"><img src="/stream.mjpeg" style="width:100vw;height:100vh;object-fit:contain">');
+    return res.end(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>PC画面</title><body style="margin:0;background:#000"><canvas id=c style="width:100vw;height:100vh;object-fit:contain"></canvas><script>
+const c=document.getElementById('c'),x=c.getContext('2d');let buf=new Uint8Array(0),busy=false;
+async function draw(j){if(busy)return;busy=true;try{const b=await createImageBitmap(new Blob([j],{type:'image/jpeg'}));if(c.width!==b.width){c.width=b.width;c.height=b.height;}x.drawImage(b,0,0);b.close();}catch(e){}busy=false;}
+(async()=>{const r=await fetch('/stream.mjpeg');const rd=r.body.getReader();for(;;){const{done,value}=await rd.read();if(done)break;const n=new Uint8Array(buf.length+value.length);n.set(buf);n.set(value,buf.length);buf=n;
+for(;;){let s=-1,e=-1;for(let i=0;i+1<buf.length;i++){if(buf[i]===255&&buf[i+1]===216){s=i;break;}}if(s<0){buf=buf.slice(-1);break;}
+for(let i=s+2;i+1<buf.length;i++){if(buf[i]===255&&buf[i+1]===217){e=i+2;break;}}if(e<0){buf=buf.slice(s);break;}
+const jpg=buf.slice(s,e);buf=buf.slice(e);draw(jpg);}}})();
+</script>`);
   }
   if (req.method === 'GET' && req.url.startsWith('/frame.jpg')) {
     if (!currentCdp) { res.writeHead(404); return res.end('no browser'); }
