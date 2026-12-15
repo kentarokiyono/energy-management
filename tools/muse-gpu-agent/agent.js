@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 35;
+const AGENT_VERSION = 36;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -25,6 +25,7 @@ const ALLOWED_HOSTS = new Set(['kentarokiyono.github.io', 'localhost', '127.0.0.
 let busy = false;
 let longRun = null;
 let currentBrowserProc = null;
+let currentCdp = null;
 let lastProgressAt = Date.now();
 let abortRequested = false;
 function progress() { lastProgressAt = Date.now(); }
@@ -191,6 +192,7 @@ async function capture(opts) {
     const newTab = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, { method: 'PUT' });
     const tab = await newTab.json();
     const cdp = await cdpClient(tab.webSocketDebuggerUrl);
+    currentCdp = cdp;
     try {
       await cdp.send('Page.enable');
       await cdp.send('Runtime.enable');
@@ -813,6 +815,17 @@ const server = http.createServer((req, res) => {
       return sendJson(res, 200, { ok: true, stopped: true });
     }
     return sendJson(res, 200, { ok: true, stopped: false });
+  }
+  if (req.method === 'GET' && req.url === '/view') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end('<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>PC画面</title><body style="margin:0;background:#000"><img id=i style="width:100vw;height:100vh;object-fit:contain"><script>const i=document.getElementById("i");async function f(){try{const r=await fetch("/frame.jpg?t="+Date.now());if(r.ok){const b=await r.blob();const u=URL.createObjectURL(b);i.onload=()=>URL.revokeObjectURL(u);i.src=u;}}catch(e){}setTimeout(f,250);}f();</script>');
+  }
+  if (req.method === 'GET' && req.url.startsWith('/frame.jpg')) {
+    if (!currentCdp) { res.writeHead(404); return res.end('no browser'); }
+    currentCdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 60 })
+      .then(r => { const buf = Buffer.from(r.data, 'base64'); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': buf.length, 'Cache-Control': 'no-store' }); res.end(buf); })
+      .catch(() => { res.writeHead(500); res.end('capture failed'); });
+    return;
   }
   if (req.method === 'GET' && req.url === '/longrun/shot') {
     if (!longRun || !longRun.lastShot) return sendJson(res, 404, { ok: false, error: 'no shot yet' });
