@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 19;
+const AGENT_VERSION = 20;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -313,7 +313,7 @@ async function capture(opts) {
                 if (speedErr < -5) { brake = 0.25; }
                 if (speedErr < -10) { brake = 0.55; }
                 if (Math.abs(latErr) > 3.5) throttle = Math.min(throttle, 0.3);
-                if (obstacleNear && kmh > 25) { throttle = Math.min(throttle, 0.15); regen = true; }
+                if (obstacleNear && kmh > 25) { throttle = 0; regen = true; brake = Math.max(brake, 0.4); }
                 // Stuck recovery: wedged or facing backwards at low speed
                 // for a while -> reverse out with opposite lock, then go.
                 const nowMs = Date.now();
@@ -347,7 +347,8 @@ async function capture(opts) {
                   camp: !!es.camp, stopKind: es.stopKind || '',
                   finished: !!es.finished, competing: es.competing !== false,
                   targetKmh: target,
-                  gear: es.gear || '', crashed: !!es.crashed,
+                  gear: es.gear || '', crashed: !!es.crashed, crashReason: es.crashReason || '',
+                  viewKeys: Object.keys(View).filter(k => /anim|roo|wild|fauna/i.test(k)),
                   modal: (typeof modalPause !== 'undefined') ? !!modalPause : null,
                   buttons: [...document.querySelectorAll('button')]
                     .filter(b => b.offsetParent !== null)
