@@ -34,6 +34,9 @@ const Scenario={
   alice:{name:"Alice Springs を抜ける",km:1493.6,day:3,hour:9.5,soc:0.6,ts:1,dist:12.8,refV:48,extraH:0.5,minSoc:0.4,wx:[],wind:null,town:true,
    brief:"Day3 9:30、Alice Springs の町の入口。信号・一般車両・制限速度が続く 12.8 km。途中の CS (Alice Springs) では止まって 30 分の点検。町を抜けるまで。",
    tip:["町の中は 60・50 km/h の所が多い。標識の所までに落とす","信号の手前では前の車に合わせて止まる。黄色・赤は止まる","CS の敷地は 25 km/h 以下で入り、所定の場所で止まる","加速・減速を繰り返すほど電池が減る。前の流れを見て早めにスロットルを戻す"]},
+  lastvolt:{name:"電池 10% タイムアタック",km:146,day:1,hour:15.5,soc:0.10,ts:4,dist:45.5,refV:66,minSoc:0,wx:[],wind:null,ta:true,dc:true,
+   brief:"Day1 15:30、Bridge Creek 休憩所 (146 km)。電池は 10 % しかない。Hayes Creek の峠を越えて、45.5 km 先の Emerald Springs (191.5 km) まで、電池を使い切る前に、できるだけ早く滑り込め。夕方で日射は弱まっていく。日没 (18:30) までに着けなければ失敗。",
+   tip:["登りで踏むと電池が一気に減る。登りは速度を落とし、下りで回生を使いながら取り戻す","空気抵抗は速度の 2 乗。速く走るほど 1 km あたりの消費が増える","電池が 0 % になったら止まる (失敗)。残りの距離と電池を見比べて、最後に使い切るのが最速"]},
   extreme:{name:"エクストリーム",km:0,day:1,hour:8.5,soc:1.0,ts:1,dist:3100,refV:70,minSoc:0.05,wx:[],wind:null,long:true,dur:2,custom:true,extreme:true,
    brief:"補助なし。ドライバーはハンドルの液晶だけを見て走り、エネマネ班は別の端末のテレメトリで指示を出す。",tip:[]},
   long:{name:"長時間 (5 時間)",km:0,day:1,hour:8.5,soc:0.9,ts:1,dist:3100,refV:70,minSoc:0.05,wx:[],wind:null,long:true,dur:5,custom:true,
@@ -54,8 +57,8 @@ const Scenario={
   if(sc.extreme){ const v=(document.getElementById("xt-dur")||{}).value||"2"; sc.dur= v==="goal"? 1e6 : v==="17"? Math.max(0.5,17-sc.hour) : clamp(+v||2,0.5,12); }   // 走る時間 (ゴールまで / その日の 17:00 まで / n 時間)
   s.km=sc.km; s.day=sc.day; s.hour=sc.hour; s.dayOfYear=PRO.dayOfYear+sc.day-1; s.soc=sc.soc;
   for(const q of RP_CS) if(q.km<sc.km) s.passedCP.add(q.km);
-  if(RP_RULES.driverChange.km<sc.km) s.dcDone=true;
-  s.camp=false; s.stopTimer=0; s.chapter=null; s.scenario=id; s.gridStartH=0;
+  if(RP_RULES.driverChange.km<sc.km||sc.dc) s.dcDone=true;
+  s.camp=false; s.stopTimer=0; s.chapter=null; s.scenario=id; s.gridStartH=0; s.noCutoff=!!sc.ta; s.noLimp=!!sc.ta;
   const abs0=(sc.day-1)*24+sc.hour;
   s.weatherPlan=sc.wx.map(w=>({start:abs0+w.in,dur:w.dur,type:w.type,factor:w.factor})); s.fc=null;   // シナリオは予報どおり
   for(const tm of s.teams||[]){ tm.status="run"; tm.km=clamp(sc.km+(Math.random()-0.5)*60+(tm.spd-70)*0.8,0,TOTAL_KM-1); for(const cp of ROUTE) if(cp.cp&&cp.km<tm.km) tm.cs.add(cp.km); }
@@ -96,8 +99,8 @@ const Scenario={
   if(c.sc.flat){ if(this.flatFrame(c,es,dtR)) return; }
   if(c.sc.custom) return;
   if(es.km>=c.goal) c.sc.flat? this.finish(es,false,"パンクしたまま走り続けました (止まって交換が必要)") : this.finish(es,true);
-  else if(es.soc<=0.02) this.finish(es,false,"電池がなくなりました");
-  else if(es.hour>=17) this.finish(es,false,"17 時までに着けませんでした");
+  else if(es.soc<=(c.sc.ta?0.0035:0.02)) this.finish(es,false,"電池がなくなりました");   // タイムアタック: BMS が切る 0.3 % で終わり
+  else if(es.hour>=(c.sc.ta?18.5:17)) this.finish(es,false,c.sc.ta?"日が暮れるまでに着けませんでした":"17 時までに着けませんでした");
  },
  /* 暴風雨の無線: 偵察車 (先の様子と到着までの時間)・前方誘導車 (突風の直前。前を走っているので先に分かる) */
  stormRadio(c,es,abs){
@@ -192,6 +195,7 @@ const Scenario={
   let rows=[], score=100;
   if(sc.flat&&c.flat&&c.flat.burst){ const F=this.flatRows(c,es); rows=F.rows; for(const r of rows) score-=r[2]; if(!ok) score=Math.min(score,20); score=Math.max(0,Math.round(score)); return this.showRes(c,es,ok,why,score,rows); }
   if(sc.flat) return this.showRes(c,es,false,why||"パンクする前に終わりました",0,[]);
+  if(sc.ta) return this.finishTA(c,es,ok,why,tAct);
   const slow=Math.max(0,tAct/tRef-1); const pT=Math.min(40,Math.round(slow*100)); score-=pT;
   const pS= es.soc<sc.minSoc? 30 : 0; score-=pS;
   const pM= c.minSoc<0.05? 15 : 0; score-=pM;
@@ -213,6 +217,16 @@ const Scenario={
    rows.push(["後ろのロードトレインに道を譲る",`${ys.length-late} / ${ys.length} 回 (無線から 20 秒以内)`,py]); score=Math.max(0,score-py); }
   this.showRes(c,es,ok,why,score,rows);
  },
+ /* タイムアタック: ゴールまでの時間 (ゲーム内) が記録。この端末のベストを残す。電池切れ・17 時は記録なし */
+ finishTA(c,es,ok,why,tAct){
+  const sc=c.sc, sec=tAct*3600, fmt=(t)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,"0")}.${Math.floor(t%1*10)}`, key="bwsc_ta_"+this.id;
+  let best=null; try{ best=JSON.parse(localStorage.getItem(key)||"null"); }catch(e){}
+  const nb=ok&&(!best||sec<best.t); if(nb){ try{ localStorage.setItem(key,JSON.stringify({t:sec,soc:es.soc,d:Date.now()})); }catch(e){} }
+  const rows=[["タイム",ok?`${fmt(sec)}${nb?" (ベスト更新)":""}`:"― (記録なし)",null],["自己ベスト",best||nb?fmt(nb?sec:best.t):"―",null],
+   ["平均の速さ",`${((es.km-sc.km)/Math.max(1e-6,tAct)).toFixed(1)} km/h`,null],["ゴールでの電池",`${(es.soc*100).toFixed(1)} %`,null],
+   ["進んだ距離",`${(es.km-sc.km).toFixed(1)} / ${sc.dist} km`,null],["接触",`${c.hits} 回`,null]];
+  const score= ok? Math.max(0,Math.min(100,Math.round(100*Math.min(1,(sc.dist/sc.refV*3600)/sec)-c.hits*5))) : 0;
+  this.showRes(c,es,ok,why,score,rows); },
  showRes(c,es,ok,why,score,rows){
   const sc=c.sc;
   const el=document.getElementById("scn-result")||(()=>{ const d=document.createElement("div"); d.id="scn-result"; d.className="scn-res"; document.body.appendChild(d); return d; })();

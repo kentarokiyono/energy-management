@@ -400,7 +400,7 @@ let ampLimit=motorMaxA(s.powerMode);
 if(s.boostT>0)ampLimit*=1.25; // 🚀BOOST
 if(s.fault&&s.fault.type==="accel") ampLimit*=0.3;
 if(s.bmsOn){ const socB=s.soc+(s.vFault?s.vFault.dv/(PRO.vFull-PRO.vEmpty):0);   // 電圧の下振れ: BMS が早く電池切れと見なす
-if(socB<=0.05) ampLimit=Math.min(ampLimit,6);
+if(socB<=0.05&&!s.noLimp) ampLimit=Math.min(ampLimit,6);   // タイムアタックは 5 % 以下の電流の絞りなし (0 % で止まる)
 if(socB<=0.003) ampLimit=0;
 if(s.Tbat>55) ampLimit*=clamp(1-(s.Tbat-55)/10,0,1); // 高温ディレーティング
 if(s.Tmot>140) ampLimit*=clamp(1-(s.Tmot-140)/20,0,1); // モーターの高温
@@ -569,7 +569,7 @@ if(!s.dcDone){
 }
 // ---- 時間制限 → トレーラー輸送 (競技外として継続) ----
 const abs=(s.day-1)*24+s.hour;
-if(!s.trailering&&!s.lesson){   // 入門コースは時間制限なし
+if(!s.trailering&&!s.lesson&&!s.noCutoff){   // 入門コース・タイムアタックは時間制限なし
  for(const co of RP_RULES.cutoffs){
   if(curr<co.km && abs>Route.absHour(co.by)){ this.trailerTo(Route.csByN(1),`${co.name} を ${fmtAbsH(Route.absHour(co.by)).slice(5)} までに通過できず`); return; }
  }
