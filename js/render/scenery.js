@@ -799,10 +799,14 @@ dataBuildings(ctx){
   let ry=Math.PI/2-q.h-rel;   // 長い向き = 道の向きから rel (時計回り)
   if(Math.sin(ry)*(-q.nx*sg)+Math.cos(ry)*(-q.nz*sg)>0) ry+=Math.PI;   // ローカル -z を道の側へ
   const c=Math.cos(ry), sn=Math.sin(ry), P2=(lx,lz)=>[q.x+lx*c+lz*sn, q.z-lx*sn+lz*c];
-  let hit=false;
-  for(const [a,b] of [[-0.5,-0.5],[0.5,-0.5],[0.5,0.5],[-0.5,0.5],[0,-0.5],[0,0.5],[-0.5,0],[0.5,0],[0,0]]){ const [px,pz]=P2(a*L,b*W);
-   if(this.surfHit(ctx,px,pz,1.0)||this.inRab(view,px,pz)||this.ovalHit(view,px,pz)){ hit=true; break; } }
-  if(hit||!this.roadClear(view,q.x,q.z,s)) continue;
+  // 路面に掛からないか: 建物全体 (と部分) の中を 3 m 以下の間隔で調べる (細長い建物が道を横切ると、角と中心だけでは間を道がすり抜ける)
+  const cover=(Pf,l,w)=>{ const na=Math.max(2,Math.ceil(l/3)), nb=Math.max(2,Math.ceil(w/3));
+   for(let ia=0;ia<=na;ia++) for(let ib=0;ib<=nb;ib++){ const [px,pz]=Pf((ia/na-0.5)*l,(ib/nb-0.5)*w);
+    if(this.surfHit(ctx,px,pz,1.0)||this.inRab(view,px,pz)||this.ovalHit(view,px,pz)||!this.roadClear(view,px,pz,s)) return true; } return false; };
+  let hit=cover(P2,L,W);
+  if(!hit&&parts&&parts.length>=8) for(let j=0;j+3<parts.length&&!hit;j+=4){ const sp=view.sOfKm(km+parts[j]/1000); if(past||sp>=endS) continue; const qp=this.at(view,Math.max(0,sp),off+parts[j+1]);
+   hit=cover((lx,lz)=>[qp.x+lx*c+lz*sn, qp.z-lx*sn+lz*c],parts[j+2],parts[j+3]); }
+  if(hit) continue;
   const R=Math.min(L,W)/2; if(led.some(b=>!b.data&&(b.x-q.x)**2+(b.z-q.z)**2<(R+b.r)**2*0.72)) continue;   // CS の会場などの建物と重ならない
   const A=L*W, h=hd>0? hd : -1, tallH=h>11&&A>150;
   // 種類 (OSM の building=*): 1 家 2 物置・車庫 3 倉庫・工場 4 店・事務所 5 学校・教会など 6 集合住宅 7 屋根だけ。0 = 不明 (大きさ・高さから)
