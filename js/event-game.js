@@ -93,7 +93,7 @@ enter(m){
 jump(km,hour){
  const s=Engine.st;
  s.km=km; s.hour=hour; s.day=1; s.v=0; s.throttleSet=0; s.brakePhys=0; s.brakeRegen=0; s.signal=0; s.gear="D";
- s.stopTimer=0; s.stopKind=""; s.camp=false; s.weather=null; s.offRoute=false;
+ s.stopTimer=0; s.evTiltLeft=0; s.stopKind=""; s.camp=false; s.weather=null; s.offRoute=false;
  for(const c of RP_CS) if(c.km<km) s.passedCP.add(c.km);
  for(const rt of View.roadTrains) View.scene.remove(rt.mesh); View.roadTrains.length=0;
  View.resetRoad(); View.cx=undefined;
@@ -147,7 +147,7 @@ frame(dtR){
   if(this.st.entryOk==null&&s.km>c.km-0.25){ this.st.entryOk=kmh<=26; if(!this.st.entryOk) toast("⚠ CS への進入は 25 km/h 以下","#f59e0b"); }
   /* 停車したら実時間 25 秒はパネルの角度を選べる (止まっている間は時間が 300 倍で進み、CS の 30 分が数秒で終わってしまうため、その間は計時を止めておく) */
   if(this.st.stopped){ this.st.tiltT=(this.st.tiltT||0)+dtR; const left=this.TILT_SEC-this.st.tiltT;
-   if(left>0){ s.stopTimer=Math.max(s.stopTimer,60); const e=document.getElementById("event-mission"); if(e) e.textContent=`MISSION ${this.mi+1}: ${m.title}  ☀ パネルの角度を選ぼう (残り ${Math.ceil(left)} 秒)`; }
+   s.evTiltLeft=Math.max(0,left); if(left>0){ s.stopTimer=Math.max(s.stopTimer,60); const e=document.getElementById("event-mission"); if(e) e.textContent=`MISSION ${this.mi+1}: ${m.title}  ☀ パネルの角度を選ぼう (残り ${Math.ceil(left)} 秒)`; }
    else if(!this.st.tiltDone){ this.st.tiltDone=true; s.stopTimer=Math.min(s.stopTimer,1); } }
   if(this.st.stopped&&this.st.tiltDone&&s.stopTimer<=0){ this.next(); return; }
   if(this.mt>m.cap&&!this.st.stopped) this.next();

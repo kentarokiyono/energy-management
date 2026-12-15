@@ -744,13 +744,13 @@ body.demo-on.dm-grade #three-canvas{ filter:contrast(1.06) saturate(1.08); }   /
 @keyframes dmCard{ 0%{ opacity:0; letter-spacing:.3em; } 100%{ opacity:1; } }
 @keyframes dmHint{ 0%,70%{ opacity:.8; } 100%{ opacity:0; } }   /* 最初だけ出して消す (画面にかぶらないよう) */
 @media (max-width:700px){ #demo .dm-mark{ display:none; } #demo .dm-tel{ left:14px; } #demo .dm-subt{ left:4vw; right:4vw; } }
-/* スマホ: イベントの残り時間・スコア・ミッション名は、画面中央をふさがないよう左の無線の下に小さく 1 行で */
-body.touch-on #event-hud{ left:8px!important; right:auto!important; top:calc(var(--tfn-top,170px) + 4px)!important; transform:none!important; --tw-translate-x:0!important; text-align:left; }
-body.touch-on #event-hud .panel{ padding:3px 10px!important; display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; max-width:46vw; background:rgba(8,12,18,.62); }
-body.touch-on #event-timer{ font-size:18px!important; line-height:1.15; }
-body.touch-on #event-hud .hud-label{ font-size:10px; letter-spacing:.06em; }
-body.touch-on #event-hud #event-score{ font-size:12px!important; }
-body.touch-on #event-mission{ font-size:10px!important; margin:0!important; flex-basis:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* スマホ: イベントの残り時間・スコア・ミッション名は、画面中央をふさがないよう左上の電池の下に小さく */
+body.touch-on #event-hud{ left:8px!important; right:auto!important; top:70px!important; transform:none!important; --tw-translate-x:0!important; text-align:left; }
+body.touch-on #event-hud .panel{ padding:2px 8px!important; display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; max-width:34vw; background:rgba(8,12,18,.55); border-top-width:1px!important; }
+body.touch-on #event-timer{ font-size:13px!important; line-height:1.1; }
+body.touch-on #event-hud .hud-label{ font-size:8.5px; letter-spacing:.04em; }
+body.touch-on #event-hud #event-score{ font-size:10px!important; }
+body.touch-on #event-mission{ font-size:8.5px!important; margin:0!important; flex-basis:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
 /* 実車のゴーストとの差 (本戦。この端末に実車のログがあるとき) */
 #ghost-tag{ position:absolute; left:50%; bottom:118px; transform:translateX(-50%); z-index:21; display:none; pointer-events:none; padding:3px 12px; border-radius:999px; font-size:12px; letter-spacing:.04em; color:#cdeeff; background:rgba(10,30,44,.62); border:1px solid rgba(159,227,255,.45); white-space:nowrap; }
