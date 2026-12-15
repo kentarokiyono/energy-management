@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 26;
+const AGENT_VERSION = 27;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -297,11 +297,12 @@ async function capture(opts) {
                     }
                   }
                 } catch (e) {}
-                ap.avoidSm = (ap.avoidSm || 0) + (avoidOffset - (ap.avoidSm || 0)) * 0.15;
-                const steerRaw = Math.max(-1, Math.min(1,
-                  (desiredHeading + ap.avoidSm - (View.relHeading || 0)) * 2.2));
-                ap.steerSm = (ap.steerSm || 0) + (steerRaw - (ap.steerSm || 0)) * 0.3;
-                const steer = ap.steerSm;
+                ap.avoidSm = (ap.avoidSm || 0) + (avoidOffset - (ap.avoidSm || 0)) * 0.25;
+                const relH = View.relHeading || 0;
+                const relHRate = (relH - (ap.prevRelH ?? relH)) / 0.05;
+                ap.prevRelH = relH;
+                const steer = Math.max(-1, Math.min(1,
+                  (desiredHeading + ap.avoidSm - relH) * 2.4 - relHRate * 0.06));
                 let target = ap.targetKmh;
                 try {
                   if (typeof Orders !== 'undefined' && Orders.cur && Orders.cur.v) target = Orders.cur.v;
@@ -339,7 +340,7 @@ async function capture(opts) {
                   ap.recoverUntil = 0; ap.stuckSince = 0;
                   try { es.gear = 'D'; } catch (e) {}
                 }
-                Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.5 });
+                Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.25 });
                 window.__autopilotState = {
                   kmh: Math.round(kmh * 10) / 10,
                   lateral: Math.round(View.lateral * 100) / 100,
