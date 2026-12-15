@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 36;
+const AGENT_VERSION = 37;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -26,6 +26,8 @@ let busy = false;
 let longRun = null;
 let currentBrowserProc = null;
 let currentCdp = null;
+const streamClients = new Set();
+let screencastOn = false;
 let lastProgressAt = Date.now();
 let abortRequested = false;
 function progress() { lastProgressAt = Date.now(); }
@@ -129,7 +131,7 @@ function cdpClient(wsUrl) {
     const ws = new WebSocket(wsUrl);
     let id = 0;
     const pending = new Map();
-    ws.onopen = () => resolve({
+    const client = {
       send(method, params = {}) {
         return new Promise((res, rej) => {
           const mid = ++id;
@@ -143,7 +145,9 @@ function cdpClient(wsUrl) {
         });
       },
       close() { try { ws.close(); } catch (e) {} },
-    });
+      onEvent: null,
+    };
+    ws.onopen = () => resolve(client);
     ws.onerror = e => reject(new Error('CDP websocket error'));
     ws.onclose = () => {
       for (const { rej } of pending.values()) rej(new Error('CDP closed'));
@@ -156,7 +160,7 @@ function cdpClient(wsUrl) {
         pending.delete(msg.id);
         if (msg.error) rej(new Error(msg.error.message || 'CDP error'));
         else res(msg.result);
-      }
+      } else if (msg.method && client.onEvent) client.onEvent(msg);
     };
   });
 }
@@ -816,9 +820,28 @@ const server = http.createServer((req, res) => {
     }
     return sendJson(res, 200, { ok: true, stopped: false });
   }
+  if (req.method === 'GET' && req.url === '/stream.mjpeg') {
+    if (!currentCdp) { res.writeHead(404); return res.end('no browser'); }
+    res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=frame', 'Cache-Control': 'no-store' });
+    streamClients.add(res);
+    req.on('close', () => streamClients.delete(res));
+    if (!screencastOn) {
+      screencastOn = true;
+      currentCdp.onEvent = (msg) => {
+        if (msg.method !== 'Page.screencastFrame') return;
+        const buf = Buffer.from(msg.params.data, 'base64');
+        const head = `--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${buf.length}\r\n\r\n`;
+        for (const c of streamClients) { try { c.write(head); c.write(buf); c.write('\r\n'); } catch (e) {} }
+        currentCdp.send('Page.screencastFrameAck', { sessionId: msg.params.sessionId }).catch(() => {});
+      };
+      currentCdp.send('Page.startScreencast', { format: 'jpeg', quality: 55, maxWidth: 1280, maxHeight: 720, everyNthFrame: 1 })
+        .catch(() => { screencastOn = false; });
+    }
+    return;
+  }
   if (req.method === 'GET' && req.url === '/view') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end('<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>PC画面</title><body style="margin:0;background:#000"><img id=i style="width:100vw;height:100vh;object-fit:contain"><script>const i=document.getElementById("i");async function f(){try{const r=await fetch("/frame.jpg?t="+Date.now());if(r.ok){const b=await r.blob();const u=URL.createObjectURL(b);i.onload=()=>URL.revokeObjectURL(u);i.src=u;}}catch(e){}setTimeout(f,250);}f();</script>');
+    return res.end('<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>PC画面</title><body style="margin:0;background:#000"><img src="/stream.mjpeg" style="width:100vw;height:100vh;object-fit:contain">');
   }
   if (req.method === 'GET' && req.url.startsWith('/frame.jpg')) {
     if (!currentCdp) { res.writeHead(404); return res.end('no browser'); }
