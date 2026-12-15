@@ -184,7 +184,7 @@ const T0=Date.now();
   let ayLift=null; for(let ay=0.2;ay<=2;ay+=0.02){ const st=run({Fy:-p.m*ay*GRAV}); if(Math.min(st.Fz[L.i],st.Fz[Rt.i])<1){ ayLift=ay; break; } }
   const w=run({Fy:-700,Fside:700,lift:400,Mx:400*1.8/4}), wh=run({Fy:-700,Fside:700,lift:400,Mx:400*1.8/4,hold:1500});   // 停車して強い横風 (右へ)
   return {ayLift, wind:Math.abs(ltr(w)), hold:Math.abs(ltr(wh))}; })()`);
- check("横転: 片輪が浮くのは静的安定係数どおり (1.2 G 付近)。止まって横風を受けると荷重が偏り、クルーが押さえると減る",tp.ayLift>1.05&&tp.ayLift<1.35&&tp.wind>0.1&&tp.hold<tp.wind*0.85,`浮く横 G ${tp.ayLift&&tp.ayLift.toFixed(2)}・横風で偏り ${(tp.wind*100).toFixed(0)} % → 押さえて ${(tp.hold*100).toFixed(0)} %`);
+ check("横転: 片輪が浮くのは静的安定係数どおり (ROLL_DEF.ssf = 1.05 G 付近)。止まって横風を受けると荷重が偏り、クルーが押さえると減る",tp.ayLift>0.95&&tp.ayLift<1.2&&tp.wind>0.1&&tp.hold<tp.wind*0.85,`浮く横 G ${tp.ayLift&&tp.ayLift.toFixed(2)}・横風で偏り ${(tp.wind*100).toFixed(0)} % → 押さえて ${(tp.hold*100).toFixed(0)} %`);
  const fl=R(`(()=>{ const p=Tire.params(), right=p.wh.findIndex(w=>w.front&&w.py>0), run=(flat)=>{ const st=Tire.init(); for(let t=0;t<2;t+=0.01) Tire.step(st,{u:20,delta:0},{mu:1,flat},0.01); return st.r; };
   const sg=(flat)=>{ const st=Tire.init(); let ay=0; for(let t=0;t<3;t+=0.01){ Tire.step(st,{u:20,delta:0.04},{mu:1,flat},0.01); ay=st.ay; } return ay; };
   return {r0:run(-1), rF:run(right), ay0:sg(-1), ayF:sg(right), k:Engine.burstCrrK({burstWheel:right})}; })()`);

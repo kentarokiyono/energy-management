@@ -659,16 +659,19 @@ collision(hit){
  Radio.push(s.crashReason+"。レースを続けられません。","チーフ");
  setTimeout(()=>showResult(),1800);
 },
-/* 横転 (View の横転の危険度から): 車両は大破してリタイア。練習シナリオは失敗で採点 */
+/* 横転 (View の横転の計算から。底の角でも踏ん張れずに重心が越えた): リタイアにはしない。クルーが車を起こして点検・応急修理 (停車)。
+ タイムアタックは失敗 (停車中に充電できてしまうため)。イベントは減点して少し待つだけ */
 rollover(R,v){
- const s=this.st; if(!s||s.crashed||s.fire) return;
+ const s=this.st; if(!s||s.crashed||s.fire||s.rolledOver) return;
  const c=Math.abs(s.lastCross||0), why=R.wind>R.turn*1.5? "横風・突風" : R.turn>R.wind*1.5? "急なハンドル操作" : "横風とハンドル操作";
- s.crashed=true; s.rolledOver=true; s.v=0; s.throttleSet=0;
- s.crashReason=`横転 (${why}・横風 ${c.toFixed(0)} m/s・${(v*3.6).toFixed(0)} km/h)`;
- Snd.bang(); Snd.alarm(); if(typeof FFB!=="undefined") FFB.kick(1,0.9,600); toast("💥 横転 ― リタイア","#ef4444");
- Radio.push(s.crashReason+"。車両が損傷し、レースを続けられません。","チーフ");
- if(typeof Scenario!=="undefined"&&Scenario.cur&&s.scenario){ setTimeout(()=>Scenario.finish(s,false,s.crashReason),1800); return; }
- setTimeout(()=>showResult(),2200);
+ s.rolledOver=true; s.v=0; s.throttleSet=0; s.tipDir=R.dir||s.tipDir||1;
+ Snd.bang(); Snd.alarm(); if(typeof FFB!=="undefined") FFB.kick(1,0.9,600);
+ if(P.event){ s.rollT=4; if(typeof EventGame!=="undefined") EventGame.onHit({level:"heavy"}); toast("💥 横転 ― 起こしてもらって再スタート","#ef4444"); return; }
+ if(typeof Scenario!=="undefined"&&Scenario.cur&&Scenario.cur.sc.ta&&s.scenario){ s.rollT=99; setTimeout(()=>Scenario.finish(s,false,`横転 (${why})`),1800); return; }
+ const rep=25; s.rollT=3; s.damage.aero+=0.06; s.damage.n++; s.stopTimer=rep*60; s.stopKind="repair";
+ s.rollCount=(s.rollCount||0)+1; if(typeof Scenario!=="undefined") Scenario.hit();
+ toast("💥 横転 ― クルーが起こして応急修理","#ef4444");
+ Radio.push(`横転 (${why}・横風 ${c.toFixed(0)} m/s・${(v*3.6).toFixed(0)} km/h)。全員で車を起こして点検・応急修理 (${rep} 分)。空気抵抗 +6 %。`,"チーフ",{speak:true});
 },
 ignite(reason){
 const s=this.st;

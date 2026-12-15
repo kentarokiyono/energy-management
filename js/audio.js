@@ -41,6 +41,7 @@ const Snd={
    this.whistle=this.band(this.noise(),1700,14,0); this.whistle.out.connect(this.master);
    // ---- タイヤの鳴き (滑る・ロック。小さめ) ----
    this.squeal=this.band(this.noise(),1150,9,0); this.squeal.out.connect(this.master);
+   this.scrapeN=this.band(this.noise(),3000,1.4,0); this.scrapeN.out.connect(this.master);   // 車体の底が路面を擦る音 (ガリガリ)
    // ---- 火災 ----
    this.fire=this.band(this.noise(),900,0.4,0); this.fire.out.connect(this.master);
    // ---- 雨 (粒の音・路面のザー) ----
@@ -120,6 +121,7 @@ const Snd={
   // タイヤの鳴き: いちばん滑っている車輪の強さ (ロック・空転 1、横に滑る 0.6、使い切る手前 0.15)。舗装の上だけ、小さめ
   { const W=es&&es.tireW; let k=0; if(W&&!gravel&&!(es&&es.offroad)) for(const w of W) k=Math.max(k,w.lock? 1 : w.slide? 0.6 : (w.use||0)>0.97? 0.15 : 0);
    const sq=k*clamp((v-2)/8,0,1); this.set(this.squeal.g.gain,0.035*sq,0.06); this.set(this.squeal.f.frequency,1000+k*250+Math.random()*60,0.05); }
+  { const sc=es&&es.scraping? clamp(v/10,0.3,1)*(0.75+0.5*Math.random()) : 0; this.set(this.scrapeN.g.gain,0.09*sc,0.04); this.set(this.scrapeN.f.frequency,2200+v*45+Math.random()*900,0.03); }
   // ---- 車内の反響 ----
   const inCab=this.inCab=typeof View!=="undefined"&&View.cam===2&&(P.mode!=="test"||inTest);
   this.set(this.wet.gain,inCab?0.55:0,0.3); this.set(this.dry.gain,inCab?0.8:1,0.3);

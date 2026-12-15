@@ -219,7 +219,7 @@ const Scenario={
   rows.push(["いちばん減ったとき",`${(c.minSoc*100).toFixed(0)} %`,pM]);
   rows.push(["道の外・路肩",`${c.off.toFixed(0)} 秒`,pO]);
   rows.push(["接触",`${c.hits} 回`,pH]);
-  rows.push(["横転の危険度 (最大)",`${Math.round(tm*100)} %${es.rolledOver?" (横転)":""}`,pR]);
+  rows.push(["横転の危険度 (最大)",`${Math.round(tm*100)} %${es.rollCount?` (横転 ${es.rollCount} 回)`:""}`,pR]);
   if(sc.town){ const pr=Math.min(30,(c.red||0)*15), pv=Math.min(15,Math.round((c.over||0)/2)), pc= c.csEntry!=null&&c.csEntry>26? 10 : 0;
    rows.push(["赤信号の通過",`${c.red||0} 回`,pr]); rows.push(["制限速度の超過",`${(c.over||0).toFixed(0)} 秒`,pv]); rows.push(["CS に入った速さ",c.csEntry!=null?`${c.csEntry.toFixed(0)} km/h`:"―",pc]); score=Math.max(0,score-pr-pv-pc); }
   if(sc.rt){ const ys=c.yield.filter(y=>y.t0!=null), late=ys.filter(y=>y.ty==null||y.ty-y.t0>20000).length, py=Math.min(20,late*10);

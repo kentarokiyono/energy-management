@@ -49,9 +49,9 @@ const Tire={
   const wh=W.map(w=>({px:zCG-w[1], py:w[0], x0:w[0], front:w[1]<zMid, R:w[2]||0.26}));
   const nF=wh.filter(w=>w.front).length||1, nR=(wh.length-nF)||1;
   const axle=f=>{ const g=wh.filter(w=>w.front===f); if(g.length<2) return null; let lo=Infinity,hi=-Infinity; for(const w of g){ lo=Math.min(lo,w.py); hi=Math.max(hi,w.py); } return {track:hi-lo,mid:(hi+lo)/2,share:f?fs:1-fs}; };
-  // 重心の高さ: 諸元が無ければ、車輪の配置から静的安定係数 SSF = 1.2 (規則 2.19.4: SSF > 1) になる高さ
+  // 重心の高さ: 諸元が無ければ、車輪の配置から静的安定係数 SSF = ROLL_DEF.ssf (1.05。規則 2.19.4: SSF > 1) になる高さ
   let h=C.cgHeight||D.cgHeight; if(!C.cgHeight){ const half=g=>g.length? Math.max(...g.map(w=>Math.abs(w.py))) : 0;
-   const hw=half(wh.filter(w=>w.front))*(b/L)+half(wh.filter(w=>!w.front))*(a/L); if(hw>0.05) h=Math.min(D.cgHeight,hw/(C.ssf||1.2)); }
+   const hw=half(wh.filter(w=>w.front))*(b/L)+half(wh.filter(w=>!w.front))*(a/L); if(hw>0.05) h=Math.min(D.cgHeight,hw/(C.ssf||(typeof ROLL_DEF!=="undefined"? ROLL_DEF.ssf : 1.05))); }
   /* ブレーキの前輪の割合: 諸元が無ければ、1 g で減速したときの前輪の荷重の割合より少し大きく (どの路面でも前輪が先にロック: 規則 2.20.8) */
   const bf=B.frontShare||Math.min(0.95,fs+h/L+0.03);
   const axF=axle(true), axR=axle(false), sh=(axF?axF.share:0)+(axR?axR.share:0)||1;
