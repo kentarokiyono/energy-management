@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 28;
+const AGENT_VERSION = 29;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -261,7 +261,22 @@ async function capture(opts) {
                 if (typeof View === 'undefined' || typeof Engine === 'undefined' || !Engine.st) return;
                 const es = Engine.st;
                 const kmh = es.v * 3.6;
-                const stormStop = (es.tipRatio || 0) > 0.5 || (ap.holding && (es.tipRatio || 0) > 0.25);
+                // Ground velocity from actual body position (includes
+                // lateral slide / being blown), unlike wheel/body speed.
+                let groundKmh = kmh, latVel = 0;
+                try {
+                  const nowT = performance.now();
+                  if (ap.prevPos && View.cx !== undefined) {
+                    const dt = Math.max(0.01, (nowT - ap.prevPos.t) / 1000);
+                    const vx = (View.cx - ap.prevPos.x) / dt;
+                    const vz = (View.cz - ap.prevPos.z) / dt;
+                    groundKmh = Math.hypot(vx, vz) * 3.6;
+                    const rh = View.ch - (View.relHeading || 0);
+                    latVel = vx * Math.cos(rh) + vz * Math.sin(rh);
+                  }
+                  if (View.cx !== undefined) ap.prevPos = { x: View.cx, z: View.cz, t: nowT };
+                } catch (e) {}
+                const stormStop = (es.tipRatio || 0) > 0.35 || Math.abs(latVel) > 3 || (ap.holding && ((es.tipRatio || 0) > 0.2 || Math.abs(latVel) > 1));
                 ap.holding = stormStop;
                 const laneTarget = stormStop ? -4.6 : ap.lane;
                 const latErr = laneTarget - View.lateral;
@@ -348,7 +363,7 @@ async function capture(opts) {
                 }
                 Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.25 });
                 window.__autopilotState = {
-                  kmh: Math.round(kmh * 10) / 10,
+                  kmh: Math.round(kmh * 10) / 10, groundKmh: Math.round(groundKmh * 10) / 10, latVel: Math.round(latVel * 100) / 100,
                   lateral: Math.round(View.lateral * 100) / 100,
                   relHeading: Math.round((View.relHeading || 0) * 1000) / 1000,
                   steer: Math.round(steer * 100) / 100,
