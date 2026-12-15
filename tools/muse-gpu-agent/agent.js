@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 32;
+const AGENT_VERSION = 33;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -438,7 +438,7 @@ async function capture(opts) {
           els = [...document.querySelectorAll('div, section, li')]
             .filter(e => (e.textContent || '').includes(${JSON.stringify(text)}))
             .sort((a, b) => (a.offsetWidth * a.offsetHeight) - (b.offsetWidth * b.offsetHeight))
-            .slice(0, 3);
+            .slice(0, 1);
         }
         let best = null;
         for (const t of els) {
