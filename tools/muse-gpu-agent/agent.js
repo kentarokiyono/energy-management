@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 34;
+const AGENT_VERSION = 35;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -260,6 +260,48 @@ async function capture(opts) {
               try {
                 if (typeof View === 'undefined' || typeof Engine === 'undefined' || !Engine.st) return;
                 const es = Engine.st;
+                // Hidden Valley test/event driving (pure pursuit)
+                if (typeof Test !== 'undefined' && Test.active) {
+                  const tgt = window.__vpadTarget;
+                  const v = Test.v, kmhT = v * 3.6;
+                  let tx = Test.x + 20, tz = Test.z, targetKmh = 50;
+                  if (Test.kind === 'circuit' && Test.trackPts) {
+                    const pts = Test.trackPts, n = Test.trackN;
+                    const ahead = Math.round(8 + v * 1.2);
+                    const p = pts[(Test.lastIdx + ahead) % n];
+                    tx = p.x; tz = p.z;
+                    const p2 = pts[(Test.lastIdx + ahead * 3) % n];
+                    const bend = Math.abs(Math.atan2(p2.x - p.x, -(p2.z - p.z)) - Math.atan2(p.x - Test.x, -(p.z - Test.z)));
+                    targetKmh = bend > 0.5 ? 45 : bend > 0.25 ? 65 : 95;
+                  } else if (Test.kind === 'slalom' || Test.kind === 'combo') {
+                    const cones = (Test.cones || []).map(c => c.position).filter(p => p.x > Test.x - 2).sort((a, b) => a.x - b.x);
+                    if (Test.kind === 'combo' && Test.slalomT !== null && Test.x > 126) { tx = Test.x + 30; tz = 0; targetKmh = Test.x > (typeof HV !== 'undefined' ? HV.BRAKE_X : 200) ? 0 : 55; }
+                    else if (cones.length) { const c = cones[0]; tx = c.x + 6; tz = (Math.round(c.x / 18) % 2 === 0) ? 3.2 : -3.2; targetKmh = 48; }
+                    else { tx = 140; tz = 0; targetKmh = 50; }
+                  } else if (Test.kind === 'brake') {
+                    tx = Test.x + 30; tz = 0; targetKmh = Test.x > 0 ? 0 : 48;
+                  } else if (Test.kind === 'fig8') {
+                    // lemniscate around centers (-8.5,0),(8.5,0), radius 8.5
+                    const side = Test.x < 0 ? -8.5 : 8.5;
+                    const ang = Math.atan2(Test.z, Test.x - side);
+                    const dir = side < 0 ? 1 : -1;
+                    const na = ang + dir * 0.55;
+                    tx = side + Math.cos(na) * 8.5; tz = Math.sin(na) * 8.5;
+                    targetKmh = 32;
+                  }
+                  const desired = Math.atan2(tx - Test.x, -(tz - Test.z));
+                  let err = desired - Test.heading;
+                  while (err > Math.PI) err -= 2 * Math.PI;
+                  while (err < -Math.PI) err += 2 * Math.PI;
+                  const steer = Math.max(-1, Math.min(1, err * 1.6));
+                  let throttle = Math.max(0, Math.min(0.9, 0.25 + (targetKmh - kmhT) * 0.05));
+                  let brake = 0, regen = false;
+                  if (targetKmh === 0) { throttle = 0; brake = 1; regen = true; }
+                  else if (kmhT > targetKmh + 8) { throttle = 0; regen = true; brake = 0.5; }
+                  Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.2 });
+                  window.__autopilotState = { kmh: Math.round(kmhT * 10) / 10, km: es.km, test: Test.kind, x: Math.round(Test.x), z: Math.round(Test.z), best: Test.best, laps: (Test.laps || []).length, crashed: false, buttons: [] };
+                  return;
+                }
                 const kmh = es.v * 3.6;
                 // Ground velocity from actual body position (includes
                 // lateral slide / being blown), unlike wheel/body speed.
