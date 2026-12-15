@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 9;
+const AGENT_VERSION = 10;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -205,7 +205,7 @@ async function capture(opts) {
             // wheel from the simulator's own state (View.lateral is the
             // offset from road centre, -2.4 = left lane centre in
             // Australia; View.relHeading is heading vs road direction).
-            const ap = { on: false, targetKmh: 60, lane: -2.4 };
+            const ap = { on: false, targetKmh: 60, lane: -1.9 };
             window.__autopilot = ap;
             window.__autopilotState = null;
             setInterval(() => {
@@ -215,7 +215,7 @@ async function capture(opts) {
                 const es = Engine.st;
                 const kmh = es.v * 3.6;
                 const latErr = ap.lane - View.lateral;
-                let desiredHeading = Math.max(-0.3, Math.min(0.3, latErr * 0.12));
+                let desiredHeading = Math.max(-0.3, Math.min(0.3, latErr * 0.16));
                 // Feed-forward road curvature ahead.
                 try {
                   const ahead = View.roadPoint(View.s + Math.max(30, es.v * 2.5));
@@ -225,7 +225,7 @@ async function capture(opts) {
                   desiredHeading += Math.max(-0.25, Math.min(0.25, dh * 0.6));
                 } catch (e) {}
                 const steer = Math.max(-1, Math.min(1,
-                  (desiredHeading - (View.relHeading || 0)) * 2.4));
+                  (desiredHeading - (View.relHeading || 0)) * 2.8));
                 const speedErr = ap.targetKmh - kmh;
                 let throttle = Math.max(0, Math.min(0.85, 0.32 + speedErr * 0.025));
                 let brake = 0, regen = false;
@@ -405,7 +405,7 @@ async function capture(opts) {
               const values = {
                 on: action.on !== false,
                 targetKmh: clamp(action.targetKmh ?? 60, 0, 130),
-                lane: clamp(action.lane ?? -2.4, -6, 6),
+                lane: clamp(action.lane ?? -1.9, -6, 6),
               };
               const ok = await evaluate(`(() => {
                 if (!window.__autopilot) return false;
