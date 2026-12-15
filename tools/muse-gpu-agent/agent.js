@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 25;
+const AGENT_VERSION = 26;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -290,17 +290,17 @@ async function capture(opts) {
                         dh = Math.atan2(Math.sin(dh), Math.cos(dh));
                         h += Math.max(-0.08, Math.min(0.08, dh * 0.25));
                         x += Math.sin(h) * 2; z -= Math.cos(h) * 2;
-                        if (Collide.test(x, z, h, 5.8, 2.2, dyn)) { clear = d; break; }
+                        if (Collide.test(x, z, h, 5.8, 2.0, dyn)) { clear = d; break; }
                       }
                       const score = clear * 2 - Math.abs(off) * 90 - Math.abs(off - (ap.avoidSm || 0)) * 50;
-                      if (score > bestScore) { bestScore = score; avoidOffset = off; obstacleNear = clear < look; }
+                      if (score > bestScore) { bestScore = score; avoidOffset = off; obstacleNear = clear < 28; }
                     }
                   }
                 } catch (e) {}
-                ap.avoidSm = (ap.avoidSm || 0) + (avoidOffset - (ap.avoidSm || 0)) * 0.08;
+                ap.avoidSm = (ap.avoidSm || 0) + (avoidOffset - (ap.avoidSm || 0)) * 0.15;
                 const steerRaw = Math.max(-1, Math.min(1,
                   (desiredHeading + ap.avoidSm - (View.relHeading || 0)) * 2.2));
-                ap.steerSm = (ap.steerSm || 0) + (steerRaw - (ap.steerSm || 0)) * 0.18;
+                ap.steerSm = (ap.steerSm || 0) + (steerRaw - (ap.steerSm || 0)) * 0.3;
                 const steer = ap.steerSm;
                 let target = ap.targetKmh;
                 try {
@@ -310,7 +310,7 @@ async function capture(opts) {
                 if (Math.abs(latErr) > 2) target = Math.min(target, 30);
                 if ((es.tipRatio || 0) > 0.6) target = Math.min(target, 25);
                 else if ((es.tipRatio || 0) > 0.45) target = Math.min(target, 40);
-                if (obstacleNear) target = Math.min(target, 42);
+                if (obstacleNear) target = Math.min(target, 50);
                 const speedErr = target - kmh;
                 let throttle = Math.max(0, Math.min(0.85, 0.16 + speedErr * 0.04));
                 let brake = 0, regen = false;
@@ -318,7 +318,7 @@ async function capture(opts) {
                 if (speedErr < -5) { brake = 0.25; }
                 if (speedErr < -10) { brake = 0.55; }
                 if (Math.abs(latErr) > 3.5) throttle = Math.min(throttle, 0.3);
-                if (obstacleNear && kmh > 45) { throttle = 0; regen = true; brake = Math.max(brake, 0.25); }
+                if (obstacleNear && kmh > 52) { throttle = 0; regen = true; brake = Math.max(brake, 0.3); }
                 // Stuck recovery: wedged or facing backwards at low speed
                 // for a while -> reverse out with opposite lock, then go.
                 const nowMs = Date.now();
@@ -339,7 +339,7 @@ async function capture(opts) {
                   ap.recoverUntil = 0; ap.stuckSince = 0;
                   try { es.gear = 'D'; } catch (e) {}
                 }
-                Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.8 });
+                Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.5 });
                 window.__autopilotState = {
                   kmh: Math.round(kmh * 10) / 10,
                   lateral: Math.round(View.lateral * 100) / 100,
