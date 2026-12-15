@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 10;
+const AGENT_VERSION = 11;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -224,14 +224,39 @@ async function capture(opts) {
                   dh = Math.atan2(Math.sin(dh), Math.cos(dh));
                   desiredHeading += Math.max(-0.25, Math.min(0.25, dh * 0.6));
                 } catch (e) {}
+                // Obstacle avoidance: try candidate headings, simulate the
+                // arc ahead against the simulator's collision grid, and
+                // pick the clearest one closest to the desired heading.
+                let avoidOffset = 0, obstacleNear = false;
+                try {
+                  if (typeof Collide !== 'undefined' && View.cx !== undefined) {
+                    const look = Math.max(18, Math.min(45, es.v * 3));
+                    let bestScore = -1e9;
+                    for (const off of [-0.55, -0.35, -0.18, 0, 0.18, 0.35, 0.55]) {
+                      let x = View.cx, z = View.cz, h = View.ch;
+                      const targetH = (View.ch - (View.relHeading || 0)) + desiredHeading + off;
+                      let clear = look;
+                      for (let d = 2; d <= look; d += 2) {
+                        let dh = targetH - h;
+                        dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+                        h += Math.max(-0.08, Math.min(0.08, dh * 0.25));
+                        x += Math.sin(h) * 2; z -= Math.cos(h) * 2;
+                        if (Collide.test(x, z, h, 5.8, 1.7, [])) { clear = d; break; }
+                      }
+                      const score = clear * 2 - Math.abs(off) * 30;
+                      if (score > bestScore) { bestScore = score; avoidOffset = off; obstacleNear = clear < look; }
+                    }
+                  }
+                } catch (e) {}
                 const steer = Math.max(-1, Math.min(1,
-                  (desiredHeading - (View.relHeading || 0)) * 2.8));
+                  (desiredHeading + avoidOffset - (View.relHeading || 0)) * 2.8));
                 const speedErr = ap.targetKmh - kmh;
                 let throttle = Math.max(0, Math.min(0.85, 0.32 + speedErr * 0.025));
                 let brake = 0, regen = false;
                 if (speedErr < -6) { throttle = 0; regen = true; }
                 if (speedErr < -14) { brake = 0.35; }
                 if (Math.abs(latErr) > 3.5) throttle = Math.min(throttle, 0.3);
+                if (obstacleNear && kmh > 25) { throttle = Math.min(throttle, 0.15); regen = true; }
                 Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.35 });
                 window.__autopilotState = {
                   kmh: Math.round(kmh * 10) / 10,
