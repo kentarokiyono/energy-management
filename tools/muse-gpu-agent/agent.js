@@ -1,0 +1,529 @@
+// Muse GPU Agent for Windows
+// Lets Muse (over your private Tailscale network only) ask this PC to open a
+// page in Chrome/Edge with the real GPU and return screenshots + fps.
+// No npm dependencies. Requires Node.js 18+ (built-in fetch + WebSocket).
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, execFileSync } = require('child_process');
+
+const PORT = parseInt(process.env.PORT || '10086', 10);
+const AGENT_VERSION = 5;
+// Auto-update source: a fixed raw file in the user's own GitHub repo.
+// Only this exact URL is ever fetched; the update endpoint takes no URL
+// or code from the caller, it just triggers a check.
+const DEFAULT_UPDATE_URL =
+  'https://raw.githubusercontent.com/kentarokiyono/energy-management/main/tools/muse-gpu-agent/agent.js';
+// Updates must carry a valid Ed25519 signature (agent.js.sig beside the
+// update file) from this key, so write access to the repo alone is not
+// enough to push code onto the PC.
+const UPDATE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEARFZY4D+7jG5U6HpjPHr9QhTGonBBbnhUrQrYcfXmYUI=
+-----END PUBLIC KEY-----`;
+const ALLOWED_HOSTS = new Set(['kentarokiyono.github.io', 'localhost', '127.0.0.1']);
+let busy = false;
+
+// Only driving/menu keys may be sent. No arbitrary keyboard input.
+const KEYMAP = {
+  w: { key: 'w', code: 'KeyW', vk: 87 },
+  a: { key: 'a', code: 'KeyA', vk: 65 },
+  s: { key: 's', code: 'KeyS', vk: 83 },
+  d: { key: 'd', code: 'KeyD', vk: 68 },
+  r: { key: 'r', code: 'KeyR', vk: 82 },
+  q: { key: 'q', code: 'KeyQ', vk: 81 },
+  e: { key: 'e', code: 'KeyE', vk: 69 },
+  space: { key: ' ', code: 'Space', vk: 32 },
+  enter: { key: 'Enter', code: 'Enter', vk: 13 },
+  escape: { key: 'Escape', code: 'Escape', vk: 27 },
+  arrowup: { key: 'ArrowUp', code: 'ArrowUp', vk: 38 },
+  arrowdown: { key: 'ArrowDown', code: 'ArrowDown', vk: 40 },
+  arrowleft: { key: 'ArrowLeft', code: 'ArrowLeft', vk: 37 },
+  arrowright: { key: 'ArrowRight', code: 'ArrowRight', vk: 39 },
+};
+
+function tailscaleIP() {
+  const candidates = [
+    'C:\\Program Files\\Tailscale\\tailscale.exe',
+    'C:\\Program Files (x86)\\Tailscale\\tailscale.exe',
+    'tailscale',
+  ];
+  for (const exe of candidates) {
+    try {
+      const out = execFileSync(exe, ['ip', '-4'], { timeout: 5000 }).toString().trim().split(/\s+/)[0];
+      if (/^100\./.test(out)) return out;
+    } catch (e) { /* try next */ }
+  }
+  return null;
+}
+
+function browserExe() {
+  if (process.env.BROWSER_EXE && fs.existsSync(process.env.BROWSER_EXE)) return process.env.BROWSER_EXE;
+  const pf = process.env['ProgramFiles'] || 'C:\\Program Files';
+  const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const local = process.env.LOCALAPPDATA || '';
+  const candidates = [
+    path.join(pf, 'Google\\Chrome\\Application\\chrome.exe'),
+    path.join(pf86, 'Google\\Chrome\\Application\\chrome.exe'),
+    path.join(local, 'Google\\Chrome\\Application\\chrome.exe'),
+    path.join(pf86, 'Microsoft\\Edge\\Application\\msedge.exe'),
+    path.join(pf, 'Microsoft\\Edge\\Application\\msedge.exe'),
+  ];
+  return candidates.find(p => fs.existsSync(p)) || null;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function waitForCDP(port, timeoutMs) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/json/version`);
+      if (r.ok) return await r.json();
+    } catch (e) { /* not up yet */ }
+    await sleep(400);
+  }
+  throw new Error('browser DevTools port did not come up');
+}
+
+function cdpClient(wsUrl) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl);
+    let id = 0;
+    const pending = new Map();
+    ws.onopen = () => resolve({
+      send(method, params = {}) {
+        return new Promise((res, rej) => {
+          const mid = ++id;
+          pending.set(mid, { res, rej });
+          ws.send(JSON.stringify({ id: mid, method, params }));
+        });
+      },
+      close() { try { ws.close(); } catch (e) {} },
+    });
+    ws.onerror = e => reject(new Error('CDP websocket error'));
+    ws.onmessage = ev => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { res, rej } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) rej(new Error(msg.error.message || 'CDP error'));
+        else res(msg.result);
+      }
+    };
+  });
+}
+
+async function capture(opts) {
+  const exe = browserExe();
+  if (!exe) throw new Error('Chrome/Edge not found');
+  const width = Math.min(Math.max(opts.width || 1280, 640), 2560);
+  const height = Math.min(Math.max(opts.height || 720, 360), 1440);
+  const debugPort = 9223;
+  const profile = path.join(os.tmpdir(), 'muse-gpu-agent-profile');
+  const args = [
+    `--remote-debugging-port=${debugPort}`,
+    '--remote-debugging-address=127.0.0.1',
+    `--user-data-dir=${profile}`,
+    `--window-size=${width},${height}`,
+    '--no-first-run',
+    '--disable-extensions',
+    '--enable-gpu-rasterization',
+    '--ignore-gpu-blocklist',
+    '--autoplay-policy=no-user-gesture-required',
+  ];
+  if (process.platform === 'win32') args.push('--use-angle=d3d11');
+  else args.push('--no-sandbox', '--disable-dev-shm-usage');
+  if (opts.headless) args.push('--headless=new');
+  args.push('about:blank');
+
+  const logFd = fs.openSync(path.join(os.tmpdir(), 'muse-gpu-agent-browser.log'), 'a');
+  const proc = spawn(exe, args, { stdio: ['ignore', logFd, logFd] });
+  try {
+    await waitForCDP(debugPort, 20000);
+    const newTab = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, { method: 'PUT' });
+    const tab = await newTab.json();
+    const cdp = await cdpClient(tab.webSocketDebuggerUrl);
+    try {
+      await cdp.send('Page.enable');
+      await cdp.send('Runtime.enable');
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width, height, deviceScaleFactor: 1, mobile: false,
+      });
+      if (opts.virtualPad) {
+        // Virtual steering wheel: the simulator polls navigator.getGamepads()
+        // and reads steer from axis 0, pedals from mapped axes. We present a
+        // fake pad whose axes are driven by window.__vpadTarget, smoothed in
+        // the page at display rate so motion stays smooth between commands.
+        await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+          source: `(() => {
+            try {
+              localStorage.setItem('bwsc_wheelmap', JSON.stringify({
+                steer: { axis: 0, inv: false },
+                accel: { axis: 1, min: -1, max: 1 },
+                brake: { axis: 2, min: -1, max: 1 },
+              }));
+            } catch (e) {}
+            const cur = { steer: 0, throttle: 0, brake: 0, regen: false };
+            const tgt = { steer: 0, throttle: 0, brake: 0, regen: false, rampSec: 0.5 };
+            window.__vpadTarget = tgt;
+            window.__vpadCurrent = cur;
+            let last = performance.now();
+            setInterval(() => {
+              const now = performance.now();
+              const dt = Math.min((now - last) / 1000, 0.1);
+              last = now;
+              const rate = dt / Math.max(tgt.rampSec || 0.5, 0.05);
+              for (const k of ['steer', 'throttle', 'brake']) {
+                const diff = tgt[k] - cur[k];
+                const step = Math.sign(diff) * Math.min(Math.abs(diff), rate);
+                cur[k] += step;
+              }
+              cur.regen = !!tgt.regen;
+            }, 16);
+            const pad = {
+              id: 'Muse Virtual Wheel (Vendor: 0000 Product: 0001)',
+              index: 0,
+              connected: true,
+              mapping: 'standard',
+              timestamp: 0,
+              axes: [0, -1, -1, 0],
+              buttons: Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 })),
+              vibrationActuator: null,
+              hapticActuators: [],
+            };
+            navigator.getGamepads = () => {
+              pad.axes[0] = Math.max(-1, Math.min(1, cur.steer));
+              pad.axes[1] = Math.max(-1, Math.min(1, cur.throttle * 2 - 1));
+              pad.axes[2] = Math.max(-1, Math.min(1, cur.brake * 2 - 1));
+              pad.buttons[0].pressed = !!cur.regen;
+              pad.buttons[0].value = cur.regen ? 1 : 0;
+              pad.timestamp = performance.now();
+              return [pad];
+            };
+          })();`,
+        });
+      }
+      await cdp.send('Page.navigate', { url: opts.url });
+      await sleep((opts.loadWaitSec ?? 6) * 1000);
+
+      const evaluate = async (expression) => {
+        const r = await cdp.send('Runtime.evaluate', {
+          expression, awaitPromise: true, returnByValue: true,
+        });
+        if (r.exceptionDetails) throw new Error('page evaluate failed');
+        return r.result ? r.result.value : undefined;
+      };
+
+      const renderer = await evaluate(`(() => {
+        try {
+          const c = document.createElement('canvas');
+          const gl = c.getContext('webgl2') || c.getContext('webgl');
+          if (!gl) return 'no-webgl';
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+        } catch (e) { return 'error: ' + e.message; }
+      })()`);
+
+      let clicked = null;
+      const clickTexts = Array.isArray(opts.clickSequence)
+        ? opts.clickSequence : (opts.clickText ? [opts.clickText] : []);
+      for (const clickText of clickTexts) {
+        const target = await evaluate(`(() => {
+          const els = [...document.querySelectorAll('button, a, [role=button]')];
+          const t = els.find(e => (e.textContent || '').includes(${JSON.stringify(clickText)}));
+          if (!t) return null;
+          t.scrollIntoView({ block: 'center' });
+          const r = t.getBoundingClientRect();
+          return {
+            text: t.textContent.trim().slice(0, 80),
+            x: r.left + r.width / 2,
+            y: r.top + r.height / 2,
+            disabled: !!t.disabled,
+          };
+        })()`);
+        if (!target) { clicked = null; break; }
+        await sleep(300);
+        // Real mouse events: some pages ignore synthetic el.click()
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved', x: target.x, y: target.y,
+        });
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mousePressed', x: target.x, y: target.y, button: 'left', clickCount: 1,
+        });
+        await sleep(80);
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mouseReleased', x: target.x, y: target.y, button: 'left', clickCount: 1,
+        });
+        clicked = target;
+        await sleep((opts.afterClickWaitSec ?? 2) * 1000);
+      }
+
+      const screenshots = [];
+      const actionLog = [];
+      const takeShot = async (label) => {
+        const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
+        screenshots.push({ atSec: label, jpegBase64: shot.data });
+      };
+
+      if (Array.isArray(opts.actions) && opts.actions.length) {
+        // Timeline of driving actions, e.g.
+        // [{type:'keyDown',key:'w'},{type:'wait',sec:5},{type:'shot'},
+        //  {type:'keyDown',key:'a'},{type:'wait',sec:0.5},{type:'keyUp',key:'a'},
+        //  {type:'keyUp',key:'w'}]
+        const held = new Map(); // key -> repeat timer
+        const sendKey = async (type, name, autoRepeat) => {
+          const k = KEYMAP[String(name || '').toLowerCase()];
+          if (!k) throw new Error('key not allowed: ' + name);
+          await cdp.send('Input.dispatchKeyEvent', {
+            type,
+            key: k.key,
+            code: k.code,
+            windowsVirtualKeyCode: k.vk,
+            nativeVirtualKeyCode: k.vk,
+            autoRepeat: !!autoRepeat,
+          });
+        };
+        const releaseAll = async () => {
+          for (const [name, timer] of held) {
+            clearInterval(timer);
+            try { await sendKey('keyUp', name, false); } catch (e) {}
+          }
+          held.clear();
+        };
+        let totalWait = 0;
+        try {
+          for (const action of opts.actions.slice(0, 200)) {
+            if (action.type === 'keyDown') {
+              const name = String(action.key || '').toLowerCase();
+              if (!KEYMAP[name]) throw new Error('key not allowed: ' + action.key);
+              if (!held.has(name)) {
+                await sendKey('keyDown', name, false);
+                // Real keyboards repeat while held; some games count repeats.
+                const timer = setInterval(() => {
+                  sendKey('keyDown', name, true).catch(() => {});
+                }, 100);
+                held.set(name, timer);
+              }
+              actionLog.push('keyDown ' + name);
+            } else if (action.type === 'keyUp') {
+              const name = String(action.key || '').toLowerCase();
+              if (held.has(name)) {
+                clearInterval(held.get(name));
+                held.delete(name);
+              }
+              await sendKey('keyUp', name, false);
+              actionLog.push('keyUp ' + name);
+            } else if (action.type === 'wait') {
+              const sec = Math.min(Math.max(Number(action.sec) || 0, 0), 120);
+              totalWait += sec;
+              if (totalWait > 600) throw new Error('actions too long');
+              await sleep(sec * 1000);
+              actionLog.push('wait ' + sec);
+            } else if (action.type === 'shot') {
+              if (screenshots.length >= 12) throw new Error('too many screenshots');
+              await takeShot(action.label ?? screenshots.length);
+              actionLog.push('shot');
+            } else if (action.type === 'click') {
+              const target = await evaluate(`(() => {
+                const els = [...document.querySelectorAll('button, a, [role=button]')];
+                const t = els.find(e => (e.textContent || '').includes(${JSON.stringify(String(action.text || ''))}));
+                if (!t) return null;
+                t.scrollIntoView({ block: 'center' });
+                const r = t.getBoundingClientRect();
+                return { text: t.textContent.trim().slice(0, 80), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+              })()`);
+              if (!target) throw new Error('click target not found: ' + action.text);
+              await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: target.x, y: target.y });
+              await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: target.x, y: target.y, button: 'left', clickCount: 1 });
+              await sleep(80);
+              await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: target.x, y: target.y, button: 'left', clickCount: 1 });
+              actionLog.push('click ' + target.text);
+            } else if (action.type === 'pad') {
+              const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+              const values = {
+                steer: clamp(action.steer, -1, 1),
+                throttle: clamp(action.throttle, 0, 1),
+                brake: clamp(action.brake, 0, 1),
+                regen: !!action.regen,
+                rampSec: clamp(action.rampSec ?? 0.5, 0.05, 10),
+              };
+              const ok = await evaluate(`(() => {
+                if (!window.__vpadTarget) return false;
+                Object.assign(window.__vpadTarget, ${JSON.stringify(values)});
+                return true;
+              })()`);
+              if (!ok) throw new Error('virtual pad not enabled (set virtualPad:true)');
+              actionLog.push('pad ' + JSON.stringify(values));
+            } else {
+              throw new Error('unknown action type: ' + action.type);
+            }
+          }
+        } finally {
+          await releaseAll();
+        }
+        if (!screenshots.length) await takeShot('final');
+      } else {
+        const shotsAt = (Array.isArray(opts.shotsAtSec) && opts.shotsAtSec.length)
+          ? opts.shotsAtSec.slice(0, 8) : [5];
+        let elapsed = 0;
+        for (const at of shotsAt) {
+          const wait = Math.max(0, at - elapsed);
+          await sleep(wait * 1000);
+          elapsed = at;
+          await takeShot(at);
+        }
+      }
+
+      let fps = null;
+      if (opts.measureFps !== false) {
+        fps = await evaluate(`new Promise(res => {
+          let n = 0; const t0 = performance.now();
+          function f() { n++; if (performance.now() - t0 < 3000) requestAnimationFrame(f); else res(Math.round(n / 3 * 10) / 10); }
+          requestAnimationFrame(f);
+        })`);
+      }
+
+      const title = await evaluate('document.title');
+      return { ok: true, agentVersion: AGENT_VERSION, title, renderer, clicked, actionLog, fps, width, height, screenshots };
+    } finally {
+      cdp.close();
+    }
+  } finally {
+    if (process.platform === 'win32') {
+      try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { timeout: 10000 }); } catch (e) {}
+    } else {
+      try { proc.kill('SIGKILL'); } catch (e) {}
+    }
+  }
+}
+
+function updateUrl() {
+  try {
+    const cfg = fs.readFileSync(path.join(__dirname, 'update-url.txt'), 'utf8').trim();
+    const u = new URL(cfg);
+    if (u.protocol === 'https:' && u.hostname === 'raw.githubusercontent.com') return cfg;
+  } catch (e) { /* use default */ }
+  return DEFAULT_UPDATE_URL;
+}
+
+let updating = false;
+async function checkForUpdate() {
+  if (updating || busy) return { ok: false, error: 'busy' };
+  updating = true;
+  try {
+    const url = updateUrl();
+    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return { ok: false, error: 'update fetch HTTP ' + r.status, url };
+    const code = await r.text();
+    const sigRes = await fetch(url + '.sig', { signal: AbortSignal.timeout(20000) });
+    if (!sigRes.ok) return { ok: false, error: 'update signature fetch HTTP ' + sigRes.status };
+    const signature = Buffer.from((await sigRes.text()).trim(), 'base64');
+    const crypto = require('crypto');
+    const valid = crypto.verify(null, Buffer.from(code), UPDATE_PUBLIC_KEY, signature);
+    if (!valid) return { ok: false, error: 'update signature invalid, refusing' };
+    const m = code.match(/const AGENT_VERSION = (\d+);/);
+    if (!m) return { ok: false, error: 'version marker not found' };
+    const newVersion = parseInt(m[1], 10);
+    if (newVersion <= AGENT_VERSION) {
+      return { ok: true, updated: false, version: AGENT_VERSION, latest: newVersion };
+    }
+    if (code.length > 512 * 1024) return { ok: false, error: 'update too large' };
+    const dir = __dirname;
+    const newPath = path.join(dir, 'agent.js.new');
+    fs.writeFileSync(newPath, code);
+    // Syntax-check before replacing anything.
+    execFileSync(process.execPath, ['--check', newPath], { timeout: 15000 });
+    fs.copyFileSync(path.join(dir, 'agent.js'), path.join(dir, 'agent.js.bak'));
+    fs.renameSync(newPath, path.join(dir, 'agent.js'));
+    console.log(`Updated agent v${AGENT_VERSION} -> v${newVersion}, restarting`);
+    // Restart: spawn a fresh copy, then exit. The start script's log
+    // redirection only applies to the first copy; the new copy appends
+    // to agent.log itself via inherited stdio where possible.
+    const child = spawn(process.execPath, [path.join(dir, 'agent.js')], {
+      cwd: dir, detached: true, stdio: 'ignore',
+      env: { ...process.env, AGENT_RESTART_DELAY_MS: '2000' },
+    });
+    child.unref();
+    setTimeout(() => process.exit(0), 500);
+    return { ok: true, updated: true, from: AGENT_VERSION, to: newVersion };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  } finally {
+    updating = false;
+  }
+}
+
+function sendJson(res, code, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+  res.end(body);
+}
+
+const bindIP = process.env.BIND_IP || tailscaleIP() || '127.0.0.1';
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/health') {
+    return sendJson(res, 200, {
+      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate'],
+      hostname: os.hostname(), platform: process.platform,
+      browser: browserExe(), bindIP, port: PORT, busy,
+    });
+  }
+  if (req.method === 'POST' && req.url === '/update-check') {
+    checkForUpdate().then(result => sendJson(res, result.ok ? 200 : 500, result));
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/capture') {
+    if (busy) return sendJson(res, 409, { ok: false, error: 'busy' });
+    let data = '';
+    req.on('data', c => { data += c; if (data.length > 65536) req.destroy(); });
+    req.on('end', async () => {
+      let opts;
+      try { opts = JSON.parse(data || '{}'); } catch (e) {
+        return sendJson(res, 400, { ok: false, error: 'bad json' });
+      }
+      let url;
+      try { url = new URL(opts.url); } catch (e) {
+        return sendJson(res, 400, { ok: false, error: 'bad url' });
+      }
+      if (!ALLOWED_HOSTS.has(url.hostname)) {
+        return sendJson(res, 403, { ok: false, error: 'host not allowed: ' + url.hostname });
+      }
+      busy = true;
+      try {
+        const result = await capture(opts);
+        sendJson(res, 200, result);
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: String(e.message || e) });
+      } finally {
+        busy = false;
+      }
+    });
+    return;
+  }
+  sendJson(res, 404, { ok: false, error: 'not found' });
+});
+
+server.on('error', e => {
+  console.log('Server error: ' + e.message);
+  process.exit(1);
+});
+process.on('uncaughtException', e => {
+  console.log('Uncaught: ' + (e.stack || e.message));
+});
+
+const listenDelay = parseInt(process.env.AGENT_RESTART_DELAY_MS || '0', 10);
+setTimeout(() => {
+  server.listen(PORT, bindIP, () => {
+    console.log(`Muse GPU Agent v${AGENT_VERSION} listening on http://${bindIP}:${PORT}`);
+    console.log(`Hostname: ${os.hostname()}`);
+    console.log(`Browser: ${browserExe() || 'NOT FOUND'}`);
+    if (bindIP === '127.0.0.1') {
+      console.log('WARNING: Tailscale IP not found, listening on localhost only. Install/start Tailscale, then restart this agent.');
+    }
+    // Auto-update: check shortly after start, then every 6 hours.
+    setTimeout(() => { checkForUpdate().catch(() => {}); }, 30000);
+    setInterval(() => { checkForUpdate().catch(() => {}); }, 6 * 60 * 60 * 1000);
+  });
+}, listenDelay);
