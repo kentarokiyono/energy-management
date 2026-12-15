@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 16;
+const AGENT_VERSION = 17;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -309,16 +309,17 @@ async function capture(opts) {
                 let target = ap.targetKmh;
                 try {
                   if (typeof Orders !== 'undefined' && Orders.cur && Orders.cur.v) target = Orders.cur.v;
-                  if (typeof speedLimitAt === 'function') target = Math.min(target, speedLimitAt(es.km));
+                  if (typeof speedLimitAt === 'function') target = Math.min(target, speedLimitAt(es.km), speedLimitAt(es.km + 0.25));
                 } catch (e) {}
                 if (Math.abs(latErr) > 2) target = Math.min(target, 30);
                 if ((es.tipRatio || 0) > 0.6) target = Math.min(target, 25);
                 else if ((es.tipRatio || 0) > 0.45) target = Math.min(target, 40);
                 const speedErr = target - kmh;
-                let throttle = Math.max(0, Math.min(0.85, 0.32 + speedErr * 0.025));
+                let throttle = Math.max(0, Math.min(0.85, 0.16 + speedErr * 0.04));
                 let brake = 0, regen = false;
-                if (speedErr < -6) { throttle = 0; regen = true; }
-                if (speedErr < -14) { brake = 0.35; }
+                if (speedErr < -2) { throttle = 0; regen = true; }
+                if (speedErr < -5) { brake = 0.25; }
+                if (speedErr < -10) { brake = 0.55; }
                 if (Math.abs(latErr) > 3.5) throttle = Math.min(throttle, 0.3);
                 if (obstacleNear && kmh > 25) { throttle = Math.min(throttle, 0.15); regen = true; }
                 // Stuck recovery: wedged or facing backwards at low speed
