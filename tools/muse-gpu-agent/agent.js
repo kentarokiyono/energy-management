@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 21;
+const AGENT_VERSION = 22;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -350,6 +350,8 @@ async function capture(opts) {
                   targetKmh: target,
                   gear: es.gear || '', crashed: !!es.crashed, crashReason: es.crashReason || '',
                   viewKeys: Object.keys(View).filter(k => /anim|roo|wild|fauna/i.test(k)),
+                  scenario: (typeof Scenario !== 'undefined' && Scenario.cur) ? { id: Scenario.id, goal: Scenario.cur.goal, done: Scenario.cur.done, hits: Scenario.cur.hits } : null,
+                  scenarioLast: (typeof Scenario !== 'undefined') ? (Scenario.last || null) : null,
                   modal: (typeof modalPause !== 'undefined') ? !!modalPause : null,
                   buttons: [...document.querySelectorAll('button')]
                     .filter(b => b.offsetParent !== null)
@@ -551,6 +553,18 @@ async function capture(opts) {
               })()`);
               if (!ok) throw new Error('virtual pad not enabled (set virtualPad:true)');
               actionLog.push('pad ' + JSON.stringify(values));
+            } else if (action.type === 'select') {
+              const id = String(action.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+              const val = String(action.value || '').replace(/[^a-zA-Z0-9_-]/g, '');
+              const ok = await evaluate(`(() => {
+                const el = document.getElementById(${JSON.stringify('ID')}.replace('ID', ${JSON.stringify(id)}));
+                if (!el) return false;
+                el.value = ${JSON.stringify(val)};
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+                return el.value === ${JSON.stringify(val)};
+              })()`);
+              if (!ok) throw new Error('select failed: ' + id + '=' + val);
+              actionLog.push('select ' + id + '=' + val);
             } else if (action.type === 'autopilot') {
               const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
               const values = {
