@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 13;
+const AGENT_VERSION = 15;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -97,13 +97,22 @@ function cdpClient(wsUrl) {
       send(method, params = {}) {
         return new Promise((res, rej) => {
           const mid = ++id;
-          pending.set(mid, { res, rej });
+          const timer = setTimeout(() => {
+            pending.delete(mid);
+            rej(new Error('CDP timeout: ' + method));
+          }, 20000);
+          pending.set(mid, { res: v => { clearTimeout(timer); res(v); },
+            rej: e => { clearTimeout(timer); rej(e); } });
           ws.send(JSON.stringify({ id: mid, method, params }));
         });
       },
       close() { try { ws.close(); } catch (e) {} },
     });
     ws.onerror = e => reject(new Error('CDP websocket error'));
+    ws.onclose = () => {
+      for (const { rej } of pending.values()) rej(new Error('CDP closed'));
+      pending.clear();
+    };
     ws.onmessage = ev => {
       const msg = JSON.parse(ev.data);
       if (msg.id && pending.has(msg.id)) {
@@ -235,9 +244,9 @@ async function capture(opts) {
                   if (typeof Collide !== 'undefined' && View.cx !== undefined) {
                     const look = Math.max(18, Math.min(45, es.v * 3));
                     let dyn = [];
-                    try { dyn = View.dynColliders(es) || []; } catch (e) {}
+                    try { dyn = (View.dynColliders(es) || []).filter(d => Math.abs((d.v || 0) - es.v) > 2); } catch (e) {}
                     let bestScore = -1e9;
-                    for (const off of [-0.55, -0.35, -0.18, 0, 0.18, 0.35, 0.55]) {
+                    for (const off of [-0.4, -0.2, 0, 0.2, 0.4]) {
                       let x = View.cx, z = View.cz, h = View.ch;
                       const targetH = (View.ch - (View.relHeading || 0)) + desiredHeading + off;
                       let clear = look;
@@ -248,7 +257,7 @@ async function capture(opts) {
                         x += Math.sin(h) * 2; z -= Math.cos(h) * 2;
                         if (Collide.test(x, z, h, 5.8, 1.7, dyn)) { clear = d; break; }
                       }
-                      const score = clear * 2 - Math.abs(off) * 30;
+                      const score = clear * 2 - Math.abs(off) * 60;
                       if (score > bestScore) { bestScore = score; avoidOffset = off; obstacleNear = clear < look; }
                     }
                   }
@@ -260,6 +269,7 @@ async function capture(opts) {
                   if (typeof Orders !== 'undefined' && Orders.cur && Orders.cur.v) target = Orders.cur.v;
                   if (typeof speedLimitAt === 'function') target = Math.min(target, speedLimitAt(es.km));
                 } catch (e) {}
+                if (Math.abs(latErr) > 2) target = Math.min(target, 30);
                 if ((es.tipRatio || 0) > 0.6) target = Math.min(target, 25);
                 else if ((es.tipRatio || 0) > 0.45) target = Math.min(target, 40);
                 const speedErr = target - kmh;
