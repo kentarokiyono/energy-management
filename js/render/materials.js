@@ -416,7 +416,7 @@ const guide=kind==="green"||kind==="blue"||kind==="brown", A=wear&&guide&&aspect
 const key=kind+"|"+text+(wear?"|w":"")+(A?"|"+A:""); if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
 if(wear) SIGN_META.set(key,[kind,text,aspect]);
 let [W,H]=_signWH(kind); if(A) W=Math.round(H*A);   // 案内板は板の縦横比どおりに描く (字が伸びない)
-const K=wear?2:1;
+const K=wear&&!(typeof GFX!=="undefined"&&(GFX.mobile()||GFX.key()==="low"))?2:1;   // スマホ・低画質は半分の解像度 (案内板 1 枚で 6.6 MB → 1.7 MB。GPU のメモリ不足で描画が途切れるのを防ぐ)
 const [cv,c]=_cv(W*K,H*K); c.scale(K,K);
 const rr=(x,y,w,h,r)=>_rr(c,x,y,w,h,r);
 const FF=wear? "'SignAU',Arial,Helvetica,sans-serif" : "Arial,Helvetica,sans-serif";

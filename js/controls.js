@@ -30,6 +30,7 @@ if(typeof AutoDrive!=="undefined"&&AutoDrive.on){ AutoDrive.resume(); if(typeof 
 };
 /* iOS Safari は user-scalable=no を無視するので、ピンチでのページ拡大をここで止める (ダブルタップ拡大は CSS の touch-action:manipulation) (ゲーム内の地図などのピンチは touch イベントで別に扱う) */
 addEventListener("gesturestart",e=>e.preventDefault(),{passive:false});
+function toggleTMore(on){ const m=document.getElementById("t-more"), b=document.getElementById("t-more-btn"); if(!m) return; if(on==null) on=m.classList.contains("hidden"); m.classList.toggle("hidden",!on); if(b) b.classList.toggle("on",on); }
 function show(id,on){ const e=document.getElementById(id); e.classList.toggle("hidden",!on); e.classList.toggle("flex",on); }
 function onTilt(v){ Engine.st.tiltDeg=parseFloat(v); document.getElementById("tilt-val").textContent=v+"°"; }
 let modalPause=false;
