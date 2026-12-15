@@ -46,6 +46,7 @@ function makeMarks(o){
  };
 }
 const Skid=makeMarks({w:0.09,rgb:[0.05,0.05,0.05],alpha:0.55});
+const Scrape=makeMarks({w:0.16,rgb:[0.86,0.86,0.84],alpha:0.6,max:1500});   // 車体の底が路面を擦った跡 (白っぽい筋)
 const Ruts=makeMarks({w:0.12,rgb:[0.24,0.17,0.11],alpha:0.6,max:4000});
 /* 強さ: タイヤ痕 (滑り) と轍 (土の上を転がる、沈んだ深さ sink [m] で濃く) */
 Skid.kOf=w=> w.lock? 1 : w.slide? 0.7 : (w.use||0)>0.97? 0.25 : 0;

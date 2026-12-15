@@ -1006,7 +1006,7 @@ resetRoad(ahead=1500){   // ahead: すぐ作る先の距離 [m] (イベントの
  for(const [,e] of this.lmMap) this.scene.remove(e.mesh); this.lmMap.clear();
  this.ensureRoad(this.s+ahead); Horizon.lastKm=-1e9;
  const p=this.roadPoint(this.s);
- this.cx=p.x+Math.cos(p.h)*this.lateral; this.cz=p.z+Math.sin(p.h)*this.lateral; this.ch=p.h; this.tire=null; this.susp=null; this._gt=null; if(typeof Skid!=="undefined"){ Skid.clear(); Ruts.clear(); } if(typeof Crash!=="undefined") Crash.clear(); if(typeof WetTrk!=="undefined") WetTrk.clear(); this.sink=0; this.pushOn=false; this.stuckT=0; this.soilA=0; this.tipA=0; this.tipW=0; this.iProj=Math.floor(this.s/this.SEG);
+ this.cx=p.x+Math.cos(p.h)*this.lateral; this.cz=p.z+Math.sin(p.h)*this.lateral; this.ch=p.h; this.tire=null; this.susp=null; this._gt=null; this.tipA=0; this.tipW=0; this.rollX=undefined; this.rollXd=0; if(typeof Skid!=="undefined"){ Skid.clear(); Ruts.clear(); if(typeof Scrape!=="undefined") Scrape.clear(); } if(typeof Crash!=="undefined") Crash.clear(); if(typeof WetTrk!=="undefined") WetTrk.clear(); this.sink=0; this.pushOn=false; this.stuckT=0; this.soilA=0; this.tipA=0; this.tipW=0; this.iProj=Math.floor(this.s/this.SEG);
  this.onBranch=null;
 },
 /* 本線への射影 (直前インデックス近傍のみ探索: 折り返しで反対側に飛ばない) */
@@ -1042,23 +1042,52 @@ branchAt(x,z){
   for(const f of b.fillets||[]){ if(Math.hypot(f.C[0]-x,f.C[1]-z)<8.5) return {b,i:0,t:0,d:0,y:b.pts[0].y,along:0}; } }
  return null;
 },
-/* 横転の危険度: サスペンションの計算の車輪の荷重から、前の左右の荷重の偏り (片輪が浮くと 1)。路面の凸凹で一瞬浮くのは数えない (0.15 秒でならす)。
- 片輪が浮いたあとは、転倒させる力と踏ん張る力の比 (VehDyn.roll) で 1 を超えるかを見る。内訳 (風・旋回) は VehDyn.roll から */
+/* 片輪が浮いた・擦れたときの演出と影響: 擦れ (火花・擦れる音・擦り跡・ハンドルの振動・減速・車体の傷)、着地と底が当たる衝撃 */
+tipFx(es,R,vv,dtR){
+ const dir=R.dir||1, ch=this.ch, fx=Math.sin(ch), fz=-Math.cos(ch), rx=Math.cos(ch), rz=Math.sin(ch), gy=this.car? this.car.position.y : 0;
+ const thump=(k)=>{ k=clamp(k,0,1.5); if(k<0.15) return; Snd.thump(0.5+k*0.6); if(typeof FFB!=="undefined"&&FFB.kick) FFB.kick(0.4+0.4*Math.min(1,k),0.6,180); if(typeof Crash!=="undefined") Crash.shake=Math.max(Crash.shake||0,0.02+0.03*Math.min(1,k)); };
+ if(this.touchV>0){ thump(this.touchV*2.5); this.touchV=0; }   // 浮いた車輪が戻る
+ if(this.landV>0){ thump(this.landV*3); if(typeof Crash!=="undefined") Crash.burst("sparks",this.cx+rx*dir*0.62-fx*1.3,gy+0.05,this.cz+rz*dir*0.62-fz*1.3,fx,fz,vv*0.6,Math.round(18*Math.min(1.5,this.landV*3))); this.landV=0; }   // 底が当たる
+ if(es.scraping){
+  const k=Math.min(1,vv/12), px=this.cx+rx*dir*0.62-fx*1.3, pz=this.cz+rz*dir*0.62-fz*1.3;   // 擦れる所: 後ろ寄りの底の角 (外側)
+  this.scrapeT=(this.scrapeT||0)+dtR; es.v=Math.max(0,es.v-1.4*dtR);   // 底と路面の摩擦 (底に約 3 割の重さ、摩擦係数 0.45)
+  if(typeof Crash!=="undefined"){ this._spk=(this._spk||0)+dtR*90*k; const n=Math.floor(this._spk); if(n>0){ this._spk-=n; Crash.burst("sparks",px,gy+0.04,pz,fx,fz,vv*0.55,n); } Crash.shake=Math.max(Crash.shake||0,0.012*k); }
+  if(typeof FFB!=="undefined"&&FFB.kick){ this._ffbT=(this._ffbT||0)-dtR; if(this._ffbT<=0){ this._ffbT=0.12; FFB.kick(0.25+0.35*k,0.7,140); } }
+  if(P.event){ if(!this._scrapeHit&&typeof EventGame!=="undefined"){ this._scrapeHit=true; EventGame.onHit({level:"light"}); } }
+  else if(es.damage){ const add=Math.min(0.006*dtR*k,Math.max(0,0.08-(es.scrapeDmg||0))); es.damage.aero+=add; es.scrapeDmg=(es.scrapeDmg||0)+add;   // 擦った分だけ車体の底が削れる (空気抵抗 最大 +8 %)
+   if(!(this._scrapeMsgT>0)){ this._scrapeMsgT=12; Radio.push("車体が路面を擦っています!ハンドルを戻して、ゆっくり減速。","後方追走車",{speak:true}); toast("⚠ 車体が路面を擦っています","#f59e0b"); } }
+  this._scrapeAt={x:px,z:pz,dir}; }
+ else { this._scrapeHit=false; this._spk=0; this._scrapeAt=null; }
+ if(this._scrapeMsgT>0) this._scrapeMsgT-=dtR;
+ if(typeof Scrape!=="undefined") Scrape.frame(this.scene,this.cx,gy,this.cz,ch,es.scraping? [{px:-1.3,py:dir*0.62}] : null,()=>1);
+},
+/* 横転の危険度と片輪の浮き・車体の擦れ。
+ ・転倒させる力と踏ん張る力の比 (VehDyn.roll: 横風 + 旋回の横 G) を、車体のロールの揺り返し (固有振動数 ROLL_DEF.dyn.hz・減衰比 zeta) に通す。
+   急にハンドルを切ると一瞬行き過ぎる (荷重が抜ける) ので、定常では浮かない横 G でも片輪が浮く (実車でも切りすぎで浮いた)
+ ・比が 1 を超えると、外側の車輪を結ぶ線のまわりに車体が回る (tipA)。転倒させる力と、傾くほど小さくなる踏ん張る力 W·(d·cosθ − h·sinθ) の差で回転が速く・遅くなる
+ ・約 24° (ROLL_DEF.scrape: 車体の底の角) で底が路面に着く → そこが新しい支点になり、それ以上は倒れにくい (擦りながら滑る。2025 年の映像)。
+   底の角のまわりでも踏ん張れないほど強いと横転 (重心が底の角の真上を越える) */
 tipRisk(es,vv,shield,dtR){
- const S=this.susp, p=typeof Susp!=="undefined"? Susp.params() : null, Rr=VehDyn.roll(es,-((es.lastCross||0)+(es.gustCross||0)),vv,shield);
- if(!S||!S.Fz||!p) return Rr;
- const fr=p.wh.map((w,i)=>({w,i})).filter(o=>o.w.geo.kind==="wishbone"); if(fr.length<2) return Rr;
- const L=fr.find(o=>o.w.py<0), Rt=fr.find(o=>o.w.py>0); if(!L||!Rt) return Rr;
- const fl=S.Fz[L.i], fR=S.Fz[Rt.i], ltr=(fl-fR)/Math.max(1,fl+fR);   // + = 右が重い (左が浮きそう → 右へ倒れる)
- this.ltrF= lerp(Number.isFinite(this.ltrF)?this.ltrF:ltr,ltr,clamp(dtR/0.15,0,1));
- const a=Math.abs(this.ltrF), risk= a<0.98? a : Math.max(a,Rr.risk);
- /* 片輪が浮いてからの倒れ方: 残りの車輪を結ぶ線のまわりに車体が回る。転倒させる力 (危険度 × 踏ん張る力) と、傾くほど小さくなる踏ん張る力
-  W·(d·cosθ − h·sinθ) の差で回転が速くなる・遅くなる。重心が支点の真上 (θ = atan(d/h)) を越えたら横転、0 に戻れば着地 */
- const d=Rr.half||0.3, hh=Rr.h||0.25, W=Rr.W||1, I=(Rr.m||270)*(d*d+hh*hh)*1.2, crit=Math.atan2(d,hh);
- if(!(this.tipA>0)&&a>=0.98&&Rr.risk>1){ this.tipA=1e-4; this.tipW=0; this.tipDirL=Math.sign(this.ltrF)||Rr.dir; }
- if(this.tipA>0){ const Mo=Rr.risk*W*d, Mr=W*(d*Math.cos(this.tipA)-hh*Math.sin(this.tipA)); this.tipW+=((Mo-Mr)/I)*dtR; this.tipA+=this.tipW*dtR;
-  if(this.tipA<=0){ this.tipA=0; this.tipW=0; } }
- return {risk:Math.max(risk,this.tipA>0? 1+this.tipA/crit : 0),dir:this.tipA>0? this.tipDirL : Math.sign(this.ltrF)||Rr.dir,wind:Rr.wind,turn:Rr.turn,lift:Rr.lift,ltr:this.ltrF,tipA:this.tipA||0,tipCrit:crit};
+ const Rr=VehDyn.roll(es,-((es.lastCross||0)+(es.gustCross||0)),vv,shield), D=ROLL_DEF.dyn, om=2*Math.PI*D.hz, n=Math.max(1,Math.ceil(dtR/0.004)), dt=dtR/n;
+ // 車体 (ばね上) がばねの上で外へ傾いた分、重心が外へ寄って踏ん張れる幅が減る (ロール軸から重心までの高さ × sin ロール角)
+ const Sp=typeof Susp!=="undefined"? Susp.params() : null, ph=this.susp&&Number.isFinite(this.susp.ph)? this.susp.ph : 0, dd=Rr.half||0.3;
+ const shift=Sp? clamp((Sp.h-Sp.hRA)*Math.sin(ph)*(Sp.ms/Sp.m),-0.4*dd,0.4*dd) : 0;
+ const raw= Number.isFinite(Rr.mw)? Rr.mw+Rr.mc*(D.turnK||1) : (Rr.risk||0)*(Rr.dir||1), tgt= Math.sign(shift)===Math.sign(raw)? raw*dd/(dd-Math.abs(shift)) : raw*dd/(dd+Math.abs(shift)); let x=Number.isFinite(this.rollX)? this.rollX : tgt, xd=Number.isFinite(this.rollXd)? this.rollXd : 0;
+ for(let k=0;k<n;k++){ xd+=(om*om*(tgt-x)-2*D.zeta*om*xd)*dt; x+=xd*dt; }
+ if(!Number.isFinite(x)){ x=tgt; xd=0; } this.rollX=x; this.rollXd=xd; this.ltrF=x;
+ const g=VehDyn.scrape(Rr), d=g.d, hh=g.h, W=Rr.W||1, I=(Rr.m||270)*(d*d+hh*hh)*1.2, crit1=Math.atan2(d,hh);
+ if(!(this.tipA>0)&&Math.abs(x)>1){ this.tipA=1e-4; this.tipW=0; this.tipDirL=Math.sign(x)||1; }
+ let scrape=false;
+ if(this.tipA>0){ const Mo=Math.abs(x)*(Math.sign(x)===this.tipDirL? 1 : -1)*W*d, th=g.th;
+  const Mr= this.tipA<th? W*(d*Math.cos(this.tipA)-hh*Math.sin(this.tipA)) : W*(g.D2*Math.cos(this.tipA-th)-g.H2*Math.sin(this.tipA-th));   // 底が着いたら底の角のまわり
+  const I2= this.tipA<th? I : (Rr.m||270)*(g.D2*g.D2+g.H2*g.H2)*1.2, a0=this.tipA;
+  this.tipW+=((Mo-Mr)/I2)*dtR; this.tipA+=this.tipW*dtR;
+  if(a0<th&&this.tipA>=th&&Mo<W*g.D2){ this.landV=Math.max(this.landV||0,this.tipW); this.tipA=th; this.tipW=-0.15*Math.max(0,this.tipW); }   // 底が路面に当たる: 跳ね返り
+  else if(a0>=th&&this.tipA<th&&Mo>=W*(d*Math.cos(th)-hh*Math.sin(th))){ this.tipA=th; this.tipW=0; }   // 押し付けられている間は底が着いたまま
+  scrape=this.tipA>=th-0.004;
+  if(this.tipA<=0){ this.touchV=Math.max(0,-this.tipW); this.tipA=0; this.tipW=0; } }
+ const crit=g.th+Math.atan2(g.D2,g.H2);   // 横転する角度 (底の角の真上を重心が越える)
+ return {risk:Math.max(Math.abs(x),this.tipA>0? 1+this.tipA/crit1 : 0),dir:this.tipA>0? this.tipDirL : Math.sign(x)||Rr.dir,wind:Rr.wind,turn:Rr.turn,lift:Rr.lift,ltr:x,tipA:this.tipA||0,tipCrit:crit,scrape,th:g.th};
 },
 /* 短い突風 [m/s] (横から、右へ吹く向き +): 数秒の連続した揺らぎ (乱れの強さ 20 %) と、ときどき来る一吹き (1.5〜4 秒、平均の風の 3〜8 割)。
  実時間で進む (時間の早送りに関係なく、運転の感覚どおり)。天気番号ごとに同じ並び (乱数の turb) */
@@ -1154,19 +1183,21 @@ if(vv>0.05||Math.abs(T.vy)>0.05||T.ub){
 } else { es.gLat=0; this.yawR=0; T.vy=0; T.r=0; T.ay=0; T.ub=0; es.tireFx=null; es.tireW=null; es.tireUse=0; es.tireSlide=false; es.tireLock=false; es.tireSat=0; }
 const cx0=this.cx, cz0=this.cz;   // 当たり判定の掃引用
 this.cx+=(Math.sin(this.ch)*u+Math.cos(this.ch)*T.vy)*dtR; this.cz+=(-Math.cos(this.ch)*u+Math.sin(this.ch)*T.vy)*dtR;
-// 横転の危険度 (レース): 横風・浮き上がり・旋回・加減速。0.6 で後方追走車が警告、0.85 で警報、1 を 0.25 秒超えると横転
-if(P.mode==="race"&&!P.event&&!es.crashed&&!es.camp){
+// 横転の危険度 (レース・イベント): 横風・浮き上がり・旋回 (横 G)・加減速。0.6 で後方追走車が警告、0.85 で警報。1 を超えると片輪が浮き、約 24° で車体の底が擦れる
+if(P.mode==="race"&&!es.crashed&&!es.camp&&!es.rolledOver){
  this.stillT= vv<0.5&&!(es.gear==="R")? (this.stillT||0)+dtR : 0;   // 停車して約 8 秒: 誘導車・追走車が風上で風よけ、クルーが車体を押さえる
- const shield=this.stillT>8; if(shield&&!this._shieldMsg&&Math.abs(es.lastCross||0)>10){ this._shieldMsg=true; Radio.push("停車確認。誘導車と追走車を風上側に寄せて風よけにします。クルーは降りて車体を押さえて。","後方追走車",{speak:true}); }
+ const shield=this.stillT>8&&!P.event; if(shield&&!this._shieldMsg&&Math.abs(es.lastCross||0)>10){ this._shieldMsg=true; Radio.push("停車確認。誘導車と追走車を風上側に寄せて風よけにします。クルーは降りて車体を押さえて。","後方追走車",{speak:true}); }
  if(!shield) this._shieldMsg=false; es.shielded=shield;
  es.draftK=this.draft();
- const R=this.tipRisk(es,vv,shield,dtR); es.tipRatio=R.risk; es.tipDir=R.dir; es.tipWind=R.wind; es.tipTurn=R.turn;
+ const R=this.tipRisk(es,vv,shield,dtR); es.tipRatio=R.risk; es.tipDir=R.dir; es.tipWind=R.wind; es.tipTurn=R.turn; es.tipLift=R.tipA; es.scraping=R.scrape&&vv>0.5;
  es.tipMax=Math.max(es.tipMax||0,R.risk);
  if(this.tipWarnT>0) this.tipWarnT-=dtR;
- if(R.risk>=0.6&&!(this.tipWarnT>0)){ this.tipWarnT= R.risk>=0.85? 4 : 8; if(R.risk>=0.85) Snd.alarm();
-  Radio.push(R.risk>=0.85? `⚠ 片輪が浮いています!すぐに減速、ハンドルはゆっくり (危険度 ${(R.risk*100).toFixed(0)} %)` : `車体が風であおられています。減速してください (横転の危険度 ${(R.risk*100).toFixed(0)} %)`,"後方追走車",{speak:true}); }
- if(R.tipA!=null? R.tipA>=R.tipCrit : (this.tipOver= R.risk>=1? (this.tipOver||0)+dtR : 0)>=0.25) Engine.rollover(R,vv);   // 片輪が浮いて重心が支点を越えたら横転 (計算できないときは 0.25 秒続いたら)
-} else es.tipRatio=0;
+ if(R.risk>=(R.turn>R.wind? 0.85 : 0.6)&&!(this.tipWarnT>0)&&!P.event){ this.tipWarnT= R.risk>=0.85? 4 : 8; if(R.risk>=0.85) Snd.alarm(); const turn=R.turn>R.wind;
+  Radio.push(R.risk>=0.85? `⚠ 片輪が浮きそうです!${turn?"ハンドルを戻して":"すぐに減速、ハンドルはゆっくり"} (危険度 ${(R.risk*100).toFixed(0)} %)` : turn? `横 G が大きいです。ハンドルはゆっくり (横転の危険度 ${(R.risk*100).toFixed(0)} %)` : `車体が風であおられています。減速してください (横転の危険度 ${(R.risk*100).toFixed(0)} %)`,"後方追走車",{speak:true}); }
+ this.tipFx(es,R,vv,dtR);
+ if(R.tipA>=R.tipCrit) Engine.rollover(R,vv);   // 底の角の真上を重心が越えたら横転
+} else { es.tipRatio=0; es.scraping=false; es.tipLift=0;
+ if(es.rolledOver){ es.v=0; es.rollT=(es.rollT||0)-dtR; if(!(es.stopTimer>0)&&es.rollT<=0){ es.rolledOver=false; this.tipA=0; this.tipW=0; this.rollX=0; this.rollXd=0; this.rollSlide=0; } } }   // 横転: 修理の停車が終わったら起こした状態に戻す
 { const el=this._rollEl||(this._rollEl=document.getElementById("hud-roll")), r=es.tipRatio||0, show=r>=0.25||(es.scenario==="storm"&&!es.crashed);   // 画面: 横転の危険度
   if(el){ if(show!==this._rollShow){ this._rollShow=show; el.style.display=show?"flex":"none"; }
    const k=Math.round(r*100); if(show&&k!==this._rollK){ this._rollK=k; el.classList.toggle("hi",r>=0.6); el.querySelector("b").textContent=Math.min(999,k); el.querySelector(".bar>i").style.width=Math.min(100,k)+"%";
@@ -1237,11 +1268,19 @@ if(this.car.userData.wheels) this.car.userData.wheels.forEach((w,i)=>{   // 車�
   if(typeof SuspMesh!=="undefined") SuspMesh.pose(this.car,th,ph,zb,S&&S.zu); }
 YataHatches.update(this.car,dtR);
 this.car.rotation.order="YXZ";
-{ const want= es.rolledOver? 1.75*(es.tipDir||1) : (this.tipA>0? this.tipA*(es.tipDir||1) : clamp((es.tipRatio||0)*0.06,0,0.08)*(es.tipDir||1));   // 片輪が浮いている間は計算した傾き   // 横転: 風下へ倒れる (旋回・横風の傾きはサスペンションの計算 suspRoll)
+{ const want= es.rolledOver? 1.75*(es.tipDir||1) : clamp(Math.min(1,es.tipRatio||0)*0.04,0,0.04)*(es.tipDir||1);   // 片輪が浮いている間の傾きは下 (外側の車輪を結ぶ線のまわり)   // 横転: 風下へ倒れる (旋回・横風の傾きはサスペンションの計算 suspRoll)
   this.carRoll=lerp(this.carRoll||0,want,clamp(dtR*(es.rolledOver?2.2:6),0,1)); this.car.rotation.z=-(this.carRoll+(this.suspRoll||0)); if(es.rolledOver) this.car.position.y+=Math.sin(Math.abs(this.carRoll))*0.5;
   // 横転したら風下へ転がりながら滑り、路肩で止まる (2025 年の映像のように)
   if(es.rolledOver){ const p0=this.roadPoint(this.s), edge=(es.tipDir||1)>0? p0.R+1.2 : -(p0.L+1.2), dl=edge-this.lateral; this.rollSlide=(this.rollSlide||0)+dtR;
    if(this.rollSlide<3&&Math.abs(dl)>0.05){ const st=clamp(dl,-3*dtR,3*dtR); this.lateral+=st; this.cx+=Math.cos(this.ch)*st; this.cz+=Math.sin(this.ch)*st; this.car.rotation.y+=(es.tipDir||1)*0.25*Math.min(1,this.rollSlide); } } else this.rollSlide=0; }
+/* 片輪が浮いている・擦れている間: 外側の前輪と後輪を結ぶ線 (地面の上) のまわりに車体を回す。内側の前輪が浮き、反対側の底が路面に近づく */
+if(!es.rolledOver&&this.tipA>0&&this.car){ const W=this.car.userData.wheels, dir=es.tipDir||1;
+ let F=null, Rw=null; if(W) for(const w of W){ const q=w.g.position; if(q.z<0){ if(Math.sign(q.x)===dir&&(!F||Math.abs(q.x)>Math.abs(F.x))) F=q; } else if(!Rw||q.z>Rw.z) Rw=q; }
+ const A=this._tipAx||(this._tipAx=new THREE.Vector3()), Pp=this._tipP||(this._tipP=new THREE.Vector3()), Q=this._tipQ||(this._tipQ=new THREE.Quaternion()), O=this._tipO||(this._tipO=new THREE.Vector3());
+ Pp.set(F? F.x : dir*0.42,0,F? F.z : -1.32); A.set((Rw? Rw.x : 0)-Pp.x,0,(Rw? Rw.z : 1.34)-Pp.z).normalize();
+ Q.setFromAxisAngle(A,-dir*Math.sign(A.z||1)*this.tipA);   // 反対側 (内側) が上がる向き
+ O.copy(Pp).negate().applyQuaternion(Q).add(Pp);   // 支点のまわりに回したときの原点の動き (車の座標)
+ O.applyQuaternion(this.car.quaternion); this.car.quaternion.multiply(Q); this.car.position.add(O); }
 let wantTilt=(es.camp||es.stopTimer>0||StopMenu.mode==="charge"||Engine.gridWait())&&!es.disconnected&&!Engine.preStartFlat()&&!Engine.csFlatEnd();
 if(typeof Crew!=="undefined"&&Crew.busy()&&Crew.phase!=="outside") wantTilt=false;   // ドライバーが乗っている間は傾けない
 const targetRoll=wantTilt? -es.tiltDeg*Math.PI/180*0.85 : 0;

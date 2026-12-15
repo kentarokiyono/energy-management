@@ -46,7 +46,9 @@ const PVLoss={
 /* 走行の消費の補正 (モデルに無い損失: 駆動系・タイヤ・配線など)。優先: 分析画面の合わせ込み (設定 lossK) → 諸元 (lossK) → 1 */
 const LossK={ k(){ if(Number.isFinite(P.lossK)&&P.lossK!==1) return clamp(P.lossK,0.7,1.5); const v=VEH.active&&VEH.spec.lossK; return Number.isFinite(v)? clamp(v,0.7,1.5) : 1; } };
 /* 横転の計算に使う一般的な値 (諸元が無いとき・諸元に無い項目)。実車の値ではない */
-const ROLL_DEF={ssf:1.2, hold:1500, chassis:{cgHeight:0.42, cgTread:1.0, wheels:4}, aero:{sideArea:2.5, Cy:1.0, CyBeta:1.0, ClCross:0.3, cpK:1.25}};
+/* ssf: 静的安定係数 (重心の位置での踏ん張れる幅の半分 ÷ 重心の高さ。規則 2.19.4 で 1 以上。公開版は一般的な 1.05)。
+ dyn: 車体のロールの揺り返し (固有振動数 [Hz]・減衰比)。turnK: 旋回 (横 G) の分の倍率 (ゲームとして浮きやすく。実車は全開で切って 40 km/h・ヘアピンに 50 km/h・高速の車線変更で片輪が浮いた)。scrape: 車体の底の角 (外側の車輪を結ぶ線から外へ dc [m]・高さ zc [m]。公開用の車体の形から) */
+const ROLL_DEF={ssf:1.05, hold:1500, dyn:{hz:2.0, zeta:0.25, turnK:1.25}, scrape:{dc:0.31, zc:0.14}, chassis:{cgHeight:0.42, cgTread:1.0, wheels:4}, aero:{sideArea:2.5, Cy:1.0, CyBeta:1.0, ClCross:0.3, cpK:1.25}};
 /* 走行の挙動 (諸元があるときだけ使う) */
 const VehDyn={
  /* 横風の力の中心 (重心より前 + [m]) と車から見た風の角度 beta [rad]: 角度が大きくなると車体の横の流れがはがれて、中心が急に後ろへ移る
@@ -66,9 +68,12 @@ const VehDyn={
   ・旋回: ハンドル操作 (車線変更・当て舵を含む) の横加速度。重心の高さにかかる
   ・加減速: 前後の荷重移動で、横方向に踏ん張れる幅が狭くなる
   諸元 (vehicle-private.js) があればその値。無いときは一般的な値 */
+ /* 片輪が浮いたあとの形: d 外側の車輪の線から重心まで (横)・h 重心の高さ・th 底が路面に着く角度・D2/H2 底が着いたときの、底の角から重心まで (横・高さ) */
+ scrape(R){ const C=(VEH.active&&VEH.spec.chassis&&VEH.spec.chassis.scrape)||ROLL_DEF.scrape, d=R.half||0.3, h=R.h||0.25, dc=Math.max(0.02,+C.dc||0.31), zc=Math.max(0.01,+C.zc||0.14);
+  const th=Math.atan2(zc,dc), r=Math.hypot(dc,zc); return {d,h,th,D2:d*Math.cos(th)-h*Math.sin(th)+r,H2:d*Math.sin(th)+h*Math.cos(th)}; },
  roll(es,crossR,v,shield){
   const C=Object.assign({},ROLL_DEF.chassis,VEH.spec.chassis||{}), A=Object.assign({},ROLL_DEF.aero,VEH.spec.aero||{});
-  // 諸元が無いときは、タイヤの計算 (Tire) と同じ重心の高さ・車輪の数 (静的安定係数 1.2 から決めた高さ)
+  // 諸元が無いときは、タイヤの計算 (Tire) と同じ重心の高さ・車輪の数 (静的安定係数 ROLL_DEF.ssf から決めた高さ)
   if(!(VEH.active&&VEH.spec.chassis)&&typeof Tire!=="undefined"){ const tp=Tire.params(); C.cgHeight=tp.h; C.cgTread=0; C.ssf=ROLL_DEF.ssf; C.wheels=tp.wh.length; }
   const g=GRAV, m=massTotal(), rho=es.lastRho||1.17, h=C.cgHeight, half= C.cgTread? C.cgTread/2 : (C.ssf||ROLL_DEF.ssf)*h;
   const W=carDims()[1], hold=shield? ROLL_DEF.hold : 0;   // 風よけ: 誘導車・追走車が風上で風を弱める (風速半分)。クルーが押さえる力 [N]
@@ -76,5 +81,5 @@ const VehDyn={
   const Mw=Fy*h*A.cpK+Math.sign(crossR)*L*W/4;   // 横風: 横力 + 風上側の浮き上がり
   const Mc=-m*(es.gLat||0)*g*h;   // 旋回の遠心力 (右 +)
   const R=Math.max(1,m*g+hold-L)*half*clamp(1-(C.wheels===3?0.6:0.25)*Math.abs(es.gLong||0),0.4,1);
-  const M=Mw+Mc; return {risk:Math.abs(M)/R,dir:Math.sign(M)||1,wind:Math.abs(Mw)/R,turn:Math.abs(Mc)/R,lift:L,W:Math.max(1,m*g+hold-L),half,h,m}; },
+  const M=Mw+Mc; return {risk:Math.abs(M)/R,dir:Math.sign(M)||1,wind:Math.abs(Mw)/R,turn:Math.abs(Mc)/R,mw:Mw/R,mc:Mc/R,lift:L,W:Math.max(1,m*g+hold-L),half,h,m}; },
 };
