@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 33;
+const AGENT_VERSION = 34;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -333,6 +333,25 @@ async function capture(opts) {
                 if (obstacleNear) target = Math.min(target, 50);
                 if (stormStop) target = 0;
                 try { if (typeof Scenario !== 'undefined' && Scenario.cur && Scenario.cur.id === 'storm') target = Math.min(target, 35); } catch (e) {}
+                // Stop-type tasks: event missions, CS, driver change, red light
+                let stopAtKm = null;
+                try {
+                  const ev = (typeof EventGame !== 'undefined' && EventGame.active) ? EventGame.MISSIONS[EventGame.mi] : null;
+                  if (ev && ev.id === 'eco') target = 80;
+                  if (ev && (ev.id === 'desert' || ev.id === 'pa')) target = Math.min(Math.max(target, 85), 90);
+                  if (typeof RP_CS !== 'undefined') {
+                    const cs = RP_CS.find(c => !es.passedCP.has(c.km) && c.km > es.km - 0.05);
+                    if (cs && cs.km - es.km < 1.2 && (!ev || ev.id === 'cs')) stopAtKm = cs.km;
+                  }
+                  if (!ev && typeof RP_RULES !== 'undefined' && !es.dcDone && RP_RULES.driverChange.km - es.km < 1.2 && RP_RULES.driverChange.km > es.km - 0.05) stopAtKm = RP_RULES.driverChange.km + 0.05;
+                  if (View.redSignalKm != null && View.redSignalKm > es.km && View.redSignalKm - es.km < 0.15) stopAtKm = View.redSignalKm - 0.02;
+                } catch (e) {}
+                if (stopAtKm != null) {
+                  const distM = (stopAtKm - es.km) * 1000;
+                  if (distM < 250) target = Math.min(target, 20);
+                  if (distM < 80) target = Math.min(target, Math.max(0, distM / 8));
+                  if (distM <= 5) target = 0;
+                }
                 const speedErr = target - kmh;
                 let throttle = Math.max(0, Math.min(0.85, 0.16 + speedErr * 0.04));
                 let brake = 0, regen = false;
