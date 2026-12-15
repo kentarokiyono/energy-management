@@ -457,7 +457,9 @@ guardPR(){
   const decor=DECOR.has(k);
   PR[k]=function(bs,x,y,z,...r){ const g=Scenery._guard; if(!kp&&g&&Scenery.surfHit(g,x,z,pad[k]!=null?pad[k]:0.25)) return;
    if(g&&BR[k]&&k!=="tank"&&Scenery.ovalHit(g.view,x,z)) return;   // CS の芝のオーバルの上には建てない
-   if(g&&BR[k]){ const rr= k==="shopStrip"? 5+4.5*(r[1]||3) : k==="mullock"||k==="marbles"? BR[k]*(r[0]||1) : BR[k]; if(!Scenery.bldFree(x,z,rr,g.grp)) return; }   // 建物どうしが重ならない
+   if(g&&BR[k]){ const rr= k==="shopStrip"? 5+4.5*(r[1]||3) : k==="mullock"||k==="marbles"? BR[k]*(r[0]||1) : BR[k];
+    if(Scenery.mainHit(g.view,x,z,((typeof Collide!=="undefined"&&Collide.PR_R[k])||rr*0.75)+0.5)) return;   // 本線の路面に掛かる建物・ボタ山は置かない (曲線の内側など)
+    if(!Scenery.bldFree(x,z,rr,g.grp)) return; }   // 建物どうしが重ならない
    if(decor&&typeof GFX!=="undefined"&&GFX.skip(x,z)) return;
    const bo=Scenery._bOcc; if(bo&&(decor||BR[k])&&bo.cells.has(Math.floor(x/bo.CS)+","+Math.floor(z/bo.CS))) return;   // 衛星画像の建物の中には置かない   // 画質設定で景観の小物を間引く
    if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.addPR(k,x,z,y,typeof r[0]==="number"?r[0]:typeof r[1]==="number"?r[1]:1);   // 当たり判定に登録
@@ -477,6 +479,15 @@ brNear(view,s,w=0,sd=0){
 upWind(pos,idx){ for(let i=0;i<idx.length;i+=3){ const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
   const ny=(pos[b+2]-pos[a+2])*(pos[c]-pos[a])-(pos[b]-pos[a])*(pos[c+2]-pos[a+2]); if(ny<0){ const t=idx[i+1]; idx[i+1]=idx[i+2]; idx[i+2]=t; } } },
 /* 沿道の柱など: 道路にかかる場合は前後にずらして置く (置けなければ null) */
+/* 本線の路面 (左右の端 + pad) に掛かるか。点の索引は道を伸ばすたびに足す */
+mainHit(view,x,z,pad){ const R=view.road; if(!R||!R.pts||!Number.isFinite(x)) return false; const G=16, P=R.pts;
+ let M=this._mIdx; if(!M||M.r!==R){ M=this._mIdx={r:R,n:0,c:new Map()}; }
+ for(;M.n<P.length;M.n++){ const q=P[M.n], k=Math.floor(q.x/G)+","+Math.floor(q.z/G); let a=M.c.get(k); if(!a) M.c.set(k,a=[]); a.push(M.n); }
+ const gx=Math.floor(x/G), gz=Math.floor(z/G), nr=Math.ceil((pad+12)/G), SEG=view.SEG;
+ for(let dx=-nr;dx<=nr;dx++) for(let dz=-nr;dz<=nr;dz++){ const a=M.c.get((gx+dx)+","+(gz+dz)); if(!a) continue;
+  for(const i of a){ const q=P[i], ex=x-q.x, ez=z-q.z, lon=ex*Math.sin(q.h)-ez*Math.cos(q.h); if(Math.abs(lon)>SEG*0.5+0.05) continue;
+   const lat=ex*Math.cos(q.h)+ez*Math.sin(q.h); if(lat>-((q.L||5)+pad)&&lat<(q.R||5)+pad) return true; } }
+ return false; },
 clearAt(view,s,off,sd){ for(const d of [0,6,-6,12,-12]){ if(this.brNear(view,s+d,0,sd)) continue; if(this.waterSite(view,s+d,off)) continue; const q=this.at(view,s+d,off); if(this.roadClear(view,q.x,q.z,s+d)&&!(this._guard&&this.surfHit(this._guard,q.x,q.z,0.5))) return q; } return null; },
 /* 本線が同じ場所を再び通る (ループ・上下線の往復) 区間: 後から通る側の路面は先の路面/分岐の下へ沈めて重ね描きを避ける */
 hideList(view,s){
@@ -1178,7 +1189,7 @@ gradeSeps(ctx){
      B.add(tpl("boxC"),M4(c.x+ox,top+0.55,c.z+oz,0.4,1.1,2*Lsp,-hu),linCol(0xc8c5bc)); }
     // 柱: ルートの両端の外 (路肩の先)
     for(const sd of [-1,1]){ const t=sd*(W/2+3.5)/g.sin;
-     const nk=Math.max(1,Math.round(half/4.5)); for(let k=-nk;k<=nk;k++){ const x=c.x+ux*t+rx*k*half*0.75/nk, z=c.z+uz*t+rz*k*half*0.75/nk; B.add(tpl("cyl8"),M4(x,base-0.2,z,0.55,Hd-1.0,0.55),linCol(0xb3b0a6)); col(x,z); }
+     const nk=Math.max(1,Math.round(half/4.5)); for(let k=-nk;k<=nk;k++){ const x=c.x+ux*t+rx*k*half*0.75/nk, z=c.z+uz*t+rz*k*half*0.75/nk; if(this.mainHit(view,x,z,1.5)) continue; B.add(tpl("cyl8"),M4(x,base-0.2,z,0.55,Hd-1.0,0.55),linCol(0xb3b0a6)); col(x,z); }
      B.add(tpl("boxC"),M4(c.x+ux*t,top-1.5,c.z+uz*t,w2,0.7,1.4,-hu),linCol(0xaaa79d)); }
     // 取付道路 (盛土・擁壁): 4 m ごとの箱。上が路面
     for(const sd of [-1,1]) for(let d=0;d<Lr;d+=4){ const e=Math.min(4,Lr-d), t=sd*(Lsp+d+e/2), hh=Hd*(1-(d+e/2)/Lr), x=c.x+ux*t, z=c.z+uz*t;
