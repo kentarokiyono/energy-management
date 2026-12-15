@@ -370,6 +370,18 @@ body.touch-on #crew-ui .crew-aim{ cursor:pointer; text-decoration:underline; tex
  #ana-mini{ height:180px; }
 }
 .drvf{ display:flex; flex-direction:column; gap:4px; margin-top:12px; } .drvf input{ padding:8px 10px; font-size:15px; }
+/* 画面の真ん中に出す窓 (ドライバーの名前・リザルトなど): 背の低い画面 (スマホの横) でも下のボタンまで届くよう、窓の中で縦に送る */
+.fixed.inset-0>.card2, .absolute.inset-0>.card2{ max-height:calc(100dvh - 16px); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
+@media (orientation:landscape) and (max-height:560px){
+ .card2{ padding:12px 18px; } .card2 h2{ font-size:20px; margin:2px 0 4px; } .card2 .hd .logo{ display:none; }
+ #drv-dlg .card2{ width:min(640px,calc(100vw - 32px))!important; display:grid; grid-template-columns:1fr 1fr; column-gap:14px; }
+ #drv-dlg .card2>:not(.drvf){ grid-column:1/-1; } #drv-dlg .card2>div[style*="font-size:13px"]{ display:none; }
+ #drv-dlg .drvf{ margin-top:6px; } #drv-dlg .card2>div:last-child{ margin-top:10px!important; }
+}
+/* ダブルタップで画面が拡大されて操作できなくなるのを防ぐ (縦横の送りとピンチは各要素の設定どおり) */
+html, body{ touch-action:manipulation; }
+/* iOS は 16px 未満の入力欄に触れると画面を拡大する */
+@media (pointer:coarse){ input, select, textarea{ font-size:16px!important; } }
 .nickpad{ display:flex; flex-wrap:wrap; gap:3px; margin-top:10px; max-width:440px; }
 .nickpad span{ min-width:26px; padding:3px 6px; text-align:center; border:1px solid var(--ln); font:700 13px var(--fn); cursor:pointer; background:var(--pn2); }
 .nickpad span.on{ background:var(--acc); border-color:var(--acc); color:#111; }
