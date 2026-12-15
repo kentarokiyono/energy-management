@@ -76,12 +76,14 @@ next(){
  const m=this.MISSIONS[this.mi];
  if(this.replay){ this.enter(m); return; }
  this.showCard(m,()=>this.enter(m));
+ if(m.km!=null&&!m.kind) requestAnimationFrame(()=>requestAnimationFrame(()=>{ if(this.cardOpen&&this.MISSIONS[this.mi]===m) this.prep(m); }));   // 説明の札を出している間 (画面は暗く隠す) に移動先の道を作っておく
 },
 enter(m){
  const s=Engine.st;
  this.mt=0; this.recT=0; this.st={}; this.hilly=!!m.hilly;
  if(m.kind){ this.hvEnter(m); this.hudMission(); return; }
- if(m.km!=null) this.jump(m.km,m.hour);
+ if(m.km!=null){ const p=this._prep; this._prep=null;
+  if(p&&p.km===m.km){ Engine.st.hour=m.hour; while(!this.buildStep()); } else this.jump(m.km,m.hour); }   // 下ごしらえ済みなら残りの区画だけ (札をすぐ閉じたとき)
  this.st.km0=s.km; this.st.soc0=s.soc; this.st.motorWh=0;
  if(m.id==="rules"){ this.st.red=0; this.st.over=0; this.st.turns={}; this.st.missSig=0; }
  if(m.id==="eco"){ this.st.inBand=0; s.v=Math.max(s.v,75/3.6); s.throttleSet=0.55; }
@@ -90,13 +92,19 @@ enter(m){
  if(m.distFull){ s.v=70/3.6; s.throttleSet=0.5; s.soc=Math.max(s.soc,0.75); }
  this.hudMission();
 },
-jump(km,hour){
+/* 地点移動の下ごしらえ: 移動して近くの区画だけ作り、残り (1.5 km 先まで) は 1 コマ 1 区画ずつ。説明の札の背景は不透明にして作っている途中を見せない */
+prep(m){ const el=document.getElementById("ev-card"); if(el) el.style.background="rgba(13,14,16,.97)";
+ this.jump(m.km,m.hour,200); this._prep={km:m.km,hour:m.hour,done:false};
+ const step=()=>{ const p=this._prep; if(!p||p.done||!this.cardOpen) return; if(this.buildStep()) { p.done=true; return; } requestAnimationFrame(step); };
+ requestAnimationFrame(step); },
+buildStep(){ const r=View.road, end=r&&r.chunks.length? r.chunks[r.chunks.length-1].endS : 0; if(!r||end>=View.s+1500) return true; View.ensureRoad(end+1); return false; },
+jump(km,hour,ahead){
  const s=Engine.st;
  s.km=km; s.hour=hour; s.day=1; s.v=0; s.throttleSet=0; s.brakePhys=0; s.brakeRegen=0; s.signal=0; s.gear="D";
  s.stopTimer=0; s.evTiltLeft=0; s.stopKind=""; s.camp=false; s.weather=null; s.offRoute=false;
  for(const c of RP_CS) if(c.km<km) s.passedCP.add(c.km);
  for(const rt of View.roadTrains) View.scene.remove(rt.mesh); View.roadTrains.length=0;
- View.resetRoad(); View.cx=undefined;
+ View.resetRoad(ahead); if(ahead==null) View.cx=undefined;
 },
 spawnTrain(){
  const t=View.mkRoadTrain(); View.scene.add(t);
@@ -279,7 +287,7 @@ showCard(m,cb){
  this._cardPad=setInterval(()=>{ if(Input.gamepadOK&&Input.gpThrottle>0.6) go(); },100);
 },
 closeCard(){
- this.cardOpen=false; modalPause=false; lastT=performance.now();
+ this.cardOpen=false; modalPause=false; lastT=performance.now(); { const el=document.getElementById("ev-card"); if(el) el.style.background="rgba(5,5,6,.55)"; }
  clearInterval(this._cardTimer); clearInterval(this._cardPad);
  if(this._cardKey){ removeEventListener("keydown",this._cardKey); const el=document.getElementById("ev-card"); if(el){ el.removeEventListener("click",this._cardKey); el.style.display="none"; } }
 },

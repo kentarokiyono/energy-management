@@ -923,7 +923,7 @@ if(g.curvRemain<=0){
 g.curv+=clamp(g.targetCurv-g.curv,-0.00002,0.00002)*this.SEG;
 return {grade:g.grade,curv:g.curv};
 },
-ensureRoad(upTo,stream=false){
+ensureRoad(upTo,stream=false){   // 作った区画の数を返す
 const r=this.road, CHUNK=200;
 // OSM の町区間では、町の終わりまで道路の形を先に作る (ループ・往復で後から通る区間の上に景観を置かないため)
 let ahead=upTo+CHUNK+900;
@@ -990,7 +990,7 @@ maxCurv(s,w){
 },
 buildRoadChunk(s0,s1){ return Scenery.buildChunk(this,s0,s1); },
 /* 現在kmで道路と景観を作り直す (スタート/ワープ/デバッグ用) */
-resetRoad(){
+resetRoad(ahead=1500){   // ahead: すぐ作る先の距離 [m] (イベントの地点移動は暗転中に少しずつ作るので短く)
  if(typeof Relief!=="undefined") Relief.begin();
  if(this.road) for(const c of this.road.chunks){ this.scene.remove(c.mesh); c.mesh.traverse(ch=>{ if(ch.geometry) ch.geometry.dispose(); }); }
  if(typeof Collide!=="undefined") Collide.clear();
@@ -1004,7 +1004,7 @@ resetRoad(){
  this.lateral=-2.4; this.relHeading=0; this.prevRoadH=0; this.genY=0;
  this.gen={grade:0,targetGrade:0,gradeRemain:400,curv:0,targetCurv:0,curvRemain:600};
  for(const [,e] of this.lmMap) this.scene.remove(e.mesh); this.lmMap.clear();
- this.ensureRoad(this.s+1500); Horizon.lastKm=-1e9;
+ this.ensureRoad(this.s+ahead); Horizon.lastKm=-1e9;
  const p=this.roadPoint(this.s);
  this.cx=p.x+Math.cos(p.h)*this.lateral; this.cz=p.z+Math.sin(p.h)*this.lateral; this.ch=p.h; this.tire=null; this.susp=null; this._gt=null; if(typeof Skid!=="undefined"){ Skid.clear(); Ruts.clear(); } if(typeof Crash!=="undefined") Crash.clear(); if(typeof WetTrk!=="undefined") WetTrk.clear(); this.sink=0; this.pushOn=false; this.stuckT=0; this.soilA=0; this.tipA=0; this.tipW=0; this.iProj=Math.floor(this.s/this.SEG);
  this.onBranch=null;
