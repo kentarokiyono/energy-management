@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 15;
+const AGENT_VERSION = 16;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -25,6 +25,48 @@ const ALLOWED_HOSTS = new Set(['kentarokiyono.github.io', 'localhost', '127.0.0.
 let busy = false;
 let longRun = null;
 let currentBrowserProc = null;
+let lastProgressAt = Date.now();
+function progress() { lastProgressAt = Date.now(); }
+
+// Self-healing: keep start-agent.bat as a watchdog loop that relaunches
+// the agent whenever it exits, and keep the Windows Startup shortcut
+// pointing at this folder, so no manual install/start is ever needed.
+function ensureWatchdogFiles() {
+  if (process.platform !== 'win32') return;
+  try {
+    const dir = __dirname;
+    const bat = [
+      '@echo off',
+      'cd /d %~dp0',
+      'set "NODE_EXE=node"',
+      'where node >nul 2>nul',
+      'if errorlevel 1 (',
+      '  if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles%\nodejs\node.exe"',
+      '  if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "NODE_EXE=%LOCALAPPDATA%\Programs\nodejs\node.exe"',
+      ')',
+      ':loop',
+      'echo [%date% %time%] starting with %NODE_EXE% >> agent.log',
+      '"%NODE_EXE%" agent.js >> agent.log 2>&1',
+      'echo [%date% %time%] agent exited with code %errorlevel%, restarting in 3s >> agent.log',
+      'timeout /t 3 /nobreak >nul',
+      'goto loop',
+      '',
+    ].join('\r\n');
+    const batPath = path.join(dir, 'start-agent.bat');
+    let current = '';
+    try { current = fs.readFileSync(batPath, 'utf8'); } catch (e) {}
+    if (current !== bat) fs.writeFileSync(batPath, bat);
+    const ps = "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(" +
+      "[Environment]::GetFolderPath('Startup')+'\\Muse GPU Agent.lnk');" +
+      "$s.TargetPath='" + batPath.replace(/'/g, "''") + "';" +
+      "$s.WorkingDirectory='" + dir.replace(/'/g, "''") + "';" +
+      "$s.WindowStyle=7;$s.Save()";
+    execFileSync('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps],
+      { timeout: 15000 });
+  } catch (e) {
+    console.log('watchdog setup failed: ' + e.message);
+  }
+}
 
 // Only driving/menu keys may be sent. No arbitrary keyboard input.
 const KEYMAP = {
@@ -475,6 +517,7 @@ async function capture(opts) {
                   left -= step;
                   if (longRun) {
                     const st = await evaluate('window.__autopilotState || null').catch(() => null);
+                    progress();
                     longRun.log.push({ t: new Date().toISOString(), state: st });
                     if (longRun.log.length > 500) longRun.log.shift();
                     if (st && st.finished) { longRun.finishedSeen = true; left = 0; }
@@ -692,7 +735,7 @@ const server = http.createServer((req, res) => {
         return sendJson(res, 403, { ok: false, error: 'host not allowed: ' + url.hostname });
       }
       opts.longRun = true;
-      busy = true;
+      busy = true; progress();
       longRun = { running: true, startedAt: new Date().toISOString(), log: [], result: null, error: null };
       capture(opts).then(result => {
         longRun.result = result; longRun.running = false; busy = false;
@@ -751,6 +794,15 @@ setTimeout(() => {
     if (bindIP === '127.0.0.1') {
       console.log('WARNING: Tailscale IP not found, listening on localhost only. Install/start Tailscale, then restart this agent.');
     }
+    ensureWatchdogFiles();
+    // Stuck watchdog: if a capture makes no progress for 3 minutes,
+    // exit and let the start-agent.bat loop relaunch a fresh agent.
+    setInterval(() => {
+      if (busy && Date.now() - lastProgressAt > 180000) {
+        console.log('No progress for 3 minutes while busy; exiting for watchdog restart.');
+        process.exit(1);
+      }
+    }, 10000);
     // Auto-update: check shortly after start, then every 6 hours.
     setTimeout(() => { checkForUpdate().catch(() => {}); }, 30000);
     setInterval(() => { checkForUpdate().catch(() => {}); }, 6 * 60 * 60 * 1000);
