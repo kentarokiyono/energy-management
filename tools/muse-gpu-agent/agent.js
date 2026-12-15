@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 7;
+const AGENT_VERSION = 8;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -416,10 +416,11 @@ async function checkForUpdate() {
   updating = true;
   try {
     const url = updateUrl();
-    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    const bust = '?t=' + Date.now();
+    const r = await fetch(url + bust, { signal: AbortSignal.timeout(20000) });
     if (!r.ok) return { ok: false, error: 'update fetch HTTP ' + r.status, url };
     const code = await r.text();
-    const sigRes = await fetch(url + '.sig', { signal: AbortSignal.timeout(20000) });
+    const sigRes = await fetch(url + '.sig' + bust, { signal: AbortSignal.timeout(20000) });
     if (!sigRes.ok) return { ok: false, error: 'update signature fetch HTTP ' + sigRes.status };
     const signature = Buffer.from((await sigRes.text()).trim(), 'base64');
     const crypto = require('crypto');
