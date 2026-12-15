@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 11;
+const AGENT_VERSION = 12;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -23,6 +23,7 @@ MCowBQYDK2VwAyEARFZY4D+7jG5U6HpjPHr9QhTGonBBbnhUrQrYcfXmYUI=
 -----END PUBLIC KEY-----`;
 const ALLOWED_HOSTS = new Set(['kentarokiyono.github.io', 'localhost', '127.0.0.1']);
 let busy = false;
+let longRun = null;
 
 // Only driving/menu keys may be sent. No arbitrary keyboard input.
 const KEYMAP = {
@@ -231,6 +232,8 @@ async function capture(opts) {
                 try {
                   if (typeof Collide !== 'undefined' && View.cx !== undefined) {
                     const look = Math.max(18, Math.min(45, es.v * 3));
+                    let dyn = [];
+                    try { dyn = View.dynColliders(es) || []; } catch (e) {}
                     let bestScore = -1e9;
                     for (const off of [-0.55, -0.35, -0.18, 0, 0.18, 0.35, 0.55]) {
                       let x = View.cx, z = View.cz, h = View.ch;
@@ -241,7 +244,7 @@ async function capture(opts) {
                         dh = Math.atan2(Math.sin(dh), Math.cos(dh));
                         h += Math.max(-0.08, Math.min(0.08, dh * 0.25));
                         x += Math.sin(h) * 2; z -= Math.cos(h) * 2;
-                        if (Collide.test(x, z, h, 5.8, 1.7, [])) { clear = d; break; }
+                        if (Collide.test(x, z, h, 5.8, 1.7, dyn)) { clear = d; break; }
                       }
                       const score = clear * 2 - Math.abs(off) * 30;
                       if (score > bestScore) { bestScore = score; avoidOffset = off; obstacleNear = clear < look; }
@@ -250,7 +253,14 @@ async function capture(opts) {
                 } catch (e) {}
                 const steer = Math.max(-1, Math.min(1,
                   (desiredHeading + avoidOffset - (View.relHeading || 0)) * 2.8));
-                const speedErr = ap.targetKmh - kmh;
+                let target = ap.targetKmh;
+                try {
+                  if (typeof Orders !== 'undefined' && Orders.cur && Orders.cur.v) target = Orders.cur.v;
+                  if (typeof speedLimitAt === 'function') target = Math.min(target, speedLimitAt(es.km));
+                } catch (e) {}
+                if ((es.tipRatio || 0) > 0.6) target = Math.min(target, 25);
+                else if ((es.tipRatio || 0) > 0.45) target = Math.min(target, 40);
+                const speedErr = target - kmh;
                 let throttle = Math.max(0, Math.min(0.85, 0.32 + speedErr * 0.025));
                 let brake = 0, regen = false;
                 if (speedErr < -6) { throttle = 0; regen = true; }
@@ -265,9 +275,32 @@ async function capture(opts) {
                   steer: Math.round(steer * 100) / 100,
                   throttle: Math.round(throttle * 100) / 100,
                   km: Math.round(es.km * 1000) / 1000,
+                  day: es.day, hour: Math.round(es.hour * 100) / 100,
+                  soc: Math.round((es.soc || 0) * 1000) / 1000,
+                  camp: !!es.camp, stopKind: es.stopKind || '',
+                  finished: !!es.finished, competing: es.competing !== false,
+                  targetKmh: target,
                 };
               } catch (e) { /* state not ready yet */ }
             }, 50);
+            // Watchdog: close blocking dialogs so a long run never stalls.
+            setInterval(() => {
+              if (!ap.on) return;
+              try {
+                const td = document.getElementById('tilt-decide');
+                if (td && !td.classList.contains('hidden') &&
+                    typeof TiltDecide !== 'undefined') { TiltDecide.confirm(); return; }
+                const btns = [...document.querySelectorAll('button')].filter(b =>
+                  b.offsetParent !== null && !b.disabled);
+                const clickText = (t) => {
+                  const b = btns.find(x => x.textContent.trim().includes(t));
+                  if (b) { b.click(); return true; } return false;
+                };
+                if (clickText('打ち合わせ終了')) return;
+                const es = (typeof Engine !== 'undefined') ? Engine.st : null;
+                if (es && (es.camp || es.stopTimer > 0)) clickText('早送り');
+              } catch (e) {}
+            }, 1000);
           })();`,
         });
       }
@@ -394,11 +427,26 @@ async function capture(opts) {
             } else if (action.type === 'wait') {
               const sec = Math.min(Math.max(Number(action.sec) || 0, 0), 120);
               totalWait += sec;
-              if (totalWait > 600) throw new Error('actions too long');
-              await sleep(sec * 1000);
+              if (totalWait > (opts.longRun ? 10800 : 600)) throw new Error('actions too long');
+              if (opts.longRun) {
+                let left = sec;
+                while (left > 0) {
+                  const step = Math.min(30, left);
+                  await sleep(step * 1000);
+                  left -= step;
+                  if (longRun) {
+                    const st = await evaluate('window.__autopilotState || null').catch(() => null);
+                    longRun.log.push({ t: new Date().toISOString(), state: st });
+                    if (longRun.log.length > 500) longRun.log.shift();
+                    if (st && st.finished) { longRun.finishedSeen = true; left = 0; }
+                  }
+                }
+              } else {
+                await sleep(sec * 1000);
+              }
               actionLog.push('wait ' + sec);
             } else if (action.type === 'shot') {
-              if (screenshots.length >= 12) throw new Error('too many screenshots');
+              if (screenshots.length >= (opts.longRun ? 36 : 12)) throw new Error('too many screenshots');
               await takeShot(action.label ?? screenshots.length);
               actionLog.push('shot');
             } else if (action.type === 'click') {
@@ -555,13 +603,49 @@ const bindIP = process.env.BIND_IP || tailscaleIP() || '127.0.0.1';
 const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') {
     return sendJson(res, 200, {
-      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate', 'autopilot'],
+      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate', 'autopilot', 'longRun'],
       hostname: os.hostname(), platform: process.platform,
       browser: browserExe(), bindIP, port: PORT, busy,
     });
   }
   if (req.method === 'POST' && req.url === '/update-check') {
     checkForUpdate().then(result => sendJson(res, result.ok ? 200 : 500, result));
+    return;
+  }
+  if (req.method === 'GET' && req.url === '/longrun') {
+    if (!longRun) return sendJson(res, 200, { ok: true, running: false, log: [] });
+    return sendJson(res, 200, { ok: true, running: longRun.running,
+      startedAt: longRun.startedAt, finishedSeen: !!longRun.finishedSeen,
+      error: longRun.error || null, log: longRun.log,
+      result: longRun.result ? { ...longRun.result,
+        screenshots: (longRun.result.screenshots || []).map(x => x.atSec) } : null });
+  }
+  if (req.method === 'POST' && req.url === '/longrun') {
+    if (busy) return sendJson(res, 409, { ok: false, error: 'busy' });
+    let data = '';
+    req.on('data', c => { data += c; if (data.length > 65536) req.destroy(); });
+    req.on('end', async () => {
+      let opts;
+      try { opts = JSON.parse(data || '{}'); } catch (e) {
+        return sendJson(res, 400, { ok: false, error: 'bad json' });
+      }
+      let url;
+      try { url = new URL(opts.url); } catch (e) {
+        return sendJson(res, 400, { ok: false, error: 'bad url' });
+      }
+      if (!ALLOWED_HOSTS.has(url.hostname)) {
+        return sendJson(res, 403, { ok: false, error: 'host not allowed: ' + url.hostname });
+      }
+      opts.longRun = true;
+      busy = true;
+      longRun = { running: true, startedAt: new Date().toISOString(), log: [], result: null, error: null };
+      capture(opts).then(result => {
+        longRun.result = result; longRun.running = false; busy = false;
+      }).catch(e => {
+        longRun.error = String(e.message || e); longRun.running = false; busy = false;
+      });
+      sendJson(res, 200, { ok: true, started: true });
+    });
     return;
   }
   if (req.method === 'POST' && req.url === '/capture') {
