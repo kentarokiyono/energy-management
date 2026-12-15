@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 27;
+const AGENT_VERSION = 28;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -261,7 +261,10 @@ async function capture(opts) {
                 if (typeof View === 'undefined' || typeof Engine === 'undefined' || !Engine.st) return;
                 const es = Engine.st;
                 const kmh = es.v * 3.6;
-                const latErr = ap.lane - View.lateral;
+                const stormStop = (es.tipRatio || 0) > 0.5 || (ap.holding && (es.tipRatio || 0) > 0.25);
+                ap.holding = stormStop;
+                const laneTarget = stormStop ? -4.6 : ap.lane;
+                const latErr = laneTarget - View.lateral;
                 let desiredHeading = Math.max(-0.22, Math.min(0.22, latErr * 0.12));
                 // Feed-forward road curvature ahead.
                 try {
@@ -312,6 +315,7 @@ async function capture(opts) {
                 if ((es.tipRatio || 0) > 0.6) target = Math.min(target, 25);
                 else if ((es.tipRatio || 0) > 0.45) target = Math.min(target, 40);
                 if (obstacleNear) target = Math.min(target, 50);
+                if (stormStop) target = 0;
                 const speedErr = target - kmh;
                 let throttle = Math.max(0, Math.min(0.85, 0.16 + speedErr * 0.04));
                 let brake = 0, regen = false;
@@ -320,6 +324,8 @@ async function capture(opts) {
                 if (speedErr < -10) { brake = 0.55; }
                 if (Math.abs(latErr) > 3.5) throttle = Math.min(throttle, 0.3);
                 if (obstacleNear && kmh > 52) { throttle = 0; regen = true; brake = Math.max(brake, 0.3); }
+                if (stormStop && kmh > 3) { throttle = 0; regen = true; brake = Math.max(brake, 0.5); }
+                if (stormStop && kmh <= 3) { throttle = 0; brake = 0.6; }
                 // Stuck recovery: wedged or facing backwards at low speed
                 // for a while -> reverse out with opposite lock, then go.
                 const nowMs = Date.now();
