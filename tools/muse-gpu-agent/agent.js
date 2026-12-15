@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 5;
+const AGENT_VERSION = 6;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -225,23 +225,33 @@ async function capture(opts) {
         } catch (e) { return 'error: ' + e.message; }
       })()`);
 
+      // Find a clickable element by text, preferring the topmost visible
+      // one (dialogs overlay same-labelled buttons behind them).
+      const findTarget = (text) => evaluate(`(() => {
+        const els = [...document.querySelectorAll('button, a, [role=button]')]
+          .filter(e => (e.textContent || '').includes(${JSON.stringify(text)}));
+        let best = null;
+        for (const t of els) {
+          const r = t.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          const top = document.elementFromPoint(x, y);
+          const reachable = top && (top === t || t.contains(top));
+          const cand = {
+            text: t.textContent.trim().slice(0, 80), x, y,
+            disabled: !!t.disabled, reachable: !!reachable,
+          };
+          if (reachable) best = cand; // later = higher in stacking order
+          else if (!best) best = cand;
+        }
+        return best;
+      })()`);
+
       let clicked = null;
       const clickTexts = Array.isArray(opts.clickSequence)
         ? opts.clickSequence : (opts.clickText ? [opts.clickText] : []);
       for (const clickText of clickTexts) {
-        const target = await evaluate(`(() => {
-          const els = [...document.querySelectorAll('button, a, [role=button]')];
-          const t = els.find(e => (e.textContent || '').includes(${JSON.stringify(clickText)}));
-          if (!t) return null;
-          t.scrollIntoView({ block: 'center' });
-          const r = t.getBoundingClientRect();
-          return {
-            text: t.textContent.trim().slice(0, 80),
-            x: r.left + r.width / 2,
-            y: r.top + r.height / 2,
-            disabled: !!t.disabled,
-          };
-        })()`);
+        const target = await findTarget(clickText);
         if (!target) { clicked = null; break; }
         await sleep(300);
         // Real mouse events: some pages ignore synthetic el.click()
@@ -325,14 +335,7 @@ async function capture(opts) {
               await takeShot(action.label ?? screenshots.length);
               actionLog.push('shot');
             } else if (action.type === 'click') {
-              const target = await evaluate(`(() => {
-                const els = [...document.querySelectorAll('button, a, [role=button]')];
-                const t = els.find(e => (e.textContent || '').includes(${JSON.stringify(String(action.text || ''))}));
-                if (!t) return null;
-                t.scrollIntoView({ block: 'center' });
-                const r = t.getBoundingClientRect();
-                return { text: t.textContent.trim().slice(0, 80), x: r.left + r.width / 2, y: r.top + r.height / 2 };
-              })()`);
+              const target = await findTarget(String(action.text || ''));
               if (!target) throw new Error('click target not found: ' + action.text);
               await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: target.x, y: target.y });
               await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: target.x, y: target.y, button: 'left', clickCount: 1 });
