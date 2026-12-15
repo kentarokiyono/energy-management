@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 6;
+const AGENT_VERSION = 7;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -433,7 +433,7 @@ async function checkForUpdate() {
     }
     if (code.length > 512 * 1024) return { ok: false, error: 'update too large' };
     const dir = __dirname;
-    const newPath = path.join(dir, 'agent.js.new');
+    const newPath = path.join(dir, 'agent.update.js');
     fs.writeFileSync(newPath, code);
     // Syntax-check before replacing anything.
     execFileSync(process.execPath, ['--check', newPath], { timeout: 15000 });
