@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 39;
+const AGENT_VERSION = 40;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -281,7 +281,7 @@ async function capture(opts) {
                     tx = p.x; tz = p.z;
                     const p2 = pts[(Test.lastIdx + ahead * 3) % n];
                     const bend = Math.abs(Math.atan2(p2.x - p.x, -(p2.z - p.z)) - Math.atan2(p.x - Test.x, -(p.z - Test.z)));
-                    targetKmh = bend > 0.5 ? 45 : bend > 0.25 ? 65 : 95;
+                    targetKmh = bend > 0.5 ? 35 : bend > 0.25 ? 55 : 85;
                   } else if (Test.kind === 'slalom' || Test.kind === 'combo') {
                     const cones = (Test.cones || []).map(c => c.position).filter(p => p.x > Test.x - 2).sort((a, b) => a.x - b.x);
                     if (Test.kind === 'combo' && Test.slalomT !== null && Test.x > 126) { tx = Test.x + 30; tz = 0; targetKmh = Test.x > (typeof HV !== 'undefined' ? HV.BRAKE_X : 200) ? 0 : 55; }
@@ -307,6 +307,22 @@ async function capture(opts) {
                   let brake = 0, regen = false;
                   if (targetKmh === 0) { throttle = 0; brake = 1; regen = true; }
                   else if (kmhT > targetKmh + 8) { throttle = 0; regen = true; brake = 0.5; }
+                  // Wall recovery: reverse out if stuck
+                  const nowMs = Date.now();
+                  if (kmhT < 5 && Test.state === 'run') {
+                    if (!ap.hvStuckSince) ap.hvStuckSince = nowMs;
+                    else if (nowMs - ap.hvStuckSince > 3000 && !ap.hvRecoverUntil) ap.hvRecoverUntil = nowMs + 2500;
+                  } else if (!ap.hvRecoverUntil) ap.hvStuckSince = 0;
+                  if (ap.hvRecoverUntil) {
+                    if (nowMs < ap.hvRecoverUntil) {
+                      try { es.gear = 'R'; } catch (e) {}
+                      Object.assign(tgt, { steer: steer > 0 ? -0.8 : 0.8, throttle: 0.5, brake: 0, regen: false, rampSec: 0.2 });
+                      window.__autopilotState = { kmh: Math.round(kmhT * 10) / 10, km: es.km, test: Test.kind, recovering: true, crashed: false, buttons: [] };
+                      return;
+                    }
+                    ap.hvRecoverUntil = 0; ap.hvStuckSince = 0;
+                    try { es.gear = 'D'; } catch (e) {}
+                  }
                   Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.2 });
                   window.__autopilotState = { kmh: Math.round(kmhT * 10) / 10, km: es.km, test: Test.kind, x: Math.round(Test.x), z: Math.round(Test.z), best: Test.best, laps: (Test.laps || []).length, crashed: false, buttons: [] };
                   return;
