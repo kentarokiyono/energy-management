@@ -199,7 +199,7 @@ const DrvDlg={
  open(){ if(P.mode!=="race"){ Fade.go(startGame); return; }
   const last=Array.isArray(P.drivers)? P.drivers : [];
   for(let i=1;i<=4;i++) document.getElementById("drv-n"+i).value=last[i-1]||"";
-  show("drv-dlg",true); setTimeout(()=>document.getElementById("drv-n1").focus(),50); },
+  show("drv-dlg",true); if(!matchMedia("(pointer:coarse)").matches) setTimeout(()=>document.getElementById("drv-n1").focus(),50); },   // タッチ端末ではキーボードを勝手に出さない (横画面だと窓が隠れる)
  close(){ show("drv-dlg",false); },
  ok(){ const clean=(id,def)=>(document.getElementById(id).value||"").replace(/[<>&"'\\]/g,"").trim().slice(0,20)||def;
   DRIVER_NAMES=[clean("drv-n1","ドライバーA"),clean("drv-n2","ドライバーB"),clean("drv-n3",""),clean("drv-n4","")].filter(Boolean);   // 3・4 人目は入れたときだけ

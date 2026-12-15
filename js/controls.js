@@ -28,6 +28,8 @@ if(this.mode==="charge"){ this.mode=null; this.active=false; Engine.st.tiltLocke
 if(typeof AutoDrive!=="undefined"&&AutoDrive.on){ AutoDrive.resume(); if(typeof EneMan!=="undefined"&&EneMan.draw) EneMan.draw(); }   // 自動運転 (エネマネ班): 充電停車の指示も取り消す
 },
 };
+/* iOS Safari は user-scalable=no を無視するので、ピンチでのページ拡大をここで止める (ダブルタップ拡大は CSS の touch-action:manipulation) (ゲーム内の地図などのピンチは touch イベントで別に扱う) */
+addEventListener("gesturestart",e=>e.preventDefault(),{passive:false});
 function show(id,on){ const e=document.getElementById(id); e.classList.toggle("hidden",!on); e.classList.toggle("flex",on); }
 function onTilt(v){ Engine.st.tiltDeg=parseFloat(v); document.getElementById("tilt-val").textContent=v+"°"; }
 let modalPause=false;
