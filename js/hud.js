@@ -199,9 +199,10 @@ const kindTitle={cp:"🛑 CONTROL STOP ― "+(es.cpName||""),tire:"🛞 タイ�
 document.getElementById("tilt-slider").disabled=!!es.tiltLocked;
 if(es.stopTimer>0){
 setT(stT,kindTitle||"STOP");
-const mm=Math.floor(es.stopTimer/60), ss=Math.floor(es.stopTimer%60);
+const evT=P.mode==="event"&&es.stopKind==="cp"&&es.evTiltLeft>0;   // イベント: CS の計時は止めてあり、パネルの角度を選べる実時間の残りを出す
+const tS=evT? Math.ceil(es.evTiltLeft) : es.stopTimer, mm=Math.floor(tS/60), ss=Math.floor(tS%60);
 document.getElementById("stop-timer").textContent=`${mm}:${String(ss).padStart(2,"0")}`;
-document.getElementById("stop-desc").textContent= es.stopKind==="cp" ? `30分間の強制点検・ティルト充電中(角度${es.tiltDeg}°決定済み)。終了後は自走で道路へ復帰。` : "";
+document.getElementById("stop-desc").textContent= evT? "パネルの角度を選ぼう。時間が来たら発車。" : es.stopKind==="cp" ? `30分間の強制点検・ティルト充電中(角度${es.tiltDeg}°決定済み)。終了後は自走で道路へ復帰。` : "";
 document.getElementById("stop-resume").style.display="none";
 document.getElementById("stop-skip").style.display="";
 } else if(StopMenu.mode==="charge"){
