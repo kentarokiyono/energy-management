@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 29;
+const AGENT_VERSION = 30;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -267,7 +267,8 @@ async function capture(opts) {
                 try {
                   const nowT = performance.now();
                   if (ap.prevPos && View.cx !== undefined) {
-                    const dt = Math.max(0.01, (nowT - ap.prevPos.t) / 1000);
+                    const scale = (typeof Route !== 'undefined' && Route.scaleAt) ? Math.max(1, Route.scaleAt(es.km)) : 1;
+                    const dt = Math.max(0.01, ((nowT - ap.prevPos.t) / 1000) * scale);
                     const vx = (View.cx - ap.prevPos.x) / dt;
                     const vz = (View.cz - ap.prevPos.z) / dt;
                     groundKmh = Math.hypot(vx, vz) * 3.6;
@@ -331,6 +332,7 @@ async function capture(opts) {
                 else if ((es.tipRatio || 0) > 0.45) target = Math.min(target, 40);
                 if (obstacleNear) target = Math.min(target, 50);
                 if (stormStop) target = 0;
+                try { if (typeof Scenario !== 'undefined' && Scenario.cur && Scenario.cur.id === 'storm') target = Math.min(target, 35); } catch (e) {}
                 const speedErr = target - kmh;
                 let throttle = Math.max(0, Math.min(0.85, 0.16 + speedErr * 0.04));
                 let brake = 0, regen = false;
