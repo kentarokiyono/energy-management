@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 8;
+const AGENT_VERSION = 9;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -201,6 +201,48 @@ async function capture(opts) {
               pad.timestamp = performance.now();
               return [pad];
             };
+            // Autopilot: lane-keeping + speed control driving the virtual
+            // wheel from the simulator's own state (View.lateral is the
+            // offset from road centre, -2.4 = left lane centre in
+            // Australia; View.relHeading is heading vs road direction).
+            const ap = { on: false, targetKmh: 60, lane: -2.4 };
+            window.__autopilot = ap;
+            window.__autopilotState = null;
+            setInterval(() => {
+              if (!ap.on) return;
+              try {
+                if (typeof View === 'undefined' || typeof Engine === 'undefined' || !Engine.st) return;
+                const es = Engine.st;
+                const kmh = es.v * 3.6;
+                const latErr = ap.lane - View.lateral;
+                let desiredHeading = Math.max(-0.3, Math.min(0.3, latErr * 0.12));
+                // Feed-forward road curvature ahead.
+                try {
+                  const ahead = View.roadPoint(View.s + Math.max(30, es.v * 2.5));
+                  const here = View.roadPoint(View.s);
+                  let dh = ahead.h - here.h;
+                  dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+                  desiredHeading += Math.max(-0.25, Math.min(0.25, dh * 0.6));
+                } catch (e) {}
+                const steer = Math.max(-1, Math.min(1,
+                  (desiredHeading - (View.relHeading || 0)) * 2.4));
+                const speedErr = ap.targetKmh - kmh;
+                let throttle = Math.max(0, Math.min(0.85, 0.32 + speedErr * 0.025));
+                let brake = 0, regen = false;
+                if (speedErr < -6) { throttle = 0; regen = true; }
+                if (speedErr < -14) { brake = 0.35; }
+                if (Math.abs(latErr) > 3.5) throttle = Math.min(throttle, 0.3);
+                Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.35 });
+                window.__autopilotState = {
+                  kmh: Math.round(kmh * 10) / 10,
+                  lateral: Math.round(View.lateral * 100) / 100,
+                  relHeading: Math.round((View.relHeading || 0) * 1000) / 1000,
+                  steer: Math.round(steer * 100) / 100,
+                  throttle: Math.round(throttle * 100) / 100,
+                  km: Math.round(es.km * 1000) / 1000,
+                };
+              } catch (e) { /* state not ready yet */ }
+            }, 50);
           })();`,
         });
       }
@@ -358,6 +400,24 @@ async function capture(opts) {
               })()`);
               if (!ok) throw new Error('virtual pad not enabled (set virtualPad:true)');
               actionLog.push('pad ' + JSON.stringify(values));
+            } else if (action.type === 'autopilot') {
+              const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+              const values = {
+                on: action.on !== false,
+                targetKmh: clamp(action.targetKmh ?? 60, 0, 130),
+                lane: clamp(action.lane ?? -2.4, -6, 6),
+              };
+              const ok = await evaluate(`(() => {
+                if (!window.__autopilot) return false;
+                Object.assign(window.__autopilot, ${JSON.stringify(values)});
+                if (!window.__autopilot.on && window.__vpadTarget) {
+                  Object.assign(window.__vpadTarget,
+                    { steer: 0, throttle: 0, brake: 0, regen: false, rampSec: 0.5 });
+                }
+                return true;
+              })()`);
+              if (!ok) throw new Error('virtual pad not enabled (set virtualPad:true)');
+              actionLog.push('autopilot ' + JSON.stringify(values));
             } else {
               throw new Error('unknown action type: ' + action.type);
             }
@@ -388,7 +448,8 @@ async function capture(opts) {
       }
 
       const title = await evaluate('document.title');
-      return { ok: true, agentVersion: AGENT_VERSION, title, renderer, clicked, actionLog, fps, width, height, screenshots };
+      const autopilotState = await evaluate('window.__autopilotState || null').catch(() => null);
+      return { ok: true, agentVersion: AGENT_VERSION, title, renderer, clicked, actionLog, autopilotState, fps, width, height, screenshots };
     } finally {
       cdp.close();
     }
@@ -469,7 +530,7 @@ const bindIP = process.env.BIND_IP || tailscaleIP() || '127.0.0.1';
 const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') {
     return sendJson(res, 200, {
-      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate'],
+      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate', 'autopilot'],
       hostname: os.hostname(), platform: process.platform,
       browser: browserExe(), bindIP, port: PORT, busy,
     });
