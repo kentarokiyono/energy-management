@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 38;
+const AGENT_VERSION = 39;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -197,6 +197,9 @@ async function capture(opts) {
     const tab = await newTab.json();
     const cdp = await cdpClient(tab.webSocketDebuggerUrl);
     currentCdp = cdp;
+    screencastOn = false;
+    for (const c of streamClients) { try { c.end(); } catch (e) {} }
+    streamClients.clear();
     try {
       await cdp.send('Page.enable');
       await cdp.send('Runtime.enable');
