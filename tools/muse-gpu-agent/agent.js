@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 20;
+const AGENT_VERSION = 21;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -26,6 +26,7 @@ let busy = false;
 let longRun = null;
 let currentBrowserProc = null;
 let lastProgressAt = Date.now();
+let abortRequested = false;
 function progress() { lastProgressAt = Date.now(); }
 
 // Self-healing: keep start-agent.bat as a watchdog loop that relaunches
@@ -506,6 +507,7 @@ async function capture(opts) {
               if (opts.longRun) {
                 let left = sec;
                 while (left > 0) {
+                  if (abortRequested) throw new Error('aborted by /stop');
                   const step = Math.min(30, left);
                   await sleep(step * 1000);
                   left -= step;
@@ -689,6 +691,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method === 'POST' && req.url === '/stop') {
+    abortRequested = true;
     if (currentBrowserProc) {
       try {
         if (process.platform === 'win32') {
@@ -729,7 +732,7 @@ const server = http.createServer((req, res) => {
         return sendJson(res, 403, { ok: false, error: 'host not allowed: ' + url.hostname });
       }
       opts.longRun = true;
-      busy = true; progress();
+      busy = true; abortRequested = false; progress();
       longRun = { running: true, startedAt: new Date().toISOString(), log: [], result: null, error: null };
       capture(opts).then(result => {
         longRun.result = result; longRun.running = false; busy = false;
