@@ -644,7 +644,8 @@ collision(hit){
  if(typeof Scenario!=="undefined") Scenario.hit();
  if(typeof FFB!=="undefined") FFB.kick(hit.level==="light"?0.5:1,hit.level==="light"?0.4:0.9,hit.level==="light"?220:450);   // 接触・衝突の衝撃
  if(hit.level==="light"){ s.hitCd=now+2500; Snd.alarm(); toast(`⚠ ${what}に接触 (${kmh} km/h)`,"#f59e0b"); Radio.push(`${what}に軽く接触しました (${kmh} km/h)。車体を確認しながら走行を続けてください。`,"チーフ"); return; }
- if(hit.level==="damage"&&s.stopKind==="repair"&&s.stopTimer>0) return;   // 修理停車中の重ねた判定は数えない
+ if(hit.level==="damage"&&s.stopKind==="repair"&&s.stopTimer>0) return;
+ if(s.noLimp&&typeof Scenario!=="undefined"&&Scenario.cur&&Scenario.cur.sc.ta){ s.v=0; s.throttleSet=0; Snd.bang(); Scenario.finish(s,false,`${what}と衝突 (${kmh} km/h)`); return; }   // タイムアタック: 修理停車中に充電できてしまうので、衝突は失敗   // 修理停車中の重ねた判定は数えない
  if(hit.level==="damage"){
   const f=clamp((hit.vn-Collide.LIGHT)/(Collide.HEAVY-Collide.LIGHT),0,1), add=0.03+0.12*f, rep=Math.round(15+45*f);
   s.damage.aero+=add; s.damage.n++; s.v=0; s.throttleSet=0;

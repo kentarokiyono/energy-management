@@ -37,6 +37,9 @@ const Scenario={
   lastvolt:{name:"電池 10% タイムアタック",km:146,day:1,hour:15.5,soc:0.10,ts:4,dist:45.5,refV:66,minSoc:0,wx:[],wind:null,ta:true,dc:true,
    brief:"Day1 15:30、Bridge Creek 休憩所 (146 km)。電池は 10 % しかない。Hayes Creek の峠を越えて、45.5 km 先の Emerald Springs (191.5 km) まで、電池を使い切る前に、できるだけ早く滑り込め。夕方で日射は弱まっていく。日没 (18:30) までに着けなければ失敗。",
    tip:["登りで踏むと電池が一気に減る。登りは速度を落とし、下りで回生を使いながら取り戻す","空気抵抗は速度の 2 乗。速く走るほど 1 km あたりの消費が増える","電池が 0 % になったら止まる (失敗)。残りの距離と電池を見比べて、最後に使い切るのが最速"]},
+  lastvolt10:{name:"電池 10% タイムアタック (10 分)",km:146,day:1,hour:15.5,soc:0.10,ts:8,dist:45.5,refV:66,minSoc:0,wx:[],wind:null,ta:true,dc:true,lim:600,
+   brief:"展示・体験用の短い版。実時間 10 分以内に、電池 10 % で Hayes Creek の峠を越えて Emerald Springs (45.5 km 先) まで。早送りは 2 倍 (×8)。電池切れか 10 分を過ぎたら失敗。",
+   tip:["登りで踏むと電池が一気に減る。登りは抑えて、下りで回生を使いながら取り戻す","空気抵抗は速度の 2 乗。速く走るほど 1 km あたりの消費が増える","残りの距離と電池を見比べて、ゴールで使い切るのが最速"]},
   extreme:{name:"エクストリーム",km:0,day:1,hour:8.5,soc:1.0,ts:1,dist:3100,refV:70,minSoc:0.05,wx:[],wind:null,long:true,dur:2,custom:true,extreme:true,
    brief:"補助なし。ドライバーはハンドルの液晶だけを見て走り、エネマネ班は別の端末のテレメトリで指示を出す。",tip:[]},
   long:{name:"長時間 (5 時間)",km:0,day:1,hour:8.5,soc:0.9,ts:1,dist:3100,refV:70,minSoc:0.05,wx:[],wind:null,long:true,dur:5,custom:true,
@@ -98,6 +101,7 @@ const Scenario={
   if((es.offroad||shoulder)&&es.v>1) c.off+=dtR;
   if(c.sc.flat){ if(this.flatFrame(c,es,dtR)) return; }
   if(c.sc.custom) return;
+  if(c.sc.ta){ c.tr=(c.tr||0)+dtR; this.taHud(c,es); if(c.sc.lim&&c.tr>=c.sc.lim&&es.km<c.goal) return this.finish(es,false,"10 分以内に着けませんでした"); }
   if(es.km>=c.goal) c.sc.flat? this.finish(es,false,"パンクしたまま走り続けました (止まって交換が必要)") : this.finish(es,true);
   else if(es.soc<=(c.sc.ta?0.0035:0.02)) this.finish(es,false,"電池がなくなりました");   // タイムアタック: BMS が切る 0.3 % で終わり
   else if(es.hour>=(c.sc.ta?18.5:17)) this.finish(es,false,c.sc.ta?"日が暮れるまでに着けませんでした":"17 時までに着けませんでした");
@@ -164,6 +168,11 @@ const Scenario={
  restoreLong(es){ const L=es.scnLong; if(!L) return; const id=L.x?"extreme":"long", sc=this.LIST[id]; sc.from=L.from; if(L.dur) sc.dur=L.dur; this.id=id;
   this.cur={sc,abs0:L.abs0,km0:L.km0,goal:1e9,minSoc:L.minSoc,off:L.off,hits:L.hits,minConc:L.minConc,red:L.red,over:L.over,warned:{},done:false,t0:performance.now(),gusts:null,lv:"real",ans:L.ans||null};
   if(L.x) XTmode.on(); },
+ /* タイムアタックの表示: 経過・残り距離・電池 (10 分版は実時間の残りも) */
+ taHud(c,es){ let el=document.getElementById("scn-hud"); if(!el){ this.longHud(c,es,0); el=document.getElementById("scn-hud"); }
+  const t=((es.day-1)*24+es.hour-c.abs0)*3600, f=(x)=>`${Math.floor(x/60)}:${String(Math.floor(x%60)).padStart(2,"0")}`, r=c.sc.lim? Math.max(0,c.sc.lim-c.tr) : null;
+  el.style.display=""; el.style.borderColor= r!=null&&r<60? "#ef4444" : "rgba(250,204,21,.6)";
+  el.textContent=`タイム ${f(t)}・残り ${Math.max(0,c.goal-es.km).toFixed(1)} km・電池 ${(es.soc*100).toFixed(1)} %${r!=null?`・制限まで ${f(r)}`:""}`; },
  longHud(c,es,left){ let el=document.getElementById("scn-hud"); if(!el){ el=document.createElement("div"); el.id="scn-hud"; el.style.cssText="position:absolute;left:50%;top:104px;transform:translateX(-50%);z-index:30;padding:6px 14px;background:rgba(10,12,14,.82);border:1px solid rgba(250,204,21,.6);color:#f5f5f4;font-size:13px;pointer-events:none;white-space:nowrap"; document.getElementById("game-container").appendChild(el); }
   const h=Math.max(0,left), hh=Math.floor(h), mm=Math.floor((h-hh)*60); el.style.display="";
   el.textContent=`長時間 ${c.sc.from} から・残り ${hh}:${String(mm).padStart(2,"0")}・${(es.km-c.km0).toFixed(0)} km・集中力 ${Math.round(100*(1-(es.fatigue||0)))} %`; },
@@ -218,13 +227,14 @@ const Scenario={
   this.showRes(c,es,ok,why,score,rows);
  },
  /* タイムアタック: ゴールまでの時間 (ゲーム内) が記録。この端末のベストを残す。電池切れ・17 時は記録なし */
- finishTA(c,es,ok,why,tAct){
+ finishTA(c,es,ok,why,tAct){ const hud=document.getElementById("scn-hud"); if(hud) hud.style.display="none";
   const sc=c.sc, sec=tAct*3600, fmt=(t)=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,"0")}.${Math.floor(t%1*10)}`, key="bwsc_ta_"+this.id;
   let best=null; try{ best=JSON.parse(localStorage.getItem(key)||"null"); }catch(e){}
   const nb=ok&&(!best||sec<best.t); if(nb){ try{ localStorage.setItem(key,JSON.stringify({t:sec,soc:es.soc,d:Date.now()})); }catch(e){} }
   const rows=[["タイム",ok?`${fmt(sec)}${nb?" (ベスト更新)":""}`:"― (記録なし)",null],["自己ベスト",best||nb?fmt(nb?sec:best.t):"―",null],
    ["平均の速さ",`${((es.km-sc.km)/Math.max(1e-6,tAct)).toFixed(1)} km/h`,null],["ゴールでの電池",`${(es.soc*100).toFixed(1)} %`,null],
    ["進んだ距離",`${(es.km-sc.km).toFixed(1)} / ${sc.dist} km`,null],["接触",`${c.hits} 回`,null]];
+  if(sc.lim) rows.splice(2,0,["実際にかかった時間",`${Math.floor(c.tr/60)} 分 ${Math.floor(c.tr%60)} 秒 / ${sc.lim/60} 分`,null]);
   const score= ok? Math.max(0,Math.min(100,Math.round(100*Math.min(1,(sc.dist/sc.refV*3600)/sec)-c.hits*5))) : 0;
   this.showRes(c,es,ok,why,score,rows); },
  showRes(c,es,ok,why,score,rows){
@@ -239,7 +249,7 @@ const Scenario={
   this.last={id:this.id,score,ok}; DrvRec.record(); DrvRec.scenario(this.id,score);
  },
  closeRes(){ const el=document.getElementById("scn-result"); if(el) el.classList.remove("on"); modalPause=false; },
- reset(){ this.cur=null; this.id=null; if(typeof XTmode!=="undefined") XTmode.off(); },
+ reset(){ const hud=document.getElementById("scn-hud"); if(hud) hud.style.display="none"; this.cur=null; this.id=null; if(typeof XTmode!=="undefined") XTmode.off(); },
 };
 /* ============ エクストリーム (補助なし): ドライバーに出す情報はハンドルの液晶 (ZP の表示) だけ ============
  ・画面: HUD・無線の文字・トーストを隠す (css: body.xt-on)。見えるのはコックピット視点のハンドルの液晶だけ
