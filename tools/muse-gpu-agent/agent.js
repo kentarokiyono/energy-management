@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 18;
+const AGENT_VERSION = 19;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -37,17 +37,9 @@ function ensureWatchdogFiles() {
     const dir = __dirname;
     const bat = [
       '@echo off',
-      'cd /d %~dp0',
-      'set "NODE_EXE=node"',
-      'where node >nul 2>nul',
-      'if errorlevel 1 (',
-      '  if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles%\nodejs\node.exe"',
-      '  if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "NODE_EXE=%LOCALAPPDATA%\Programs\nodejs\node.exe"',
-      ')',
+      'cd /d "%~dp0"',
       ':loop',
-      'echo [%date% %time%] starting with %NODE_EXE% >> agent.log',
-      '"%NODE_EXE%" agent.js >> agent.log 2>&1',
-      'echo [%date% %time%] agent exited with code %errorlevel%, restarting in 3s >> agent.log',
+      '"C:\\Program Files\\nodejs\\node.exe" agent.js >> agent.log 2>&1',
       'timeout /t 3 /nobreak >nul',
       'goto loop',
       '',
