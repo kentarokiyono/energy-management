@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 30;
+const AGENT_VERSION = 31;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -338,10 +338,10 @@ async function capture(opts) {
                 let brake = 0, regen = false;
                 if (speedErr < -2) { throttle = 0; regen = true; }
                 if (speedErr < -5) { brake = 0.25; }
-                if (speedErr < -10) { brake = 0.55; }
+                if (speedErr < -10) { brake = 1; }
                 if (Math.abs(latErr) > 3.5) throttle = Math.min(throttle, 0.3);
                 if (obstacleNear && kmh > 52) { throttle = 0; regen = true; brake = Math.max(brake, 0.3); }
-                if (stormStop && kmh > 3) { throttle = 0; regen = true; brake = Math.max(brake, 0.5); }
+                if (stormStop && kmh > 3) { throttle = 0; regen = true; brake = 1; }
                 if (stormStop && kmh <= 3) { throttle = 0; brake = 0.6; }
                 // Stuck recovery: wedged or facing backwards at low speed
                 // for a while -> reverse out with opposite lock, then go.
