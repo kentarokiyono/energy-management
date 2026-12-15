@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 23;
+const AGENT_VERSION = 24;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -404,8 +404,14 @@ async function capture(opts) {
       // Find a clickable element by text, preferring the topmost visible
       // one (dialogs overlay same-labelled buttons behind them).
       const findTarget = (text) => evaluate(`(() => {
-        const els = [...document.querySelectorAll('button, a, [role=button]')]
+        let els = [...document.querySelectorAll('button, a, [role=button]')]
           .filter(e => (e.textContent || '').includes(${JSON.stringify(text)}));
+        if (!els.length) {
+          els = [...document.querySelectorAll('div, section, li')]
+            .filter(e => (e.textContent || '').includes(${JSON.stringify(text)}))
+            .sort((a, b) => (a.offsetWidth * a.offsetHeight) - (b.offsetWidth * b.offsetHeight))
+            .slice(0, 3);
+        }
         let best = null;
         for (const t of els) {
           try { t.scrollIntoView({ block: 'center' }); } catch (e) {}
