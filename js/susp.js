@@ -131,6 +131,7 @@ const Susp={
     let F=this.spring(w,c)+(cd>0? w.cC : w.cR)*cd;                              // ダンパー: 縮みと伸びで別の強さ
     const xb=Math.abs(c)-(p.travel-0.01); if(xb>0) F+=Math.sign(c)*w.k*(6*xb+600*xb*xb);   // バンプストッパー (ストロークの端の 10 mm 手前から、ゴムが潰れるほど急に硬く)
     if(F<-w.F0) F=-w.F0;                                                         // ばねは引っ張れない
+    if(c<-p.travel) F+=w.k*(6*(c+p.travel)-600*(c+p.travel)*(c+p.travel))+w.cR*Math.min(0,cd);   // 伸び切り: アームの止め (車体が上がると車輪も一緒に持ち上がる)
     const fl=i===flat, kt=fl? w.kt*0.2 : w.kt, zf=fl? -0.03 : 0;                // パンク: タイヤが潰れて約 3 cm 低く、縦にとても柔らかい
     // 空中では路面が上昇しても触れるまで減衰力を伝えない
     const elastic=w.F0+kt*(zr+zf-st.zu[i]);
@@ -139,6 +140,9 @@ const Susp={
     st.c[i]=c; st.cd[i]=cd; st.Fs[i]=F; st.Ft[i]=Ft; Fz+=F+geoZ[i]; My+=(F+geoZ[i])*w.px; Mx+=-F*w.py; }
    st.zd+=((Fz+L-hold)/p.ms)*h; st.thd+=((My+Mpitch)/p.Iy)*h; st.phd+=((Mx+Mroll)/p.Ix)*h;   // hold: 押さえる力は車体を下へ (ばね → 車輪 → タイヤと伝わって荷重が増える)
    st.z+=st.zd*h; st.th+=st.thd*h; st.ph+=st.phd*h;
+   // ばねの上で傾ける範囲の止め: これを越える分は車ごと傾く (片輪が浮く・横転は View.tipRisk で別に計算)。止めが無いと強い横風で車体が回り続けて浮き上がる
+   const lim=(k,dk,a)=>{ if(st[k]>a){ st[k]=a; if(st[dk]>0) st[dk]=0; } else if(st[k]<-a){ st[k]=-a; if(st[dk]<0) st[dk]=0; } };
+   lim("ph","phd",0.12); lim("th","thd",0.12); lim("z","zd",2*p.travel);
    if(!Number.isFinite(st.z+st.th+st.ph+st.zu.reduce((a,b)=>a+b,0))){ if(!this._nanWarn){ this._nanWarn=true; console.warn("Susp: 計算が発散したので静止の状態に戻しました",JSON.stringify({ax,Fy,Fw,L,FxR:inp.FxR,dt})); }
     Object.assign(st,this.init()); st.Fz=p.wh.map(w=>w.F0); st.camber=p.wh.map(()=>0); st.c=new Array(nW).fill(0); return st; }
   }
