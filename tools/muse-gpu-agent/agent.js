@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 12;
+const AGENT_VERSION = 13;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -24,6 +24,7 @@ MCowBQYDK2VwAyEARFZY4D+7jG5U6HpjPHr9QhTGonBBbnhUrQrYcfXmYUI=
 const ALLOWED_HOSTS = new Set(['kentarokiyono.github.io', 'localhost', '127.0.0.1']);
 let busy = false;
 let longRun = null;
+let currentBrowserProc = null;
 
 // Only driving/menu keys may be sent. No arbitrary keyboard input.
 const KEYMAP = {
@@ -140,6 +141,7 @@ async function capture(opts) {
 
   const logFd = fs.openSync(path.join(os.tmpdir(), 'muse-gpu-agent-browser.log'), 'a');
   const proc = spawn(exe, args, { stdio: ['ignore', logFd, logFd] });
+  currentBrowserProc = proc;
   try {
     await waitForCDP(debugPort, 20000);
     const newTab = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, { method: 'PUT' });
@@ -267,6 +269,26 @@ async function capture(opts) {
                 if (speedErr < -14) { brake = 0.35; }
                 if (Math.abs(latErr) > 3.5) throttle = Math.min(throttle, 0.3);
                 if (obstacleNear && kmh > 25) { throttle = Math.min(throttle, 0.15); regen = true; }
+                // Stuck recovery: wedged or facing backwards at low speed
+                // for a while -> reverse out with opposite lock, then go.
+                const nowMs = Date.now();
+                if (kmh < 8 && Math.abs(View.relHeading || 0) > 1.0 && !es.camp && es.stopTimer <= 0) {
+                  if (!ap.stuckSince) ap.stuckSince = nowMs;
+                  else if (nowMs - ap.stuckSince > 8000 && !ap.recoverUntil) {
+                    ap.recoverUntil = nowMs + 4500;
+                    try { es.gear = 'R'; } catch (e) {}
+                  }
+                } else if (!ap.recoverUntil) ap.stuckSince = 0;
+                if (ap.recoverUntil) {
+                  if (nowMs < ap.recoverUntil) {
+                    Object.assign(tgt, { steer: (View.relHeading > 0 ? -0.8 : 0.8),
+                      throttle: 0.45, brake: 0, regen: false, rampSec: 0.3 });
+                    window.__autopilotState = { recovering: true, kmh, km: es.km };
+                    return;
+                  }
+                  ap.recoverUntil = 0; ap.stuckSince = 0;
+                  try { es.gear = 'D'; } catch (e) {}
+                }
                 Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.35 });
                 window.__autopilotState = {
                   kmh: Math.round(kmh * 10) / 10,
@@ -280,6 +302,11 @@ async function capture(opts) {
                   camp: !!es.camp, stopKind: es.stopKind || '',
                   finished: !!es.finished, competing: es.competing !== false,
                   targetKmh: target,
+                  gear: es.gear || '', crashed: !!es.crashed,
+                  modal: (typeof modalPause !== 'undefined') ? !!modalPause : null,
+                  buttons: [...document.querySelectorAll('button')]
+                    .filter(b => b.offsetParent !== null)
+                    .map(b => b.textContent.trim().slice(0, 30)).slice(0, 12),
                 };
               } catch (e) { /* state not ready yet */ }
             }, 50);
@@ -372,8 +399,10 @@ async function capture(opts) {
       const screenshots = [];
       const actionLog = [];
       const takeShot = async (label) => {
+        const shotMark = screenshots.length;
         const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
         screenshots.push({ atSec: label, jpegBase64: shot.data });
+        if (longRun) longRun.lastShot = screenshots[screenshots.length - 1];
       };
 
       if (Array.isArray(opts.actions) && opts.actions.length) {
@@ -611,6 +640,22 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url === '/update-check') {
     checkForUpdate().then(result => sendJson(res, result.ok ? 200 : 500, result));
     return;
+  }
+  if (req.method === 'POST' && req.url === '/stop') {
+    if (currentBrowserProc) {
+      try {
+        if (process.platform === 'win32') {
+          execFileSync('taskkill', ['/PID', String(currentBrowserProc.pid), '/T', '/F']);
+        } else currentBrowserProc.kill('SIGKILL');
+      } catch (e) {}
+      currentBrowserProc = null;
+      return sendJson(res, 200, { ok: true, stopped: true });
+    }
+    return sendJson(res, 200, { ok: true, stopped: false });
+  }
+  if (req.method === 'GET' && req.url === '/longrun/shot') {
+    if (!longRun || !longRun.lastShot) return sendJson(res, 404, { ok: false, error: 'no shot yet' });
+    return sendJson(res, 200, { ok: true, shot: longRun.lastShot });
   }
   if (req.method === 'GET' && req.url === '/longrun') {
     if (!longRun) return sendJson(res, 200, { ok: true, running: false, log: [] });
