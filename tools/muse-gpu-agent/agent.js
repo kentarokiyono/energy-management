@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 43;
+const AGENT_VERSION = 44;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -288,7 +288,7 @@ async function capture(opts) {
                     else if (cones.length) { const c = cones[0]; tx = c.x + 3; tz = (Math.round(c.x / 18) % 2 === 0) ? 2.6 : -2.6; targetKmh = 45; }
                     else { tx = 140; tz = 0; targetKmh = 50; }
                   } else if (Test.kind === 'brake') {
-                    tx = Test.x + 30; tz = 0; targetKmh = Test.x > 0 ? 0 : 42;
+                    tx = Test.x + 30; tz = 0; targetKmh = Test.x > 0 ? 0 : 40.5;
                   } else if (Test.kind === 'fig8') {
                     // lemniscate around centers (-8.5,0),(8.5,0), radius 8.5
                     const side = Test.x < 0 ? -8.5 : 8.5;
