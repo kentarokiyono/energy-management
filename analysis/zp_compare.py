@@ -135,4 +135,29 @@ for v0 in range(40, 111, 10):
     if m.sum() < 100: continue
     rep["bySpeed"].append([v0 + 5, float(X[m, 2].mean()), float(X[m, 3].mean()), int(m.sum())])
     print(f"  {v0:3d}〜{v0 + 10:3d} km/h: 実測 {X[m, 2].mean():5.0f} W / モデル {X[m, 3].mean():5.0f} W = {X[m, 2].mean() / X[m, 3].mean():.3f}  ({m.sum()} 点)")
+
+# Day6 (0829): 10 km ごとの電池の残り [Ah]・電圧・時刻だけのログ → 区間ごとの電池から出た電力量を、モデルの (消費 − 発電) と比べる
+F6 = [x for x in glob.glob(os.path.join(DIR, "*0829day6*.csv"))]
+if F6:
+    raw = open(F6[0], "rb").read().decode("utf-8-sig"); r = [x for x in csv.reader(raw.splitlines())][1:]
+    R6 = [(float(x[0]), float(x[1]), x[2], float(x[3])) for x in r if x and x[0]]
+    T6 = []; last = None
+    for ah, v, t, k in R6:   # 時刻: 抜けは前後から補間、前より小さい (書き間違い・12 時を 11 時) は 1 時間足す
+        h = sum(float(y) / 60 ** j for j, y in enumerate(t.split(":"))) if t else None
+        if h is not None and last is not None and h < last: h += 1
+        if h is not None: last = h
+        T6.append(h)
+    kk = np.array([x[3] for x in R6]); ok = np.array([t is not None for t in T6]); T6 = np.interp(kk, kk[ok], np.array([t for t in T6 if t is not None]))
+    print("\nDay6 (0829、10 km ごとの電池のログ): 区間ごとの電池から出た電力量 (実測 = Ah の差 × 電圧、モデル = 消費 − 発電):"); rep["day6"] = []; tot = [0.0, 0.0]
+    for (a0, v0_, _, k0), (a1, v1_, _, k1), t0, t1 in zip(R6, R6[1:], T6, T6[1:]):
+        dt = t1 - t0; vk = (k1 - k0) / dt if dt > 0 else 0
+        if not (35 < vk < 110): print(f"   km {k0:.0f}→{k1:.0f}: {dt * 60:4.0f} 分 (止まっている時間を含むので除く)"); continue
+        meas = (a0 - a1) * (v0_ + v1_) / 2
+        n6 = 20; mdl = 0.0
+        for j in range(n6):
+            km = k0 + (k1 - k0) * (j + 0.5) / n6; h = t0 + dt * (j + 0.5) / n6
+            mdl += (p_drive(vk, seg_at(km)["g"]) + air_extra(km, 6, h, vk) - solar(km, 6, h, False)) * dt / n6
+        tot[0] += meas; tot[1] += mdl; rep["day6"].append([k0, k1, t0, t1, meas, mdl])
+        print(f"   km {k0:.0f}→{k1:.0f} {t0:5.2f}〜{t1:5.2f} 時 {vk:5.1f} km/h: 実測 {meas:5.0f} Wh / モデル {mdl:5.0f} Wh")
+    print(f"  合計 (走っている区間): 実測 {tot[0]:.0f} Wh / モデル {tot[1]:.0f} Wh (差 {tot[0] - tot[1]:+.0f} Wh)")
 json.dump(rep, open(os.path.join(OUT, "zp-compare.json"), "w"), ensure_ascii=False, indent=1); print("書き出し: analysis/out/zp-compare.json")
