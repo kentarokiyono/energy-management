@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 44;
+const AGENT_VERSION = 45;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -505,6 +505,32 @@ async function capture(opts) {
         return r.result ? r.result.value : undefined;
       };
 
+      if (opts.record) {
+        await evaluate(`(() => {
+          window.__rec = [];
+          setInterval(() => {
+            try {
+              const es = (typeof Engine !== 'undefined') ? Engine.st : null;
+              const t = (typeof Test !== 'undefined' && Test.active) ? Test : null;
+              const inp = (typeof Input !== 'undefined') ? Input : {};
+              window.__rec.push({
+                now: Date.now(),
+                steer: inp.steer, throttle: inp.throttle, brake: inp.brake, regen: inp.regen,
+                kmh: es ? Math.round(es.v * 360) / 10 : null, km: es ? es.km : null,
+                test: t ? t.kind : null, x: t ? Math.round(t.x * 10) / 10 : null,
+                z: t ? Math.round(t.z * 10) / 10 : null, heading: t ? t.heading : null,
+                tv: t ? Math.round(t.v * 360) / 10 : null, tstate: t ? t.state : null,
+                tt: t ? Math.round((t.t || 0) * 100) / 100 : null,
+                coneHit: t ? !!t.coneHit : null, brakeEntry: t ? t.brakeEntry : null,
+                brakeDist: t ? t.brakeDist : null, best: t ? t.best : null,
+                lateral: (typeof View !== 'undefined') ? View.lateral : null,
+              });
+              if (window.__rec.length > 36000) window.__rec.shift();
+            } catch (e) {}
+          }, 50);
+          return true;
+        })()`);
+      }
       const renderer = await evaluate(`(() => {
         try {
           const c = document.createElement('canvas');
@@ -874,6 +900,13 @@ const jpg=buf.slice(s,e);buf=buf.slice(e);draw(jpg);}}})();
     currentCdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 60 })
       .then(r => { const buf = Buffer.from(r.data, 'base64'); res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': buf.length, 'Cache-Control': 'no-store' }); res.end(buf); })
       .catch(() => { res.writeHead(500); res.end('capture failed'); });
+    return;
+  }
+  if (req.method === 'GET' && req.url === '/record') {
+    if (!currentCdp) return sendJson(res, 404, { ok: false, error: 'no browser' });
+    currentCdp.send('Runtime.evaluate', { expression: 'JSON.stringify(window.__rec || [])', returnByValue: true })
+      .then(r => sendJson(res, 200, { ok: true, samples: JSON.parse(r.result.value || '[]') }))
+      .catch(e => sendJson(res, 500, { ok: false, error: String(e.message || e) }));
     return;
   }
   if (req.method === 'GET' && req.url === '/longrun/shot') {
