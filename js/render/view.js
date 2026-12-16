@@ -1006,7 +1006,7 @@ resetRoad(ahead=1500){   // ahead: すぐ作る先の距離 [m] (イベントの
  for(const [,e] of this.lmMap) this.scene.remove(e.mesh); this.lmMap.clear();
  this.ensureRoad(this.s+ahead); Horizon.lastKm=-1e9;
  const p=this.roadPoint(this.s);
- this.cx=p.x+Math.cos(p.h)*this.lateral; this.cz=p.z+Math.sin(p.h)*this.lateral; this.ch=p.h; this.tire=null; this.susp=null; this._gt=null; this.tipA=0; this.tipW=0; this.rollX=undefined; this.rollXd=0; if(typeof Skid!=="undefined"){ Skid.clear(); Ruts.clear(); if(typeof Scrape!=="undefined") Scrape.clear(); } if(typeof Crash!=="undefined") Crash.clear(); if(typeof WetTrk!=="undefined") WetTrk.clear(); this.sink=0; this.pushOn=false; this.stuckT=0; this.soilA=0; this.tipA=0; this.tipW=0; this.iProj=Math.floor(this.s/this.SEG);
+ this.cx=p.x+Math.cos(p.h)*this.lateral; this.cz=p.z+Math.sin(p.h)*this.lateral; this.ch=p.h; this.tire=null; this.susp=null; this._gt=null; this.tipA=0; this.tipW=0; this.rollX=undefined; this.rollXd=0; this.tumble=null; if(typeof Skid!=="undefined"){ Skid.clear(); Ruts.clear(); if(typeof Scrape!=="undefined") Scrape.clear(); } if(typeof Crash!=="undefined") Crash.clear(); if(typeof WetTrk!=="undefined") WetTrk.clear(); this.sink=0; this.pushOn=false; this.stuckT=0; this.soilA=0; this.tipA=0; this.tipW=0; this.iProj=Math.floor(this.s/this.SEG);
  this.onBranch=null;
 },
 /* 本線への射影 (直前インデックス近傍のみ探索: 折り返しで反対側に飛ばない) */
@@ -1197,7 +1197,10 @@ if(P.mode==="race"&&!es.crashed&&!es.camp&&!es.rolledOver){
  this.tipFx(es,R,vv,dtR);
  if(R.tipA>=R.tipCrit) Engine.rollover(R,vv);   // 底の角の真上を重心が越えたら横転
 } else { es.tipRatio=0; es.scraping=false; es.tipLift=0;
- if(es.rolledOver){ es.v=0; es.rollT=(es.rollT||0)-dtR; if(!(es.stopTimer>0)&&es.rollT<=0){ es.rolledOver=false; this.tipA=0; this.tipW=0; this.rollX=0; this.rollXd=0; this.rollSlide=0; } } }   // 横転: 修理の停車が終わったら起こした状態に戻す
+ if(es.rolledOver){ es.v=0; es.rollT=(es.rollT||0)-dtR; if(!(es.stopTimer>0)&&es.rollT<=0){ es.rolledOver=false; this.tipA=0; this.tipW=0; this.rollX=0; this.rollXd=0; this.rollSlide=0;
+  if(this.tumble){ const q=this.roadPoint(this.s), ed=this.lateral>0? (q.R||5)-1.2 : -((q.L||5)-1.2), d=ed-this.lateral;   // 転がって道の外へ出た車は、クルーが路肩まで運んで起こす
+   if(Math.abs(this.lateral)>Math.abs(ed)){ this.cx+=Math.cos(this.ch)*d; this.cz+=Math.sin(this.ch)*d; this.lateral=ed; this.sink=0; if(this.tire){ this.tire.vy=0; this.tire.r=0; } } }
+  this.tumble=null; } } }   // 横転: 修理の停車が終わったら起こした状態に戻す
 { const el=this._rollEl||(this._rollEl=document.getElementById("hud-roll")), r=es.tipRatio||0, show=r>=0.25||(es.scenario==="storm"&&!es.crashed);   // 画面: 横転の危険度
   if(el){ if(show!==this._rollShow){ this._rollShow=show; el.style.display=show?"flex":"none"; }
    const k=Math.round(r*100); if(show&&k!==this._rollK){ this._rollK=k; el.classList.toggle("hi",r>=0.6); el.querySelector("b").textContent=Math.min(999,k); el.querySelector(".bar>i").style.width=Math.min(100,k)+"%";
@@ -1268,7 +1271,18 @@ if(this.car.userData.wheels) this.car.userData.wheels.forEach((w,i)=>{   // 車�
   if(typeof SuspMesh!=="undefined") SuspMesh.pose(this.car,th,ph,zb,S&&S.zu); }
 YataHatches.update(this.car,dtR);
 this.car.rotation.order="YXZ";
-{ const want= es.rolledOver? 1.75*(es.tipDir||1) : clamp(Math.min(1,es.tipRatio||0)*0.04,0,0.04)*(es.tipDir||1);   // 片輪が浮いている間の傾きは下 (外側の車輪を結ぶ線のまわり)   // 横転: 風下へ倒れる (旋回・横風の傾きはサスペンションの計算 suspRoll)
+/* 何回も転がる横転 (強い突風・走行中): 風下へ転がりながら前へ滑る。回るたびに地面に当たって跳ね、砂ぼこりと火花。最後は横倒しで止まる */
+let tumbling=false;
+if(es.rolledOver&&(es.rollN||1)>1){ const TB=this.tumble||(this.tumble={t:0,f:0,N:es.rollN,dir:es.tipDir||1,v0:es.rollV0||0,q:0});
+ if(TB.f<1){ tumbling=true; TB.t+=dtR; const u=Math.min(1,TB.t/(0.8*TB.N)), f=1-(1-u)*(1-u), df=f-TB.f; TB.f=f;
+  const ang=f*(2*Math.PI*TB.N+1.75), dLat=TB.dir*2.6*TB.N*df, dFwd=(TB.v0*TB.v0/12)*df, fx=Math.sin(this.ch), fz=-Math.cos(this.ch), rx=Math.cos(this.ch), rz=Math.sin(this.ch);
+  this.cx+=rx*dLat+fx*dFwd; this.cz+=rz*dLat+fz*dFwd; this.carRoll=TB.dir*ang; this.car.rotation.z=-this.carRoll; this.car.rotation.y+=TB.dir*0.5*f;
+  const sa=Math.abs(Math.sin(ang)); this.car.position.y+=0.5*sa+0.21*(1-Math.cos(ang))+0.8*Math.pow(1-u,1.5)*sa;   // 横倒し・逆さの高さ + 勢いのある間は跳ねる
+  const q=Math.floor(ang/(Math.PI/2)); if(q>TB.q){ TB.q=q; const k=1-u*0.7, gy=this.car.position.y-0.4;   // 屋根・側面・車輪の側が地面に当たる
+   Snd.thump(0.6+0.6*k); if(typeof FFB!=="undefined"&&FFB.kick) FFB.kick(0.5+0.5*k,0.8,200);
+   if(typeof Crash!=="undefined"){ Crash.shake=Math.max(Crash.shake||0,0.03+0.05*k); Crash.burst("dust",this.cx,gy,this.cz,0,0,0,Math.round(3+5*k)); Crash.burst("sparks",this.cx,gy,this.cz,fx,fz,TB.v0*0.4*k+1,Math.round(10*k)); } }
+  if(TB.f>=1){ this.carRoll=TB.dir*1.75; this.rollSlide=99; } } }   // 止まったら横倒し (2π の倍数を戻す)。路肩へ滑る分は転がりで済み
+if(!tumbling){ const want= es.rolledOver? 1.75*(es.tipDir||1) : clamp(Math.min(1,es.tipRatio||0)*0.04,0,0.04)*(es.tipDir||1);   // 片輪が浮いている間の傾きは下 (外側の車輪を結ぶ線のまわり)   // 横転: 風下へ倒れる (旋回・横風の傾きはサスペンションの計算 suspRoll)
   this.carRoll=lerp(this.carRoll||0,want,clamp(dtR*(es.rolledOver?2.2:6),0,1)); this.car.rotation.z=-(this.carRoll+(this.suspRoll||0)); if(es.rolledOver) this.car.position.y+=Math.sin(Math.abs(this.carRoll))*0.5;
   // 横転したら風下へ転がりながら滑り、路肩で止まる (2025 年の映像のように)
   if(es.rolledOver){ const p0=this.roadPoint(this.s), edge=(es.tipDir||1)>0? p0.R+1.2 : -(p0.L+1.2), dl=edge-this.lateral; this.rollSlide=(this.rollSlide||0)+dtR;
@@ -1281,7 +1295,7 @@ if(!es.rolledOver&&this.tipA>0&&this.car){ const W=this.car.userData.wheels, dir
  Q.setFromAxisAngle(A,-dir*Math.sign(A.z||1)*this.tipA);   // 反対側 (内側) が上がる向き
  O.copy(Pp).negate().applyQuaternion(Q).add(Pp);   // 支点のまわりに回したときの原点の動き (車の座標)
  O.applyQuaternion(this.car.quaternion); this.car.quaternion.multiply(Q); this.car.position.add(O); }
-let wantTilt=(es.camp||es.stopTimer>0||StopMenu.mode==="charge"||Engine.gridWait())&&!es.disconnected&&!Engine.preStartFlat()&&!Engine.csFlatEnd();
+let wantTilt=!es.rolledOver&&(es.camp||es.stopTimer>0||StopMenu.mode==="charge"||Engine.gridWait())&&!es.disconnected&&!Engine.preStartFlat()&&!Engine.csFlatEnd();
 if(typeof Crew!=="undefined"&&Crew.busy()&&Crew.phase!=="outside") wantTilt=false;   // ドライバーが乗っている間は傾けない
 const targetRoll=wantTilt? -es.tiltDeg*Math.PI/180*0.85 : 0;
 const UT=this.car.userData.upperTilt;   // 和大型: アッパーカウルだけを傾ける

@@ -663,15 +663,18 @@ collision(hit){
  タイムアタックは失敗 (停車中に充電できてしまうため)。イベントは減点して少し待つだけ */
 rollover(R,v){
  const s=this.st; if(!s||s.crashed||s.fire||s.rolledOver) return;
- const c=Math.abs(s.lastCross||0), why=R.wind>R.turn*1.5? "横風・突風" : R.turn>R.wind*1.5? "急なハンドル操作" : "横風とハンドル操作";
+ const c=Math.abs((s.lastCross||0)+(s.gustCross||0)), why=R.wind>R.turn*1.5? "横風・突風" : R.turn>R.wind*1.5? "急なハンドル操作" : "横風とハンドル操作";
  s.rolledOver=true; s.v=0; s.throttleSet=0; s.tipDir=R.dir||s.tipDir||1;
+ // 転がる回数: 横風 (突風込み) と速さで。強い突風 + 走行中ほど何回も転がる (時速 150 km の突風・60 km/h で 5 回転した例に合わせる)
+ const N=Math.max(1,Math.min(6,Math.round((c-22)/5+(v||0)/20))); s.rollN=N; s.rollV0=v||0;
+ const nT= N>1? `・${N} 回転` : "";
  Snd.bang(); Snd.alarm(); if(typeof FFB!=="undefined") FFB.kick(1,0.9,600);
- if(P.event){ s.rollT=4; if(typeof EventGame!=="undefined") EventGame.onHit({level:"heavy"}); toast("💥 横転 ― 起こしてもらって再スタート","#ef4444"); return; }
- if(typeof Scenario!=="undefined"&&Scenario.cur&&Scenario.cur.sc.ta&&s.scenario){ s.rollT=99; setTimeout(()=>Scenario.finish(s,false,`横転 (${why})`),1800); return; }
- const rep=25; s.rollT=3; s.damage.aero+=0.06; s.damage.n++; s.stopTimer=rep*60; s.stopKind="repair";
+ if(P.event){ s.rollT=4+0.8*N; if(typeof EventGame!=="undefined") EventGame.onHit({level:"heavy"}); toast("💥 横転 ― 起こしてもらって再スタート","#ef4444"); return; }
+ if(typeof Scenario!=="undefined"&&Scenario.cur&&Scenario.cur.sc.ta&&s.scenario){ s.rollT=99; setTimeout(()=>Scenario.finish(s,false,`横転 (${why}${nT})`),1800+800*N); return; }
+ const rep=25+15*(N-1), ad=0.06+0.04*(N-1); s.rollT=3+0.8*N; s.damage.aero+=ad; s.damage.n++; s.stopTimer=rep*60; s.stopKind="repair";
  s.rollCount=(s.rollCount||0)+1; if(typeof Scenario!=="undefined") Scenario.hit();
  toast("💥 横転 ― クルーが起こして応急修理","#ef4444");
- Radio.push(`横転 (${why}・横風 ${c.toFixed(0)} m/s・${(v*3.6).toFixed(0)} km/h)。全員で車を起こして点検・応急修理 (${rep} 分)。空気抵抗 +6 %。`,"チーフ",{speak:true});
+ Radio.push(`横転 (${why}・横風 ${c.toFixed(0)} m/s・${(v*3.6).toFixed(0)} km/h${nT})。全員で車を起こして点検・応急修理 (${rep} 分)。空気抵抗 +${Math.round(ad*100)} %。`,"チーフ",{speak:true});
 },
 ignite(reason){
 const s=this.st;
