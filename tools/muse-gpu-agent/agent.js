@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 50;
+const AGENT_VERSION = 51;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -291,7 +291,7 @@ async function capture(opts) {
 
                     }
                     ap.ghostIdx = bi;
-                    const ahead = Math.round(4 + v * 0.35);
+                    const ahead = Math.round(8 + v * 0.6);
                     const p = G[(bi + ahead) % G.length];
                     tx = p[0]; tz = p[1];
                     targetKmh = Math.max(25, Math.min(110, G[(bi + ahead * 2) % G.length][2] + 5));
@@ -310,7 +310,7 @@ async function capture(opts) {
                     tx = p[0]; tz = p[1];
                     targetKmh = Test.kind === 'slalom' ? 42 : 24;
                   } else if (Test.kind === 'brake') {
-                    tx = Test.x + 30; tz = 0; targetKmh = Test.x > 0 ? 0 : 40.5;
+                    tx = Test.x + 30; tz = 0; targetKmh = Test.x > 0 ? 0 : (Test.x > -60 ? 40.3 : 42);
                   } else if (Test.kind === 'fig8') {
                     // lemniscate around centers (-8.5,0),(8.5,0), radius 8.5
                     const side = Test.x < 0 ? -8.5 : 8.5;
@@ -324,7 +324,7 @@ async function capture(opts) {
                   let err = desired - Test.heading;
                   while (err > Math.PI) err -= 2 * Math.PI;
                   while (err < -Math.PI) err += 2 * Math.PI;
-                  const steer = Math.max(-1, Math.min(1, err * 1.6));
+                  const steer = Math.max(-1, Math.min(1, err * (Test.kind === 'circuit' ? 0.9 : 1.6)));
                   let throttle = Math.max(0, Math.min(0.9, 0.25 + (targetKmh - kmhT) * 0.05));
                   if (Test.kind === 'circuit' && kmhT > targetKmh - 6) throttle = 0; // coast like the reference lap
                   let brake = 0, regen = false;
