@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 48;
+const AGENT_VERSION = 49;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -279,13 +279,14 @@ async function capture(opts) {
                     // Reference trajectory recorded from the user's own driving
                     const G = GHOST_CIRCUIT;
                     let bi = 0, bd = 1e18;
+                    if ((Test.t || 0) < 1) ap.ghostIdx = 0;
                     const from = ap.ghostIdx || 0;
-                    for (let k = 0; k < G.length; k++) {
-                      const i = (from + k) % G.length;
+                    for (let k = -5; k < 80; k++) {
+                      const i = ((from + k) % G.length + G.length) % G.length;
                       const dx = G[i][0] - Test.x, dz = G[i][1] - Test.z;
                       const d = dx * dx + dz * dz;
                       if (d < bd) { bd = d; bi = i; }
-                      if (k > 120 && d > bd + 400) break;
+
                     }
                     ap.ghostIdx = bi;
                     const ahead = Math.round(4 + v * 0.35);
