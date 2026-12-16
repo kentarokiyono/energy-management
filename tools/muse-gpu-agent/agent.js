@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 42;
+const AGENT_VERSION = 43;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -324,7 +324,7 @@ async function capture(opts) {
                     try { es.gear = 'D'; } catch (e) {}
                   }
                   Object.assign(tgt, { steer, throttle, brake, regen, rampSec: 0.2 });
-                  window.__autopilotState = { kmh: Math.round(kmhT * 10) / 10, km: es.km, test: Test.kind, x: Math.round(Test.x), z: Math.round(Test.z), best: Test.best, laps: (Test.laps || []).length, crashed: false, buttons: [] };
+                  window.__autopilotState = { kmh: Math.round(kmhT * 10) / 10, km: es.km, test: Test.kind, x: Math.round(Test.x), z: Math.round(Test.z), best: Test.best, laps: (Test.laps || []).length, tstate: Test.state, tt: Math.round((Test.t||0)*10)/10, coneHit: !!Test.coneHit, brakeEntry: Test.brakeEntry, brakeDist: Test.brakeDist, f8: Test.f8 || null, progress: Test.progress, crashed: false, buttons: [] };
                   return;
                 }
                 const kmh = es.v * 3.6;
