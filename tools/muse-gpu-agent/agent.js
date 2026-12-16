@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 45;
+const AGENT_VERSION = 46;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -515,7 +515,7 @@ async function capture(opts) {
               const inp = (typeof Input !== 'undefined') ? Input : {};
               window.__rec.push({
                 now: Date.now(),
-                steer: inp.steer, throttle: inp.throttle, brake: inp.brake, regen: inp.regen,
+                steer: inp.steer, keys: inp.keys ? Object.keys(inp.keys).filter(k => inp.keys[k]) : [], gpThrottle: inp.gpThrottle, gpBrake: inp.gpBrake, gpRegen: inp.gpRegen,
                 kmh: es ? Math.round(es.v * 360) / 10 : null, km: es ? es.km : null,
                 test: t ? t.kind : null, x: t ? Math.round(t.x * 10) / 10 : null,
                 z: t ? Math.round(t.z * 10) / 10 : null, heading: t ? t.heading : null,
