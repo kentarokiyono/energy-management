@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 51;
+const AGENT_VERSION = 52;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -277,24 +277,14 @@ async function capture(opts) {
                   const tgt = window.__vpadTarget;
                   const v = Test.v, kmhT = v * 3.6;
                   let tx = Test.x + 20, tz = Test.z, targetKmh = 50;
-                  if (Test.kind === 'circuit') {
-                    // Reference trajectory recorded from the user's own driving
-                    const G = GHOST_CIRCUIT;
-                    let bi = 0, bd = 1e18;
-                    if ((Test.t || 0) < 1) ap.ghostIdx = 0;
-                    const from = ap.ghostIdx || 0;
-                    for (let k = -5; k < 80; k++) {
-                      const i = ((from + k) % G.length + G.length) % G.length;
-                      const dx = G[i][0] - Test.x, dz = G[i][1] - Test.z;
-                      const d = dx * dx + dz * dz;
-                      if (d < bd) { bd = d; bi = i; }
-
-                    }
-                    ap.ghostIdx = bi;
-                    const ahead = Math.round(8 + v * 0.6);
-                    const p = G[(bi + ahead) % G.length];
-                    tx = p[0]; tz = p[1];
-                    targetKmh = Math.max(25, Math.min(110, G[(bi + ahead * 2) % G.length][2] + 5));
+                  if (Test.kind === 'circuit' && Test.trackPts) {
+                    const pts = Test.trackPts, n = Test.trackN;
+                    const ahead = Math.round(6 + v * 0.7);
+                    const p = pts[(Test.lastIdx + ahead) % n];
+                    tx = p.x; tz = p.z;
+                    const p2 = pts[(Test.lastIdx + ahead * 3) % n];
+                    const bend = Math.abs(Math.atan2(p2.x - p.x, -(p2.z - p.z)) - Math.atan2(p.x - Test.x, -(p.z - Test.z)));
+                    targetKmh = bend > 0.9 ? 26 : bend > 0.5 ? 40 : bend > 0.25 ? 60 : 95;
                   } else if (Test.kind === 'slalom' || Test.kind === 'fig8') {
                     const G = Test.kind === 'slalom' ? GHOST_SLALOM : GHOST_FIG8;
                     if ((Test.t || 0) < 1) ap.ghostIdx2 = 0;
