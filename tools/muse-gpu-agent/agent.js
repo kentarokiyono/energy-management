@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 46;
+const AGENT_VERSION = 47;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -281,7 +281,7 @@ async function capture(opts) {
                     tx = p.x; tz = p.z;
                     const p2 = pts[(Test.lastIdx + ahead * 3) % n];
                     const bend = Math.abs(Math.atan2(p2.x - p.x, -(p2.z - p.z)) - Math.atan2(p.x - Test.x, -(p.z - Test.z)));
-                    targetKmh = bend > 0.9 ? 22 : bend > 0.5 ? 32 : bend > 0.25 ? 50 : 85;
+                    targetKmh = bend > 0.9 ? 30 : bend > 0.5 ? 48 : bend > 0.25 ? 72 : 110;
                   } else if (Test.kind === 'slalom' || Test.kind === 'combo') {
                     const cones = (Test.cones || []).map(c => c.position).filter(p => p.x > Test.x - 2).sort((a, b) => a.x - b.x);
                     if (Test.kind === 'combo' && Test.slalomT !== null && Test.x > 126) { tx = Test.x + 30; tz = 0; targetKmh = Test.x > (typeof HV !== 'undefined' ? HV.BRAKE_X : 200) ? 0 : 55; }
@@ -304,6 +304,7 @@ async function capture(opts) {
                   while (err < -Math.PI) err += 2 * Math.PI;
                   const steer = Math.max(-1, Math.min(1, err * 1.6));
                   let throttle = Math.max(0, Math.min(0.9, 0.25 + (targetKmh - kmhT) * 0.05));
+                  if (Test.kind === 'circuit' && kmhT > targetKmh - 6) throttle = 0; // coast like the reference lap
                   let brake = 0, regen = false;
                   if (targetKmh === 0) { throttle = 0; brake = 1; regen = true; }
                   else if (kmhT > targetKmh + 8) { throttle = 0; regen = true; brake = 0.5; }
