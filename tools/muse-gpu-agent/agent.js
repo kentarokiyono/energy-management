@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 41;
+const AGENT_VERSION = 42;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -285,18 +285,18 @@ async function capture(opts) {
                   } else if (Test.kind === 'slalom' || Test.kind === 'combo') {
                     const cones = (Test.cones || []).map(c => c.position).filter(p => p.x > Test.x - 2).sort((a, b) => a.x - b.x);
                     if (Test.kind === 'combo' && Test.slalomT !== null && Test.x > 126) { tx = Test.x + 30; tz = 0; targetKmh = Test.x > (typeof HV !== 'undefined' ? HV.BRAKE_X : 200) ? 0 : 55; }
-                    else if (cones.length) { const c = cones[0]; tx = c.x + 6; tz = (Math.round(c.x / 18) % 2 === 0) ? 3.2 : -3.2; targetKmh = 48; }
+                    else if (cones.length) { const c = cones[0]; tx = c.x + 3; tz = (Math.round(c.x / 18) % 2 === 0) ? 2.6 : -2.6; targetKmh = 45; }
                     else { tx = 140; tz = 0; targetKmh = 50; }
                   } else if (Test.kind === 'brake') {
-                    tx = Test.x + 30; tz = 0; targetKmh = Test.x > 0 ? 0 : 48;
+                    tx = Test.x + 30; tz = 0; targetKmh = Test.x > 0 ? 0 : 42;
                   } else if (Test.kind === 'fig8') {
                     // lemniscate around centers (-8.5,0),(8.5,0), radius 8.5
                     const side = Test.x < 0 ? -8.5 : 8.5;
                     const ang = Math.atan2(Test.z, Test.x - side);
                     const dir = side < 0 ? 1 : -1;
-                    const na = ang + dir * 0.55;
+                    const na = ang + dir * 0.4;
                     tx = side + Math.cos(na) * 8.5; tz = Math.sin(na) * 8.5;
-                    targetKmh = 32;
+                    targetKmh = 28;
                   }
                   const desired = Math.atan2(tx - Test.x, -(tz - Test.z));
                   let err = desired - Test.heading;
