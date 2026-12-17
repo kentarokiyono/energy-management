@@ -9,7 +9,12 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 54;
+// Append each log line ourselves (open/write/close) instead of bat
+// redirection '>> agent.log', which holds the file open and makes every
+// extra start-agent.bat loop fail with a sharing-violation loop.
+const _log = console.log.bind(console);
+console.log = (...a) => { _log(...a); try { fs.appendFileSync(path.join(__dirname, 'agent.log'), a.join(' ') + '\n'); } catch (e) {} };
+const AGENT_VERSION = 55;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -42,8 +47,10 @@ function ensureWatchdogFiles() {
     const bat = [
       '@echo off',
       'cd /d "%~dp0"',
+      'set AGENT_SUPERVISED=1',
       ':loop',
-      '"C:\\Program Files\\nodejs\\node.exe" agent.js >> agent.log 2>&1',
+      '"C:\\Program Files\\nodejs\\node.exe" agent.js',
+      'if %errorlevel%==2 exit',
       'timeout /t 3 /nobreak >nul',
       'goto loop',
       '',
@@ -831,11 +838,13 @@ async function checkForUpdate() {
     // Restart: spawn a fresh copy, then exit. The start script's log
     // redirection only applies to the first copy; the new copy appends
     // to agent.log itself via inherited stdio where possible.
-    const child = spawn(process.execPath, [path.join(dir, 'agent.js')], {
-      cwd: dir, detached: true, stdio: 'ignore',
-      env: { ...process.env, AGENT_RESTART_DELAY_MS: '2000' },
-    });
-    child.unref();
+    if (process.env.AGENT_SUPERVISED !== '1') {
+      const child = spawn(process.execPath, [path.join(dir, 'agent.js')], {
+        cwd: dir, detached: true, stdio: 'ignore',
+        env: { ...process.env, AGENT_RESTART_DELAY_MS: '2000' },
+      });
+      child.unref();
+    }
     setTimeout(() => process.exit(0), 500);
     return { ok: true, updated: true, from: AGENT_VERSION, to: newVersion };
   } catch (e) {
@@ -1003,10 +1012,11 @@ const jpg=buf.slice(s,e);buf=buf.slice(e);draw(jpg);}}})();
   }
   if (req.method === 'POST' && req.url.startsWith('/pv/run')) {
     if (busy) return sendJson(res,409,{ok:false,error:'busy'});
-    const mode = new URL(req.url,'http://x').searchParams.get('mode')==='test' ? ['--test'] : [];
+    const modeParam = new URL(req.url,'http://x').searchParams.get('mode');
+    const mode = modeParam==='test' ? ['--test'] : modeParam==='encode' ? ['--encode'] : [];
     const dir = path.join(__dirname,'pv-kit');
     if (!fs.existsSync(path.join(dir,'pv.js'))) return sendJson(res,400,{ok:false,error:'pv.js not uploaded'});
-    busy=true; progress();
+    busy=true; progress(); const pvBeat=setInterval(progress,30000);
     global.pvJob={running:true,startedAt:new Date().toISOString(),log:'',error:null,mode:mode[0]||'full'};
     const { spawn } = require('child_process');
     const npm = process.platform==='win32' ? 'npm.cmd' : 'npm';
@@ -1016,12 +1026,16 @@ const jpg=buf.slice(s,e);buf=buf.slice(e);draw(jpg);}}})();
       p.stderr.on('data',d=>{global.pvJob.log=(global.pvJob.log+String(d)).slice(-8000); progress();});
       p.on('error',reject); p.on('close',c=>c===0?resolve():reject(new Error(cmd+' exit '+c)));
     });
+    // ffmpeg encode is silent for minutes (loglevel error): heartbeat so
+    // the 3-minute no-progress watchdog does not kill the agent mid-encode.
+    const heartbeat = setInterval(progress, 30000);
     (async()=>{
       try{
         if(!fs.existsSync(path.join(dir,'node_modules'))) await run(npm,['install','--no-audit','--no-fund']);
         await run(process.execPath,['pv.js',...mode]);
       }catch(e){ global.pvJob.error=String(e.message||e); }
-      global.pvJob.running=false; busy=false;
+      clearInterval(heartbeat);
+      global.pvJob.running=false; busy=false; clearInterval(pvBeat);
     })();
     return sendJson(res,200,{ok:true,started:true});
   }
@@ -1043,7 +1057,7 @@ const jpg=buf.slice(s,e);buf=buf.slice(e);draw(jpg);}}})();
 
 server.on('error', e => {
   console.log('Server error: ' + e.message);
-  process.exit(1);
+  process.exit(e.code === 'EADDRINUSE' ? 2 : 1);
 });
 process.on('uncaughtException', e => {
   console.log('Uncaught: ' + (e.stack || e.message));
