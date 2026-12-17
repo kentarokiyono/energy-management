@@ -1582,7 +1582,7 @@ banner(ctx,s,lat,w,text,bg,fg,hgt=4.8){
  m.position.set(q.x,q.y+hgt+0.5,q.z); m.rotation.y=ry; ctx.grp.add(m);
 },
 crowd(ctx,s,lat,n,spread,shirts){
- for(let i=0;i<n;i++){ const q=this.at(ctx.view,s+rndr(-spread,spread),lat+rndr(-2,2)); PR.person(ctx.bs,q.x,q.y,q.z,rnd()*6.28,rndPick(shirts)); }
+ for(let i=0;i<n;i++){ const q=this.at(ctx.view,s+rndr(-spread,spread),lat+rndr(-2,2)); if(this.mainHit(ctx.view,q.x,q.z,0.8)) continue; PR.person(ctx.bs,q.x,q.y,q.z,rnd()*6.28,rndPick(shirts)); }
 },
 sites(ctx){
  const {view,kmA,kmB,bs}=ctx, W=view.ROAD_W, grp0=ctx.grp;

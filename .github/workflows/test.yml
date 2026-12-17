@@ -16,7 +16,12 @@ jobs:
       - if: github.event_name == 'pull_request'
         run: git fetch --depth=1 origin ${{ github.base_ref }} && node tests/build-check.js origin/${{ github.base_ref }}
       - run: npm install --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - uses: actions/cache@v4   # 試験用ブラウザを使い回す (毎回落とすと、配布元の不調で落ちることがある)
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package.json') }}
+      - name: 試験用ブラウザ (失敗したら 3 回までやり直す)
+        run: for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; echo "失敗 ($i 回目)、30 秒後にやり直す"; sleep 30; done; exit 1
       - run: npm test
       - run: npm run test:long
       - if: failure()
@@ -33,7 +38,12 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - uses: actions/cache@v4   # 試験用ブラウザを使い回す (毎回落とすと、配布元の不調で落ちることがある)
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package.json') }}
+      - name: 試験用ブラウザ (失敗したら 3 回までやり直す)
+        run: for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; echo "失敗 ($i 回目)、30 秒後にやり直す"; sleep 30; done; exit 1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

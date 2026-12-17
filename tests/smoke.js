@@ -250,6 +250,12 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   const rn=await p.evaluate(()=>({mix:View.wxMix,I:Rain.I,lines:Rain.lines&&Rain.lines.visible,fog:View.scene.fog.far}));
   check("雨: 雨筋・視界・10 秒かけて切り替わる",rn.mix>0.005&&rn.mix<0.9&&rn.I<0.9&&rn.I>0.005&&rn.lines&&rn.fog<2000&&noErr(p).length===0,JSON.stringify(rn)+" "+noErr(p).slice(0,2).join(" | "));
   check("練習シナリオ: 暴風雨 (突風・偵察車と前方誘導車の警告・難しさ・前ぶれ)",st.sc==="storm"&&st.lv==="real"&&st.lvBtn===2&&st.stdMax<20&&st.fx&&st.n>=10&&st.wIn>st.w0+8&&st.scout>=2&&st.lead>=1&&st.hud==="flex"&&noErr(p).length===0,JSON.stringify(st)+" "+noErr(p).slice(0,2).join(" | "));
+  // 何回も転がる横転: 突風 42 m/s・60 km/h で 5 回転 → 横倒しで止まる。転がっている間は停車パネルを出さない・車は地面から浮きっぱなしにならない
+  await p.evaluate(()=>{ const es=Engine.st; es.lastCross=42; es.gustCross=0; Engine.rollover({dir:-1,wind:1,turn:0},60/3.6); }); await p.waitForTimeout(700);
+  const tb0=await p.evaluate(()=>({N:Engine.st.rollN,rolling:!!View.tumble&&View.tumble.f<1,panel:!document.getElementById("stop-overlay").classList.contains("hidden")}));
+  await p.waitForFunction(()=>View.tumble&&View.tumble.f>=1,null,{timeout:20000}).catch(()=>{}); await p.waitForTimeout(500);
+  const tb=await p.evaluate(()=>({...(View.tumble?{f:View.tumble.f}:{}),roll:+(View.carRoll||0).toFixed(2),y:+(View.car.position.y-View.roadPoint(View.s).y).toFixed(2),lat:+View.lateral.toFixed(1),rolled:Engine.st.rolledOver}));
+  check("横転: 突風 42 m/s・60 km/h で 5 回転して横倒しで止まる・転がる間は停車パネルなし・地面の高さ",tb0.N===5&&tb0.rolling&&!tb0.panel&&tb.f>=1&&Math.abs(Math.abs(tb.roll)-1.75)<0.1&&tb.y>-0.2&&tb.y<1.2&&tb.rolled&&noErr(p).length===0,JSON.stringify({tb0,tb})+" "+noErr(p).slice(0,2).join(" | "));
   await p.evaluate(()=>{ Scenario.reset(); quitToMenu(); document.getElementById("scenario").value=""; }); await p.context().close(); }
  // ---- 発電・消費の補正、後半の悪化、レース中の暴風雨、戦略を裏で少しずつ ----
  { const p=await newPage(b,base);
@@ -264,6 +270,25 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    return o; });
   check("発電の太陽の高さ別・消費の補正・後半の悪化・暴風雨・戦略を少しずつ",r.pvLow<0.6&&Math.abs(r.pvHigh-1)<0.01&&r.loss&&Math.abs(r.lateReal-0.85)<1e-6&&r.latePlan0===1&&Math.abs(r.latePlan1-0.85)<1e-6&&r.storm&&r.stop&&r.tickFrames>3&&r.tickDone&&noErr(p).length===0,JSON.stringify(r)+" "+noErr(p).slice(0,2).join(" | "));
   await p.context().close(); }
+ // ---- 本線の路面の上に当たる物 (建物・ボタ山・高架の柱) が無い: 前に見つかった 315・988・2181・3012 km ----
+ { const p=await newPage(b,base);
+  await p.evaluate(async()=>{ P.mode="race"; P.crewProc=false; P.tts="off"; startGame(); modalPause=true; running=false; await new Promise(r=>setTimeout(r,300)); });
+  const on=await p.evaluate(()=>{ const hits=[], seen=new Set();
+   for(const k0 of [314.6,987.7,2179.6,3011.5]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
+    const Rd=View.road, SEG=View.SEG, H=new Map(), G=12;
+    Rd.pts.forEach((q,i)=>{ const key=Math.floor(q.x/G)+","+Math.floor(q.z/G); let a=H.get(key); if(!a) H.set(key,a=[]); a.push(i); });
+    const onRoad=(x,z)=>{ const gx=Math.floor(x/G), gz=Math.floor(z/G); let best=null, bd=1e9;
+     for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){ const a=H.get((gx+dx)+","+(gz+dz)); if(!a) continue; for(const i of a){ const q=Rd.pts[i], d=(q.x-x)**2+(q.z-z)**2; if(d<bd){ bd=d; best=i; } } }
+     if(best==null) return null; const q=Rd.pts[best], ex=x-q.x, ez=z-q.z, lat=ex*Math.cos(q.h)+ez*Math.sin(q.h), lon=ex*Math.sin(q.h)-ez*Math.cos(q.h);
+     return Math.abs(lon)<=SEG&&lat>-((q.L||5)-0.6)&&lat<(q.R||5)-0.6? {i:best,lat} : null; };
+    for(const arr of Collide.grid.values()) for(const it of arr){ if(seen.has(it)||it.soft||it.w!==Collide.world||it.kind==="vehicle") continue; seen.add(it);
+     const pts=[]; if(it.t===0){ pts.push([it.x,it.z]); for(let a=0;a<6.28;a+=0.8) pts.push([it.x+Math.cos(a)*it.r,it.z+Math.sin(a)*it.r]); }
+     else if(it.t===1){ const n=Math.max(1,Math.ceil(Math.hypot(it.bx-it.ax,it.bz-it.az)/0.8)); for(let j=0;j<=n;j++) pts.push([it.ax+(it.bx-it.ax)*j/n,it.az+(it.bz-it.az)*j/n]); }
+     else { const fx=Math.sin(it.h), fz=-Math.cos(it.h), rx=Math.cos(it.h), rz=Math.sin(it.h); for(let a=-it.L/2;a<=it.L/2+1e-6;a+=Math.max(0.5,it.L/Math.ceil(it.L))) for(let c=-it.W/2;c<=it.W/2+1e-6;c+=Math.max(0.5,it.W/Math.ceil(it.W))) pts.push([it.x+fx*a+rx*c,it.z+fz*a+rz*c]); }
+     for(const [x,z] of pts){ const h=onRoad(x,z); if(h){ hits.push({km:+View.kmOfS(h.i*SEG).toFixed(2),kind:it.kind,pr:it.pr,t:it.t}); break; } } } }
+   return {hits:hits.slice(0,6),n:seen.size}; });
+  check("本線の路面の上に当たる物が無い (前に見つかった 315・988・2181・3012 km の付近)",on.hits.length===0&&on.n>100&&noErr(p).length===0,JSON.stringify(on)+" "+noErr(p).slice(0,2).join(" | "));
+  await p.evaluate(()=>{ quitToMenu(); }); await p.context().close(); }
  // ---- 分析画面: ヒドゥンバレー (予選の記録 → 周回・3 セクター・電力・ドライバーごと) ----
  { const p=await newPage(b,base);
   const r=await p.evaluate(async()=>{ const T=HV.track(), S={}; for(const k of HVRec.KEYS) S[k]=[]; let t=0;

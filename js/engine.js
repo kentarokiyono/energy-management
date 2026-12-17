@@ -661,12 +661,14 @@ collision(hit){
 },
 /* 横転 (View の横転の計算から。底の角でも踏ん張れずに重心が越えた): リタイアにはしない。クルーが車を起こして点検・応急修理 (停車)。
  タイムアタックは失敗 (停車中に充電できてしまうため)。イベントは減点して少し待つだけ */
+/* 横転で転がる回数 (1〜6): 横風 (突風込み) c [m/s] と速さ v [m/s] から */
+rollTimes(c,v){ return Math.max(1,Math.min(6,Math.round((c-22)/5+(v||0)/20))); },
 rollover(R,v){
  const s=this.st; if(!s||s.crashed||s.fire||s.rolledOver) return;
  const c=Math.abs((s.lastCross||0)+(s.gustCross||0)), why=R.wind>R.turn*1.5? "横風・突風" : R.turn>R.wind*1.5? "急なハンドル操作" : "横風とハンドル操作";
  s.rolledOver=true; s.v=0; s.throttleSet=0; s.tipDir=R.dir||s.tipDir||1;
  // 転がる回数: 横風 (突風込み) と速さで。強い突風 + 走行中ほど何回も転がる (時速 150 km の突風・60 km/h で 5 回転した例に合わせる)
- const N=Math.max(1,Math.min(6,Math.round((c-22)/5+(v||0)/20))); s.rollN=N; s.rollV0=v||0;
+ const N=this.rollTimes(c,v); s.rollN=N; s.rollV0=v||0;
  const nT= N>1? `・${N} 回転` : "";
  Snd.bang(); Snd.alarm(); if(typeof FFB!=="undefined") FFB.kick(1,0.9,600);
  if(P.event){ s.rollT=4+0.8*N; if(typeof EventGame!=="undefined") EventGame.onHit({level:"heavy"}); toast("💥 横転 ― 起こしてもらって再スタート","#ef4444"); return; }
