@@ -894,11 +894,11 @@ buildPaddock(grp,bs){
  const fr=this.frames().fig8;
  const g=new THREE.Group(); g.matrixAutoUpdate=false; g.matrix.copy(this.frameMatrix(fr)); grp.add(g);
  for(const cx of [-8.5,8.5]){
-  const ring=new THREE.Mesh(new THREE.RingGeometry(6,11,72),new THREE.MeshLambertMaterial({map:this.fig8Tex()})); ring.rotation.x=-Math.PI/2; ring.position.set(cx,0.012,0); g.add(ring);
-  for(const r of [6,11]){ const ln=new THREE.Mesh(new THREE.RingGeometry(r-0.08,r+0.08,96),new THREE.MeshBasicMaterial({color:0xffffff})); ln.rotation.x=-Math.PI/2; ln.position.set(cx,0.02,0); g.add(ln); }
+  const ring=new THREE.Mesh(new THREE.RingGeometry(6,11,72),new THREE.MeshLambertMaterial({map:this.fig8Tex(),polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6})); ring.rotation.x=-Math.PI/2; ring.position.set(cx,0.02,0);   // 駐車場の床 (0.052・polygonOffset -1) に斜めから見ても沈まないように g.add(ring);
+  for(const r of [6,11]){ const ln=new THREE.Mesh(new THREE.RingGeometry(r-0.08,r+0.08,96),new THREE.MeshBasicMaterial({color:0xffffff,polygonOffset:true,polygonOffsetFactor:-5,polygonOffsetUnits:-10})); ln.rotation.x=-Math.PI/2; ln.position.set(cx,0.03,0); g.add(ln); }
   for(let a=0;a<12;a++){ const t=a/12*Math.PI*2; const c=new THREE.Mesh(new THREE.ConeGeometry(0.2,0.5,10),new THREE.MeshLambertMaterial({color:0xff6a00})); c.position.set(cx+Math.cos(t)*5.6,0.25,Math.sin(t)*5.6); g.add(c); }
  }
- const sl=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.02,5),new THREE.MeshBasicMaterial({color:0xffffff})); sl.position.set(0,0.03,0); g.add(sl);
+ const sl=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.02,5),new THREE.MeshBasicMaterial({color:0xffffff})); sl.position.set(0,0.04,0); g.add(sl);
 },
 buildBrakeBoards(grp,bs){ // 急コーナー手前の制動目安ボード (300/200/100)
  const T=this.track(), n=T.n;
