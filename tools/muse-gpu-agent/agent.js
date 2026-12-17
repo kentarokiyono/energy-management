@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 52;
+const AGENT_VERSION = 53;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -856,7 +856,7 @@ const bindIP = process.env.BIND_IP || tailscaleIP() || '127.0.0.1';
 const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') {
     return sendJson(res, 200, {
-      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate', 'autopilot', 'longRun'],
+      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate', 'autopilot', 'longRun','pv'],
       hostname: os.hostname(), platform: process.platform,
       browser: browserExe(), bindIP, port: PORT, busy,
     });
@@ -989,6 +989,54 @@ const jpg=buf.slice(s,e);buf=buf.slice(e);draw(jpg);}}})();
       }
     });
     return;
+  }
+
+  // PV撮影キット専用: 決まった3ファイルだけ受け取り、決まったフォルダで pv.js だけ実行する
+  if (req.method === 'POST' && req.url.startsWith('/pv/upload')) {
+    const name = new URL(req.url, 'http://x').searchParams.get('name');
+    if (!['pv.js','bgm.wav','package.json'].includes(name)) return sendJson(res,400,{ok:false,error:'bad name'});
+    const dir = path.join(__dirname,'pv-kit'); fs.mkdirSync(dir,{recursive:true});
+    const chunks=[]; let size=0;
+    req.on('data',c=>{size+=c.length; if(size>40*1024*1024) req.destroy(); else chunks.push(c);});
+    req.on('end',()=>{ fs.writeFileSync(path.join(dir,name),Buffer.concat(chunks)); sendJson(res,200,{ok:true,name,size}); });
+    return;
+  }
+  if (req.method === 'POST' && req.url.startsWith('/pv/run')) {
+    if (busy) return sendJson(res,409,{ok:false,error:'busy'});
+    const mode = new URL(req.url,'http://x').searchParams.get('mode')==='test' ? ['--test'] : [];
+    const dir = path.join(__dirname,'pv-kit');
+    if (!fs.existsSync(path.join(dir,'pv.js'))) return sendJson(res,400,{ok:false,error:'pv.js not uploaded'});
+    busy=true; progress();
+    global.pvJob={running:true,startedAt:new Date().toISOString(),log:'',error:null,mode:mode[0]||'full'};
+    const { spawn } = require('child_process');
+    const npm = process.platform==='win32' ? 'npm.cmd' : 'npm';
+    const run=(cmd,args)=>new Promise((resolve,reject)=>{
+      const p=spawn(cmd,args,{cwd:dir,shell:process.platform==='win32'});
+      p.stdout.on('data',d=>{global.pvJob.log=(global.pvJob.log+String(d)).slice(-8000); progress();});
+      p.stderr.on('data',d=>{global.pvJob.log=(global.pvJob.log+String(d)).slice(-8000); progress();});
+      p.on('error',reject); p.on('close',c=>c===0?resolve():reject(new Error(cmd+' exit '+c)));
+    });
+    (async()=>{
+      try{
+        if(!fs.existsSync(path.join(dir,'node_modules'))) await run(npm,['install','--no-audit','--no-fund']);
+        await run(process.execPath,['pv.js',...mode]);
+      }catch(e){ global.pvJob.error=String(e.message||e); }
+      global.pvJob.running=false; busy=false;
+    })();
+    return sendJson(res,200,{ok:true,started:true});
+  }
+  if (req.method === 'GET' && req.url === '/pv/status') {
+    const dir=path.join(__dirname,'pv-kit');
+    const files=fs.existsSync(dir)?fs.readdirSync(dir):[];
+    const frames=fs.existsSync(path.join(dir,'frames-test'))?fs.readdirSync(path.join(dir,'frames-test')).length:0;
+    return sendJson(res,200,{ok:true,job:global.pvJob||null,files,framesTest:frames,
+      mp4:fs.existsSync(path.join(dir,'pv.mp4'))?fs.statSync(path.join(dir,'pv.mp4')).size:0});
+  }
+  if (req.method === 'GET' && req.url === '/pv/file') {
+    const f=path.join(__dirname,'pv-kit','pv.mp4');
+    if(!fs.existsSync(f)) return sendJson(res,404,{ok:false,error:'no pv.mp4'});
+    res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':fs.statSync(f).size});
+    return fs.createReadStream(f).pipe(res);
   }
   sendJson(res, 404, { ok: false, error: 'not found' });
 });
