@@ -33,6 +33,15 @@ const T0=Date.now();
  check("最高速度: POWER ≥ ECO、60〜170 km/h",ts[1]>=ts[0]&&ts[0]>=60&&ts[1]<=170,ts.join(" / ")+" km/h");
 }
 
+{ // ---- 暴風で止まっている車: 浮き上がり + 横風の横力 + 傾ける力が重なっても、車体がばねの上で回り続けて浮かない (空へ飛ぶ不具合の再発防止) ----
+ const C=load(), R=C.run;
+ const sw=R(`(()=>{ const out=[]; for(const [L,Fs,Mx] of [[640,-1338,-289],[1240,-2600,-560],[2400,-5000,-1100]]){ const st=Susp.init(); let zm=0, pm=0;
+  for(let i=0;i<1200;i++){ Susp.step(st,{ax:0,Fy:-Fs,Fside:Fs,lift:L,Mx,hold:0,flat:-1},1/60); zm=Math.max(zm,Math.abs(st.z)); pm=Math.max(pm,Math.abs(st.ph)); } out.push([zm,pm,Number.isFinite(st.z+st.ph)]); } return out; })()`);
+ check("暴風で止まっている車: 車体の上下 0.15 m 以内・傾き 7° 以内に収まる (横風 30〜60 m/s 相当)",sw.every(([z,p,f])=>f&&z<0.15&&p<0.125),sw.map(([z,p])=>`${z.toFixed(3)} m・${(p*57.3).toFixed(1)}°`).join(" / "));
+ const rt=R(`[Engine.rollTimes(42,60/3.6),Engine.rollTimes(30,0),Engine.rollTimes(20,60/3.6),Engine.rollTimes(80,40)]`);
+ check("横転で転がる回数: 突風 42 m/s・60 km/h で 5 回、弱い風は 1 回、上限 6 回",rt[0]===5&&rt[1]===2&&rt[2]===1&&rt[3]===6,rt.join(" / "));
+}
+
 { // ---- 風の期待値 (突風・風向の揺らぎ) をモンテカルロと比べる ----
  const C=load(), R=C.run;
  const r=R(`(()=>{ const w={ms:6,toward:0.7,gK:1,dK:1}, b=0.2, e=Model.relWind(w,b); let sh=0, s2=0; const N=200000;
