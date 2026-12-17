@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const PORT = parseInt(process.env.PORT || '10086', 10);
-const AGENT_VERSION = 53;
+const AGENT_VERSION = 54;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -1011,7 +1011,7 @@ const jpg=buf.slice(s,e);buf=buf.slice(e);draw(jpg);}}})();
     const { spawn } = require('child_process');
     const npm = process.platform==='win32' ? 'npm.cmd' : 'npm';
     const run=(cmd,args)=>new Promise((resolve,reject)=>{
-      const p=spawn(cmd,args,{cwd:dir,shell:process.platform==='win32'});
+      const p=spawn(cmd,args,{cwd:dir,shell:process.platform==='win32' && cmd.endsWith('.cmd')});
       p.stdout.on('data',d=>{global.pvJob.log=(global.pvJob.log+String(d)).slice(-8000); progress();});
       p.stderr.on('data',d=>{global.pvJob.log=(global.pvJob.log+String(d)).slice(-8000); progress();});
       p.on('error',reject); p.on('close',c=>c===0?resolve():reject(new Error(cmd+' exit '+c)));
