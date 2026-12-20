@@ -769,6 +769,10 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
   assert.equal(units.length,4);
   assert.equal(units[3].type,value<.5?"tip":"van");
   const far=count(t);
+  const cab=units[0],remote=second.userData.units[0];
+  const farGlass=cab.parts.glass.material;
+  assert.equal(farGlass.transparent,false);
+  assert.equal(Object.keys(cab.finishes).length,0);
   assert.ok(far<4000);
   train.range(t,20,.52*Math.PI/2);
   assert.ok(units.every(u=>u.fine));
@@ -776,6 +780,25 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
   assert.equal(second.userData.units[0].skin.userData.phase.value.y,0);
   const near=count(t);
   assert.ok(near>far*4&&near<22000);
+  assert.equal(cab.parts.glass.material.transparent,true);
+  assert.equal(cab.parts.glass.material.depthWrite,false);
+  assert.equal(remote.parts.glass.material,farGlass);
+  assert.ok(units.every(u=>u.parts.skin.material===cab.finishes.skin&&u.parts.skin.castShadow));
+  assert.equal(cab.parts.aoblob.geometry.attributes.position.count,30*3);
+  // three.js の実際のシェーダー片に挿入でき、回転の uniform が材質複製後も追従すること。
+  const program=material=>{
+   const sh={...THREE.ShaderLib.standard,uniforms:{}};
+   material.onBeforeCompile(sh);
+   assert.ok(sh.fragmentShader.includes("texture2D(trainMask,"));
+   assert.ok(sh.vertexShader.includes("vTrain=vec3("));
+   return sh;
+  };
+  const sh=program(cab.finishes.skin);
+  assert.equal(sh.uniforms.trainRoll,cab.skin.userData.phase);
+  assert.equal(sh.uniforms.trainWear.value,cab.wear);
+  assert.equal(sh.uniforms.trainMask.value.image.data.length,256*256*4);
+  assert.equal(program(cab.finishes.paint).uniforms.trainMask.value,sh.uniforms.trainMask.value);
+  assert.ok(program(cab.finishes.chrome).fragmentShader.includes("indirectSpecular*="));
   const box=new THREE.Box3();
   t.traverse(m=>{ if(m.isMesh&&m.userData.roadPart!=="aoblob") box.expandByObject(m); });
   assert.ok(Math.abs(box.min.y)<1e-5&&Math.abs(box.getSize(new THREE.Vector3()).z-Traffic.KINDS.rt.L)<.15);
@@ -791,21 +814,30 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
    }
   }
   train.range(second,40,-20);
+  const nearGlass=remote.parts.glass.material;
+  assert.notEqual(nearGlass,cab.parts.glass.material);
+  assert.equal(program(nearGlass).uniforms.trainMask.value,sh.uniforms.trainMask.value);
   const paint=units[0].parts.paint;
   assert.equal(paint.geometry,second.userData.units[0].parts.paint.geometry);
   paint.geometry.addEventListener("dispose",()=>assert.fail("共有形状を破棄"));
   let releases=0;
   units[0].skin.addEventListener("dispose",()=>releases++);
+  const disposed=new Set();
+  for(const finish of Object.values(cab.finishes)) finish.addEventListener("dispose",()=>disposed.add(finish));
   view.scene.remove(t);train.dispose(t);
   assert.equal(releases,1);
+  assert.equal(disposed.size,5);
   train.range(second,120);
   assert.ok(second.userData.units[0].fine&&!second.userData.units[3].fine);
   train.range(second,180);
+  assert.equal(remote.parts.glass.material,farGlass);
+  assert.equal(remote.parts.skin.castShadow,false);
   assert.equal(count(second),far);
   ctx.GFX.key=()=>"mid";
   train.range(second,60);
   assert.equal(count(second),far);
   train.range(second,15);
+  assert.equal(remote.parts.glass.material,nearGlass);
   assert.ok(count(second)>far);
   ctx.GFX.key=()=>"low";
   train.range(second,10);
@@ -815,4 +847,4 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
  }
  rng.random=random;
 }
-console.log("PASS ロードトレインの両形式・前後方向の勾配追従・全長と接地・車輪回転・遠近切替・共有形状の保護");
+console.log("PASS ロードトレインの両形式・前後方向の勾配追従・全長と接地・車輪回転・近景材質と汚れの共有・遠近切替・解放");
