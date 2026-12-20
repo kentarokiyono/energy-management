@@ -12,6 +12,17 @@ const RoadVehicles={
   caravan:{model:"LandCruiser / Jayco Journey",L:12.2,W:2.3}
  },
  cache:new Map(),
+ windowTop(spec){ return spec.H-.085; },
+ // リアガラスの下辺と上辺から傾斜を求め、ワイパーの上に貼る。
+ rearSticker(kind,map){
+  const spec=this.specs[kind], {belt,cab:[,back,,roof]}=spec;
+  const rise=this.windowTop(spec)-belt;
+  const decal=new THREE.Mesh(new THREE.PlaneGeometry(.96,.30),
+   new THREE.MeshLambertMaterial({map,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  decal.rotation.x=Math.atan2(roof-back,rise);
+  decal.position.set(0,belt+rise*.46,back+(roof-back)*.46+.003);
+  return decal;
+ },
  parts(kind,fine){
   const key=kind+(fine?1:0);
   if(this.cache.has(key)) return this.cache.get(key);
@@ -48,7 +59,7 @@ const RoadVehicles={
    tri(a,b,c); tri(a,c,d);
   }
   const [front,back,rf,rb]=cab, base=sedan?.184:ute||car==="suv"?.295:.231;
-  const top=H-.085, sill=width-.049, narrow=sill-(van?.052:sedan?.161:.104);
+  const top=this.windowTop(spec), sill=width-.049, narrow=sill-(van?.052:sedan?.161:.104);
   const zinc=0x929ca4, glassCol=fine?0x293a47:0x1c2a34;
   // 側面の断面を車軸の前後で分割し、タイヤの上にアーチ状の開口を残す。
   const arch=r+.046, slices=[[-end,base+.072],[-end+.17,base]];
@@ -320,9 +331,7 @@ const RoadVehicles={
   for(const sd of [-1,1]){
    bar(sd*.753,ty-.257,end+.04,.14,.049,.026,0xffffff,haz);
    bar(sd*.757,hy-.269,-end-.047,.14,.049,.026,0xffffff,haz);
-   for(const z of [-.51,1.57]) bar(sd*.636,H+.064,z,.046,.144,.061);
   }
-  for(const z of [-.51,1.57]) bar(0,H+.131,z,1.69,.052,.067);
   trim.add(tpl("cyl12"),M4(0,H+.01,.5,.118,.069,.118),linCol(0x17171a));
   beacon.add(tpl("cyl12"),M4(0,H+.079,.5,.09,.138,.09),linCol(0xffffff));
   // 写真のテールゲート右側の 61。ナンバーの実在の文字列は使わない。

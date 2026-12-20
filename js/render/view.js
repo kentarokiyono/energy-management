@@ -459,13 +459,9 @@ buildEscorts(){
 if(this.escortLead) this.scene.remove(this.escortLead);
 if(this.escortChase) this.scene.remove(this.escortChase);
 this.escortLead=RoadVehicles.make("carnival",0xf6f6f3);
-const mkBanner=(txt,z,flip)=>{ const g=new THREE.Group();
- const pl=new THREE.Mesh(new THREE.PlaneGeometry(1.75,0.55),new THREE.MeshLambertMaterial({map:signTex("banner",txt)}));
- const bk=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.6,0.04),new THREE.MeshLambertMaterial({color:0x2a2a2a}));
- pl.position.z=0.03; g.add(pl,bk); g.position.set(0,RoadVehicles.specs.carnival.H+.456,z); if(flip) g.rotation.y=Math.PI; return g; };
-this.escortLead.add(mkBanner("CAUTION\nSOLAR CAR AHEAD",-.51,true));
 this.escortChase=RoadVehicles.make("carnival",0x666b70);
-this.escortChase.add(mkBanner("CAUTION\nSOLAR CAR AHEAD",1.57,false));
+// 後続車への注意表示は後方車のリアガラスのみ。
+this.escortChase.add(RoadVehicles.rearSticker("carnival",signTex("banner","CAUTION\nSOLAR CAR AHEAD")));
 this.escortChase.traverse(m=>{ if(m.isMesh) m.castShadow=false; });   // 後方車はカメラの真後ろ (画面の外) にいることが多く、影だけが道に暗い四角として見えていた
 this.scene.add(this.escortLead,this.escortChase);
 },
