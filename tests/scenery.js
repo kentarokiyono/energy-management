@@ -761,13 +761,19 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
   return triangles;
  };
  const rng=vm.runInContext("Math",ctx),random=rng.random;
- for(const value of [.21,.73]){
-  rng.random=()=>value;
+ const seenCabs=new Set(),seenLoads=new Set();
+ let wheelSet;
+ for(const [i,[tractor,load]] of train.fleet.entries()){
+  let draws=0;
+  rng.random=()=>{ draws++;return (i+.48)/train.fleet.length; };
   const t=view.mkRoadTrain(), following=Traffic.mkMesh(view,"rt"),second=following.userData.rt;
   view.scene.add(t,following);
   const units=t.userData.units;
   assert.equal(units.length,4);
-  assert.equal(units[3].type,value<.5?"tip":"van");
+  assert.equal(draws,2); // 対向と同方向で各 1 回
+  assert.equal(units[0].type,tractor);
+  assert.ok(units.slice(1).every(u=>u.type===load));
+  seenCabs.add(tractor);seenLoads.add(load);
   const far=count(t);
   const cab=units[0],remote=second.userData.units[0];
   const farGlass=cab.parts.glass.material;
@@ -780,6 +786,15 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
   assert.equal(second.userData.units[0].skin.userData.phase.value.y,0);
   const near=count(t);
   assert.ok(near>far*4&&near<22000);
+  assert.ok(units.reduce((n,u)=>n+u.g.children.filter(m=>m.visible).length,0)<=26);
+  if(!wheelSet) wheelSet=units[2].parts.rubber.geometry;
+  assert.equal(units[2].parts.rubber.geometry,wheelSet);
+  assert.equal(units[3].parts.rubber.geometry,wheelSet);
+  assert.notEqual(units[1].parts.rubber.geometry,wheelSet);
+  // タンクの胴が他の荷台の車輪キャッシュで置き換わっていないこと。
+  const metal=units[1].parts.chrome.geometry;
+  metal.computeBoundingBox();
+  assert.equal(metal.boundingBox.max.y>3.5,load==="tank");
   assert.equal(cab.parts.glass.material.transparent,true);
   assert.equal(cab.parts.glass.material.depthWrite,false);
   assert.equal(remote.parts.glass.material,farGlass);
@@ -801,6 +816,7 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
   assert.ok(program(cab.finishes.chrome).fragmentShader.includes("indirectSpecular*="));
   const box=new THREE.Box3();
   t.traverse(m=>{ if(m.isMesh&&m.userData.roadPart!=="aoblob") box.expandByObject(m); });
+  assert.ok(box.max.y<=4.6);
   assert.ok(Math.abs(box.min.y)<1e-5&&Math.abs(box.getSize(new THREE.Vector3()).z-Traffic.KINDS.rt.L)<.15);
   const road={road:{builtS:2000},SEG:2.5,roadPoint:s=>({x:0,h:0,y:s*.025,z:-s})};
   for(const [rig,sign] of [[t,-1],[second,1]]){
@@ -845,6 +861,8 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
   Traffic.drop(view,{mesh:following});
   ctx.GFX.key=()=>"high";
  }
+ assert.deepEqual([...seenCabs].sort(),["cab","fh","k200","star","titan"]);
+ assert.deepEqual([...seenLoads].sort(),["container","curtain","plant","stock","tank","tip","van"]);
  rng.random=random;
 }
-console.log("PASS ロードトレインの両形式・前後方向の勾配追従・全長と接地・車輪回転・近景材質と汚れの共有・遠近切替・解放");
+console.log("PASS ロードトレインの全編成・前後方向の勾配追従・全長と接地・車輪回転・近景材質と汚れの共有・遠近切替・解放");
