@@ -468,14 +468,7 @@ this.scene.add(this.escortLead,this.escortChase);
 mkRoadTrain(){ return RoadTrain.make(); },
 /* 連結式ロードトレインを道に沿わせる: sOf(z) = 全体の座標 z の点の道の位置 s、latOf(q) = その点の道の中心からの横のずれ。
  各部品は前と後ろの車軸を路面 (車線) の上に置き、その 2 点で向きと前後の傾きを決める。全体 (m) の位置・向きは先に決めておく (当たり判定・しぶき用) */
-poseRT(m,sOf,latOf){ const U=m.userData.units; if(!U) return;
- m.updateWorldMatrix(true,false); const inv=(this._rtInv||(this._rtInv=new THREE.Matrix4())).copy(m.matrixWorld).invert();
- const A=this._rtA||(this._rtA=new THREE.Vector3()), B=this._rtB||(this._rtB=new THREE.Vector3()), M=this._rtM||(this._rtM=new THREE.Matrix4()), T=this._rtT||(this._rtT=new THREE.Matrix4()), Q=this._rtQ||(this._rtQ=new THREE.Quaternion()), E=this._rtE||(this._rtE=new THREE.Euler(0,0,0,"YXZ")), ONE=this._rt1||(this._rt1=new THREE.Vector3(1,1,1));
- const put=(V,z)=>{ const q=this.roadPoint(clamp(sOf(z),0,this.road.builtS-this.SEG)), l=latOf(q); V.set(q.x+Math.cos(q.h)*l,q.y,q.z+Math.sin(q.h)*l); return Number.isFinite(V.x+V.y+V.z); };
- for(const u of U){ if(!put(A,u.zF)||!put(B,u.zR)) continue;
-  const dx=A.x-B.x, dz=A.z-B.z, Lh=Math.hypot(dx,dz); if(Lh<1e-3) continue;
-  E.set(-Math.atan2(A.y-B.y,Lh),Math.atan2(dx,dz),0,"YXZ"); Q.setFromEuler(E);
-  M.compose(A,Q,ONE).multiply(T.makeTranslation(0,0,-u.zF)); u.g.matrix.multiplyMatrices(inv,M); u.g.matrixWorldNeedsUpdate=true; } },
+poseRT(m,sOf,latOf,dt,speed){ TrainMotion.pose(this,m,sOf,latOf,dt,speed); },
 buildPit(){
 const g=new THREE.Group();
 const pad=new THREE.Mesh(new THREE.BoxGeometry(14,0.06,20),new THREE.MeshLambertMaterial({color:0x3a3d44}));
@@ -533,10 +526,15 @@ this.fireGroup=g; this.scene.add(g);
 draft(){
  const [cL]=typeof carDims==="function"? carDims() : [4.6], me=this.s+cL/2, cand=[];
  if(this.escortLead&&this.escortLead.visible&&this.leadS!=null) cand.push([this.leadS-2.4-me,this.leadLat,"van"]);
- if(typeof Traffic!=="undefined") for(const c of Traffic.cars) if(c.mesh&&c.mode!=="pass") cand.push([c.s-c.L-me,c.lat,c.kind]);
- let best=0; for(const [d,lat,k] of cand){ if(d<0.5||d>90) continue;
+ if(typeof Traffic!=="undefined") for(const c of Traffic.cars) if(c.mesh){
+  if(c.kind==="rt"){
+   const t=c.mesh.userData.rt;
+   cand.push([c.s-c.L-me,TrainMotion.lateral(t,c.L,c.lat),c.kind,TrainMotion.exposure(t)]);
+  }else if(c.mode!=="pass") cand.push([c.s-c.L-me,c.lat,c.kind]);
+ }
+ let best=0; for(const [d,lat,k,exposure=1] of cand){ if(d<0.5||d>90) continue;
   const P= k==="rt"? [0.45,22] : k==="van"||k==="caravan"? [0.32,12] : k==="suv"||k==="ute"? [0.28,10] : [0.22,8], dy=this.lateral-lat;
-  best=Math.max(best,P[0]*Math.exp(-d/P[1])*Math.exp(-(dy/1.6)*(dy/1.6))); }
+  best=Math.max(best,exposure*P[0]*Math.exp(-d/P[1])*Math.exp(-(dy/1.6)*(dy/1.6))); }
  return best; },
 startFire(){ this.fireOn=true; this.fireGroup.visible=true; },
 updateDash(es){
@@ -1053,14 +1051,21 @@ gustTurb(es,dtR){
  if(g.cur){ const x=(g.t-g.cur.t0)/g.cur.dur; if(x>=1) g.cur=null; else v+=g.cur.amp*0.5*(1-Math.cos(2*Math.PI*x)); }
  return v;
 },
-/* ロードトレインとすれ違うときの横の力 [N, 右 +]: 先頭の前の空気に押されて左へ → 車体の横を通る間は吸い寄せられて右へ → 後ろの渦で少し右へ。
- 相対速度の 2 乗・横の間隔の 2 乗に反比例 */
+/* 右向きを正とする横力 [N]。対向車の sVis は車両の原点、同方向の c.s は先頭。 */
 trainWake(es,vv){
- let F=0; for(const rt of this.roadTrains||[]){ const rel=rt.sVis-this.s; if(rel>40||rel<-90) continue;
-  const rp=this.roadPoint(clamp(rt.sVis,0,this.road.builtS-this.SEG)), rl= rp.ow? 60 : (rp.m1||0)+(rp.dual? Math.max(2.6,(rp.L||3.5)-1.75) : 2.6), d=Math.max(2,rl-(this.lateral||0));
-  const V=vv+27, k=0.104*V*V*(5/d)*(5/d);
-  const q=(x,c,w)=>Math.exp(-((x-c)/w)*((x-c)/w)); F+=k*(-q(rel,4,5)+0.6*q(rel,-8,6)+0.4*q(rel,-56,8)); }
- return Number.isFinite(F)? F : 0;
+ const rho=es.lastRho||1.17,lat=this.lateral||0;
+ let F=0;
+ for(const rt of this.roadTrains||[]){
+  const d=this.s-rt.sVis+TrainMotion.nose;
+  if(d< -18||d>82) continue;
+  const q=this.roadPoint(clamp(rt.sVis,0,this.road.builtS-this.SEG));
+  if(!q.ow) F+=TrainMotion.wake(rt.mesh,d,TrainMotion.oncoming(q),lat,vv,-TrainMotion.speed,rho);
+ }
+ if(typeof Traffic!=="undefined") for(const c of Traffic.cars){
+  if(c.kind!=="rt"||!c.mesh) continue;
+  F+=TrainMotion.wake(c.mesh.userData.rt,c.s-this.s,c.lat,lat,vv,c.v,rho);
+ }
+ return Number.isFinite(F)?clamp(F,-390,390):0;
 },
 /* パンクした車輪 (前のどちらか・後ろ。パンクのたびに決める) */
 flatWheel(es){ return es.burstWheel==null? 0 : es.burstWheel; },
@@ -1116,7 +1121,8 @@ const shieldW=raceW&&(this.stillT||0)>8, crossR=-((es.lastCross||0)+gT)*(shieldW
 const crossE=(raceW? crossR : 0)-(T.vy||0), useW=raceW||Math.abs(T.vy||0)>0.3, uA=Math.abs(u);
 const head=raceW? (es.lastHead||0)*(shieldW?0.5:1) : 0;
 const wind=useW? VehDyn.aeroSide(crossE,uA,es.lastRho||1.17,head) : null;
-if(wind&&raceW) wind.Fy+=this.trainWake(es,vv);
+es.trainFy=raceW?this.trainWake(es,u*Math.cos(this.relHeading||0)):0;
+if(wind) wind.Fy+=es.trainFy;
 /* サスペンション: 実際の加速度 (速度の変化) とタイヤの横力 (前のフレーム) から車体の動きと車輪ごとの荷重・キャンバー。
  止まっているときはタイヤが横風とつり合う (動かない)。風上側の浮き上がりは左右の傾きの力に、クルーが押さえる力は荷重に */
 const moving=vv>0.05, Wd=carDims()[1];
@@ -1538,6 +1544,8 @@ if(ent){ this.scene.remove(ent.mesh); this.lmMap.delete(key); }
 /* 動く障害物 (他チームの車・誘導車・ロードトレイン): 回転箱 {x,z,h,L,W,v} */
 dynColliders(es){
  const out=[], add=(m,L,W,v,kind)=>{ if(!m||!m.visible) return;
+  const train=m.userData.rt||(m.userData.units&&m);
+  if(train&&TrainMotion.colliders(out,train,m,v)) return;
   if(!m.userData._cz){ // メッシュの原点から車体中心までのずれ (ローカル z) を一度だけ測る
    const q=m.position.clone(), r=m.rotation.y; m.position.set(0,0,0); m.rotation.y=0; m.updateMatrixWorld(true);
    const b=new THREE.Box3().setFromObject(m); m.userData._cz=[(b.min.x+b.max.x)/2,(b.min.z+b.max.z)/2]; m.position.copy(q); m.rotation.y=r; m.updateMatrixWorld(true); }
@@ -1545,7 +1553,7 @@ dynColliders(es){
   out.push({t:2,x:m.position.x+ox*c+oz*sn,z:m.position.z-ox*sn+oz*c,h:-m.rotation.y,L,W,v,kind,m}); };   // m: 見た目 (へこみ・ハザード) 用
  for(const sl of this.aiPool||[]) if(sl.team&&sl.mesh){ const v=(sl.team.vNow||0)/3.6; add(sl.mesh,4.9,2.0,v,"vehicle"); add(sl.lead,5.6,2.0,v,"vehicle"); add(sl.chase,5.6,2.0,v,"vehicle"); }
  add(this.escortLead,5.6,2.0,es.v,"vehicle"); add(this.escortChase,5.6,2.0,es.v,"vehicle");
- for(const rt of this.roadTrains) add(rt.mesh,53,2.6,-27,"vehicle");
+ for(const rt of this.roadTrains) add(rt.mesh,53,2.6,-TrainMotion.speed,"vehicle");
  if(typeof Traffic!=="undefined") Traffic.colliders(add);
  if(typeof Wildlife!=="undefined") Wildlife.colliders(add);
  return out;
@@ -1564,19 +1572,20 @@ Radio.push("前方からロードトレイン接近中!すれ違い注意。","�
 }
 for(let i=this.roadTrains.length-1;i>=0;i--){
 const rt=this.roadTrains[i];
-rt.sVis-=27*dtR;
+rt.sVis-=TrainMotion.speed*dtR;
 const rp=this.roadPoint(clamp(rt.sVis,0,this.road.builtS-this.SEG));
-const rl= rp.ow? 60 : rp.m1+(rp.dual? Math.max(2.6,rp.L-1.75) : 2.6);   // 対向車線 (分離帯の向こう側)
+const rl=TrainMotion.oncoming(rp);   // 対向車線 (分離帯の向こう側)
 rt.mesh.position.set(rp.x+Math.cos(rp.h)*rl,rp.y,rp.z+Math.sin(rp.h)*rl);
 rt.mesh.rotation.y=-rp.h;
-this.poseRT(rt.mesh,z=>rt.sVis-z,q=>q.ow? 60 : q.m1+(q.dual? Math.max(2.6,q.L-1.75) : 2.6));   // 連結した部品ごとに坂・カーブに沿わせる
 const rel=rt.sVis-this.s;
 RoadTrain.range(rt.mesh,rel,-rt.sVis);
+this.poseRT(rt.mesh,z=>rt.sVis-z,TrainMotion.oncoming,dtR,TrainMotion.speed);
 if(!rt.warned&&rel<180){ rt.warned=true; Snd.horn(); }
-if(Math.abs(rel)<18 && this.lateral>0.6 && es.v*3.6>15 && !es.fire){
+if(Math.abs(rel)<18 && !rp.ow && Math.abs(this.lateral-rl)<2 && es.v*3.6>15 && !es.fire){
 if(P.event) EventGame.onTrainHit(); else Engine.ignite("ロードトレインと正面衝突");
 }
-if(Math.abs(rel)<12&&es.v>5) this.car.position.y+=Math.random()*0.03;
+// レースでは横力が足回りに入る。簡易イベントだけ従来の揺れを残す。
+if(P.event&&Math.abs(rel)<12&&es.v>5) this.car.position.y+=Math.random()*0.03;
 if(rel<-250){ this.scene.remove(rt.mesh); RoadTrain.dispose(rt.mesh);
 this.roadTrains.splice(i,1); }
 }

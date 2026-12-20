@@ -152,9 +152,10 @@ const Susp={
   return st;
  },
  /* 路面の凸凹 [m] (距離 s [m] の所、横の位置 y [m])。舗装の細かいうねりの重ね合わせ。k: 路面の荒さの倍率 (町 0.6・郊外 1・路肩 4・土 8) */
- roughAt(s,y,k){ const A=[[0.7,0.00025,0.3],[1.3,0.0004,1.9],[2.9,0.0009,4.1],[6.1,0.0016,0.7],[13,0.0025,2.6]];   // [波長 m, 振幅 m, 位相]。舗装の一般的な凸凹 (短い波長ほど小さい)
+ roughWaves:[[0.7,0.00025,0.3],[1.3,0.0004,1.9],[2.9,0.0009,4.1],[6.1,0.0016,0.7],[13,0.0025,2.6]],   // [波長 m, 振幅 m, 位相]。舗装の一般的な凸凹 (短い波長ほど小さい)
+ roughAt(s,y,k,roadK=this.params().roadK){
   // 左右のずれ: 長い波ほど左右でそろう (車幅 0.84 m で 13 m の波は 0.2 rad、0.7 m の波はほぼ別々)。向きは成分ごとに交互
-  let z=0, sg=1; for(const [L,a,ph] of A){ z+=a*Math.sin(2*Math.PI*(s+sg*0.5*y)/L+ph); sg=-sg; } return z*k*this.params().roadK; },
+  let z=0, sg=1; for(const [L,a,ph] of this.roughWaves){ z+=a*Math.sin(2*Math.PI*(s+sg*0.5*y)/L+ph); sg=-sg; } return z*k*roadK; },
  /* キャトルグリッド [m]: 鉄の棒 (間隔 0.13 m) のすき間でタイヤが少し落ちる (接地面が棒をまたぐので浅い)。d: グリッドの中心からの距離 [m] (± 1.5 m の範囲) */
  gridAt(d){ return Math.abs(d)>1.5? 0 : -0.0025*Math.pow(Math.sin(Math.PI*d/0.13),2)*this.params().roadK; },
 };

@@ -55,7 +55,12 @@ const FFB={
   else if(d.shoulder&&v>0.5) strong=Math.max(strong,(0.25+0.25*R())*Math.min(1,0.3+kmh/70)*tO);   // 路肩
   if((d.offroad||d.shoulder)&&v>0.5) weak=Math.max(weak,(0.3+0.2*R())*tO);
   // ロードトレイン: 近いほど強く揺れ、横を通る瞬間 (前後の位置が入れ替わる) に衝撃
-  if(d.trainRel!=null){ const a=Math.abs(d.trainRel), s=clamp(1-a/14,0,1), rv=clamp(((d.trainV||27)+v)/50,0.4,1.4);
+  if(Number.isFinite(d.trainFy)){
+   // レースではタイヤに入った横力に連動。イベント・テストは従来の距離入力を使う。
+   const level=clamp(Math.abs(d.trainFy)/280,0,1)*tT;
+   strong=Math.max(strong,.85*level); weak=Math.max(weak,.62*level);
+   this.trainPrev=null;
+  }else if(d.trainRel!=null){ const a=Math.abs(d.trainRel), s=clamp(1-a/14,0,1), rv=clamp(((d.trainV||27)+v)/50,0.4,1.4);
    strong=Math.max(strong,s*0.75*rv*tT); weak=Math.max(weak,s*0.6*tT);
    if(this.trainPrev!=null&&Math.sign(this.trainPrev)!==Math.sign(d.trainRel)&&a<30&&tT>0){ this.kick(0.95*rv*tT,0.8*tT,300); this.hidKick=(this.hidKick||0)-0.6*rv*tT; }   // 風圧で道の外側 (左) へ
    this.trainPrev=d.trainRel; } else this.trainPrev=null;
@@ -160,7 +165,7 @@ const FFB={
   try{ if(typeof View!=="undefined"&&View.road){ const p=View.roadPoint(View.s); shoulder=View.lateral<-(p.L+0.3)||View.lateral>p.R+0.3;
    rough= (typeof isCity==="function"&&(isCity(es.km)||townProx(es.km)<2.5))? 0.25 : 0.65;
    let best=1e9; for(const rt of View.roadTrains||[]){ const rel=rt.sVis-View.s; if(Math.abs(rel)<Math.abs(best)) best=rel; } if(Math.abs(best)<60) trainRel=best; } }catch(e){}
-  return Object.assign({v:es.v,steer:Input.gamepadOK?Input.gpSteer:Input.steer,offroad:!!es.offroad,shoulder,rough,cross:(es.lastCross||0)+(es.gustCross||0),trainRel,trainV,brake:es.brakePhys||0,gLat:es.gLat||0,dt},this.tireIn(es)); },
+  return Object.assign({v:es.v,steer:Input.gamepadOK?Input.gpSteer:Input.steer,offroad:!!es.offroad,shoulder,rough,cross:(es.lastCross||0)+(es.gustCross||0),trainRel,trainV,trainFy:P.mode==="race"&&!P.event?es.trainFy:null,brake:es.brakePhys||0,gLat:es.gLat||0,dt},this.tireIn(es)); },
  /* タイヤの状態 (Tire): sat ハンドルを戻すモーメント・use グリップの使い方・slide 横に滑っている・lock ロック / 空転 */
  tireIn(es){ return typeof Tire==="undefined"? {} : {sat:es.tireSat||0,satRef:Tire.satRef(),use:es.tireUse||0,slide:!!es.tireSlide,lock:!!es.tireLock};
  },

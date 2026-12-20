@@ -786,15 +786,18 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
   assert.equal(second.userData.units[0].skin.userData.phase.value.y,0);
   const near=count(t);
   assert.ok(near>far*4&&near<22000);
-  assert.ok(units.reduce((n,u)=>n+u.g.children.filter(m=>m.visible).length,0)<=26);
-  if(!wheelSet) wheelSet=units[2].parts.rubber.geometry;
-  assert.equal(units[2].parts.rubber.geometry,wheelSet);
-  assert.equal(units[3].parts.rubber.geometry,wheelSet);
-  assert.notEqual(units[1].parts.rubber.geometry,wheelSet);
+  assert.ok(units.reduce((n,u)=>n+u.g.children.filter(m=>m.visible).length,0)<=(load==="tank"?30:27));
+  if(!wheelSet) wheelSet=units[2].parts.wheels.geometry;
+  assert.equal(units[2].parts.wheels.geometry,wheelSet);
+  assert.equal(units[3].parts.wheels.geometry,wheelSet);
+  assert.notEqual(units[1].parts.wheels.geometry,wheelSet);
   // タンクの胴が他の荷台の車輪キャッシュで置き換わっていないこと。
-  const metal=units[1].parts.chrome.geometry;
-  metal.computeBoundingBox();
-  assert.equal(metal.boundingBox.max.y>3.5,load==="tank");
+  const metal=units[1].parts.chrome;
+  assert.equal(!!metal,load==="tank");
+  if(metal){
+   metal.geometry.computeBoundingBox();
+   assert.ok(metal.geometry.boundingBox.max.y>3.5);
+  }
   assert.equal(cab.parts.glass.material.transparent,true);
   assert.equal(cab.parts.glass.material.depthWrite,false);
   assert.equal(remote.parts.glass.material,farGlass);
@@ -825,7 +828,9 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
    for(const u of rig.userData.units){
     for(const z of [u.zF,u.zR]){
      const pos=u.g.localToWorld(new THREE.Vector3(0,0,z)),s=500+z*sign;
-     assert.ok(pos.distanceTo(new THREE.Vector3(2.6,s*.025,-s))<.006);
+     // 道の s は水平距離。剛体の全長 53 m は 2.5% 坂で水平投影が最大 17 mm 短い。
+     assert.ok(Math.abs(pos.z+s)<.018&&Math.abs(pos.x-2.6)<1e-5);
+     assert.ok(Math.abs(pos.y+pos.z*.025)<.001);
     }
    }
   }
@@ -866,3 +871,93 @@ console.log("PASS 注意表示は後方車だけ。全画質で四隅がリア�
  rng.random=random;
 }
 console.log("PASS ロードトレインの全編成・前後方向の勾配追従・全長と接地・車輪回転・近景材質と汚れの共有・遠近切替・解放");
+{
+ const {TrainMotion:M,RoadTrain:train,View:V,Traffic}=vm.runInContext("({TrainMotion,RoadTrain,View,Traffic})",ctx);
+ ctx.GFX.key=()=>"high";
+ let reads=0;
+ ctx.Susp={params:()=>{reads++;return {roadK:1};},roughAt:(s,x)=>.004*Math.sin(.45*s+x*.2)};
+ const rig=train.make(),us=rig.userData.units;
+ train.range(rig,0);
+ const road={SEG:2.5,road:{builtS:5000},roadPoint:s=>({x:0,y:0,z:-s,h:0})};
+ const pose=(s,lat,speed,dt)=>V.poseRT.call(road,rig,z=>s+z,()=>lat,dt,speed);
+ const pin=(u,z)=>new THREE.Vector3(0,0,z).applyMatrix4(u.g.matrix);
+ const checkCouplers=()=>{
+  for(let i=1;i<4;i++){
+   const z=i===1?1.9:us[i].z+9.62;
+   assert.ok(pin(us[i-1],z).distanceTo(pin(us[i],z))<1e-6);
+  }
+ };
+ // 26 m/s で 0.8 m/s の車線変更。後軸を遅らせ、フレームレートに依らず連結を保つ。
+ const laneChange=hz=>{
+  const s=hz*10;
+  pose(s,-2.4,26,0);
+  for(let i=1;i<=hz*3;i++) pose(s+26*i/hz,-2.4+.8*i/hz,26,1/hz);
+  checkCouplers();
+  assert.ok(us[0].motion.rearLat>us[1].motion.rearLat&&us[1].motion.rearLat>us[3].motion.rearLat);
+  return M.lateral(rig,53,0);
+ };
+ const a=laneChange(30),b=laneChange(120);
+ assert.equal(reads,3*(30+120));
+ assert.ok(a<-.8&&a>-2.4&&Math.abs(a-b)<.03);
+ // 半径 350 m のカーブと縦断勾配で最後尾の内輪差、ヒッチ、車体の傾き、接地を確認。
+ road.roadPoint=s=>({x:350*(1-Math.cos(s/350)),z:-350*Math.sin(s/350),h:s/350,y:2*Math.sin(s/90)});
+ for(let i=0;i<360;i++) pose(600+i*.4,0,24,1/60);
+ checkCouplers();
+ assert.ok(us[3].motion.rearLat>us[0].motion.rearLat&&us[3].motion.rearLat<2);
+ assert.ok(Math.abs(us[0].motion.roll.x)>.002);
+ for(const u of us){
+  const ground=new THREE.Matrix4().makeTranslation(0,0,u.z);
+  assert.ok(u.parts.wheels.matrix.equals(ground)&&u.parts.aoblob.matrix.equals(ground));
+  assert.ok(!u.parts.solid.matrix.equals(ground));
+ }
+ const boxes=[];
+ assert.ok(M.colliders(boxes,rig,rig,24));
+ assert.equal(boxes.length,4);
+ assert.ok(Math.abs(boxes.reduce((sum,c)=>sum+c.L,0)-52.96)<1e-6);
+ assert.ok(Math.abs(boxes[0].h-boxes[3].h)>.04);
+ // ワープ後は以前の向き・ロールを持ち越さない。減速で前が沈み、停止後は収束する。
+ road.roadPoint=s=>({x:0,y:0,z:-s,h:0});
+ ctx.Susp.roughAt=()=>0;
+ pose(2000,0,3,1/60);
+ assert.ok(Math.abs(us[3].motion.rearLat)<1e-6&&us[0].motion.roll.x===0);
+ for(let i=1;i<=60;i++) pose(2000+3*i/60-1.5*(i/60)**2,0,3-i/20,1/60);
+ assert.ok(us[0].motion.pitch.x>.005);
+ for(let i=0;i<180;i++) pose(2001.5,0,0,1/60);
+ assert.ok(Math.abs(us[0].motion.pitch.x)<1e-6);
+ train.dispose(rig);
+ // 鼻先で押し、各荷台に引かれ、最後尾で符号が変わる。左右反転・離隔・速度・空気密度。
+ const force=(d,x=5,v=24,rho=1.17)=>M.wake(null,d,x,0,v,-27,rho);
+ assert.ok(force(-2)<0&&[14,30,46,59].every(d=>force(d)>0)&&force(53)<0);
+ assert.equal(force(-2,5),-force(-2,-5));
+ assert.ok(force(-2,9)>force(-2)&&force(-2,5,10)>force(-2)&&force(-2,5,24,1)>force(-2));
+ assert.ok(force(-20)===0&&force(85)===0&&force(10,60)===0);
+ const v={...road,s:500,lateral:-2.4,roadTrains:[{sVis:511.4}]};
+ assert.ok(V.trainWake.call(v,{},24)<0);
+ v.roadPoint=()=>({ow:true});
+ assert.equal(V.trainWake.call(v,{},24),0);
+ v.roadTrains=[];
+ const cars=Traffic.cars;
+ const c={kind:"rt",mesh:new THREE.Group(),lat:2.6,s:498,L:53,v:27,mode:"pass"};
+ Traffic.cars=[c];
+ assert.ok(V.trainWake.call(v,{},16)<0);
+ c.s=514;
+ assert.ok(V.trainWake.call(v,{},16)>0);
+ c.s=565;c.lat=-2.4;
+ const draft=V.draft.call(v);
+ c.lat=2.6;
+ assert.ok(draft>0&&draft<=.45&&V.draft.call(v)<draft*.001);
+ Traffic.cars=cars;
+}
+console.log("PASS ロードトレインの連結・内輪差・減速と接地・車線変更・横力と後流");
+
+{
+ const S=vm.runInContext(fs.readFileSync(require.resolve("../js/audio.js"),"utf8")+"\nSnd",ctx);
+ for(const [speed,side] of [[-27,1],[27,-1]]){
+  const pitch=x=>S.truckPitch(20,speed,side*x,5);
+  assert.ok(pitch(30)>1&&pitch(-30)<1);
+  assert.equal(pitch(0),1);
+  assert.ok(pitch(.01)-pitch(-.01)<.001);
+ }
+ assert.equal(S.truckPitch(20,20,-50,3),1);
+}
+console.log("PASS 対向・追い越しの音程が接近から通過まで連続し、等速並走では一定");
