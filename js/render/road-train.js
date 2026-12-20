@@ -285,6 +285,9 @@ class TrainBuilder{
  }
  // 車輪の断面を車軸まわりに回す。接触面の内側に隠れる円筒の蓋は作らない。
  axle(z,steer=false){
+  // 近景だけ車軸全体を独立させる。車体を揺らしても接地影と車輪は路面に残る。
+  const body=this.bs;
+  if(this.fine) this.bs=this.runningGear||(this.runningGear=new BatchSet());
   const fine=this.fine, black=0x201f1e, steel=0xced1d1, n=fine?(steer?24:16):8;
   this.box("rubber",0x29282a,0,.51,z,2.1,.18,.2);
   for(const s of [-1,1]){
@@ -323,14 +326,29 @@ class TrainBuilder{
     }
     const hub=steer?.087:.109;
     this.pipe("chrome",steel,[s*1.225,.52,z],[s*1.298,.52,z],hub,10);
-    contactPatch(this.bs,s*(steer?1.07:.93),0,z,steer?.49:.66,.88);
-    contactPatch(this.bs,s*(steer?1.07:.93),0,z,steer?.32:.52,.37);
+    contactPatch(body,s*(steer?1.07:.93),0,z,steer?.49:.66,.88);
+    contactPatch(body,s*(steer?1.07:.93),0,z,steer?.32:.52,.37);
    }else{
     strip("rubber",black,inner,.52,1.23,.52);
     strip("rubber",black,1.23,.52,1.23,.31);
     strip("solid",0xa5a4a1,1.23,.31,1.23,0);
    }
   }
+  this.bs=body;
+ }
+ // 全車輪を1メッシュに集約。負の U は画像のないゴムとハブを表す。
+ wheels(){
+  const out=this.runningGear.get("skin");
+  for(const name of ["rubber","chrome"]){
+   const b=this.runningGear.get(name);
+   for(let i=0;i<b.p.length;i+=3){
+    out.p.push(b.p[i],b.p[i+1],b.p[i+2]);
+    out.n.push(b.n[i],b.n[i+1],b.n[i+2]);
+    out.c.push(b.c[i],b.c[i+1],b.c[i+2]);
+    out.uv.push(name==="rubber"?-1:-2,0);
+   }
+  }
+  return out.mesh(null).geometry;
  }
  fender(s){
    // フェンダーはタイヤの円弧に沿って前端へ巻き込む。
@@ -882,11 +900,12 @@ const TrainSurface={
     vec2 dirtUV=vec2(vTrain.x*.49,height*.58)+trainWear;
     ${skin?`
     float rim=distance(vUv,rimCenter);
-    bool tire=rim<.126 || (all(greaterThan(vUv,treadRect.xy)) && all(lessThan(vUv,treadRect.zw)));
+    bool tire=vUv.x<0. || rim<.126 || (all(greaterThan(vUv,treadRect.xy)) && all(lessThan(vUv,treadRect.zw)));
     if(tire){
-     dirtUV=vUv*6.0;
+     if(vUv.x>=0.) dirtUV=vUv*6.0;
      height=.78;
-     if(rim>.080){roughnessFactor=.87;metalnessFactor=.0;}
+     if(vUv.x< -1.5){roughnessFactor=.16;metalnessFactor=.94;}
+     else if(rim>.080){roughnessFactor=.87;metalnessFactor=.0;}
      else {roughnessFactor=.3;metalnessFactor=.53;}
     }`:""}
     vec4 grit=texture2D(trainMask,dirtUV);
@@ -916,7 +935,8 @@ const TrainSurface={
     metalnessFactor*=1.-dirt;
     roughnessFactor=mix(roughnessFactor,.94,dirt);
    `);
-   if(skin) sh.fragmentShader="uniform vec2 rimCenter; uniform vec4 treadRect;\n"+sh.fragmentShader;
+   if(skin) sh.fragmentShader="uniform vec2 rimCenter; uniform vec4 treadRect;\n"+sh.fragmentShader
+    .replace("#include <map_fragment>","if(vUv.x>=0.){\n#include <map_fragment>\n}");
    if(name==="chrome"||name==="glass"){
     // 天球の環境光に地平線際の陰と道路の暗さを足す。毎フレームの反射用カメラは不要。
     sh.fragmentShader=sh.fragmentShader.replace("#include <aomap_fragment>",`#include <aomap_fragment>
@@ -950,10 +970,15 @@ const RoadTrain={
    if(!slot) builder.tractor(type);
    else builder.trailer(type,slot);
    const meshes={};
+   if(fine){
+    const wheelKey=slot===0?"tractor":slot===1?"single":"dolly";
+    if(!this.chassis.has(wheelKey)) this.chassis.set(wheelKey,builder.wheels());
+    meshes.wheels=this.chassis.get(wheelKey);
+   }
    for(const [name,b] of Object.entries(builder.bs.b)){
     if(b.empty) continue;
-    // 後続車の車軸は全形式で同じ。タンク胴だけはホイールと同じ chrome に結合している。
-    if(slot&&(name==="rubber"||name==="aoblob"||(name==="chrome"&&type!=="tank"))){
+    // 泥除け・接地影も車軸配置が同じ荷台で共有する。
+    if(slot&&(name==="rubber"||name==="aoblob")){
      const axleKey=name+(slot===1?"3":"5")+(fine?"near":"far");
      if(!this.chassis.has(axleKey)) this.chassis.set(axleKey,b.mesh(null).geometry);
      meshes[name]=this.chassis.get(axleKey);
@@ -989,16 +1014,17 @@ const RoadTrain={
   if(fine===u.fine||u.g.children.some(m=>m.userData._dentOwn)) return;
   const shapes=this.geometry(u.type,u.slot,fine);
   for(const [name,geo] of Object.entries(shapes)){
-   const def=name==="skin"?{mat:u.skin,cast:fine}:SceneMats.get(name);
+   const finish=name==="wheels"?"skin":name;
+   const def=finish==="skin"?{mat:u.skin,cast:fine}:SceneMats.get(name);
    if(name==="glass"&&!this.glass){
     this.glass=def.mat.clone();
     Object.assign(this.glass,{polygonOffset:true,polygonOffsetFactor:-.4,polygonOffsetUnits:-1});
    }
    let mat=name==="paint"?u.paint:name==="glass"?this.glass:def.mat;
-   if(fine&&["paint","chrome","glass","skin","rubber"].includes(name)){
+   if(fine&&["paint","chrome","glass","skin","rubber"].includes(finish)){
     const finishes=u.finishes;
-    if(!finishes[name]) finishes[name]=TrainSurface.material(name,mat,u.wear);
-    mat=finishes[name];
+    if(!finishes[finish]) finishes[finish]=TrainSurface.material(finish,mat,u.wear);
+    mat=finishes[finish];
    }
    if(u.parts[name]){
     u.parts[name].material=mat;
@@ -1013,7 +1039,11 @@ const RoadTrain={
   }
   for(const [name,m] of Object.entries(u.parts)){
    m.visible=!!shapes[name];
-   if(m.visible) m.geometry=shapes[name];
+   if(m.visible){
+    m.geometry=shapes[name];
+    m.matrix.makeTranslation(0,0,u.z);
+    m.matrixWorldNeedsUpdate=true;
+   }
   }
   u.fine=fine;
  },
@@ -1063,7 +1093,7 @@ const RoadTrain={
   // 全長 52.96 m。車軸位置は poseRT と共通の全体座標、メッシュは各荷台の中心を基準にする。
   for(let slot=0;slot<=3;slot++){
    const z=slot?-4.5-(slot-1)*16.1:0, g=new THREE.Group();
-   const u={slot,z,g,type:slot?type:cab,parts:{},paint,skin,finishes,wear,
+   const u={slot,z,g,type:slot?type:cab,motion:TrainMotion.state(),parts:{},paint,skin,finishes,wear,
     zF:slot===0?8.1:slot===1?1.9:z+5.7,zR:slot===0?1.9:z-4.31};
    units.push(u); t.add(g); g.matrixAutoUpdate=false;
    this.detail(u,false);
@@ -1074,5 +1104,173 @@ const RoadTrain={
    Glare.attach(units[3].g,[-.97,.97].map(x=>({p:[x,.946,units[3].z-6.83],f:[0,0,-1],role:"tail"})));
   }
   return t;
+ }
+};
+
+// 連結点・車軸はワールド座標、車体のばね変位は各車両のローカル座標。
+// 周波数、減衰、荷姿による差、空力係数は実測前の推定。走行距離は描画用の実寸 m。
+const TrainMotion={
+ nose:9.4, tail:-43.56, speed:27,
+ oncoming(q){ return q.ow?60:(q.m1||0)+(q.dual?Math.max(2.6,(q.L||3.5)-1.75):2.6); },
+ state(){
+  return {x:0,z:0,yaw:0,speed:0,frontLat:0,rearLat:0,
+   bounce:{x:0,v:0},pitch:{x:0,v:0},roll:{x:0,v:0}};
+ },
+ // 減衰振動の解析解。フレーム内は目標変位を一定とする。
+ spring(p,target,w,dt){
+  const a=.56*w,b=Math.sqrt(w*w-a*a),e=Math.exp(-a*dt),c=e*Math.cos(b*dt),s=e*Math.sin(b*dt)/b;
+  const y=p.x-target;
+  p.x=target+(c+a*s)*y+s*p.v;
+  p.v=(c-a*s)*p.v-s*w*w*y;
+  return p.x;
+ },
+ suspension(u,dt,sF,sR,accel,side,roadK){
+  const p=u.motion;
+  if(!u.fine){ p.active=false; return; }
+  if(!p.active){
+   for(const d of [p.bounce,p.pitch,p.roll]) d.x=d.v=0;
+   p.active=true;
+  }
+  // YATA と同じ舗装を左右の車輪でサンプルする。荷台は後軸群の中心で近似。
+  // 同方向の車両ではローカルの +X が道路の左になる。
+  const f=p.frontLat,r=p.rearLat,dx=sF<sR?.99:-.99;
+  const fl=Susp.roughAt(sF,f-dx,1,roadK),fr=Susp.roughAt(sF,f+dx,1,roadK);
+  const rl=Susp.roughAt(sR,r-dx,1,roadK),rr=Susp.roughAt(sR,r+dx,1,roadK);
+  const w=u.slot?8.7:11.4,span=u.zF-u.zR;
+  const heave=this.spring(p.bounce,(fl+fr+rl+rr)*.25,w,dt);
+  const pitch=this.spring(p.pitch,clamp(((rl+rr-fl-fr)*.5-.022*accel)/span,-.012,.012),w,dt);
+  const k=u.type==="stock"?.009:u.slot?.006:.005;
+  const roll=this.spring(p.roll,clamp((fr+rr-fl-rl)*.25+k*side,-.036,.036),w*.92,dt);
+  // 支点は車軸間の中央、高さ 0.8 m。タイヤと接地影を除いた既存メッシュだけに適用。
+  const z=(u.zF+u.zR)*.5;
+  this.angles.set(pitch,0,roll,"YXZ");
+  this.body.makeRotationFromEuler(this.angles).setPosition(0,.8+heave,z);
+  this.body.multiply(this.shift.makeTranslation(0,-.8,u.z-z));
+  for(const part of u.g.children){
+   const name=part.userData.roadPart;
+   if(!name||!part.visible||name==="wheels"||name==="aoblob") continue;
+   part.matrix.copy(this.body);
+   part.matrixWorldNeedsUpdate=true;
+  }
+ },
+ // 先頭から順に前車のヒッチと直前の後軸を結ぶ。車線変更では後ろの荷台ほど遅れて向きが変わる。
+ // 道路を作り直した場合やワープ時は過去の座標を使わない。
+ inv:new THREE.Matrix4(),world:new THREE.Matrix4(),shift:new THREE.Matrix4(),body:new THREE.Matrix4(),
+ angles:new THREE.Euler(0,0,0,"YXZ"),
+ pose(view,mesh,sOf,latOf,dt=0,speed=0){
+  const units=mesh.userData.units;
+  if(!units) return;
+  mesh.updateWorldMatrix(true,false);
+  this.inv.copy(mesh.matrixWorld).invert();
+  const end=view.road.builtS-view.SEG;
+  let prev=null,roadK;
+  for(const u of units){
+   const sF=clamp(sOf(u.zF),0,end),sR=clamp(sOf(u.zR),0,end);
+   const a=view.roadPoint(sF),b=view.roadPoint(sR),la=latOf(a),lb=latOf(b);
+   const ca=Math.cos(a.h),sa=Math.sin(a.h),cb=Math.cos(b.h),sb=Math.sin(b.h);
+   let x=a.x+ca*la,z=a.z+sa*la;
+   const bx=b.x+cb*lb,bz=b.z+sb*lb;
+   const length=Math.hypot(x-bx,z-bz);
+   const p=u.motion,span=u.zF-u.zR;
+   if(!Number.isFinite(length+a.y+b.y)||length<1e-3||length>span*2){
+    p.ready=false; prev=null; continue;
+   }
+   let y=a.y,grade=Math.atan2(b.y-y,length);
+   const pin=u.slot>1?u.z+9.62:u.zF;
+   if(prev){
+    x=prev.x+Math.sin(prev.yaw)*prev.scale*(pin-prev.rear);
+    z=prev.z+Math.cos(prev.yaw)*prev.scale*(pin-prev.rear);
+    // 前車の後軸からヒッチまでの張り出しを含め、高さも連続させる。
+    const pinY=prev.y-prev.slope*(pin-prev.rear);
+    grade=Math.asin(clamp((b.y-pinY)/(pin-u.zR),-.3,.3));
+    y=pinY+Math.sin(grade)*(pin-u.zF);
+   }
+   const scale=Math.cos(grade);
+   const track=Math.atan2(x-bx,z-bz);
+   const follow=p.ready&&dt>=0&&dt<=.25&&Math.hypot(p.x-bx,p.z-bz)<12;
+   let yaw=track;
+   if(follow){
+    const turn=Math.atan2(x-p.x,z-p.z)-track;
+    // 急な道路幅の変化でもヒッチを伸ばさず、折れ角の過大な増幅を抑える。
+    yaw+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-.105,.105);
+   }
+   const dx=scale*Math.sin(yaw),dz=scale*Math.cos(yaw);
+   x-=dx*(pin-u.zF); z-=dz*(pin-u.zF);
+   this.angles.set(grade,yaw,0,"YXZ");
+   this.world.makeRotationFromEuler(this.angles).setPosition(x,y,z);
+   this.world.multiply(this.shift.makeTranslation(0,0,-u.zF));
+   u.g.matrix.multiplyMatrices(this.inv,this.world);
+   u.g.matrixWorldNeedsUpdate=true;
+   const accel=follow&&dt>0?(speed-p.speed)/dt:0;
+   const side=follow&&dt>0?speed*Math.sin(yaw-p.yaw)/dt:0;
+   p.slope=Math.sin(grade);p.y=y+p.slope*span;
+   p.x=x-dx*span;p.z=z-dz*span;p.yaw=yaw;p.speed=speed;p.rear=u.zR;p.scale=scale;
+   p.frontLat=(x-a.x)*ca+(z-a.z)*sa;
+   p.rearLat=(p.x-b.x)*cb+(p.z-b.z)*sb;
+   p.ready=true;
+   if(!follow){
+    p.active=false;
+    if(u.fine) for(const part of u.g.children){
+     if(part.userData.roadPart) part.matrix.makeTranslation(0,0,u.z);
+    }
+   }
+   if(dt>0&&dt<=.25&&typeof Susp!=="undefined"){
+    // 近景の全車軸で設定を共有し、遠景では取得しない。
+    if(u.fine&&roadK===undefined) roadK=Susp.params().roadK;
+    this.suspension(u,dt,sF,sR,accel,side,roadK);
+   }
+   prev=p;
+  }
+ },
+ // 先頭からの距離にある車体の横位置。追い越しの復帰中も最後尾の位置で風よけを判定する。
+ lateral(t,d,fallback){
+  const us=t?.userData?.units;
+  if(!us) return fallback;
+  const z=this.nose-d;
+  const u=z>=1.9?us[0]:z>=us[2].z+9.62?us[1]:z>=us[3].z+9.62?us[2]:us[3];
+  const p=u.motion;
+  return p.ready?p.rearLat+(p.frontLat-p.rearLat)*(z-u.zR)/(u.zF-u.zR):fallback;
+ },
+ // 風圧の推定。d は車両の鼻先から後方へ測った位置 [m]、gap は右を正とする中心間隔。
+ // 旧モデルの対向時の係数 0.104 に合わせた有効面積 0.18 m²。風洞試験の実測値ではない。
+ exposure(t){
+  const cargo=t?.userData?.units?.[1]?.type;
+  return cargo==="plant"?.56:cargo==="stock"?.78:cargo==="tank"?.84:cargo==="tip"?.88:1;
+ },
+ pulse(x,width){ return Math.exp(-(x*x)/(width*width)); },
+ wake(t,d,lat,playerLat,playerV,trainV,rho){
+  if(d< -18||d>82) return 0;
+  const gap=this.lateral(t,clamp(d,0,this.nose-this.tail),lat)-playerLat;
+  const dist=Math.abs(gap);
+  if(dist>=14||dist<.01) return 0;
+  const rel=trainV-playerV;
+  // 並走時もトラック自体の対気速度で空気を押す。後方の風よけは draft() で別に扱う。
+  const v2=rel*rel+(trainV>0?.55*trainV*trainV:0);
+  const atten=Math.min(1,dist/2)*Math.min(1,(14-dist)/6)*(5/Math.max(3,dist))**2;
+  const k=.5*rho*.18*v2*atten;
+  // 先頭の押し出し、運転席の後ろの吸引、3 両の側面と連結部、最後尾の後流。
+  let side=0;
+  for(let j=0;j<3;j++){
+   const center=13.9+16.1*j;
+   side+=.23*this.pulse(d-center,5.8)-.1*this.pulse(d-center+6.9,2.4);
+  }
+  const tail=d-(this.nose-this.tail);
+  const f=-this.pulse(d+1.8,4.9)+.36*this.pulse(d-6.5,4.5)
+   +this.exposure(t)*(side-.26*this.pulse(tail,3.1)+.31*this.pulse(tail-6,6.2));
+  return Math.sign(gap)*k*f;
+ },
+ // 旋回中も荷台ごとの向きで衝突判定。速度の符号は道路の進行方向を正とする。
+ colliders(out,t,root,v){
+  const us=t.userData.units;
+  if(!us||!us.every(u=>u.motion.ready)) return false;
+  for(const u of us){
+   const p=u.motion;
+   const front=u.slot===0?this.nose:u.slot===1?1.9:u.z+9.62;
+   const back=u.slot===3?this.tail:u.slot===0?1.9:us[u.slot+1].z+9.62;
+   const offset=((front+back)*.5-u.zR)*p.scale;
+   out.push({t:2,x:p.x+Math.sin(p.yaw)*offset,z:p.z+Math.cos(p.yaw)*offset,
+    h:(v<0?0:Math.PI)-p.yaw,L:front-back,W:2.6,v,kind:"vehicle",m:root});
+  }
+  return true;
  }
 };

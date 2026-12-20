@@ -188,7 +188,7 @@ const Traffic={
    if(c.mesh.userData.rt){
     // 追い越し時は +Z 方向が対向時と逆。
     RoadTrain.range(c.mesh.userData.rt,V.s-so,so);
-    V.poseRT(c.mesh.userData.rt,z=>so+z,()=>c.lat);
+    V.poseRT(c.mesh.userData.rt,z=>so+z,()=>c.lat,dtR,c.v);
    }
   }
  },

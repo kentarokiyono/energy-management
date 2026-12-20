@@ -78,7 +78,7 @@ const VehDyn={
   const g=GRAV, m=massTotal(), rho=es.lastRho||1.17, h=C.cgHeight, half= C.cgTread? C.cgTread/2 : (C.ssf||ROLL_DEF.ssf)*h;
   const W=carDims()[1], hold=shield? ROLL_DEF.hold : 0;   // 風よけ: 誘導車・追走車が風上で風を弱める (風速半分)。クルーが押さえる力 [N]
   const {Fy,L}=this.aeroSide(crossR*(shield?0.5:1),v,rho,(es.lastHead||0)*(shield?0.5:1));
-  const Mw=Fy*h*A.cpK+Math.sign(crossR)*L*W/4;   // 横風: 横力 + 風上側の浮き上がり
+  const Mw=(Fy+(es.trainFy||0))*h*A.cpK+Math.sign(crossR)*L*W/4;   // 横風: 横力 + 風上側の浮き上がり
   const Mc=-m*(es.gLat||0)*g*h;   // 旋回の遠心力 (右 +)
   const R=Math.max(1,m*g+hold-L)*half*clamp(1-(C.wheels===3?0.6:0.25)*Math.abs(es.gLong||0),0.4,1);
   const M=Mw+Mc; return {risk:Math.abs(M)/R,dir:Math.sign(M)||1,wind:Math.abs(Mw)/R,turn:Math.abs(Mc)/R,mw:Mw/R,mc:Mc/R,lift:L,W:Math.max(1,m*g+hold-L),half,h,m}; },
