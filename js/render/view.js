@@ -465,50 +465,7 @@ this.escortChase.add(RoadVehicles.rearSticker("carnival",signTex("banner","CAUTI
 this.escortChase.traverse(m=>{ if(m.isMesh) m.castShadow=false; });   // 後方車はカメラの真後ろ (画面の外) にいることが多く、影だけが道に暗い四角として見えていた
 this.scene.add(this.escortLead,this.escortChase);
 },
-mkRoadTrain(){ // ボンネット型トラクタ+ブルバー+3連トレーラ(全長約53m)
-const t=new THREE.Group(), units=[0,1,2,3].map(()=>new BatchSet());   // 連結式: 0 = トラクタ、1〜3 = トレーラ (部品ごとに路面に沿わせる)
-let bs=units[0];
-srand(Math.floor(Math.random()*1e6));
-const cab=rndPick([0xaa2222,0x1f4f9c,0xe8e8e8,0xd8a21c,0x1d1d1d,0x2f6b3a]);
-const chrome=0xd0d4d8, tyre=0x141414;
-// トラクタ (前方=+z: すれ違い用に後で反転)
-bs.get("solid").add(tpl("box"),M4(0,0.9,4.6,2.5,0.35,8.5),linCol(0x222222));
-bs.get("paint").add(tpl("box"),M4(0,1.25,7.6,2.3,1.35,2.6),linCol(cab));            // ボンネット
-bs.get("paint").add(tpl("box"),M4(0,1.25,5.0,2.5,2.65,2.6),linCol(cab));            // キャブ
-for(const sx of [-1,1]) bs.get("glass").add(tpl("box"),M4(sx*1.255,2.6,5.3,0.02,0.85,1.3),linCol(0x1a2228));   // 横の窓
-for(const sx of [-1,1]) bs.get("chrome").add(tpl("box"),M4(sx*1.45,2.5,6.2,0.08,0.7,0.25),linCol(chrome));   // 大きなミラー
-bs.get("paint").add(tpl("box"),M4(0,3.9,4.4,2.5,1.0,1.6),linCol(cab));              // スリーパー
-bs.get("glass").add(tpl("box"),M4(0,2.75,6.31,2.3,0.9,0.05),linCol(0x1a2228));
-bs.get("chrome").add(tpl("box"),M4(0,1.1,8.95,2.3,1.15,0.15),linCol(chrome));       // グリル
-for(let k=0;k<6;k++) bs.get("rubber").add(tpl("box"),M4(0,1.22+k*0.17,9.03,2.1,0.06,0.02),linCol(0x202224));   // グリルの横桟
-bs.get("chrome").add(tpl("box"),M4(0,0.55,9.25,2.6,1.25,0.35),linCol(0xb9bcbf));    // ブルバー
-for(const sx of [-1.15,1.15]) bs.get("chrome").add(tpl("cyl8"),M4(sx,1.6,3.75,0.09,3.6,0.09),linCol(chrome)); // 排気スタック
-for(const sx of [-0.95,0.95]) bs.get("chrome").add(tpl("cyl12"),M4(sx,0.95,3.9,0.36,1.5,0.36,0,Math.PI/2,0),linCol(chrome)); // 燃料タンク (車体の下・前後方向)
-const wheel=(x,z,bs=units[0])=>{ const sx=Math.sign(x)||1; bs.get("rubber").add(tpl("cyl12"),M4(x-sx*0.15,0.52,z,0.52,0.3,0.52,0,0,-sx*Math.PI/2),linCol(tyre)); bs.get("chrome").add(tpl("cyl12"),M4(x-sx*0.15,0.52,z,0.3,0.305,0.3,0,0,-sx*Math.PI/2),linCol(0xc4c8cc)); };   // 付け根を内側に (左右対称)   // タイヤ + アルミホイール
-for(const z of [8.2,2.6,1.2]) for(const x of [-1.1,1.1]) wheel(x,z);
-// トレーラ ×3 (サイドティッパー/バン)
-const trCol=rndPick([0xb4b7ba,0x9aa0a6,0xc9c9c2,0x7a8288]);
-for(let i=0;i<3;i++){
- const zc=-6-i*13.5; bs=units[i+1];
- const tip=rnd()<0.5;
- bs.get("solid").add(tpl("box"),M4(0,1.05,zc,2.5,0.3,12.4),linCol(0x2a2a2a));
- bs.get(tip?"solid":"corr").add(tpl("box"),M4(0,1.35,zc,2.5,tip?1.9:2.9,12.2),linCol(trCol,0.05),2);
- if(i<2) bs.get("solid").add(tpl("box"),M4(0,0.6,zc-7.1,0.2,0.2,2.2),linCol(0x333333));  // ドーリー連結
- for(const dz of [-4.8,-3.4,-2.0,4.4,5.8]) for(const x of [-1.1,1.1]) wheel(x,zc+dz,bs);
- bs.get("solid").add(tpl("box"),M4(0,0.9,zc-6.2,2.4,0.25,0.06),linCol(0xd11a1a));
- for(const sx of [-1,1]){ for(let k=0;k<4;k++) bs.get("emis").add(tpl("box"),M4(sx*1.26,1.15,zc-5.5+k*3.6,0.03,0.08,0.12),linCol(0xff9a1a));   // 横の車幅灯 (橙)
-  bs.get("rubber").add(tpl("box"),M4(sx*1.1,0.12,zc-5.6,0.5,0.6,0.03),linCol(0x161616)); }   // 泥よけ
-}
-bs.get("solid").add(tpl("box"),M4(0,1.7,-33.8,1.2,0.6,0.04),linCol(0xf6c400));     // ROAD TRAIN 表示板
-// 部品: zF / zR = 前と後ろの車軸の位置 (この 2 点を路面に置く)。部品の中の座標は全体の座標のまま
-const U=[{zF:8.2,zR:1.9}].concat([0,1,2].map(i=>({zF:-6-i*13.5+5.1,zR:-6-i*13.5-3.4})));
-U.forEach((u,k)=>{ u.g=new THREE.Group(); u.g.matrixAutoUpdate=false; units[k].toGroup(u.g); t.add(u.g); });
-t.userData.units=U;
-t.traverse(o=>{ if(o.isMesh) o.matrixAutoUpdate=false; });
-if(typeof Glare!=="undefined"){ Glare.attach(U[0].g,[[-0.95,1],[0.95,1]].map(([x,s])=>({p:[x,1.05,9.45],f:[0,0,1],role:"head",s:1.3}))); Glare.attach(U[3].g,[[-1.1],[1.1]].map(([x])=>({p:[x,1.15,-39.2],f:[0,0,-1],role:"tail"}))); }   // 灯火のグレア (前照灯・最後尾の尾灯)
-t.rotation.order="YXZ";
-return t;
-},
+mkRoadTrain(){ return RoadTrain.make(); },
 /* 連結式ロードトレインを道に沿わせる: sOf(z) = 全体の座標 z の点の道の位置 s、latOf(q) = その点の道の中心からの横のずれ。
  各部品は前と後ろの車軸を路面 (車線) の上に置き、その 2 点で向きと前後の傾きを決める。全体 (m) の位置・向きは先に決めておく (当たり判定・しぶき用) */
 poseRT(m,sOf,latOf){ const U=m.userData.units; if(!U) return;
@@ -1614,13 +1571,13 @@ rt.mesh.position.set(rp.x+Math.cos(rp.h)*rl,rp.y,rp.z+Math.sin(rp.h)*rl);
 rt.mesh.rotation.y=-rp.h;
 this.poseRT(rt.mesh,z=>rt.sVis-z,q=>q.ow? 60 : q.m1+(q.dual? Math.max(2.6,q.L-1.75) : 2.6));   // 連結した部品ごとに坂・カーブに沿わせる
 const rel=rt.sVis-this.s;
+RoadTrain.range(rt.mesh,rel,-rt.sVis);
 if(!rt.warned&&rel<180){ rt.warned=true; Snd.horn(); }
 if(Math.abs(rel)<18 && this.lateral>0.6 && es.v*3.6>15 && !es.fire){
 if(P.event) EventGame.onTrainHit(); else Engine.ignite("ロードトレインと正面衝突");
 }
 if(Math.abs(rel)<12&&es.v>5) this.car.position.y+=Math.random()*0.03;
-if(rel<-250){ this.scene.remove(rt.mesh);
-rt.mesh.traverse(o=>{ if(o.geometry)o.geometry.dispose(); if(o.material)o.material.dispose(); });
+if(rel<-250){ this.scene.remove(rt.mesh); RoadTrain.dispose(rt.mesh);
 this.roadTrains.splice(i,1); }
 }
 },

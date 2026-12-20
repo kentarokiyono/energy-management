@@ -23,7 +23,8 @@ const Traffic={
  drop(V,c){
   if(!c.mesh) return;
   V.scene.remove(c.mesh);
-  c.mesh.traverse(o=>{
+  if(c.mesh.userData.rt) RoadTrain.dispose(c.mesh.userData.rt);
+  else c.mesh.traverse(o=>{
    // 灯火スプライトは Glare、共用の事故灯は Crash が管理する。
    if(o.isSprite||o.userData.hazard) return;
    if(o.geometry&&(!o.userData.roadPart||o.userData._dentOwn)) o.geometry.dispose();
@@ -184,7 +185,11 @@ const Traffic={
    c.mesh.position.set(q.x+nx*c.lat,q.y,q.z+nz*c.lat);
    const yaw=c.v>0.5? clamp(Math.atan2(c.vl,c.v),-0.12,0.12) : 0;
    c.mesh.rotation.y=-q.h-yaw;
-   if(c.mesh.userData.rt) V.poseRT(c.mesh.userData.rt,z=>so+z,()=>c.lat);   // ロードトレイン: 連結した部品ごとに道に沿わせる
+   if(c.mesh.userData.rt){
+    // 追い越し時は +Z 方向が対向時と逆。
+    RoadTrain.range(c.mesh.userData.rt,V.s-so,so);
+    V.poseRT(c.mesh.userData.rt,z=>so+z,()=>c.lat);
+   }
   }
  },
  rtRadio(c,es){ if(this.rtMsg===c.id) return; this.rtMsg=c.id;
