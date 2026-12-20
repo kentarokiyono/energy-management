@@ -713,3 +713,34 @@ console.log("PASS 走行車5種類の高・低画質で頂点と法線が有限"
  assert.equal(scene.children.length,0);
 }
 console.log("PASS 伴走車の塗装・灯火の独立、車軸と接地、遠近切替、衝突後の個体別変形と解放");
+{
+ const view=vm.runInContext(fs.readFileSync(require.resolve("../js/render/view.js"),"utf8")+"\nView",ctx);
+ view.scene=new THREE.Scene();
+ const map=new THREE.Texture();
+ ctx.signTex=(kind,text)=>{
+  assert.equal(kind,"banner");
+  assert.equal(text,"CAUTION\nSOLAR CAR AHEAD");
+  return map;
+ };
+ const stickers=g=>g.children.filter(m=>m.material?.map===map);
+ for(const level of ["high","mid","low"]){
+  ctx.GFX.key=()=>level;
+  view.buildEscorts();
+  const {escortLead:lead,escortChase:chase}=view;
+  assert.equal(stickers(lead).length,0);
+  assert.equal(stickers(chase).length,1);
+  view.scene.updateMatrixWorld(true);
+  const [decal]=stickers(chase), glass=chase.children.find(m=>m.userData.roadPart==="glass");
+  const corners=decal.geometry.attributes.position;
+  for(let i=0;i<corners.count;i++){
+   const p=new THREE.Vector3().fromBufferAttribute(corners,i).applyMatrix4(decal.matrixWorld);
+   const [hit]=new THREE.Raycaster(p,new THREE.Vector3(0,0,-1)).intersectObject(glass);
+   assert.ok(hit&&Math.abs(hit.distance-.003)<1e-5);
+  }
+  for(const car of [lead,chase]){
+   assert.ok(car.userData.beaconMat);
+   assert.ok(new THREE.Box3().setFromObject(car).max.y<2);
+  }
+ }
+}
+console.log("PASS 注意表示は後方車だけ。全画質で四隅がリアガラスに沿い、屋根の回転灯を保持");
