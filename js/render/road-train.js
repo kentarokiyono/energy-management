@@ -1,12 +1,14 @@
 "use strict";
-// 豪州の長いボンネットを持つ 6×4 トラクタと 3 連のセミトレーラ。前方は +Z、単位は m。
+// 豪州の 6×4 トラクタと 3 連のセミトレーラ。前方は +Z、単位は m。
 // 文字・金網・リベットなど輪郭に影響しない細部を 1 枚にまとめる。景観の乱数は使わない。
 const TrainFinish={
  rects:{
-  van:[4,4,1016,222], tip:[4,234,1016,152], door:[4,394,270,310],
+  van:[4,4,504,106], tip:[4,118,504,88], container:[516,4,504,106], curtain:[516,118,504,88],
+  stock:[4,216,724,168], gate:[736,216,168,168], placard:[912,216,108,168],
+  door:[4,394,270,310],
   rim:[282,394,256,256], tread:[282,658,256,48], grille:[546,394,228,286], guard:[782,394,236,176],
   lamp:[782,578,236,96], warning:[4,714,608,112], plate:[620,714,232,96], spot:[870,714,112,112],
-  stripe:[4,836,1016,100], vent:[4,944,504,72], step:[516,944,504,72]
+  stripe:[4,836,584,100], track:[596,836,424,100], vent:[4,944,504,72], step:[516,944,504,72]
  },
  texture(){
   const [canvas,c]=_cv(1024,1024);
@@ -38,7 +40,63 @@ const TrainFinish={
   for(const [name,[x,y,w,h]] of Object.entries(this.rects)){
    c.save(); c.translate(x,y); c.beginPath(); c.rect(0,0,w,h); c.clip();
    fill("#eae6dc",0,0,w,h);
-   if(name==="van"||name==="tip"||name==="door"){
+   if(name==="stock"||name==="gate"){
+    // 2 段の家畜車。柵越しの背・耳・鼻先は陰の中に焼き込み、牛の頭数で描画を増やさない。
+    fill("#151719",0,0,w,h);
+    for(const base of [0,h/2]){
+     for(let j=-17;j<w;j+=44+rand()*25){
+      const y=base+23+rand()*19;
+      const coat=["#473125","#251d19","#563825","#201e20","#665448"][Math.floor(rand()*5)];
+      const oval=(color,x,y,a,b,r=0)=>{
+       c.fillStyle=color;c.beginPath();c.ellipse(x,y,a,b,r,0,2*Math.PI);c.fill();
+      };
+      oval(coat,j,base+50,38,24);
+      oval(coat,j+13,y,12,17);
+      for(const s of [-1,1]) oval(coat,j+13+s*13,y-8,7,3,s*-.54);
+      oval("#261e1b",j+13,y+12,8,5);
+      fill("#cca440",j+24,y-7,3,4);
+     }
+     for(let j=0;j<6;j++){
+      const y=base+j*11;
+      fill("#0f10129a",0,y,w,7);
+      fill("#929494",0,y,w,4);fill("#eae6dd",0,y,w,1.2);
+     }
+     fill("#7b7873",0,base+65,w,19);
+     fill("#c0beb6",0,base+66,w,2);
+     fill("#33312c",0,base+81,w,3);
+    }
+    const bays=name==="gate"?4:24;
+    for(let j=0;j<=bays;j++){
+     const x=j*w/bays;
+     fill("#2020218c",x-3,0,9,h);fill("#a4a4a0",x-2,0,4,h);fill("#e2e0d6",x-2,0,1,h);
+     for(let k=6;k<h;k+=19) disc("#494747",x,k,1);
+    }
+    fill(gradient(0,h,["#543b271e","#a2805c00","#6a41278a"]),0,0,w,h);
+   }else if(name==="placard"){
+    fill("#edeae2",0,0,w,h);
+    fill("#17191b",0,0,w,3);fill("#17191b",0,h-3,w,3);
+    label("PETROL",17,w/2,15,w-6);
+    label("1203",32,w/2,42,w-6);
+    c.save();c.translate(w/2,106);c.rotate(Math.PI/4);
+    fill("#c12b1e",-33,-33,66,66);c.restore();
+    c.fillStyle="#fff";c.beginPath();c.moveTo(47,113);c.bezierCurveTo(35,99,53,93,47,80);
+    c.bezierCurveTo(65,95,56,97,63,93);c.quadraticCurveTo(72,105,58,113);c.fill();
+    c.font="bold 16px Arial";c.fillText("3",w/2,128);
+   }else if(name==="container"||name==="curtain"){
+    const cloth=name==="curtain",n=cloth?19:40;
+    fill(gradient(0,h,["#c5c8cd","#fff","#e8e6e2","#aca9a6"]),0,0,w,h);
+    for(let i=0;i<n;i++){
+     const x=i*w/n,q=w/n;
+     if(cloth){
+      fill("#10152762",x,0,2,h);
+      for(let j=1;j<q;j+=2) fill("rgba(0,0,0,"+(.05+.05*Math.sin(j*.53+i))+")",x+j,0,2,h);
+      fill("#323233",x-1,h-23,4,23);fill("#eee",x-2,h-19,6,5);
+     }else{
+      fill("#160d1165",x,0,q*.36,h);fill("#fffbec88",x+q*.36,0,2,h);
+     }
+    }
+    for(let i=0;i<420;i++) fill("#381b0e28",rand()*w,rand()*h,rand()*1.4,rand()*16);
+   }else if(name==="van"||name==="tip"||name==="door"){
     const tip=name==="tip";
     fill(gradient(0,h,tip?["#545658","#b6b9be","#8e9190","#555250"]:["#9a9d9c","#eaece8","#f8f8f2","#e6e3dc","#b8b0a3"]),0,0,w,h);
     if(name==="van") for(let j=4;j<h;j+=5){
@@ -46,14 +104,14 @@ const TrainFinish={
     }
     // リブは遠くで立体の稜線が細くなっても陰影を残す。
     if(tip) for(let i=0;i<11;i++){
-     const k=50+i*91.8;
+     const k=(i+.5)*w/11;
      fill("#19151355",k-4,0,12,h);fill("#eee9e282",k-2,0,5,h);
     }
-    for(let k=0;k<w;k+=tip?112:68){
+    for(let k=0;k<w;k+=tip?56:name==="van"?34:68){
      fill("#00000030",k,0,1,h); fill("#ffffff90",k+1,0,1,h);
      for(let j=6;j<h;j+=9) disc("#30353770",k+3,j,.86);
     }
-    for(let j=0;j<950;j++){
+    for(let j=0;j<(name==="door"?950:260);j++){
      const a=rand()*w,l=rand()**3*h*.58;
      fill("#7347290e",a,h-l,1+rand()*3,l); fill("#4d32200c",a,0,rand()*2,l*.56);
     }
@@ -124,6 +182,20 @@ const TrainFinish={
      disc("#6b7173",a,48,40);reflector(a,48,36);
     }
     for(let i=0;i<w;i+=6) fill("#1a1c2544",i,0,1,h);
+   }else if(name==="track"){
+    fill("#252324",0,0,w,h);
+    for(let i=0;i<w;i+=14){
+     for(const y of [0,87]){
+      fill("#64574b",i,y,12,13);fill("#b49a80",i,y+1,11,2);fill("#362f29",i+8,y,3,13);
+     }
+    }
+    for(let j=0;j<=7;j++){
+     const x=45+j*47.7,y=j===0||j===7?50:65,r=y===50?36:19;
+     disc("#191818",x,y,r+2);disc("#89725c",x,y,r);disc("#44382e",x,y,r-4);
+     disc("#6d5c4b",x,y,r*.58);disc("#302e2d",x,y,r*.31);
+     for(let k=0;k<10;k++) disc("#a0917e",x+r*.68*Math.cos(k*Math.PI/5),y+r*.68*Math.sin(k*Math.PI/5),1.5);
+    }
+    for(let i=0;i<1400;i++) fill(i%3?"#724c2d55":"#e4bd8b33",rand()*w,rand()*h,rand()*4,rand()*4);
    }else if(name==="stripe"){
     fill("#781510",0,0,w,h); fill("#e5ac43",0,4,w,5); fill("#fff9ea",0,14,w,41);
     fill("#233446",0,60,w,30);fill("#dba43e",0,94,w,4);
@@ -260,20 +332,174 @@ class TrainBuilder{
    }
   }
  }
- tractor(){
-  const white=0xffffff, chrome=0xe0e4e5, black=0x17191e, blue=0x233849, fine=this.fine;
+ fender(s){
+   // フェンダーはタイヤの円弧に沿って前端へ巻き込む。
+   const z=8.1,white=0xffffff,black=0x17191e;
+   const f=(a,r,x)=>[s*x,.52+r*Math.sin(a),z+r*Math.cos(a)];
+   const n=this.fine?16:6;
+   for(let j=0;j<n;j++){
+    const a=Math.PI*j/n,b=Math.PI*(j+1)/n;
+    const sideFace=(mat,col,p,q,r,t)=>s>0?this.face(mat,col,p,q,r,t):this.face(mat,col,t,r,q,p);
+    sideFace("paint",white,f(a,.584,1.282),f(b,.584,1.282),f(b,.759,1.282),f(a,.759,1.282));
+    sideFace("paint",white,f(a,.759,1.282),f(b,.759,1.282),f(b,.759,.65),f(a,.759,.65));
+    sideFace("rubber",black,f(a,.584,.65),f(b,.584,.65),f(b,.584,1.282),f(a,.584,1.282));
+   }
+ }
+ // キャブオーバー。K200 風の直立した分割窓と FH 風の一枚窓を別の断面で作る。
+ cabover(euro){
+  const fine=this.fine, steel=0xc2c7c8, black=0x171b22;
+  const trim=(...a)=>this.box("chrome",steel,...a);
+  const dark=(...a)=>this.box("rubber",black,...a);
+  const body=(...a)=>this.box("paint",0xffffff,...a);
+  const stack=(x,y,z,h,r)=>this.pipe("chrome",steel,[x,y,z],[x,y+h,z],r,10);
+  const inset=euro?.22:.1, rake=-Math.atan(inset/1.08), zFront=8.86-inset/2;
+  this.shell("paint",0xffffff,[[1.12,2.42,5.64,8.76,.14],[1.43,2.49,5.64,8.86,.135],
+   [2.32,2.48,5.64,8.86,.14]]);
+  this.shell("paint",0xffffff,[[3.4,2.43,5.64,8.86-inset,.14],
+   [3.61,2.45,5.64,8.89-inset,.16],[euro?4.08:3.86,2.28,5.66,euro?8.24:8.58,.22],
+   [euro?4.17:3.94,2.07,5.77,euro?8.14:8.51,.22]]);
+  body(0,2.86,6.34,2.43,1.09,1.4);
+  dark(0,2.858,7.057,2.32,1.1,.086);
+  dark(0,2.338,8.055,2.34,.12,1.59);
+  dark(0,3.386,7.855,2.35,.093,1.71);
+  if(!fine) dark(0,2.854,zFront-.062,2.29,1.06,.051,0,rake);
+  else for(const s of [-1,1]){
+   this.box("solid",0x55565a,s*.555,2.51,7.367,.52,.58,.181);
+   this.box("solid",0x69635f,s*.555,2.874,7.362,.39,.25,.163);
+  }
+  this.box("glass",0x3c5466,0,2.866,zFront,2.25,1.02,.026,0,rake);
+  if(!euro) trim(0,2.855,zFront+.03,.034,1.032,.029,0,rake);
+  dark(0,3.402,zFront+.068,2.465,.161,.356,0,.112);
+  const grilleW=euro?1.514:1.34;
+  trim(0,1.542,8.882,grilleW+.103,1.341,.092);
+  this.panel(euro?"vent":"grille",0,1.539,8.944,grilleW,1.231);
+  if(fine){
+   dark(0,2.339,8.865,2.286,.062,.061);
+   trim(0,2.239,8.895,1.563,.052,.06);
+   for(const s of [-1,1]){
+    this.panel("vent",s*1.005,1.571,8.904,.358,.137);
+    trim(s*1.008,1.417,8.902,.409,.047,.081);
+    dark(s*1.009,1.941,8.874,.373,.016,.045);
+   }
+   if(euro){
+    for(let i=0;i<6;i++) dark(0,1.032+.2*i,8.972,1.51,.071,.038);
+    trim(0,2.01,9.009,1.54,.045,.033,0,0,.214);
+   }else for(let i=-7;i<=7;i++) trim(i*.087,1.539,8.977,.016,1.206,.051);
+   for(let i=-2;i<=2;i++) this.box("emis",0xffa036,i*.457,3.526,zFront-.025,.161,.058,.147);
+  }
+  for(const s of [-1,1]){
+   const side=s*Math.PI/2;
+   body(s*1.15,2.865,zFront-.052,.164,1.14,.171,0,rake);
+   body(s*1.18,2.855,7.092,.107,1.13,.17);
+   this.box("glass",0x1e3648,s*1.213,2.86,7.875,.024,1.004,1.51-inset);
+   if(!fine) dark(s*1.172,2.86,7.85,.045,1.055,1.585);
+   this.fender(s);
+   body(s*1.026,.914,8.716,.471,.501,.332);
+   dark(s*.993,.632,7.444,.512,.928,.043);
+   dark(s*.94,.65,.58,.64,.96,.047);
+   body(s*.943,1.149,1.906,.68,.117,2.823);
+   const tank=(a,b,r)=>this.pipe("chrome",steel,[s*.916,.81,a],[s*.916,.81,b],r,14);
+   tank(3.24,5.592,.352);
+   if(euro) body(s*1.217,.839,4.42,.133,.769,2.38);
+   else stack(s*1.076,1.064,5.347,3.222,.094);
+   trim(s*1.012,1.146,8.899,.45,.437,.095);
+   this.panel("lamp",s*1.012,1.16,8.959,.414,.218);
+   this.box("emis",0xff950e,s*1.151,1.337,8.966,.144,.051,.048);
+   dark(s*1.444,2.734,8.47,.225,.747,.18);
+   trim(s*1.287,3.135,8.469,.395,.04,.064);
+   trim(s*1.287,2.337,8.469,.395,.04,.064);
+   if(!fine) continue;
+   this.box("glass",0x334960,s*1.444,2.733,8.37,.197,.707,.025);
+   dark(s*1.228,2.88,6.315,.041,.51,.794);
+   this.box("glass",0x16293b,s*1.251,2.88,6.315,.02,.475,.747);
+   // ドアのゴム縁、ステップ脇の吸気口、サイドマーカー。
+   dark(s*1.239,2.348,7.883,.043,.061,1.508);
+   dark(s*1.217,3.362,7.883,.045,.049,1.531);
+   dark(s*1.227,2.862,7.157,.044,1.057,.062);
+   dark(s*1.229,2.862,8.609-inset*.47,.056,1.057,.078,0,rake);
+   trim(s*1.444,2.742,8.565,.218,.71,.041);
+   this.panel("vent",s*1.252,1.511,6.222,.713,.233,side);
+   this.box("emis",0xff9e22,s*1.264,1.427,8.603,.049,.065,.123);
+   for(const y of [1.621,2.146]) trim(s*1.257,y,8.566,.029,.094,.067);
+   for(const y of [1.271,3.555]) trim(s*1.246,y,6.353,.024,.031,1.352);
+   for(const y of [.441,.724,1.021]){
+    trim(s*1.033,y,6.907,.455,.049,.869);
+    this.panel("step",s*1.269,y,6.907,.834,.042,side);
+   }
+   dark(s*1.066,.82,6.136,.376,.82,.663);
+   this.panel("stripe",s*1.25,1.819,7.235,2.885,.232,side);
+   dark(s*1.245,1.876,7.09,.02,.922,.018);
+   trim(s*1.252,2.11,7.277,.045,.064,.18);
+   dark(s*1.22,2.853,8.225,.021,1.022,.029);
+   if(euro){
+    this.panel("vent",s*1.293,.749,4.423,1.883,.181,side);
+    trim(s*1.287,.509,4.424,.038,.041,2.351);
+   }else for(const z of [3.471,4.133,5.237]) tank(z,z+.074,.371);
+   if(!euro){
+    stack(s*1.076,1.23,5.347,1.788,.137);
+    for(const y of [1.245,2.171,2.946]) stack(s*1.076,y,5.347,.058,.151);
+   }
+   this.pipe("rubber",black,[s*.071,2.432,8.911],[s*.964,2.496,8.894],.017);
+   this.pipe("rubber",black,[s*.991,2.353,8.917],[s*.356,2.444,8.916],.012);
+  }
+ }
+ tractor(type){
+  const titan=type==="titan",star=type==="star";
+  const chrome=0xe0e4e5, black=0x17191e, fine=this.fine;
   const trim=(...args)=>this.box("chrome",chrome,...args);
   const tube=(a,b,r=.035)=>this.pipe("chrome",chrome,a,b,r,10);
   const dark=(...args)=>this.box("rubber",black,...args);
   dark(0,.915,4.85,1.02,.34,8.78);
   dark(0,1.157,1.9,1.12,.155,1.06);
   for(const z of [1.2,2.6,8.1]) this.axle(z,z>7);
+  if(type==="k200"||type==="fh") this.cabover(type==="fh");
+  else this.bonnet(titan,star);
+  // 豪州のバンパーガード。中央の開口と左右のランプを塞がない。
+  trim(0,.522,9.204,2.56,.361,.217);
+  dark(0,.754,9.105,2.38,.148,.172);
+  for(const s of [-1,1]){
+   tube([s*.644,.503,9.322],[s*.644,1.856,9.173],.066);
+   tube([s*.644,1.831,9.173],[s*1.251,1.474,9.108],.049);
+   tube([s*1.251,1.474,9.108],[s*1.262,.5,9.247],.051);
+   if(!fine) continue;
+   trim(s*.941,.542,9.322,.49,.205,.024);
+   this.panel("guard",s*.941,.542,9.341,.449,.169);
+   const lamp=(color,r,z,len)=>this.pipe("chrome",color,[s*.358,1.104,z],[s*.358,1.104,z+len],r,20);
+   lamp(chrome,.162,9.08,.198);
+   const lens=this.bs.get("skin"), [x,y,w,h]=TrainFinish.rects.spot;
+   for(let i=0;i<20;i++) for(const j of [-1,i,i+1]){
+    const u=j<0?0:Math.cos(j*Math.PI/10), v=j<0?0:Math.sin(j*Math.PI/10);
+    lens.p.push(s*.358+u*.158,1.104+v*.158,9.292);
+    lens.n.push(0,0,1);lens.c.push(1,1,1);
+    lens.uv.push((x+w*(1+u)/2)/1024,1-(y+h*(1-v)/2)/1024);
+   }
+   for(const y of [.404,.643]) for(const x of [.605,1.224]) this.box("solid",0x414141,s*x,y,9.325,.032,.032,.024);
+   tube([s*1.23,1.39,9.103],[s*1.26,2.414,9.066],.011);
+   this.box("emis",0xff9e1c,s*1.26,2.41,9.066,.036,.046,.037);
+  }
+  for(const [y,z] of [[.872,9.282],[1.437,9.221],[1.823,9.177]]) tube([-.65,y,z],[.65,y,z],.044);
+  tube([-.665,.871,9.257],[-1.247,.871,9.21],.038);
+  tube([.665,.871,9.257],[1.247,.871,9.21],.038);
+  if(fine) RoadVehicles.smoothPaint(this.bs.get("paint"));
+  this.panel("warning",0,.599,9.399,1.188,.224);
+  this.panel("plate",0,.358,9.342,.398,.153);
+  if(fine) for(const z of [2,5,7.95]) contactPatch(this.bs,0,0,z,1.91,3.19);
+  else contactPatch(this.bs,0,0,5.01,1.73,6.236);
+ }
+ // C509 風のハイルーフ、Titan 風の高いボンネット、6900 風の低い寝台と格子。
+ bonnet(titan,star){
+  const white=0xffffff,chrome=0xe0e4e5,black=0x17191e,blue=0x233849,fine=this.fine;
+  const trim=(...args)=>this.box("chrome",chrome,...args);
+  const tube=(a,b,r=.035)=>this.pipe("chrome",chrome,a,b,r,10);
+  const dark=(...args)=>this.box("rubber",black,...args);
   // ボンネット、キャブ、ハイルーフの寝台
-  this.shell("paint",white,[[1.02,1.53,6.12,8.8,.12],[1.94,1.46,6.12,8.8,.135],
-   [2.075,1.34,6.13,8.76,.18],[2.125,1.13,6.13,8.69,.15]]);
+  this.shell("paint",white,[[1.02,1.53,6.12,8.8,.12],[titan?2.063:1.94,titan?1.576:1.46,6.12,8.8,.135],
+   [titan?2.213:2.075,titan?1.416:1.34,6.13,8.76,.18],[titan?2.266:2.125,1.13,6.13,8.69,.15]]);
   this.shell("paint",white,[[1.21,2.15,4.24,6.5,.14],[2.27,2.2,4.24,6.5,.13],
    [3.19,2.08,4.24,6.29,.16],[3.31,1.96,4.24,6.21,.17]],true);
-  this.shell("paint",white,[[1.26,2.35,2.9,4.59,.12],[3.27,2.35,2.9,4.59,.16],
+  if(star||titan) this.shell("paint",white,[[1.26,2.35,2.9,4.59,.12],
+   [3.069,2.35,2.9,4.59,.136],[3.278,2.19,3.02,4.48,.163],[3.318,2.021,3.121,4.34,.169]]);
+  else this.shell("paint",white,[[1.26,2.35,2.9,4.59,.12],[3.27,2.35,2.9,4.59,.16],
    [3.71,2.22,2.94,4.37,.21],[3.92,1.95,3.05,4.16,.22],[3.98,1.6,3.19,4.01,.21]]);
   // 二分割フロントガラス、サンバイザーと上部の車幅灯
   if(fine){
@@ -327,17 +553,7 @@ class TrainBuilder{
    tube([s*1.203,1.16,4.627],[s*1.203,4.217,4.627],.075);
    tube([s*1.203,4.18,4.627],[s*1.203,4.353,4.499],.075);
    tube([s*.987,1.484,6.648],[s*.987,2.53,6.648],.198);
-   // フェンダーはタイヤの円弧に沿って前端へ巻き込む。
-   const z=8.1;
-   const f=(a,r,x)=>[s*x,.52+r*Math.sin(a),z+r*Math.cos(a)];
-   const n=fine?16:6;
-   for(let j=0;j<n;j++){
-    const a=Math.PI*j/n,b=Math.PI*(j+1)/n;
-    const sideFace=(mat,col,p,q,r,t)=>s>0?this.face(mat,col,p,q,r,t):this.face(mat,col,t,r,q,p);
-    sideFace("paint",white,f(a,.584,1.282),f(b,.584,1.282),f(b,.759,1.282),f(a,.759,1.282));
-    sideFace("paint",white,f(a,.759,1.282),f(b,.759,1.282),f(b,.759,.65),f(a,.759,.65));
-    sideFace("rubber",black,f(a,.584,.65),f(b,.584,.65),f(b,.584,1.282),f(a,.584,1.282));
-   }
+   this.fender(s);
    this.box("paint",white,s*.953,1.162,8.596,.628,.515,.526);
    this.box("paint",white,s*.935,1.209,7.084,.593,.411,1.184);
    if(fine){
@@ -390,49 +606,118 @@ class TrainBuilder{
    this.box("emis",0xf59f34,s*1.218,1.127,2.886,.048,.065,.107);
   }
   // 奥まったラジエーターと縦桟
-  trim(0,1.435,8.819,1.356,1.369,.088);
+  trim(0,titan?1.509:1.435,8.819,1.356,titan?1.518:1.369,.088);
 
-  this.panel("grille",0,1.45,8.905,1.204,1.197);
+  this.panel(titan?"vent":"grille",0,titan?1.524:1.45,8.905,1.204,titan?1.345:1.197);
   if(fine){
-   for(let k=-6;k<=6;k++) trim(.095*k,1.449,8.951,.018,1.201,.044);
-   trim(0,2.093,8.978,.109,.172,.031);
-   this.box("solid",0xa71f18,0,2.094,9.004,.092,.146,.017);
-   trim(0,2.143,7.49,.032,.026,2.324);
+   if(titan) for(let k=-4;k<=4;k++) trim(0,1.523+.144*k,8.959,1.236,.054,.041);
+   else if(star){
+    for(let k=-4;k<=4;k++) trim(.132*k,1.449,8.951,.037,1.201,.044);
+    for(const y of [1.195,1.699]) trim(0,y,8.979,1.231,.063,.036);
+   }else for(let k=-6;k<=6;k++) trim(.095*k,1.449,8.951,.018,1.201,.044);
+   trim(0,titan?2.226:2.093,8.978,.109,.172,.031);
+   this.box("solid",0xa71f18,0,titan?2.227:2.094,9.004,.092,.146,.017);
+   trim(0,titan?2.28:2.143,7.49,.032,.026,2.324);
   }
-  // 豪州のバンパーガード。中央の開口と左右のランプを塞がない。
-  trim(0,.522,9.204,2.56,.361,.217);
-  dark(0,.754,9.105,2.38,.148,.172);
-  for(const s of [-1,1]){
-   tube([s*.644,.503,9.322],[s*.644,1.856,9.173],.066);
-   tube([s*.644,1.831,9.173],[s*1.251,1.474,9.108],.049);
-   tube([s*1.251,1.474,9.108],[s*1.262,.5,9.247],.051);
-   if(!fine) continue;
-   trim(s*.941,.542,9.322,.49,.205,.024);
-   this.panel("guard",s*.941,.542,9.341,.449,.169);
-   const lamp=(color,r,z,len)=>this.pipe("chrome",color,[s*.358,1.104,z],[s*.358,1.104,z+len],r,20);
-   lamp(chrome,.162,9.08,.198);
-   const lens=this.bs.get("skin"), [x,y,w,h]=TrainFinish.rects.spot;
-   for(let i=0;i<20;i++) for(const j of [-1,i,i+1]){
-    const u=j<0?0:Math.cos(j*Math.PI/10), v=j<0?0:Math.sin(j*Math.PI/10);
-    lens.p.push(s*.358+u*.158,1.104+v*.158,9.292);
-    lens.n.push(0,0,1);lens.c.push(1,1,1);
-    lens.uv.push((x+w*(1+u)/2)/1024,1-(y+h*(1-v)/2)/1024);
-   }
-   for(const y of [.404,.643]) for(const x of [.605,1.224]) this.box("solid",0x414141,s*x,y,9.325,.032,.032,.024);
-   tube([s*1.23,1.39,9.103],[s*1.26,2.414,9.066],.011);
-   this.box("emis",0xff9e1c,s*1.26,2.41,9.066,.036,.046,.037);
-  }
-  for(const [y,z] of [[.872,9.282],[1.437,9.221],[1.823,9.177]]) tube([-.65,y,z],[.65,y,z],.044);
-  tube([-.665,.871,9.257],[-1.247,.871,9.21],.038);
-  tube([.665,.871,9.257],[1.247,.871,9.21],.038);
-  if(fine) RoadVehicles.smoothPaint(this.bs.get("paint"));
-  this.panel("warning",0,.599,9.399,1.188,.224);
-  this.panel("plate",0,.358,9.342,.398,.153);
-  if(fine) for(const z of [2,5,7.95]) contactPatch(this.bs,0,0,z,1.91,3.19);
-  else contactPatch(this.bs,0,0,5.01,1.73,6.236);
  }
- trailer(tip,first,last){
-  const fine=this.fine, steel=0xb4b7b6, black=0x202127, bottom=1.348, height=tip?2.01:2.825;
+ tanker(){
+  // 楕円胴と両端の鏡板を連続断面で作る。継ぎ目の法線をつなぎ、空の反射が流れるようにする。
+  const fine=this.fine,n=fine?24:12,mat=fine?"chrome":"solid",steel=0xc4c8c8;
+  const ring=(z,r,i)=>{
+   const a=i*2*Math.PI/n;
+   return [1.221*r*Math.cos(a),2.557+1.104*r*Math.sin(a),z];
+  };
+  const shell=(z1,r1,z2,r2,color)=>{
+   for(let j=0;j<n;j++){
+    const a=ring(z1,r1,j),b=ring(z1,r1,j+1),c=ring(z2,r2,j+1),d=ring(z2,r2,j);
+    if(!r1) this.face(mat,color,a,c,d);
+    else this.face(mat,color,a,b,c,r2?d:null);
+   }
+  };
+  shell(-6.099,1,6.099,1,steel);
+  for(const s of [-1,1]){
+   const end=(z1,r1,z2,r2)=>s>0?shell(z1,r1,z2,r2,steel):shell(-z2,r2,-z1,r1,steel);
+   if(fine){
+    end(6.099,1,6.39,.926);end(6.39,.926,6.576,.62);end(6.576,.62,6.671,0);
+   }else end(6.099,1,6.611,0);
+  }
+  if(fine) RoadVehicles.smoothPaint(this.bs.get(mat));
+  const rail=(...a)=>this.box("solid",0x9a9e9d,...a);
+  for(const s of [-1,1]){
+   const side=s*Math.PI/2;
+   // 反射帯と燃料表示
+   this.box("solid",0xb53122,s*1.222,2.538,0,.034,.206,12.147);
+   this.panel("placard",s*1.249,2.554,-4.746,.519,.793,side);
+   if(!fine) continue;
+   for(const y of [2.414,2.667]) rail(s*1.218,y,0,.019,.023,12.153);
+   this.pipe("solid",0x605954,[s*.905,1.554,-6.203],[s*.905,1.554,6.203],.097,8);
+   for(const z of [-5.813,-3.477,-1.107,1.323,3.693,5.842]){
+    rail(s*.627,1.534,z,.197,.389,.211);
+    rail(s*.41,3.792,z,.032,.404,.032);
+   }
+   rail(s*.41,3.984,0,.046,.047,11.738);
+   for(const z of [-5.696,-.22,5.704]) rail(s*1.032,1.554,z,.219,.221,.112);
+  }
+  this.panel("placard",0,2.692,-6.699,.63,.981,Math.PI);
+  if(!fine) return;
+  for(const z of [-5.95,-3.212,-.34,2.655,5.78]) shell(z,1.008,z+.058,1.008,0x787776);
+  rail(0,3.687,0,.74,.059,12.176);
+  for(const z of [-4.62,-1.56,1.56,4.62]) this.pipe("solid",0x686864,[0,3.721,z],[0,3.822,z],.266,10);
+  for(const x of [.55,.986]) rail(x,2.622,-6.757,.045,2.701,.038);
+  for(let j=0;j<10;j++) rail(.768,1.539+j*.265,-6.759,.422,.03,.035);
+  for(const y of [1.886,3.45]) rail(.77,y,-6.393,.045,.062,.73);
+  rail(0,2.686,-6.68,.665,1.013,.034);
+ }
+ // 平床に積む履帯式の小型油圧ショベル。ブームとアームは輸送姿勢で折り畳む。
+ plant(){
+  const fine=this.fine;
+  const metal=(...a)=>this.box("solid",0xe0a12a,...a);
+  const black=(...a)=>this.box("solid",0x272b30,...a);
+  for(const dir of [-1,1]){
+   const z=v=>dir*(v-3.426),x=v=>dir*v;
+   if(fine){
+    for(const s of [-1,1]){
+     black(s*.843,1.702,z(0),.425,.671,2.963);
+     this.panel("track",s*1.067,1.702,z(0),2.968,.677,s*Math.PI/2);
+     for(const d of [-1,1]) this.pipe("solid",0x65452b,[s*.777,1.986,z(1.066*d)],[s*1.204,1.369,z(1.979*d)],.025,5);
+    }
+    black(0,2.028,z(0),1.574,.201,2.227);
+   }else black(0,1.764,z(0),2.073,.801,2.971);
+   metal(0,2.386,z(-.208),2.027,.559,2.634);
+   black(x(.543),3.193,z(-.228),.94,1.224,1.522);
+   if(fine) metal(x(.543),3.838,z(-.228),1.011,.111,1.577);
+   if(fine){
+    this.box("solid",0x374e5c,x(.543),3.202,z(-.228),.963,1.061,1.408);
+    for(const d of [-1,1]) black(x(.987),3.203,z(-.21+.574*d),.097,1.129,.069);
+    this.panel("vent",x(-1.025),2.409,z(-.747),.833,.256,-dir*Math.PI/2);
+    metal(x(-.531),2.781,z(-.851),.883,.273,1.229);
+    this.panel("vent",x(1.028),2.459,z(-.957),.873,.203,dir*Math.PI/2);
+    this.panel("vent",0,2.376,z(-1.542),1.502,.173,dir<0?0:Math.PI);
+    black(x(.552),2.67,z(-.213),1.031,.064,1.571);
+    black(x(.558),3.194,z(.542),.821,1.004,.031);
+    this.box("solid",0x456072,x(.558),3.194,z(.562),.755,.92,.021);
+    black(x(.986),3.164,z(.236),.105,1.131,.051);
+    black(x(-.334),3.842,z(1.492),.432,.132,.184);
+   }
+   const boom=(a,b,r)=>{
+    const [y1,z1]=a,[y2,z2]=b;
+    metal(x(-.332),(y1+y2)*.5,z((z1+z2)*.5),.377,r,Math.hypot(z2-z1,y2-y1)+.103,0,-dir*Math.atan2(y2-y1,z2-z1));
+   };
+   boom([2.55,.292],[3.862,1.522],.43);
+   boom([3.862,1.522],[3.371,3.121],.348);
+   boom([3.371,3.121],[1.784,2.176],.317);
+   if(fine) black(x(-.332),1.69,z(2.11),1.03,.585,.831,0,dir*.166);
+   if(fine) for(const s of [-1,1]){
+    const a=x(-.332+s*.221);
+    this.pipe("solid",0x64625b,[a,2.565,z(1.048)],[a,3.575,z(1.55)],.067,6);
+    this.pipe("solid",0x919293,[a,3.689,z(1.872)],[a,2.235,z(2.302)],.042,6);
+   }
+  }
+ }
+ trailer(type,slot){
+  const first=slot===1,last=slot===3,tip=type==="tip",stock=type==="stock",tank=type==="tank",plant=type==="plant";
+  const box=!plant&&!tank;
+  const fine=this.fine, steel=0xb4b7b6, black=0x202127, bottom=1.348, height=tip?2.01:stock?3.122:tank?2.289:plant?.128:2.825;
   const top=bottom+height, mid=bottom+height/2;
   const frame=(...args)=>this.box("solid",black,...args);
   const strip=(mat,col,x,y,z,w,h,s)=>this.face(mat,col,[x,y-h/2,z+s*w/2],[x,y-h/2,z-s*w/2],
@@ -448,13 +733,25 @@ class TrainBuilder{
    if(fine) for(const s of [-1,1]) this.pipe("solid",0x38343a,[s*.694,.908,6.67],[0,.81,9.62],.081);
   }
   for(const z of [-5.65,-4.31,-2.97]) this.axle(z);
-  this.box("solid",tip?0x787675:0xc3c5c4,0,mid,0,2.42,height,13.42);
+  const color=type==="container"?[0,0x8d3926,0x24505b,0xa34229][slot]:type==="curtain"?0x324e86:0xffffff;
+  if(tank) this.tanker();
+  else if(plant) this.plant();
+  else this.box("solid",color===0xffffff?(tip?0x787675:0xc3c5c4):color,0,mid,0,2.42,height,13.42);
+  if(stock){
+   this.panel("gate",0,mid,6.729,2.406,height);
+   if(fine){
+    for(const x of [-.891,0,.891]) rail(x,mid,6.758,.079,height,.065);
+    for(const y of [bottom,mid,top]) rail(0,y,6.766,2.442,.091,.068);
+   }
+  }
   for(const s of [-1,1]){
    const side=s*Math.PI/2;
-   this.panel(tip?"tip":"van",s*1.217,mid,0,13.42,height,side);
-   rail(s*1.227,top,0,.084,.109,13.49);
+   if(box){
+    this.panel(type,s*1.217,mid,0,13.42,height,side,color);
+    rail(s*1.227,top,0,.084,.109,13.49);
+    for(const a of [-6.676,6.676]) rail(s*1.229,mid,a,.095,height,.113);
+   }
    rail(s*1.238,bottom,0,.087,.126,13.49);
-   for(const a of [-6.676,6.676]) rail(s*1.229,mid,a,.095,height,.113);
    for(let k=0;k<7;k++){
     const z=-6.389+k*2.12;
     strip("emis",0xfeb142,s*1.286,1.296,z,.122,.059,s);
@@ -475,22 +772,31 @@ class TrainBuilder{
    }
    for(const y of [.64,.919]) rail(s*1.104,y,.551,.112,.093,4.289);
    this.box("solid",0x4e5054,s*.848,.867,.5,.559,.567,2.2);
-   if(tip){
+   if(stock){
+    rail(s*1.246,mid,0,.072,.133,13.433);
+    for(let j=1;j<12;j++) rail(s*1.25,mid,-6.71+j*13.42/12,.075,height,.069);
+    for(const z of [-4.486,0,4.486]) for(const d of [-1,1])
+     this.box("solid",0x697372,s*1.29,mid+d*.774,z,.032,.081,2.684,0,d*.604);
+   }else if(type==="curtain"){
+    for(let j=0;j<19;j++) rail(s*1.242,1.592,-6.71+j*13.42/19,.05,.148,.088);
+   }else if(type==="container"){
+    for(let j=0;j<20;j++) this.box("solid",color,s*1.229,mid,-6.548+j*.671,.053,height,.089);
+   }else if(tip){
     for(let j=0;j<11;j++) rail(s*1.25,mid,-6.06+j*1.212,.106,height,.093);
     for(const z of [-5.823,-2.734,1.15,5.699]) frame(s*1.263,1.432,z,.115,.22,.189);
-   }else{
+   }else if(box){
     for(let j=0;j<6;j++) rail(s*1.248,1.924,5.817+j*.106,.043,.976,.025);
    }
   }
   // 尾門と実際の最後尾だけに付ける警告板
-  this.panel("door",0,mid,-6.724,2.41,height,Math.PI);
+  if(box) this.panel(stock?"gate":"door",0,mid,-6.724,2.41,height,Math.PI,type==="container"?color:0xffffff);
   frame(0,.927,-6.641,2.48,.304,.194);
   rail(0,.471,-6.682,2.401,.103,.135);
   for(const s of [-1,1]){
    frame(s*.66,.692,-6.609,.107,.59,.124);
    if(!fine) for(let j=0;j<3;j++) this.box("emis",j===2?0xf58017:0xbe1013,s*(.821+j*.149),.946,-6.767,.123,.124,.052);
-   this.box("emis",0xbc1713,s*1.133,top-.068,-6.745,.131,.059,.047);
-   if(fine){
+   this.box("emis",0xbc1713,s*1.133,box?top-.068:1.284,-6.745,.131,.059,.047);
+   if(fine&&box){
     for(const x of [.307,.953]) this.pipe("solid",steel,[s*x,bottom,-6.758],[s*x,top,-6.758],.024);
     for(const y of [bottom+.21,mid,top-.21]) rail(s*1.062,y,-6.76,.281,.058,.072);
     rail(s*.449,1.873,-6.799,.341,.042,.035);
@@ -629,17 +935,29 @@ const TrainSurface={
  }
 };
 
+// 実車を参考にしたシルエット。車軸・連結位置は共通。配列の重複で出現頻度を調整する。
 const RoadTrain={
+ fleet:[
+  ["k200","stock"],["fh","tank"],["cab","tip"],["titan","container"],["star","plant"],
+  ["fh","curtain"],["star","stock"],["cab","van"],["k200","tank"],["titan","tip"]
+ ],
  cache:new Map(),
+ chassis:new Map(),
  geometry(type,slot,fine){
   const key=type+slot+(fine?"near":"far")+(PHOTO.use()?"ao":"");
   if(!this.cache.has(key)){
    const builder=new TrainBuilder(fine);
-   if(!slot) builder.tractor();
-   else builder.trailer(type==="tip",slot===1,slot===3);
+   if(!slot) builder.tractor(type);
+   else builder.trailer(type,slot);
    const meshes={};
    for(const [name,b] of Object.entries(builder.bs.b)){
-    if(!b.empty) meshes[name]=b.mesh(null).geometry;
+    if(b.empty) continue;
+    // 後続車の車軸は全形式で同じ。タンク胴だけはホイールと同じ chrome に結合している。
+    if(slot&&(name==="rubber"||name==="aoblob"||(name==="chrome"&&type!=="tank"))){
+     const axleKey=name+(slot===1?"3":"5")+(fine?"near":"far");
+     if(!this.chassis.has(axleKey)) this.chassis.set(axleKey,b.mesh(null).geometry);
+     meshes[name]=this.chassis.get(axleKey);
+    }else meshes[name]=b.mesh(null).geometry;
    }
    this.cache.set(key,meshes);
   }
@@ -712,18 +1030,19 @@ const RoadTrain={
   }
  },
  // 最初のすれ違いで 4 つの詳細形状を一度に生成しないよう、接近中の空き時間に用意。
- prepare(type){
+ prepare(type,cab){
   if(typeof requestIdleCallback==="undefined"||GFX.key()==="low") return;
   if(!this.pending) this.pending=new Set();
-  if(this.pending.has(type)) return;
-  this.pending.add(type);
+  const key=cab+"/"+type;
+  if(this.pending.has(key)) return;
+  this.pending.add(key);
   let slot=0;
   const next=()=>{
-   if(GFX.key()==="low"){ this.pending.delete(type); return; }
+   if(GFX.key()==="low"){ this.pending.delete(key); return; }
    if(slot===0) TrainSurface.mask();
-   this.geometry(slot?type:"cab",slot,true);
+   this.geometry(slot?type:cab,slot,true);
    if(++slot<4) requestIdleCallback(next);
-   else this.pending.delete(type);
+   else this.pending.delete(key);
   };
   requestIdleCallback(next);
  },
@@ -737,19 +1056,19 @@ const RoadTrain={
   const t=new THREE.Group(), units=t.userData.units=[], skin=this.skin();
   t.rotation.order="YXZ";
   // 元の抽選の小数部分を使い、以降の交通の乱数列を変えない。
-  const draw=Math.random()*12,variant=Math.floor(draw),wear=.48+.64*(draw-variant),finishes={};
+  const draw=Math.random()*this.fleet.length*6,variant=Math.floor(draw),wear=.48+.64*(draw-variant),finishes={};
+  const [cab,type]=this.fleet[Math.floor(variant/6)];
   const paint=SceneMats.get("paint").mat.clone();
   paint.color.copy(linCol([0x991e16,0x123e73,0xe8e4dd,0xbd7119,0x353538,0x164639][variant%6]));
   // 全長 52.96 m。車軸位置は poseRT と共通の全体座標、メッシュは各荷台の中心を基準にする。
-  const type=variant<6?"tip":"van";
   for(let slot=0;slot<=3;slot++){
    const z=slot?-4.5-(slot-1)*16.1:0, g=new THREE.Group();
-   const u={slot,z,g,type:slot?type:"cab",parts:{},paint,skin,finishes,wear,
+   const u={slot,z,g,type:slot?type:cab,parts:{},paint,skin,finishes,wear,
     zF:slot===0?8.1:slot===1?1.9:z+5.7,zR:slot===0?1.9:z-4.31};
    units.push(u); t.add(g); g.matrixAutoUpdate=false;
    this.detail(u,false);
   }
-  this.prepare(type);
+  this.prepare(type,cab);
   if(typeof Glare!=="undefined"){
    Glare.attach(units[0].g,[-.98,.98].map(x=>({p:[x,1.17,9.03],f:[0,0,1],role:"head",s:1.3})));
    Glare.attach(units[3].g,[-.97,.97].map(x=>({p:[x,.946,units[3].z-6.83],f:[0,0,-1],role:"tail"})));
