@@ -458,14 +458,14 @@ return v;
 buildEscorts(){
 if(this.escortLead) this.scene.remove(this.escortLead);
 if(this.escortChase) this.scene.remove(this.escortChase);
-this.escortLead=this.mkVan(0xffffff);
+this.escortLead=RoadVehicles.make("carnival",0xf6f6f3);
 const mkBanner=(txt,z,flip)=>{ const g=new THREE.Group();
  const pl=new THREE.Mesh(new THREE.PlaneGeometry(1.75,0.55),new THREE.MeshLambertMaterial({map:signTex("banner",txt)}));
  const bk=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.6,0.04),new THREE.MeshLambertMaterial({color:0x2a2a2a}));
- pl.position.z=0.03; g.add(pl,bk); g.position.set(0,2.65,z); if(flip) g.rotation.y=Math.PI; return g; };
-this.escortLead.add(mkBanner("CAUTION\nSOLAR CAR AHEAD",-0.9,true));
-this.escortChase=this.mkVan(0x3b82f6);
-this.escortChase.add(mkBanner("CAUTION\nSOLAR CAR AHEAD",1.6,false));
+ pl.position.z=0.03; g.add(pl,bk); g.position.set(0,RoadVehicles.specs.carnival.H+.456,z); if(flip) g.rotation.y=Math.PI; return g; };
+this.escortLead.add(mkBanner("CAUTION\nSOLAR CAR AHEAD",-.51,true));
+this.escortChase=RoadVehicles.make("carnival",0x666b70);
+this.escortChase.add(mkBanner("CAUTION\nSOLAR CAR AHEAD",1.57,false));
 this.escortChase.traverse(m=>{ if(m.isMesh) m.castShadow=false; });   // 後方車はカメラの真後ろ (画面の外) にいることが多く、影だけが道に暗い四角として見えていた
 this.scene.add(this.escortLead,this.escortChase);
 },

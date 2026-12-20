@@ -9,13 +9,15 @@ function roadPixels(kind,F){
  const ni=new Uint8ClampedArray(W*H*4), S=urban?1.15:1.65;
  const at=(x,y)=>hgt[((y+H)%H)*W+((x+W)%W)];
  // 轍の中央ほど磨かれて細かな凹凸が減る。横方向の変化は列ごとに一度だけ計算
- const tracks=new Float32Array(W);
+ const tracks=new Float32Array(W), slope=new Float32Array(W);
  for(let x=0;x<W;x++){
   const u=x/W, d=Math.min(Math.abs(u-0.14),Math.abs(u-0.36),Math.abs(u-0.64),Math.abs(u-0.86));
   const t=Math.min(1,Math.max(0,(d-0.014)/0.046));
   tracks[x]=1-t*t*(3-2*t);
  }
- for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const scale=S*(1-0.35*tracks[x]), dx=(at(x+1,y)-at(x-1,y))*scale, dy=(at(x,y+1)-at(x,y-1))*scale, L=Math.sqrt(dx*dx+dy*dy+1), o=(y*W+x)*4;
+ // 轍の両側は逆向きに傾く。解像度が変わっても同じ勾配を法線に焼き込む。
+ for(let x=1;x<W-1;x++) slope[x]=(tracks[x-1]-tracks[x+1])*W*(urban?.0012:.002);
+ for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const scale=S*(1-0.35*tracks[x]), dx=(at(x+1,y)-at(x-1,y))*scale+slope[x], dy=(at(x,y+1)-at(x,y-1))*scale, L=Math.sqrt(dx*dx+dy*dy+1), o=(y*W+x)*4;
   ni[o]=(-dx/L*0.5+0.5)*255; ni[o+1]=(dy/L*0.5+0.5)*255; ni[o+2]=(1/L*0.5+0.5)*255;
   const r=(urban?0.78:0.88)-tracks[x]*0.2-at(x,y)*0.08;
   ni[o+3]=Math.round(Math.max(0,Math.min(1,r))*255);  }
