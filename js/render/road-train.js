@@ -4,7 +4,7 @@
 const TrainFinish={
  rects:{
   van:[4,4,1016,222], tip:[4,234,1016,152], door:[4,394,270,310],
-  rim:[282,394,256,256], grille:[546,394,228,286], guard:[782,394,236,176],
+  rim:[282,394,256,256], tread:[282,658,256,48], grille:[546,394,228,286], guard:[782,394,236,176],
   lamp:[782,578,236,96], warning:[4,714,608,112], plate:[620,714,232,96], spot:[870,714,112,112],
   stripe:[4,836,1016,100], vent:[4,944,504,72], step:[516,944,504,72]
  },
@@ -19,6 +19,18 @@ const TrainFinish={
    colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v)); return g;
   };
   const steel=["#454749","#f7fcff","#acbcc5","#686970","#e4ded6","#6a6763"];
+  const reflector=(x,y,r)=>{
+   c.save();c.translate(x,y);
+   disc(gradient(0,2*r,["#9ba5ac","#384145","#ced7e0"]),0,0,r);
+   const bowl=c.createLinearGradient(0,-r,0,r);
+   ["#eef8ff","#50596a","#262831","#fdf8db","#777474"].forEach((s,i)=>bowl.addColorStop(i/4,s));
+   disc(bowl,0,0,r*.91);
+   for(let i=0;i<24;i++){
+    fill("#ffffff45",-1,r*.44,2,r*.4);c.rotate(Math.PI/12);
+   }
+   disc("#343333",0,0,r*.27);disc("#efebe0",0,-2,r*.18);disc("#ffffffbd",-r*.41,-r*.5,r*.13);
+   c.restore();
+  };
   const label=(str,size,x,y,w)=>{
    c.font="900 "+size+"px Arial,sans-serif";c.fillStyle="#151513";c.textAlign="center";c.textBaseline="middle";
    c.fillText(str,x,y,w);
@@ -54,6 +66,29 @@ const TrainFinish={
      }
     }
    }else if(name==="rim"){
+    const tire=c.createRadialGradient(128,128,76,128,128,128);
+    ["#171516","#302d2b","#3b3531","#34312f","#282525","#19181a"].forEach((v,i)=>tire.addColorStop(i/5,v));
+    fill(tire,0,0,w,h);
+    for(const r of [85,89,111,115,119]){
+     c.strokeStyle="#171518";c.beginPath();c.arc(128,128,r,0,Math.PI*2);c.stroke();
+     c.strokeStyle="#514940";c.beginPath();c.arc(128,128,r+1,0,Math.PI*2);c.stroke();
+    }
+    c.save();c.translate(128,128);
+    for(let j=0;j<96;j++){
+     fill("#151515",121,-1,7,2); c.rotate(Math.PI/48);
+    }
+    c.font="bold 14px sans-serif";c.textAlign="center";
+    for(const text of ["11 R 22.5","RADIAL"]){
+     c.save();c.rotate(-.05*(text.length-1));
+     for(const ch of text){
+      c.fillStyle="#181619";c.fillText(ch,0,-94);
+      c.fillStyle="#665e54";c.fillText(ch,0,-95);c.rotate(.1);
+     }
+     c.restore();c.rotate(Math.PI);
+    }
+    c.restore();
+    c.save();c.translate(128,128);c.scale(.638,.638);c.translate(-128,-128);
+    c.beginPath();c.arc(128,128,128,0,2*Math.PI);c.clip();
     const g=c.createRadialGradient(128,128,8,128,128,128);
     ["#918f89","#eeefec","#52575b","#978f83","#e3e1d9","#808185"].forEach((s,i)=>g.addColorStop(i/5,s));
     fill(g,0,0,w,h);
@@ -62,6 +97,14 @@ const TrainFinish={
      disc("#eeeae6",128+92*u,130+92*v,16);disc("#282729",128+92*u,128+92*v,15);
      disc("#08090a",128+92*u,127+92*v,12);
      disc("#454447",128+54*u,128+54*v,9);disc("#eee",128+54*u,126+54*v,6);
+    }
+    c.restore();
+   }else if(name==="tread"){
+    fill("#353230",0,0,w,h);
+    // U が進行方向、V がタイヤ幅。溝は円周を一周させる。
+    for(let j=6;j<h;j+=9){
+     fill("#151413",0,j,w,2.7);
+     fill("#514b47",0,j+3,w,1);
     }
    }else if(name==="warning"||name==="plate"){
     const board=name==="warning";
@@ -72,14 +115,13 @@ const TrainFinish={
     fill("#232629",0,0,w,h);
     disc(gradient(0,h,steel),56,56,52);
     disc("#26252a",56,56,47);
-    disc(gradient(0,h,["#f8feff","#7e8794","#fefdf7","#e2e4e2"]),56,56,44);
-    disc("#ffffee",56,56,25);
+    reflector(56,56,44);
     for(let i=2;i<w;i+=5) fill("#393b452e",i,0,1,h);
    }else if(name==="lamp"){
     fill("#171719",0,0,w,h);
     for(const a of [60,176]){
      fill(gradient(0,h,steel),a-54,4,108,h-8);
-     disc("#6b7173",a,48,40);disc("#eaf1f7",a,48,35);disc("#fff",a,48,24);
+     disc("#6b7173",a,48,40);reflector(a,48,36);
     }
     for(let i=0;i<w;i+=6) fill("#1a1c2544",i,0,1,h);
    }else if(name==="stripe"){
@@ -150,16 +192,18 @@ class TrainBuilder{
   this.face("skin",col,[x-dx,y-h/2,z-dz],[x+dx,y-h/2,z+dz],[x+dx,y+h/2,z+dz],[x-dx,y+h/2,z-dz],region);
  }
  // 複数の角丸断面を高さ方向に結び、ボンネットと寝台の肩を丸める。
- shell(mat,col,sections){
+ shell(mat,col,sections,cab=false){
   const n=this.fine?4:1;
   let prev;
-  for(const [y,width,back,front,r] of sections){
+  for(const [index,[y,width,back,front,r]] of sections.entries()){
    const ring=[];
    for(let j=0;j<4;j++) for(let i=0;i<=n;i++){
     const a=(j+i/n)*Math.PI/2;
     ring.push([(j===0||j===3?1:-1)*(width*.5-r)+r*Math.cos(a),y,(j<2?front-r:back+r)+r*Math.sin(a)]);
    }
    if(prev) for(let j=0;j<ring.length;j++){
+    // キャブの肩の間だけ前面・左右の平面を抜く。四隅の丸い支柱は残す。
+    if(cab&&this.fine&&index===2&&j%(n+1)===n&&Math.floor(j/(n+1))!==2) continue;
     const k=(j+1)%ring.length;
     this.face(mat,col,prev[j],ring[j],ring[k],prev[k]);
    }
@@ -176,30 +220,39 @@ class TrainBuilder{
    const strip=(mat,col,x1,r1,x2,r2)=>{
     for(let i=0;i<n;i++){
      if(!r1) this.face(mat,col,p(x1,0,i),p(x2,r2,i+1),p(x2,r2,i));
-     else this.face(mat,col,p(x1,r1,i),p(x1,r1,i+1),p(x2,r2,i+1),r2?p(x2,r2,i):null);
+     else this.face(mat,col,p(x1,r1,i),p(x1,r1,i+1),p(x2,r2,i+1),r2?p(x2,r2,i):null,mat==="skin"?"tread":null);
     }
    };
    const inner=steer?.93:.62;
    if(fine){
     strip("rubber",0x121111,inner,0,inner,.52);
     if(!steer){
-     strip("rubber",black,inner,.52,.902,.52);
+     strip("skin",0xaaaaaa,inner,.52,.902,.52);
      strip("rubber",0x100f0f,.902,.52,.954,.52);
     }
-    strip("rubber",black,steer?inner:.954,.52,1.191,.52);
+    strip("skin",0xffffff,steer?inner:.954,.52,1.191,.52);
     strip("rubber",0x292626,1.191,.52,1.236,.489);
-    strip("rubber",black,1.236,.489,1.246,.325);
     strip("chrome",steel,1.246,.325,1.229,.295);
+    // ゴム側面とホイールの中心を同じ UV に置き、左右それぞれタイヤと一緒に回す。
     const batch=this.bs.get("skin"),[u,v,w,h]=TrainFinish.rects.rim;
-    for(let j=0;j<n;j++) for(const i of [-1,j,j+1]){
-     const a=i<0?0:Math.cos(i*2*Math.PI/n), b=i<0?0:Math.sin(i*2*Math.PI/n);
-     batch.p.push(s*1.229,.52+b*.295,z-s*a*.295);
+    const radial=(j,r,x,scale)=>{
+     const a=Math.cos(j*2*Math.PI/n),b=Math.sin(j*2*Math.PI/n);
+     batch.p.push(s*x,.52+b*r,z-s*a*r);
      batch.n.push(s,0,0);batch.c.push(1,1,1);
-     batch.uv.push((u+(1+a)*w/2)/1024,1-(v+(1-b)*h/2)/1024);
+     batch.uv.push((u+(1+a*scale)*w/2)/1024,1-(v+(1-b*scale)*h/2)/1024);
+    };
+    for(let j=0;j<n;j++){
+     radial(j,0,1.229,0);radial(j,.295,1.229,.63);radial(j+1,.295,1.229,.63);
+     for(const k of [0,1,2,0,2,3]){
+      const i=k===1||k===2?j+1:j;
+      if(k<2) radial(i,.489,1.236,.985);
+      else radial(i,.325,1.246,.65);
+     }
     }
     const hub=steer?.087:.109;
     this.pipe("chrome",steel,[s*1.225,.52,z],[s*1.298,.52,z],hub,10);
-    contactPatch(this.bs,s*1.04,0,z,.55,.83);
+    contactPatch(this.bs,s*(steer?1.07:.93),0,z,steer?.49:.66,.88);
+    contactPatch(this.bs,s*(steer?1.07:.93),0,z,steer?.32:.52,.37);
    }else{
     strip("rubber",black,inner,.52,1.23,.52);
     strip("rubber",black,1.23,.52,1.23,.31);
@@ -219,24 +272,38 @@ class TrainBuilder{
   this.shell("paint",white,[[1.02,1.53,6.12,8.8,.12],[1.94,1.46,6.12,8.8,.135],
    [2.075,1.34,6.13,8.76,.18],[2.125,1.13,6.13,8.69,.15]]);
   this.shell("paint",white,[[1.21,2.15,4.24,6.5,.14],[2.27,2.2,4.24,6.5,.13],
-   [3.19,2.08,4.24,6.29,.16],[3.31,1.96,4.24,6.21,.17]]);
+   [3.19,2.08,4.24,6.29,.16],[3.31,1.96,4.24,6.21,.17]],true);
   this.shell("paint",white,[[1.26,2.35,2.9,4.59,.12],[3.27,2.35,2.9,4.59,.16],
    [3.71,2.22,2.94,4.37,.21],[3.92,1.95,3.05,4.16,.22],[3.98,1.6,3.19,4.01,.21]]);
   // 二分割フロントガラス、サンバイザーと上部の車幅灯
-  dark(0,2.738,6.418,1.993,.814,.041,0,-.225);
+  if(fine){
+   // 内張りとダッシュボード。薄い窓の向こうの奥行きは通常の不透明描画で作る。
+   dark(0,3.157,5.39,2.07,.066,1.83);
+   dark(0,2.694,4.607,2.08,1.006,.054);
+   dark(0,2.239,5.39,2.11,.11,2.046);
+   this.box("solid",0x343437,0,2.294,6.255,2.07,.171,.454,0,-.124);
+   for(const s of [-1,1]){
+    this.box("solid",0x6c6560,s*.525,2.364,5.063,.526,.666,.174,0,.14);
+    this.box("solid",0x655d59,s*.525,2.727,5.018,.359,.248,.158);
+    dark(s*1.018,2.71,4.79,.07,.911,.409);
+    dark(s*.959,2.738,6.353,.098,.945,.142,0,-.225);
+    dark(s*1.019,2.695,6.135,.089,.894,.125);
+    dark(s*1.112,2.732,6.101,.04,.847,.061,0,0,s*.064);
+    dark(s*1.112,2.732,4.728,.04,.847,.062,0,0,s*.064);
+    dark(s*1.094,2.304,5.432,.081,.1,1.48);
+    dark(s*1.024,3.107,5.383,.082,.087,1.398);
+   }
+   dark(0,2.735,6.442,.042,.854,.05,0,-.225);
+   dark(0,3.066,6.372,1.898,.115,.053,0,-.225);
+   dark(0,2.344,6.522,1.971,.075,.041,0,-.225);
+   // 右ハンドル。車両の前が +Z なので右席は -X。
+   const wheel=a=>[-.537+.221*Math.cos(a),2.356+.165*Math.sin(a),5.834+.147*Math.sin(a)];
+   for(let i=0;i<12;i++) this.pipe("rubber",black,wheel(i*Math.PI/6),wheel((i+1)*Math.PI/6),.021,5);
+   dark(-.537,2.359,5.865,.417,.042,.054);
+  }else dark(0,2.738,6.418,1.993,.814,.041,0,-.225);
   for(const s of [-1,1]){
-   const glass=this.bs.get("glass");
-   const start=glass.c.length;
-   this.box("glass",blue,s*.482,2.743,6.453,.932,.731,.018,0,-.225);
-   // バイザーの下の濃い帯と、路面が映る下辺の色差。
-   for(let j=start;j<glass.c.length;j+=3){
-    const k=.55+1.55*(glass.p[j+1]-2.37);
-    for(let l=0;l<3;l++) glass.c[j+l]*=k;
-   }
-   if(fine){
-    this.box("glass",0x0d1721,s*.482,3.048,6.398,.93,.098,.018,0,-.225);
-    trim(s*.507,2.339,6.529,.964,.025,.027);
-   }
+   this.box("glass",fine?0x425766:blue,s*.482,2.743,6.453,.932,.731,.018,0,-.225);
+   if(fine) trim(s*.507,2.339,6.555,.964,.025,.027);
   }
   trim(0,3.196,6.46,2.17,.162,.456,0,.12);
   if(fine){
@@ -250,8 +317,9 @@ class TrainBuilder{
   for(const s of [-1,1]){
    const side=s*Math.PI/2;
    // ドアの窓と寝台窓
-   dark(s*1.081,2.73,5.418,.045,.846,1.415,0,0,s*.064);
+   if(!fine) dark(s*1.081,2.73,5.418,.045,.846,1.415,0,0,s*.064);
    this.box("glass",blue,s*1.11,2.733,5.416,.015,.778,1.334,0,0,s*.064);
+   if(fine) dark(s*1.184,2.82,3.643,.023,.477,.975);
    this.box("glass",0x152534,s*1.192,2.82,3.643,.025,.432,.926);
    // タンク、エアクリーナー、マフラー
    const tank=(a,b,r)=>this.pipe("chrome",chrome,[s*.904,.817,a],[s*.904,.817,b],r,fine?20:8);
@@ -299,14 +367,14 @@ class TrainBuilder{
    for(const y of [1.821,2.093]) trim(s*1.1,y,6.09,.045,.078,.041);
    this.box("glass",0x384758,s*1.439,2.694,5.981,.187,.649,.024);
    tube([s*1.418,2.94,6.036],[s*1.378,4.082,5.846],.009);
-   this.pipe("rubber",black,[s*.098,2.41,6.538],[s*.82,2.46,6.521],.015);
-   this.pipe("rubber",black,[s*.893,2.32,6.548],[s*.36,2.436,6.537],.013);
+   this.pipe("rubber",black,[s*.098,2.41,6.573],[s*.82,2.46,6.552],.015);
+   this.pipe("rubber",black,[s*.893,2.32,6.59],[s*.36,2.436,6.568],.013);
    for(const a of [3.53,4.009,4.932]){
     this.pipe("rubber",0x313334,[s*.904,.817,a-.013],[s*.904,.817,a+.079],.38,20);
     tank(a,a+.066,.389);
    }
    for(const z of [4.748,6.007]) dark(s*1.092,1.819,z,.012,.927,.012);
-   dark(s*1.098,2.195,5.376,.011,.016,1.23);
+   dark(s*1.111,2.195,5.376,.013,.014,1.23);
    for(const z of [3.177,4.17]) dark(s*1.179,1.82,z,.018,.784,.012);
    for(const y of [.42,.723,1.042]){
     trim(s*1.075,y,5.729,.408,.055,1.064);
@@ -360,7 +428,8 @@ class TrainBuilder{
   if(fine) RoadVehicles.smoothPaint(this.bs.get("paint"));
   this.panel("warning",0,.599,9.399,1.188,.224);
   this.panel("plate",0,.358,9.342,.398,.153);
-  contactPatch(this.bs,0,0,5.01,1.73,6.236);
+  if(fine) for(const z of [2,5,7.95]) contactPatch(this.bs,0,0,z,1.91,3.19);
+  else contactPatch(this.bs,0,0,5.01,1.73,6.236);
  }
  trailer(tip,first,last){
   const fine=this.fine, steel=0xb4b7b6, black=0x202127, bottom=1.348, height=tip?2.01:2.825;
@@ -444,9 +513,121 @@ class TrainBuilder{
    this.panel("warning",0,1.54,-6.858,1.652,.331,Math.PI);
    this.panel("plate",0,.932,-6.773,.42,.16,Math.PI);
   }
-  contactPatch(this.bs,0,0,0,1.845,9.68);
+  if(fine) for(const z of [-4.48,0,4.48]) contactPatch(this.bs,0,0,z,2.22,4.71);
+  else contactPatch(this.bs,0,0,0,1.845,9.68);
  }
 }
+
+// 近景だけで使う繰り返し可能な汚れ。R は土の濃淡、G は縦筋、B は砂粒、A は飛沫。
+// 色違いの編成でもテクスチャを共有し、走行中の乱数列には触れない。
+const TrainSurface={
+ mask(){
+  if(this.texture) return this.texture;
+  const size=256, data=new Uint8Array(size*size*4);
+  let seed=571;
+  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const mix=(a,b,k)=>a+(b-a)*k;
+  const noise=(w,h)=>{
+   const values=Float32Array.from({length:w*h},rand);
+   const at=(x,y)=>values[(y%h)*w+x%w];
+   return (x,y)=>{
+    const u=x*w/size,v=y*h/size,i=Math.floor(u),j=Math.floor(v);
+    return mix(mix(at(i,j),at(i+1,j),u-i),mix(at(i,j+1),at(i+1,j+1),u-i),v-j);
+   };
+  };
+  const cloud=noise(6,5),grit=noise(39,42),drip=noise(112,4);
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+   const i=(y*size+x)*4;
+   data[i]=160*cloud(x,y)+95*grit(x,y);
+   data[i+1]=255*drip(x,y);
+   data[i+2]=255*rand();
+   data[i+3]=255*Math.pow(rand(),32);
+  }
+  const t=new THREE.DataTexture(data,size,size,THREE.RGBAFormat);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+  t.needsUpdate=true;
+  return this.texture=t;
+ },
+ // 遠景と一般車の共有材質を変更しない。1 編成に各 1 個、全ての荷台で再利用する。
+ material(name,base,wear){
+  const m=base.clone();
+  if(name==="glass") Object.assign(m,{transparent:true,opacity:.53,depthWrite:false,
+    metalness:.23,roughness:.08,envMapIntensity:2.35});
+  if(name==="chrome") Object.assign(m,{roughness:.13,metalness:.94,envMapIntensity:1.45});
+  if(name==="paint") Object.assign(m,{roughness:.215,metalness:.26,envMapIntensity:1.27});
+  const skin=name==="skin";
+  m.customProgramCacheKey=()=>"train-surface-"+name;
+  m.onBeforeCompile=(sh,renderer)=>{
+   if(skin){
+    base.onBeforeCompile(sh,renderer);
+    const [x,y,w,h]=TrainFinish.rects.tread;
+    sh.uniforms.treadRect={value:new THREE.Vector4(x,1024-y-h,x+w,1024-y).divideScalar(1024)};
+   }
+   sh.uniforms.trainWear={value:wear};
+   sh.uniforms.trainMask={value:this.mask()};
+   // 車体のローカル座標で投影。側面と正面を継ぎ、編成ごとに模様をずらす。
+   sh.vertexShader="varying vec3 vTrain;\n"+sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+    vTrain=vec3(position.x+position.z,position.y,position.z);
+   `);
+   sh.fragmentShader="varying vec3 vTrain; uniform sampler2D trainMask; uniform float trainWear;\n"+sh.fragmentShader
+   .replace("#include <metalnessmap_fragment>",`#include <metalnessmap_fragment>
+    float height=vTrain.y;
+    vec2 dirtUV=vec2(vTrain.x*.49,height*.58)+trainWear;
+    ${skin?`
+    float rim=distance(vUv,rimCenter);
+    bool tire=rim<.126 || (all(greaterThan(vUv,treadRect.xy)) && all(lessThan(vUv,treadRect.zw)));
+    if(tire){
+     dirtUV=vUv*6.0;
+     height=.78;
+     if(rim>.080){roughnessFactor=.87;metalnessFactor=.0;}
+     else {roughnessFactor=.3;metalnessFactor=.53;}
+    }`:""}
+    vec4 grit=texture2D(trainMask,dirtUV);
+    float splash=1.-smoothstep(.25,1.98,height);
+    float soil=clamp((grit.r-.25)*1.3+.28*grit.g+.28*grit.b+grit.a*1.85,0.,1.6);
+    float dirt=trainWear*(.045+.55*splash)*soil;
+    ${name==="paint"?`
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.375,.293),.065*trainWear*smoothstep(2.,4.,height));
+     roughnessFactor+=.075*(grit.b-.45);
+    `:""}
+    ${skin?`
+     if(!tire && height>1.35) dirt+=trainWear*.16*grit.g*(.4+grit.r);
+     if(tire && rim>.080) dirt*=.26;
+    `:""}
+    ${name==="glass"?`
+     dirt*=.38;
+     if(vTrain.z<4.3 || abs(vTrain.x-vTrain.z)>1.3) diffuseColor.a=.94;
+     else {
+      float tint=smoothstep(2.86,3.10,height);
+      diffuseColor.a+=.18*tint;
+      diffuseColor.rgb*=1.-.7*tint;
+     }
+    `:""}
+    ${name==="chrome"?"dirt*=.52;":""}
+    dirt=min(.68,dirt);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.236,.109,.049),dirt);
+    metalnessFactor*=1.-dirt;
+    roughnessFactor=mix(roughnessFactor,.94,dirt);
+   `);
+   if(skin) sh.fragmentShader="uniform vec2 rimCenter; uniform vec4 treadRect;\n"+sh.fragmentShader;
+   if(name==="chrome"||name==="glass"){
+    // 天球の環境光に地平線際の陰と道路の暗さを足す。毎フレームの反射用カメラは不要。
+    sh.fragmentShader=sh.fragmentShader.replace("#include <aomap_fragment>",`#include <aomap_fragment>
+     vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+     float band=1.-smoothstep(.025,.125,abs(ray.y-.022));
+     float road=1.-smoothstep(-.38,-.07,ray.y);
+     reflectedLight.indirectSpecular*=1.-.68*band-.38*road;
+     ${name==="glass"?`
+      // 窓越しの車内が暗いときも、空を映す角度でフロントガラスの反射を残す。
+      if(vTrain.z>6.25) reflectedLight.indirectSpecular*=mix(1.15,3.3,smoothstep(.12,.64,ray.y));
+     `:""}
+    `);
+   }
+  };
+  return m;
+ }
+};
 
 const RoadTrain={
  cache:new Map(),
@@ -468,7 +649,7 @@ const RoadTrain={
   if(!this.atlas) this.atlas=TrainFinish.texture();
   const mat=new THREE.MeshStandardMaterial({map:this.atlas,vertexColors:true,roughness:.51,metalness:.24,
    polygonOffset:true,polygonOffsetFactor:-.5,polygonOffsetUnits:-1});
-  // リムの UV のみを左右逆方向に回転。車輪ごとの Mesh や毎フレームの頂点転送を避ける。
+  // リムとタイヤ側面の UV のみを左右逆方向に回転。車輪ごとの Mesh や毎フレームの頂点転送を避ける。
   const phase={value:new THREE.Vector2(1,0)};
   const [x,y,w,h]=TrainFinish.rects.rim;
   const center=new THREE.Vector2((x+w/2)/1024,1-(y+h/2)/1024);
@@ -490,13 +671,23 @@ const RoadTrain={
   if(fine===u.fine||u.g.children.some(m=>m.userData._dentOwn)) return;
   const shapes=this.geometry(u.type,u.slot,fine);
   for(const [name,geo] of Object.entries(shapes)){
-   if(u.parts[name]) continue;
-   const mapped=name==="skin", def=mapped?{mat:u.skin,cast:false}:SceneMats.get(name);
+   const def=name==="skin"?{mat:u.skin,cast:fine}:SceneMats.get(name);
    if(name==="glass"&&!this.glass){
     this.glass=def.mat.clone();
     Object.assign(this.glass,{polygonOffset:true,polygonOffsetFactor:-.4,polygonOffsetUnits:-1});
    }
-   const m=new THREE.Mesh(geo,name==="paint"?u.paint:name==="glass"?this.glass:def.mat);
+   let mat=name==="paint"?u.paint:name==="glass"?this.glass:def.mat;
+   if(fine&&["paint","chrome","glass","skin","rubber"].includes(name)){
+    const finishes=u.finishes;
+    if(!finishes[name]) finishes[name]=TrainSurface.material(name,mat,u.wear);
+    mat=finishes[name];
+   }
+   if(u.parts[name]){
+    u.parts[name].material=mat;
+    u.parts[name].castShadow=def.cast;
+    continue;
+   }
+   const m=new THREE.Mesh(geo,mat);
    m.castShadow=def.cast; m.receiveShadow=true;
    m.position.z=u.z; m.updateMatrix(); m.matrixAutoUpdate=false;
    m.userData.roadPart=name;
@@ -529,6 +720,7 @@ const RoadTrain={
   let slot=0;
   const next=()=>{
    if(GFX.key()==="low"){ this.pending.delete(type); return; }
+   if(slot===0) TrainSurface.mask();
    this.geometry(slot?type:"cab",slot,true);
    if(++slot<4) requestIdleCallback(next);
    else this.pending.delete(type);
@@ -536,21 +728,23 @@ const RoadTrain={
   requestIdleCallback(next);
  },
  dispose(t){
-  const {paint,skin}=t.userData.units[0];
+  const {paint,skin,finishes}=t.userData.units[0];
+  for(const mat of Object.values(finishes)) mat.dispose();
   paint.dispose();skin.dispose();
   t.traverse(m=>{ if(m.userData._dentOwn) m.geometry.dispose(); });
  },
  make(){
   const t=new THREE.Group(), units=t.userData.units=[], skin=this.skin();
   t.rotation.order="YXZ";
-  const variant=Math.floor(Math.random()*12);
+  // 元の抽選の小数部分を使い、以降の交通の乱数列を変えない。
+  const draw=Math.random()*12,variant=Math.floor(draw),wear=.48+.64*(draw-variant),finishes={};
   const paint=SceneMats.get("paint").mat.clone();
   paint.color.copy(linCol([0x991e16,0x123e73,0xe8e4dd,0xbd7119,0x353538,0x164639][variant%6]));
   // 全長 52.96 m。車軸位置は poseRT と共通の全体座標、メッシュは各荷台の中心を基準にする。
   const type=variant<6?"tip":"van";
   for(let slot=0;slot<=3;slot++){
    const z=slot?-4.5-(slot-1)*16.1:0, g=new THREE.Group();
-   const u={slot,z,g,type:slot?type:"cab",parts:{},paint,skin,
+   const u={slot,z,g,type:slot?type:"cab",parts:{},paint,skin,finishes,wear,
     zF:slot===0?8.1:slot===1?1.9:z+5.7,zR:slot===0?1.9:z-4.31};
    units.push(u); t.add(g); g.matrixAutoUpdate=false;
    this.detail(u,false);
