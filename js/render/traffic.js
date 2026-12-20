@@ -20,107 +20,24 @@ const Traffic={
   rt:{L:53, W:2.6, v:[0.95,1.0], a:0.45, b:1.3},   // 上限 100 km/h (cap)
  },
  reset(V){ for(const c of this.cars) this.drop(V,c); this.cars=[]; this.tB=8+Math.random()*10; this.tA=0; this.lastS=null; this.rtMsg=null; },
- drop(V,c){ if(!c.mesh) return; V.scene.remove(c.mesh); c.mesh.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material&&!o.userData.sharedMaterial) o.material.dispose(); }); c.mesh=null; },
+ drop(V,c){
+  if(!c.mesh) return;
+  V.scene.remove(c.mesh);
+  c.mesh.traverse(o=>{
+   // 灯火スプライトは Glare、共用の事故灯は Crash が管理する。
+   if(o.isSprite||o.userData.hazard) return;
+   if(o.geometry&&(!o.userData.roadPart||o.userData._dentOwn)) o.geometry.dispose();
+   if(o.material&&!o.userData.sharedMaterial) o.material.dispose();
+  });
+  c.mesh=null;
+ },
  passing(){ return this.cars.some(c=>c.mode==="pass"); },
  /* ---------- 見た目 (前方 = -z、原点 = 車の中心。ロードトレインだけは View.mkRoadTrain を反転して使う) ---------- */
  COLORS:[0xe9eaec,0xd9dadc,0x1d1f22,0x9aa0a6,0x7a1d1d,0x23406e,0xc8c2b4,0x3a3f44,0xb7b9bb,0x2f5d3a,0xf1f1ef,0x8c2f1b],
  mkMesh(V,kind){
   if(kind==="rt"){ const t=V.mkRoadTrain(), g=new THREE.Group(); t.rotation.y=Math.PI; g.add(t); g.userData.zf=-9.4; g.userData.tail=null; g.userData.rt=t; return g; }
-  const g=new THREE.Group(), bs=new BatchSet(), col=this.COLORS[Math.floor(Math.random()*this.COLORS.length)], body=linCol(col).clone(), dark=linCol(0x18191b).clone(), glass=linCol(0x1a242b).clone(), K=this.KINDS[kind];   // linCol は使い回しの 1 個を返すので複製する
-  const P="paint", plas=linCol(0x222426).clone(), rimC=linCol(Math.random()<0.6?0xb8bcc0:0x3a3c3f).clone();
-  const detailed=GFX.key()==="high", panel=tpl(detailed?"bodyPanel":"box");
-  // 円柱の基部を左右とも車輪の内側に置き、リムとキャップを外へ向ける。車輪の x は、外の面 (x+0.175) が車体の横の面とそろう所
-  const wheel=(x,z,r)=>{
-   const sx=Math.sign(x)||1;
-   const layer=(name,radius,inner,outer,color)=>{
-    bs.get(name).add(tpl("cyl12"),M4(x+sx*inner,r,z,radius,outer-inner,radius,0,0,-sx*Math.PI/2),color);
-   };
-   layer("rubber",r,-.13,.13,dark);
-   layer("rubber",r*.93,.13,.145,dark);
-   layer("chrome",r*.62,.145,.153,rimC);
-   if(detailed){
-    layer("rubber",r*.52,.153,.156,plas);
-    for(let i=0;i<3;i++) bs.get("chrome").add(tpl("boxC"),M4(x+sx*.162,r,z,.014,r*1.1,r*.09,0,i*Math.PI/3),rimC);
-   }
-   layer("rubber",r*.17,.153,.175,plas);
-  };
-  // 共通の小物: 前後のバンパー (樹脂)・グリル・ナンバー・サイドミラー
-  const trim=(w,yb,zF,zR,mirY,mirZ)=>{
-   bs.get("rubber").add(tpl("box"),M4(0,yb,zF+0.08,w+0.04,0.28,0.2),plas); bs.get("rubber").add(tpl("box"),M4(0,yb,zR-0.08,w+0.04,0.28,0.2),plas);
-   bs.get("rubber").add(tpl("box"),M4(0,yb+0.3,zF+0.02,w*0.5,0.2,0.06),linCol(0x101112));
-   bs.get("solid").add(tpl("box"),M4(0,yb+0.02,zF-0.03,0.52,0.13,0.03),linCol(0xf2f2ea)); bs.get("solid").add(tpl("box"),M4(0,yb+0.06,zR+0.03,0.52,0.13,0.03),linCol(0xf2f2ea));
-   for(const sx of [-1,1]){ bs.get(P).add(tpl("box"),M4(sx*(w/2+0.1),mirY,mirZ,0.2,0.12,0.1),body); bs.get("rubber").add(tpl("box"),M4(sx*(w/2+0.04),mirY-0.02,mirZ+0.02,0.1,0.04,0.04),plas); } };
-  let zf=-K.L/2, tailZ=K.L/2, tailY=0.85, tailX=0.72;
-  if(kind==="sedan"){
-   bs.get(P).add(panel,M4(0,0.32,0,1.8,0.6,4.7),body);
-   if(detailed) autoCabin(bs,0,.904,.25,0,1.72,.47,2.91,body);
-   else{
-    bs.get(P).add(tpl("cabin"),M4(0,0.92,0.25,1.7,0.5,2.6),body);
-    bs.get("glass").add(tpl("cabin"),M4(0,0.95,0.25,1.72,0.38,2.5),glass);
-   }
-   trim(1.8,0.42,-2.35,2.35,1.05,-0.75);
-   for(const [x,z] of [[-0.75,1.45],[0.75,1.45],[-0.75,-1.45],[0.75,-1.45]]) wheel(x,z,0.33);
-   tailY=0.78;
-  } else if(kind==="ute"){
-   bs.get(P).add(panel,M4(0,0.43,detailed?-.9:-1.55,1.86,0.7,detailed?3.5:2.2),body);            // ボンネット
-   if(detailed) autoCabin(bs,0,1.09,-.2,0,1.8,.636,2.04,body);
-   else{
-    bs.get(P).add(tpl("cabin"),M4(0,0.97,-0.2,1.84,0.85,1.9),body);              // キャブ
-    bs.get("glass").add(tpl("cabin"),M4(0,1.22,-0.2,1.87,0.55,1.8),glass);
-   }
-   trim(1.86,0.45,-2.6,2.65,1.55,-0.85);
-   bs.get("solid").add(tpl("box"),M4(0,0.475,1.65,1.86,0.75,2.0),linCol(0x2b2d30)); // 荷台
-   bs.get("chrome").add(tpl("box"),M4(0,0.2,-2.72,1.95,0.5,0.12),linCol(0x8a8e92)); // ブルバー
-   for(const [x,z] of [[-0.78,1.75],[0.78,1.75],[-0.78,-1.6],[0.78,-1.6]]) wheel(x,z,0.4);
-   tailY=0.95; tailX=0.8;
-  } else if(kind==="suv"||kind==="caravan"){
-   const zc= kind==="caravan"? -K.L/2+2.45 : 0;
-   bs.get(P).add(panel,M4(0,0.325,zc,1.92,0.85,4.8),body);
-   if(detailed) autoCabin(bs,0,1.148,zc+.4,0,1.86,.653,3.61,body);
-   else{
-    bs.get(P).add(tpl("cabin"),M4(0,1.15,zc+0.4,1.86,0.72,3.6),body);
-    bs.get("glass").add(tpl("cabin"),M4(0,1.22,zc+0.4,1.89,0.5,3.45),glass);
-   }
-   trim(1.92,0.48,zc-2.4,zc+2.4,1.45,zc-0.75);
-   bs.get("rubber").add(tpl("box"),M4(0,1.9,zc+0.6,1.5,0.05,2.4),plas);   // ルーフレール
-   for(const [x,z] of [[-0.81,1.55],[0.81,1.55],[-0.81,-1.5],[0.81,-1.5]]) wheel(x,zc+z,0.38);
-   if(kind==="caravan"){ // キャンピングトレーラー (白い箱・窓・1 軸)
-    const zt=zc+2.4+0.9+3.0, cw=linCol(0xf2f1ec);
-    bs.get("solid").add(tpl("box"),M4(0,0.44,zc+2.4+0.45,0.12,0.12,0.9),dark);
-    bs.get("paint").add(tpl("box"),M4(0,0.425,zt,2.3,2.25,6.0),cw);
-    bs.get("solid").add(tpl("box"),M4(0,0.96,zt,2.32,0.18,6.02),linCol(0x6b4a2b));
-    bs.get("glass").add(tpl("box"),M4(0,1.55,zt-0.6,2.34,0.6,1.6),glass);
-    for(const x of [-1.0,1.0]) wheel(x,zt+0.3,0.34);
-   } else tailZ=2.4;
-   tailY=1.0; tailX=0.82;
-  } else { // van (箱型のバン)
-   bs.get(P).add(tpl("box"),M4(0,0.3,0.2,1.98,1.9,4.8),body);
-   bs.get(P).add(tpl("box"),M4(0,0.35,-2.25,1.9,0.8,0.7),body);
-   for(const sx of [-1,1]) bs.get("glass").add(tpl("box"),M4(sx*0.995,1.45,-1.5,0.02,0.5,0.9),glass);   // 横の窓
-   trim(1.98,0.45,-2.6,2.6,1.5,-1.95);
-   bs.get("glass").add(tpl("box"),M4(0,1.45,-2.24,1.9,0.6,0.08,0,-0.35,0),glass);
-   for(const [x,z] of [[-0.83,1.7],[0.83,1.7],[-0.83,-1.75],[0.83,-1.75]]) wheel(x,z,0.36);
-   tailY=1.05; tailX=0.85;
-  }
-  // 影の解像度に依存しない車体直下の暗がり。路面を貫く長い板は使わない。
-  if(kind!=="caravan") contactPatch(bs,0,0,0,1.53,this.KINDS[kind].L*.73);
-  bs.toGroup(g);
-  // 車体と接地影は街全体で共有。車が消えるたびに材質を破棄しない。
-  for(const m of g.children) m.userData.sharedMaterial=true;
-  const tail=new THREE.MeshBasicMaterial({color:0x5a0b0b});   // 尾灯 (ブレーキで明るく)
-  // 左右の灯火を一括描画。ブレーキとグレアが参照する材質は従来どおり
-  const lamps=(mat,x,y,z,w,h)=>{
-   const pair=new GeoBatch(), white=new THREE.Color(0xffffff);
-   for(const sx of [-x,x]) pair.add(tpl("boxC"),M4(sx,y,z,w,h,.05),white);
-   g.add(pair.mesh(mat));
-  };
-  const hl=new THREE.MeshBasicMaterial({color:0xf3f1e6});
-  lamps(tail,tailX,tailY,tailZ+.03,.22,.16);
-  lamps(hl,.62,kind==="van"?.95:.78,zf-.02,.3,.12);
-  if(typeof Glare!=="undefined") Glare.attach(g,[-tailX,tailX].map(x=>({p:[x,tailY,tailZ+0.07],f:[0,0,1],role:"tail",mat:tail})).concat([-0.62,0.62].map(x=>({p:[x,kind==="van"?0.95:0.78,zf-0.06],f:[0,0,-1],role:"head"}))));   // 灯火のグレア
-  g.userData.zf=zf; g.userData.tail=tail;
-  g.traverse(o=>{ if(o.isMesh&&!o.material.transparent) o.castShadow=true; });
-  return g;
+  const color=this.COLORS[Math.floor(Math.random()*this.COLORS.length)];
+  return RoadVehicles.make(kind,color,Math.random()<.6?.26:.37);
  },
  /* ---------- 出す・動かす ---------- */
  noSpawn:false, kMul:1,   // 入門コース: 出さない / 多くする
@@ -262,6 +179,7 @@ const Traffic={
    // 消す: ずっと前 / ずっと後ろ / 道の端
    const rel=c.s-V.s;
    if(rel>950||rel<-520||c.s>V.road.builtS-30){ this.drop(V,c); this.cars.splice(i,1); continue; }
+   if(c.mesh.userData.kind) RoadVehicles.range(c.mesh,Math.abs(rel));
    const zf=c.mesh.userData.zf, so=c.s+zf, q=V.roadPoint(clamp(so,0,V.road.builtS-V.SEG)), nx=Math.cos(q.h), nz=Math.sin(q.h);
    c.mesh.position.set(q.x+nx*c.lat,q.y,q.z+nz*c.lat);
    const yaw=c.v>0.5? clamp(Math.atan2(c.vl,c.v),-0.12,0.12) : 0;

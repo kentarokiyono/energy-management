@@ -74,7 +74,8 @@ for(const u of [0.14,0.36,0.64,0.86]){
  g.addColorStop(0,"rgba(20,20,22,0)"); g.addColorStop(0.5,urban?"rgba(15,15,18,0.11)":"rgba(28,26,24,0.13)"); g.addColorStop(1,"rgba(20,20,22,0)");
  c.fillStyle=g; c.fillRect((u-0.06)*W,0,0.12*W,H);
 }
-// 補修パッチ・ひび
+// 標準以上では区画ごとに異なる補修マスクを使うので、12 m 周期の跡は薄くする。
+c.globalAlpha=F===1?1:.14;
 for(let i=0;i<(urban?3:4);i++){
  c.fillStyle=urban?`rgba(20,20,22,${0.08+Math.random()*0.1})`:`rgba(40,38,36,${0.08+Math.random()*0.1})`;
  const px=Math.random()*W*0.8, py=Math.random()*H; c.fillRect(px,py,20+Math.random()*60,30+Math.random()*120);
@@ -82,6 +83,7 @@ for(let i=0;i<(urban?3:4);i++){
 c.strokeStyle="rgba(15,14,13,0.5)"; c.lineWidth=F;
 for(let i=0;i<14;i++){ c.beginPath(); let x=Math.random()*W, y=Math.random()*H; c.moveTo(x,y);
  for(let k=0;k<6*F;k++){ x+=(Math.random()-0.5)*18; y+=Math.random()*14; c.lineTo(x,y);} c.stroke(); }
+c.globalAlpha=1;
 // 路肩側の赤土の吹き溜まり(郊外)
 if(!urban){
  for(const [a,b] of [[0,0.07],[0.93,1]]){
@@ -710,17 +712,19 @@ mat.onBeforeCompile=(sh)=>{
  sh.vertexShader="varying vec3 vWPos;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;");
  sh.fragmentShader=(pbr?"uniform sampler2D uRepairs;\n":"")+(RPH? "#define RPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhR;\n" : "")+"uniform float uMirage;uniform vec3 uSkyCol;uniform float uTime;uniform float uWet;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform float uAtm;uniform vec3 uSkyTop;uniform vec3 uSkyHor;uniform vec3 uCldCol;uniform float uDry;varying vec3 vWPos;\n"+GLSL_NOISE+sh.fragmentShader
   .replace("#include <map_fragment>",`#include <map_fragment>
-float roadTar=0.;
+float roadTar=0., roadPaint=0.;
 #ifdef USE_MAP
 { // 路面の変化 (繰り返しの模様の上に、場所ごとに違うものを重ねる)。vUv.x = 車線の横の位置、vUv.y * 12 = 道に沿った距離 m
  float vv=vUv.y*12.0, uu=vUv.x;
  float roadDist=length(vWPos-cameraPosition);
+ // 区画線の実画素を使う。破線の空白、ミップマップ、上下反転にも追従する。
+ roadPaint=smoothstep(.30,.62,diffuseColor.g);
+ float roadGrain=1.;
  #ifdef RPHOTO
  if(uPhOn>0.5&&roadDist<180.){ vec2 rq=vWPos.xz/2.7; float pl=dot(pow(texture2D(uPhR,rq).rgb,vec3(2.2)),vec3(0.3,0.59,0.11))*0.6+dot(pow(texture2D(uPhR,mat2(0.8,-0.6,0.6,0.8)*rq*0.41+0.2).rgb,vec3(2.2)),vec3(0.3,0.59,0.11))*0.4;
   // チップシールは近距離で粒を残し、白線では骨材の影響を弱くする。
-  float paint=smoothstep(.21,.59,diffuseColor.g);
-  float amount=(1.-smoothstep(45.,180.,roadDist))*(1.-.62*paint);
-  diffuseColor.rgb*=mix(1.,clamp(pl/.0576,.28,2.3),amount*.87); }
+  roadGrain=mix(1.,clamp(pl/.0576,.28,2.3),(1.-smoothstep(45.,180.,roadDist))*.87);
+  diffuseColor.rgb*=mix(roadGrain,1.,.62*roadPaint); }
  #endif
  // 舗装の打ち替えの区間: 数十〜数百 m ごとに色が少し違う
  float sec=floor(vv/95.0+gVn(vec2(vv*0.003,7.0))*1.6), hs=fract(sin(sec*91.7+3.1)*4375.85);
@@ -735,10 +739,13 @@ float roadTar=0.;
   float edge=min(min(st.x,1.-st.x),min(st.y,1.-st.y));
   vec2 tile=floor(2.*fract(key*vec2(19.,63.)));
   vec2 flip=step(vec2(.5),fract(key*vec2(41.,103.)));
-  vec3 mask=texture2D(uRepairs,.5*(tile+mix(st,1.-st,flip))).rgb;
+  // 同じ補修跡が続いても、大きさと車線内の位置をずらす。
+  vec2 local=(st-.5)*(.82+.37*fract(key*47.))+.5+(fract(key*vec2(31.,87.))-.5)*.18;
+  vec3 mask=texture2D(uRepairs,.5*(tile+clamp(mix(local,1.-local,flip),.01,.99))).rgb;
   float intensity=smoothstep(.05,.105,edge)*(1.-smoothstep(26.,70.,roadDist));
   mask*=intensity*smoothstep(.34,.69,key)*(1.-smoothstep(.22,.48,diffuseColor.g));
-  diffuseColor.rgb*=1.-dot(mask,vec3(.67,.38,.61));
+  // 切削面は新しい骨材の色を残し、縁のシールだけを濃くする。
+  diffuseColor.rgb*=1.-dot(mask,vec3(.69,.26+.19*fract(key*9.),.63));
   roadTar=mask.b+.55*mask.g;
  }
  #else
@@ -772,10 +779,13 @@ float roadTar=0.;
   float m=(1.0-smoothstep(0.015,0.03,abs(vv-y)))*smoothstep(u0,u0+0.01,uu)*(1.0-smoothstep(u1-0.01,u1,uu));
   diffuseColor.rgb=mix(diffuseColor.rgb,SEAL,m*0.8); }
  // 白線のかすれ: 線の所だけ、細かい斑と長い区間のむらで下のアスファルトが出る
- float Lm=max(max(step(0.016,uu)*step(uu,0.038),step(0.962,uu)*step(uu,0.984)),step(0.491,uu)*step(uu,0.509)*step(fract(vv/12.0),0.25));
- if(Lm>0.0){ float wr=gVn(vec2(uu*500.0,vv*9.0))*0.55+gVn(vec2(uu*90.0,vv*1.1))*0.45;
-  float wear=smoothstep(0.36,0.66,wr)*(0.45+0.55*gVn(vec2(vv*0.015,uu*3.0+2.0)));
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.12,0.115,0.108)*(0.8+0.4*gVn(vec2(uu*300.0,vv*30.0))),wear*0.9); }
+ if(roadPaint>0.){
+  float wr=gVn(vec2(uu*500.,vv*9.))*.55+gVn(vec2(uu*90.,vv*1.1))*.45;
+  float wear=smoothstep(.38,.73,wr+.13*(1.-roadGrain))*(.34+.66*gVn(vec2(vv*.015,uu*3.+2.)));
+  vec3 asphalt=${RURAL}==1?vec3(.132,.122,.108):vec3(.044,.045,.049);
+  roadPaint*=1.-wear;
+  diffuseColor.rgb=mix(diffuseColor.rgb,asphalt*roadGrain,wear*smoothstep(.24,.54,diffuseColor.g));
+ }
  // 轍: 車輪の通り道はわずかに沈んで暗く、その間の盛り上がりは少し明るい
  float rut=max(max(1.0-smoothstep(0.02,0.06,abs(uu-0.14)),1.0-smoothstep(0.02,0.06,abs(uu-0.36))),max(1.0-smoothstep(0.02,0.06,abs(uu-0.64)),1.0-smoothstep(0.02,0.06,abs(uu-0.86))));
  // 左右に長く続く一様な縞を避け、すり減りと骨材のばらつきを同じ場所で変える。
@@ -825,7 +835,9 @@ float roadTar=0.;
  roughnessFactor=mix(roughnessFactor,${RURAL}==1?0.87:0.79,0.63*(1.0-uWet));
  // アスファルトより滑らかな補修材。雨による変化はこの上に適用。
  roughnessFactor=mix(roughnessFactor,.49,roadTar);
- roadSample.xy=mix(roadSample.xy,vec2(.5),.48*roadTar);
+ // 残った塗膜の反射と摩耗して露出した骨材を分ける。
+ roughnessFactor=mix(roughnessFactor,.63,roadPaint);
+ roadSample.xy=mix(roadSample.xy,vec2(.5),.48*roadTar+.32*roadPaint);
  // 近くの濡れた骨材は反射が鋭くなる。遠景でハイライトが点滅しないよう滑らかに戻す
  roughnessFactor=mix(roughnessFactor,max(0.32,roughnessFactor*0.64),
   uWet*(1.0-smoothstep(20.0,85.0,length(vWPos-cameraPosition))));

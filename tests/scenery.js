@@ -4,7 +4,7 @@ const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("n
 const THREE=require("../js/lib/three.min.js"), mat=new THREE.MeshStandardMaterial();
 const ctx=vm.createContext({THREE, SceneMats:{get:()=>({mat,cast:true})},
  PHOTO:{use:()=>true}, GFX:{key:()=>"high"}, VR:{on:()=>false}});
-for(const name of ["biome","geobatch","props","crash","grass"]){
+for(const name of ["biome","geobatch","road-vehicles","props","crash","grass"]){
  vm.runInContext(fs.readFileSync(require.resolve("../js/render/"+name+".js"),"utf8"),ctx,{filename:name});
 }
 const {PR,BatchSet,MoundBatch,Crash,Grass,srand}=vm.runInContext("({PR,BatchSet,MoundBatch,Crash,Grass,srand})",ctx);
@@ -657,3 +657,59 @@ console.log("PASS 高画質の一般車は曲面の形状を共有し、ガラ�
  }
 }
 console.log("PASS 走行車5種類の高・低画質で頂点と法線が有限");
+{
+ ctx.GFX.key=()=>"high";
+ ctx.PHOTO.use=()=>true;
+ const {RoadVehicles:cars,Traffic}=vm.runInContext("({RoadVehicles,Traffic})",ctx);
+ const part=(g,key)=>g.children.find(m=>m.userData.roadPart===key);
+ const lead=cars.make("carnival",0xf6f6f3), chase=cars.make("carnival",0x666b70);
+ const paint=part(lead,"paint");
+ assert.equal(paint.geometry,part(chase,"paint").geometry);
+ assert.ok(paint.material.color.r>part(chase,"paint").material.color.r);
+ for(const key of ["hazMat","beaconMat","tail"]){
+  assert.ok(lead.userData[key]);
+  assert.notEqual(lead.userData[key],chase.userData[key]);
+ }
+ const spec=cars.specs.carnival;
+ assert.equal(spec.axles[1]-spec.axles[0],3.09);
+ assert.equal(lead.userData.zf,-spec.L/2);
+ for(const kind of Object.keys(cars.specs)){
+  const {L,W}=cars.specs[kind];
+  if(kind!=="carnival"){
+   assert.equal(L,Traffic.KINDS[kind].L);
+   assert.equal(W,Traffic.KINDS[kind].W);
+  }
+  const g=cars.make(kind,0xffffff);
+  const triangles=()=>g.children.reduce((s,m)=>s+m.geometry.attributes.position.count/3,0);
+  const near=triangles(), body=part(g,"paint"),original=body.geometry;
+  for(const [distance,fine] of [[80,true],[100,false],[80,false],[70,true]]){
+   cars.range(g,distance);
+   assert.equal(g.userData.fine,fine);
+   assert.equal(body.geometry===original,fine);
+   if(!fine) assert.ok(triangles()<near/2);
+   const wheels=part(g,"trim").geometry;
+   wheels.computeBoundingBox();
+   assert.ok(Math.abs(wheels.boundingBox.min.y)<1e-5);
+  }
+ }
+ const scene=new THREE.Scene(), car=Traffic.mkMesh({},"sedan"), other=Traffic.mkMesh({},"sedan");
+ scene.add(car,other);
+ const shell=part(car,"paint"), shared=shell.geometry;
+ assert.equal(part(other,"paint").geometry,shared);
+ assert.notEqual(other.userData.tail,car.userData.tail);
+ const p=new THREE.Vector3().fromBufferAttribute(shared.attributes.position,0);
+ assert.ok(Crash.dent(car,p,new THREE.Vector3(1,0,0),.35,.06)>0);
+ const damaged=shell.geometry;
+ assert.notEqual(shared,damaged);
+ assert.equal(part(other,"paint").geometry.attributes.position.getX(0),p.x);
+ cars.range(car,160);
+ assert.equal(shell.geometry,damaged);
+ let disposed=0;
+ shared.addEventListener("dispose",()=>assert.fail("別の車が使用中の形状を破棄"));
+ damaged.addEventListener("dispose",()=>disposed++);
+ Traffic.drop({scene},{mesh:car});
+ Traffic.drop({scene},{mesh:other});
+ assert.equal(disposed,1);
+ assert.equal(scene.children.length,0);
+}
+console.log("PASS 伴走車の塗装・灯火の独立、車軸と接地、遠近切替、衝突後の個体別変形と解放");
