@@ -4,7 +4,7 @@ const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("n
 const THREE=require("../js/lib/three.min.js"), mat=new THREE.MeshStandardMaterial();
 const ctx=vm.createContext({THREE, SceneMats:{get:()=>({mat,cast:true})},
  PHOTO:{use:()=>true}, GFX:{key:()=>"high"}, VR:{on:()=>false}});
-for(const name of ["biome","geobatch","road-vehicles","props","crash","grass"]){
+for(const name of ["biome","geobatch","road-vehicles","road-train","props","crash","grass"]){
  vm.runInContext(fs.readFileSync(require.resolve("../js/render/"+name+".js"),"utf8"),ctx,{filename:name});
 }
 const {PR,BatchSet,MoundBatch,Crash,Grass,srand}=vm.runInContext("({PR,BatchSet,MoundBatch,Crash,Grass,srand})",ctx);
@@ -744,3 +744,75 @@ console.log("PASS 伴走車の塗装・灯火の独立、車軸と接地、遠�
  }
 }
 console.log("PASS 注意表示は後方車だけ。全画質で四隅がリアガラスに沿い、屋根の回転灯を保持");
+{
+ const {RoadTrain:train,View:view,Traffic}=vm.runInContext("({RoadTrain,View,Traffic})",ctx);
+ train.atlas=new THREE.Texture(); // Canvas の生成と材質のコンパイルはブラウザで確認
+ ctx.GFX.key=()=>"high";ctx.PHOTO.use=()=>true;
+ ctx.clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+ const count=t=>{
+  let triangles=0;
+  t.traverse(m=>{
+   if(!m.isMesh||!m.visible) return;
+   const {position,normal,uv}=m.geometry.attributes;
+   for(const a of [position,normal,uv]) assert.ok(a.array.every(Number.isFinite));
+   assert.equal(position.count,uv.count);
+   triangles+=position.count/3;
+  });
+  return triangles;
+ };
+ const rng=vm.runInContext("Math",ctx),random=rng.random;
+ for(const value of [.21,.73]){
+  rng.random=()=>value;
+  const t=view.mkRoadTrain(), following=Traffic.mkMesh(view,"rt"),second=following.userData.rt;
+  view.scene.add(t,following);
+  const units=t.userData.units;
+  assert.equal(units.length,4);
+  assert.equal(units[3].type,value<.5?"tip":"van");
+  const far=count(t);
+  assert.ok(far<4000);
+  train.range(t,20,.52*Math.PI/2);
+  assert.ok(units.every(u=>u.fine));
+  assert.ok(Math.abs(units[0].skin.userData.phase.value.y-1)<1e-6);
+  assert.equal(second.userData.units[0].skin.userData.phase.value.y,0);
+  const near=count(t);
+  assert.ok(near>far*4&&near<22000);
+  const box=new THREE.Box3();
+  t.traverse(m=>{ if(m.isMesh&&m.userData.roadPart!=="aoblob") box.expandByObject(m); });
+  assert.ok(Math.abs(box.min.y)<1e-5&&Math.abs(box.getSize(new THREE.Vector3()).z-Traffic.KINDS.rt.L)<.15);
+  const road={road:{builtS:2000},SEG:2.5,roadPoint:s=>({x:0,h:0,y:s*.025,z:-s})};
+  for(const [rig,sign] of [[t,-1],[second,1]]){
+   view.poseRT.call(road,rig,z=>500+z*sign,()=>2.6);
+   rig.updateMatrixWorld(true);
+   for(const u of rig.userData.units){
+    for(const z of [u.zF,u.zR]){
+     const pos=u.g.localToWorld(new THREE.Vector3(0,0,z)),s=500+z*sign;
+     assert.ok(pos.distanceTo(new THREE.Vector3(2.6,s*.025,-s))<.006);
+    }
+   }
+  }
+  train.range(second,40,-20);
+  const paint=units[0].parts.paint;
+  assert.equal(paint.geometry,second.userData.units[0].parts.paint.geometry);
+  paint.geometry.addEventListener("dispose",()=>assert.fail("共有形状を破棄"));
+  let releases=0;
+  units[0].skin.addEventListener("dispose",()=>releases++);
+  view.scene.remove(t);train.dispose(t);
+  assert.equal(releases,1);
+  train.range(second,120);
+  assert.ok(second.userData.units[0].fine&&!second.userData.units[3].fine);
+  train.range(second,180);
+  assert.equal(count(second),far);
+  ctx.GFX.key=()=>"mid";
+  train.range(second,60);
+  assert.equal(count(second),far);
+  train.range(second,15);
+  assert.ok(count(second)>far);
+  ctx.GFX.key=()=>"low";
+  train.range(second,10);
+  assert.equal(count(second),far);
+  Traffic.drop(view,{mesh:following});
+  ctx.GFX.key=()=>"high";
+ }
+ rng.random=random;
+}
+console.log("PASS ロードトレインの両形式・前後方向の勾配追従・全長と接地・車輪回転・遠近切替・共有形状の保護");
