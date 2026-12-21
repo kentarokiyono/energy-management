@@ -5,7 +5,7 @@
  ・雲の影: 太陽と雲を結んで地面・路面・車・景色に落とす。曇り・スコールの間は車の上空を必ず覆う (発電の落ち方と見た目を合わせる。発電の計算は変えない)
  ・映り込み: 車体などに映る空 (EnvLight) も同じ空と雲から作る
  ・霧の色: 空の地平線の色に合わせる (雨の日の地平線の明るい帯をなくす)
- ・水しぶき・砂ぼこり: 自車・一般車両・ロードトレインのタイヤから。濡れた路面はしぶき、乾いた道の外・大型車は砂ぼこり。大型車の真後ろは見えにくくなる
+ ・水しぶき・砂ぼこり: 自車・一般車両・ロードトレインのタイヤから。濡れた路面はしぶき、乾いた路肩では横風で流れる砂ぼこり。雨天の大型車の真後ろは見えにくくなる
  ・濡れた路面のタイヤの跡: 通った跡だけ水がよけられて暗く、数秒で戻る
  ・濡れた車体: 雨で光沢が増し、走る風と日差しで乾く
  ・遠くの雨柱: 雲が多い日は、地平線の先 (5〜25 km) に雨の降っている柱が見える (場所は地面に固定、風で流れる)
@@ -305,24 +305,164 @@ const Atmos={
  glareK(){ return this.on? 1-0.9*Math.max(this.ovc,ATM_U.atmB.w) : 1; },
 };
 
-/* ============ 水しぶき・砂ぼこり ============
+/* 乾いた路肩の粉塵。発生時だけ世界座標を書き、車が離れた後の拡散は全車共通の1描画で行う。
+   空中の粒は横風に流され、地面近くの粒はすぐ落ちる。交通や天候の乱数列は使わない。 */
+const RoadDust={
+ seed:12451, count:0, time:0, phase:0,
+ rand(){ return (this.seed=Math.imul(this.seed,1664525)+1013904223>>>0)/4294967296; },
+ build(scene,level){
+  this.max=[64,128,224,320][level];
+  const g=new THREE.BufferGeometry();
+  for(const [key,n] of [["position",3],["drift",3],["birth",4]])
+   g.setAttribute(key,new THREE.BufferAttribute(new Float32Array(n*this.max),n).setUsage(THREE.DynamicDrawUsage));
+  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
+   uniforms:{clock:{value:0},pixels:{value:0},soil:{value:new THREE.Color()}},
+   vertexShader:`attribute vec3 drift;
+    attribute vec4 birth;
+    uniform float clock,pixels;
+    varying float opacity;
+    void main(){
+     float t=clock-birth.x;
+     float f=t/birth.y;
+     if(f>=1.){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; opacity=0.; return; }
+     vec3 p=position+drift*t;
+     p.y+=birth.z*(.45*f-.55*f*f);
+     vec4 mv=modelViewMatrix*vec4(p,1.);
+     gl_Position=projectionMatrix*mv;
+     gl_PointSize=clamp(birth.z*(.43+2.36*f)*pixels/max(.4,-mv.z),1.,148.);
+     opacity=birth.w*smoothstep(0.,.09,f)*(1.-f)*(1.-f)*smoothstep(.55,2.4,-mv.z);
+    }`,
+   fragmentShader:`uniform vec3 soil;
+    varying float opacity;
+    void main(){
+     vec2 q=2.*gl_PointCoord-1.;
+     float k=max(0.,1.-dot(q,q));
+     gl_FragColor=vec4(soil,k*k*opacity);
+     #include <tonemapping_fragment>
+     #include <encodings_fragment>
+    }`});
+  const p=this.pts=new THREE.Points(g,m);
+  p.frustumCulled=false; p.renderOrder=5; scene.add(p);
+ },
+ reset(){
+  if(this.pts){ this.pts.parent?.remove(this.pts); this.pts.geometry.dispose(); this.pts.material.dispose(); this.pts=null; }
+  this.time=this.phase=this.count=0; this.road=null;
+ },
+ // 外側 40 cm は舗装と砂利の混在帯。中央の健全な舗装や橋の上では巻き上げない。
+ amount(q,lat,v){
+  if(q.deck||q.wd>0||v<=2) return 0;
+  const depth=Math.max(lat-q.R,-q.L-lat);
+  return clamp((depth+.4)/.85,0,1)*clamp((v-2)/17,0,1);
+ },
+ emit(view,x,y,z,k,level,big){
+  if(!(k>.01)) return;
+  if(!this.pts) this.build(view.scene,level);
+  const a=this.pts.geometry.attributes, i=this.count++%this.max;
+  const size=(big?1.75:1.22)*(.7+.6*this.rand());
+  const spread=(this.rand()-.5)*size;
+  a.position.setXYZ(i,x,y+.09,z);
+  a.drift.setXYZ(i,this.wx+spread,.14+this.rand()*.38,this.wz+(this.rand()-.5)*size);
+  a.birth.setXYZW(i,this.time,1.05+this.rand()*.83,size,k*(.36+.25*this.rand()));
+  this.until=this.time+1.9;
+ },
+ sample(view,es,level){
+  const q=view.roadPoint(view.s), cs=Math.cos(q.h),sn=Math.sin(q.h);
+  const cross=-((es.lastCross||0)+(es.gustCross||0)),head=es.lastHead||0;
+  this.wx=.32*(cs*cross-sn*head); this.wz=.32*(sn*cross+cs*head);
+  const demo=typeof Demo!=="undefined"&&Demo.on&&Demo.dust;
+  if(!demo&&!looseVerge(es.km)) return;
+  const v=Math.abs(es.v||0);
+  if(v>2&&!es.camp&&!view.lastSite&&!view.onBranch){
+   const h=view.ch, c=Math.cos(h),s=Math.sin(h);
+   for(const w of es.tireW||Tire.params().wh){
+    if(w.Fz<=0) continue;
+    const dx=s*w.px+c*w.py,dz=-c*w.px+s*w.py;
+    const lat=view.lateral+cs*dx+sn*dz;
+    const k=demo?Math.min(1,v/8):this.amount(q,lat,v);
+    if(k<=.01) continue;
+    // 直前に通った接地線に粒を散らす。車速が高いほど1回の発生間隔が長くなる。
+    const n=level>0&&v>14?2:1;
+    for(let i=0;i<n;i++){
+     const back=es.v*(i+this.rand())/(n*(level?30:15));
+     this.emit(view,view.cx+dx-back*s,q.y+q.g*(sn*dx-cs*dz-back),view.cz+dz+back*c,k,level,false);
+    }
+   }
+  }
+  if(!level) return;
+  for(const c of Spray.cand){
+   if(c.d>120*120) break;
+   if(!c.obj.visible||!(c.speed>2)||!Number.isFinite(c.s)) continue;
+   const rig=c.obj.userData.rt||c.obj;
+   if(rig.userData.units){
+    // 各荷台の後軸を使う。車線変更時も牽引車の真後ろに固定しない。
+    for(const u of rig.userData.units){
+     const p=u.motion;
+     if(!p.ready) continue;
+     const rp=view.roadPoint(c.s+c.dir*u.zR);
+     for(const side of [-1,1]){
+      const x=side*1.08,lat=p.rearLat+x,k=this.amount(rp,lat,c.speed);
+      if(k>0) this.emit(view,p.x+x*Math.cos(rp.h),p.y,p.z+x*Math.sin(rp.h),k,level,true);
+      else if(!rp.deck&&!rp.wd&&c.speed>15){
+       // 大型車が路端ぎりぎりを通るときは、後流が路肩の粉を少量すくう。
+       const edge=side>0?rp.R:-rp.L,gap=(edge-lat)*side;
+       if(gap>0&&gap<1.7){
+        const strength=.14*(1-gap/1.7)*Math.min(1,(c.speed-15)/10);
+        this.emit(view,rp.x+edge*Math.cos(rp.h),rp.y,rp.z+edge*Math.sin(rp.h),strength,level,true);
+       }
+      }
+     }
+    }
+   }else{
+    const rp=view.roadPoint(c.s-.32*c.L);
+    for(const side of [-1,1]){
+     const lat=c.lat+side*c.W*.41,k=this.amount(rp,lat,c.speed);
+     this.emit(view,rp.x+lat*Math.cos(rp.h),rp.y,rp.z+lat*Math.sin(rp.h),k,level,false);
+    }
+   }
+  }
+ },
+ update(view,es,dt,px,level){
+  if(this.road!==view.road||this.pts&&this.pts.parent!==view.scene) this.reset();
+  this.road=view.road;
+  this.time+=dt;
+  const before=this.count;
+  this.phase+=dt*(level?30:15);
+  if(this.phase>=1-1e-8){
+   this.phase=Math.max(0,this.phase-1)%1;
+   this.sample(view,es,level);
+  }
+  const p=this.pts;
+  if(!p) return;
+  p.visible=this.time<this.until;
+  if(!p.visible) return;
+  const u=p.material.uniforms;
+  u.clock.value=this.time; u.pixels.value=px;
+  if(this.count!==before){
+   u.soil.value.copy(Spray.col(view,true,es));
+   for(const attr of Object.values(p.geometry.attributes)) attr.needsUpdate=true;
+   p.geometry.setDrawRange(0,Math.min(this.max,this.count));
+  }
+ },
+};
+
+/* ============ 水しぶき ============
  車ごとの粒 (Points)。粒の動きは時刻と乱数から決める (状態を持たない) ので、描くだけの重さ。
  自車は車輪の位置から、ほかの車は大きさから出す位置を決める。粒は車の後ろ (進む向きの逆) へ流れる */
 const Spray={
  list:[], own:null, wet:0,
  N(){ const L=Atmos.lv(); return [220,500,900,1200][L]; },
- V:`attribute vec4 seed; uniform float uT; uniform float uV; uniform float uI; uniform float uPx; uniform float uDust; uniform float uBig; varying float vA; varying float vM;
+ V:`attribute vec4 seed; uniform float uT; uniform float uV; uniform float uI; uniform float uPx; uniform float uBig; varying float vA; varying float vM;
  #include <fog_pars_vertex>
- void main(){ float life=(0.55+0.5*seed.y)*mix(1.0,2.6,uDust); float age=fract(uT/life+seed.x); float t=age*life;
+ void main(){ float life=(0.55+0.5*seed.y); float age=fract(uT/life+seed.x); float t=age*life;
   float k=clamp(uV/25.0,0.0,1.4); float sideS=sign(position.x+1e-3);
-  float mist=step(mix(0.7,0.15,uDust),seed.w);
-  vec3 vel=vec3(sideS*(0.2+0.7*seed.z)*k*uBig+(seed.w-0.5)*0.8*uBig, (0.4+1.1*seed.z)*k*(1.0-0.6*mist)*mix(1.0,0.5,uDust)*uBig, uV*(0.12+0.25*seed.y)*mix(1.0,0.6,uDust));
-  vec3 p=position+vec3(sideS*0.06,-position.y*0.8,0.12)+vel*t+vec3(0.0,-4.9*t*t*(1.0-0.8*mist)*(1.0-0.9*uDust)+uDust*0.6*t,0.0);
+  float mist=step(0.7,seed.w);
+  vec3 vel=vec3(sideS*(0.2+0.7*seed.z)*k*uBig+(seed.w-0.5)*0.8*uBig, (0.4+1.1*seed.z)*k*(1.0-0.6*mist)*uBig, uV*(0.12+0.25*seed.y));
+  vec3 p=position+vec3(sideS*0.06,-position.y*0.8,0.12)+vel*t+vec3(0.0,-4.9*t*t*(1.0-0.8*mist),0.0);
   p.y=max(p.y,0.03);
   vec4 mvPosition=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mvPosition;
-  float sz=mix(0.018+0.04*t,(0.3+1.2*t)*mix(1.0,1.8,uDust),mist)*uBig;
+  float sz=mix(0.018+0.04*t,(0.3+1.2*t),mist)*uBig;
   gl_PointSize=sz*uPx/max(0.3,-mvPosition.z);
-  vA=uI*max(k,uDust*0.4)*pow(1.0-age,1.3)*smoothstep(0.0,0.06,age)*mix(0.22,mix(0.025,0.05,uDust),mist); vM=mist;
+  vA=uI*k*pow(1.0-age,1.3)*smoothstep(0.0,0.06,age)*mix(0.22,0.025,mist); vM=mist;
   #include <fog_vertex>
  }`,
  F:`uniform vec3 uCol; varying float vA; varying float vM;
@@ -335,9 +475,10 @@ const Spray={
   for(const e of emit) for(let i=0;i<n;i++){ pos[o*3]=e.x; pos[o*3+1]=e.y; pos[o*3+2]=e.z; sd[o*4]=Math.random(); sd[o*4+1]=Math.random(); sd[o*4+2]=Math.random(); sd[o*4+3]=Math.random(); o++; }
   const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(pos,3)); g.setAttribute("seed",new THREE.BufferAttribute(sd,4));
   const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,fog:true,vertexShader:this.V,fragmentShader:this.F,
-   uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uT:{value:0},uV:{value:0},uI:{value:0},uCol:{value:new THREE.Color(0.6,0.62,0.65)},uPx:{value:500},uDust:{value:0},uBig:{value:big||1}}])});
+   uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uT:{value:0},uV:{value:0},uI:{value:0},uCol:{value:new THREE.Color(0.6,0.62,0.65)},uPx:{value:500},uBig:{value:big||1}}])});
   const p=new THREE.Points(g,m); p.frustumCulled=false; p.renderOrder=5; return p; },
- reset(){ for(const e of this.list) this.drop(e); this.list=[]; if(this.own){ this.drop(this.own); this.own=null; } },
+ reset(){ RoadDust.reset(); this.cand=[]; this.clearWater(); },
+ clearWater(){ for(const e of this.list) this.drop(e); this.list=[]; if(this.own){ this.drop(this.own); this.own=null; } },
  drop(e){ if(e.pts.parent) e.pts.parent.remove(e.pts); e.pts.geometry.dispose(); e.pts.material.dispose(); },
  /* 自車: 車輪の位置 (車の向きの座標、前 = −z) */
  ensureOwn(view){
@@ -362,39 +503,51 @@ const Spray={
   { const g=SceneMats.get("ground"); if(g&&g.mat.userData.uniforms.uGWet) g.mat.userData.uniforms.uGWet.value=typeof Rain!=="undefined"? Rain.wet||0 : 0; }   // 濡れた土
   this.clk=(this.clk||0)+dtR;   // 粒の時間 (デモ映像のスローでゆっくりになる)
   const wet=typeof Rain!=="undefined"? (Rain.wet||0) : 0, t=this.clk, px=innerHeight*0.5/Math.tan(view.camera.fov*Math.PI/360);
-  const dry=wet<0.08, colW=this.col(view,false,es), colD=this.col(view,true,es);
-  this.ensureOwn(view);
-  { const u=this.own.pts.material.uniforms, v=Math.abs(es.v||0), off=!!es.offroad||(typeof Demo!=="undefined"&&Demo.on&&Demo.dust);   // デモ映像の砂煙のカット
-   u.uT.value=t; u.uV.value=v; u.uPx.value=px;
-   if(!dry){ u.uDust.value=0; u.uI.value=Math.min(1,wet*1.2)*Math.min(1,v/6); u.uCol.value.copy(colW); }
-   else { u.uDust.value=1; u.uI.value= off? Math.min(1,v/8)*0.9 : 0; u.uCol.value.copy(colD); } }
+  const level=Atmos.lv();
   // ほかの車 (一般車・ロードトレイン・他チーム・自チームの前後の車): 近い順に 4〜8 台 (画質による。「低」はなし)
   const cand=[];
-  if(Atmos.lv()>0){
-   for(const r of view.roadTrains||[]) if(r.mesh&&r.mesh.parent) cand.push({obj:r.mesh,L:53,W:2.5});
-   if(typeof Traffic!=="undefined") for(const c of Traffic.cars) if(c.mesh&&c.mesh.parent) cand.push({obj:c.mesh,L:c.L||4.8,W:c.W||1.9});
+  if(level){
+   for(const r of view.roadTrains||[]) if(r.mesh&&r.mesh.parent) cand.push({obj:r.mesh,L:53,W:2.5,s:r.sVis,dir:-1,speed:TrainMotion.speed});
+   if(typeof Traffic!=="undefined") for(const c of Traffic.cars) if(c.mesh&&c.mesh.parent) cand.push({obj:c.mesh,L:c.L||4.8,W:c.W||1.9,s:c.s+c.mesh.userData.zf,dir:1,speed:c.v,lat:c.lat});
    for(const sl of view.aiPool||[]){ if(sl.mesh&&sl.mesh.visible&&sl.mesh.parent) cand.push({obj:sl.mesh,L:4.6,W:1.8}); for(const m of [sl.lead,sl.chase]) if(m&&m.visible&&m.parent) cand.push({obj:m,L:5.2,W:2.0}); }   // 他チーム (ソーラーカーと前後の車)
-   for(const m of [view.escortLead,view.escortChase]) if(m&&m.visible&&m.parent) cand.push({obj:m,L:5.2,W:2.0});   // 自チームの前後の車
+   for(const m of [view.escortLead,view.escortChase]) if(m&&m.visible&&m.parent){
+    const lead=m===view.escortLead;
+    cand.push({obj:m,L:5.2,W:2.0,s:lead?view.leadS:view.s-32,lat:lead?view.leadLat:view.chaseLat,speed:lead?view.leadV:es.v});
+   }   // 自チームの前後の車
   }
   this.cand=cand;
   const cp=view.car.position; cand.forEach(c=>c.d=c.obj.position.distanceToSquared(cp)); cand.sort((a,b)=>a.d-b.d);
-  const keep=new Set(cand.slice(0,[0,4,6,8][Atmos.lv()]).filter(c=>c.d<350*350).map(c=>c.obj));
+  this.near=null;
+  if(wet<.08){
+   if(this.own||this.list.length) this.clearWater();
+   RoadDust.update(view,es,dtR,px,level);
+   return;
+  }
+  if(RoadDust.pts) RoadDust.reset();
+  this.ensureOwn(view);
+  const colW=this.col(view,false,es);
+  const water=(pts,v)=>{
+   const u=pts.material.uniforms;
+   u.uT.value=t; u.uV.value=v; u.uPx.value=px;
+   u.uI.value=Math.min(1,wet*1.2)*Math.min(1,v/6); u.uCol.value.copy(colW);
+   pts.visible=u.uI.value>0;
+   return u.uI.value;
+  };
+  water(this.own.pts,Math.abs(es.v||0));
+  const keep=new Set(cand.slice(0,[0,4,6,8][level]).filter(c=>c.d<350*350).map(c=>c.obj));
   for(let i=this.list.length-1;i>=0;i--){ const e=this.list[i]; if(!keep.has(e.obj)){ this.drop(e); this.list.splice(i,1); } }
   for(const c of cand) if(keep.has(c.obj)&&!this.list.some(e=>e.obj===c.obj)) this.attach(c.obj,c.L,c.W);
-  this.near=null;
   for(const e of this.list){ const p=new THREE.Vector3(); e.obj.getWorldPosition(p);
    if(e.prev&&dtR>0){ const dx=p.x-e.prev.x, dz=p.z-e.prev.z, v=Math.hypot(dx,dz)/dtR; e.v=e.v+(Math.min(v,45)-e.v)*Math.min(1,dtR*4); if(v>0.5) e.h=Math.atan2(-dx,-dz); }
    e.prev=p.clone(); e.pts.position.copy(p); if(e.h!=null) e.pts.rotation.y=e.h;
-   const u=e.pts.material.uniforms; u.uT.value=t; u.uV.value=e.v; u.uPx.value=px;
-   if(!dry){ u.uDust.value=0; u.uI.value=Math.min(1,wet*1.2)*Math.min(1,e.v/6); u.uCol.value.copy(colW); }
-   else { u.uDust.value=1; u.uI.value= e.L>15? Math.min(1,e.v/20)*0.35 : 0; u.uCol.value.copy(colD); }
+   const intensity=water(e.pts,e.v);
    // 大型車の真後ろ (同じ向きで 10〜90 m 後ろ): 巻き上げで見えにくい
-   if(e.L>15&&e.h!=null&&u.uI.value>0.05){ const bx=-Math.sin(e.h), bz=-Math.cos(e.h), rx=cp.x-p.x, rz=cp.z-p.z, back=-(rx*bx+rz*bz)-e.L/2, lat=Math.abs(rx*bz-rz*bx);
-    if(back>0&&back<90&&lat<6){ const k=u.uI.value*(1-back/90)*(1-lat/6); if(!this.near||k>this.near.k) this.near={k,dust:dry}; } }
+   if(e.L>15&&e.h!=null&&intensity>0.05){ const bx=-Math.sin(e.h), bz=-Math.cos(e.h), rx=cp.x-p.x, rz=cp.z-p.z, back=-(rx*bx+rz*bz)-e.L/2, lat=Math.abs(rx*bz-rz*bx);
+    if(back>0&&back<90&&lat<6){ const k=intensity*(1-back/90)*(1-lat/6); if(!this.near||k>this.near.k) this.near={k}; } }
   }
   // 見えにくさ: 霧を近くに
   if(this.near&&view.scene.fog){ const f=view.scene.fog, k=Math.min(1,this.near.k*1.3); f.far=Math.min(f.far,f.far+(140-f.far)*k); f.near=Math.min(f.near,f.near+(5-f.near)*k);
-   f.color.lerp(this.near.dust? colD.clone().multiplyScalar(1.4) : colW.clone().multiplyScalar(1.3),0.5*k); }
+   f.color.lerp(colW.clone().multiplyScalar(1.3),0.5*k); }
  },
 };
 
@@ -408,7 +561,7 @@ const WetTrk={
   const g=new THREE.BufferGeometry(), N=this.MAX;
   g.setAttribute("position",new THREE.BufferAttribute(new Float32Array(N*4*3),3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute("aT",new THREE.BufferAttribute(new Float32Array(N*4*2),2).setUsage(THREE.DynamicDrawUsage));
-  const idx=new Uint32Array(N*6); for(let i=0;i<N;i++){ const a=i*4; idx.set([a,a+1,a+2,a+2,a+1,a+3],i*6); } g.setIndex(new THREE.BufferAttribute(idx,1)); g.setDrawRange(0,0);
+  const idx=new Uint16Array(N*6); for(let i=0;i<N;i++){ const a=i*4; idx.set([a,a+2,a+1,a+2,a+3,a+1],i*6); } g.setIndex(new THREE.BufferAttribute(idx,1)); g.setDrawRange(0,0);
   const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,fog:true,
    uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uT:{value:0},uWet:{value:0}}]),
    vertexShader:"attribute vec2 aT; uniform float uT; varying float vA;\n#include <fog_pars_vertex>\nvoid main(){ float age=uT-aT.x; vA=aT.y*(1.0-smoothstep(1.0,6.0,age)); vec4 mvPosition=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}",
@@ -417,21 +570,27 @@ const WetTrk={
  clear(){ this.n=0; this.last=null; if(this.mesh) this.mesh.geometry.setDrawRange(0,0); },
  dispose(){ if(this.mesh){ if(this.scene) this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); } this.mesh=null; this.scene=null; this.n=0; this.last=null; },
  /* 車の位置 (x, z)・向き h・路面の高さ y・車輪 {px, py} (Skid と同じ)。wet: 路面の濡れ (0〜1) */
- frame(scene,x,y,z,h,wheels,wet){
-  if(!scene) return; this.init(scene);
+ frame(scene,x,y,z,h,wheels,wet,road,lat){
+  if(!scene) return;
+  if(wet<.08){ if(this.last||this.n) this.clear(); return; }
+  this.init(scene);
   const t=performance.now()/1000-this.t0; this.mesh.material.uniforms.uT.value=t; this.mesh.material.uniforms.uWet.value=Math.min(1,wet*1.4);
-  if(!wheels||wet<0.08){ this.last=null; return; }
+  if(!wheels){ this.last=null; return; }
   const sn=Math.sin(h), cs=Math.cos(h), last=this.last||(this.last=[]);
   wheels.forEach((w,i)=>{ const px=x+sn*w.px+cs*w.py, pz=z-cs*w.px+sn*w.py, L=last[i], d=L? Math.hypot(px-L.x,pz-L.z) : 0;
-   if(L&&d>0.6&&d<6) { this.quad(L,{x:px,y,z:pz,t}); last[i]={x:px,y,z:pz,t}; }
-   else if(!L||d>=6) last[i]={x:px,y,z:pz,t}; });
+   if(w.Fz<=0||lat!=null&&markDepth(road,lat,px-x,pz-z)>0){ last[i]=null; return; }
+   if(L&&d<=.6) return;
+   const dy=road?road.g*((px-x)*Math.sin(road.h)-(pz-z)*Math.cos(road.h)):0;
+   const b={x:px,y:y+dy,z:pz,t};
+   if(L&&d<6) this.quad(L,b);
+   last[i]=b; });
  },
  quad(a,b){
   const g=this.mesh.geometry, P=g.attributes.position.array, T=g.attributes.aT.array, i=this.n%this.MAX, o=i*12, c=i*8;
   const dx=b.x-a.x, dz=b.z-a.z, L=Math.hypot(dx,dz)||1, w=this.W, ux=-dz/L/2*w, uz=dx/L/2*w, y0=a.y+0.012, y1=b.y+0.012;
   P.set([a.x+ux,y0,a.z+uz, a.x-ux,y0,a.z-uz, b.x+ux,y1,b.z+uz, b.x-ux,y1,b.z-uz],o);
   T.set([a.t,1, a.t,1, b.t,1, b.t,1],c);
-  this.n++; g.attributes.position.needsUpdate=true; g.attributes.aT.needsUpdate=true; g.setDrawRange(0,Math.min(this.n,this.MAX)*6); },
+  this.n++; markRange(g.attributes.position,i); markRange(g.attributes.aT,i); g.setDrawRange(0,Math.min(this.n,this.MAX)*6); },
 };
 
 /* ============ 濡れた車体 ============

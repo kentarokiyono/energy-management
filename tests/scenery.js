@@ -961,3 +961,90 @@ console.log("PASS ロードトレインの連結・内輪差・減速と接地�
  assert.equal(S.truckPitch(20,20,-50,3),1);
 }
 console.log("PASS 対向・追い越しの音程が接近から通過まで連続し、等速並走では一定");
+
+// 表裏、接地、タイヤの溝の距離、古い跡への上書きを実際のジオメトリで検証。
+vm.runInContext(fs.readFileSync(require.resolve("../js/render/skid.js"),"utf8"),ctx);
+{
+ const {Skid,Ruts,WetTrk}=vm.runInContext("({Skid,Ruts,WetTrk})",ctx);
+ const scene=new THREE.Scene(), road={g:.04,h:0};
+ const wheel=[{px:1,py:.4,lock:true,Fz:560}];
+ for(const marks of [Skid,Ruts,WetTrk]){
+  const strength=marks===Skid?Skid.kOf:marks===Ruts?Ruts.kOfSink(.02):.8;
+  const trace=d=>marks.frame(scene,0,d*.04,-d,0,wheel,strength,road);
+  trace(0);trace(.7);
+  const g=marks.mesh.geometry;
+  assert.equal(g.drawRange.count,6);
+  const [a,b,c]=[...g.index.array.slice(0,3)].map(i=>new THREE.Vector3().fromBufferAttribute(g.attributes.position,i));
+  assert.ok(b.sub(a).cross(c.sub(a)).y>0);
+  assert.ok(Math.abs(a.y-.052)<1e-6);
+  if(marks!==WetTrk){
+   assert.ok(Math.abs(g.attributes.uv.getY(2)-1.4)<1e-5);
+   assert.ok(marks.mesh.material.map.image.data.length<=16384);
+  }
+  wheel[0].Fz=0;trace(1.4);wheel[0].Fz=560;trace(2.1);
+  assert.equal(marks.n,1);
+  trace(28);
+  assert.equal(marks.n,1);
+  g.attributes.position.updateRange.count=-1;
+  marks.n=marks.MAX-1;trace(29);
+  assert.equal(g.attributes.position.updateRange.count,12);
+  trace(30);
+  assert.equal(g.drawRange.count,marks.MAX*6);
+  assert.equal(g.attributes.position.updateRange.count,marks.MAX*12);
+  marks.clear();assert.equal(g.drawRange.count,0);
+  const pair=[{px:0,py:-.5,lock:true},{px:0,py:.5,lock:true}];
+  for(const d of [0,1]) marks.frame(scene,-4.8,0,-d,0,pair,strength,{...road,L:5,R:5},-4.8);
+  assert.equal(marks.n,1);
+  const left=marks===Ruts;
+  assert.equal(!!marks.last[0],left);
+  assert.equal(!!marks.last[1],!left);
+  assert.ok(Math.abs(marks.last[left?0:1].y-(left?-.0125:0))<1e-6);
+  marks.dispose();assert.equal(scene.children.length,0);
+ }
+}
+console.log("PASS ブレーキ痕・土の轍・濡れたタイヤ跡の表面、坂道、離地、ワープ、転送範囲と上限");
+{
+ const {RoadDust:D,Spray:S,Traffic}=vm.runInContext("({RoadDust,Spray,Traffic})",ctx);
+ const v={...skyView,scene:new THREE.Scene(),car:new THREE.Group(),s:200,road:{},lateral:-2.4,cx:-2.4,cz:-200,ch:0};
+ const q={L:5,R:5,g:0,h:0,x:0,y:0,z:-200};
+ v.roadPoint=()=>q;
+ const es={km:400,v:21,lastCross:-6,tireW:[{px:1,py:-.5,Fz:700},{px:1,py:.5,Fz:700}]};
+ const old=Traffic.cars,oldGet=ctx.SceneMats.get,oldView=atmosphere.view;
+ ctx.innerHeight=600;ctx.Rain={wet:0};ctx.SceneMats.get=()=>null;atmosphere.view=v;Traffic.cars=[];
+ const frame=()=>S.update(v,es,1/30);
+ frame();
+ assert.ok(!D.pts&&!S.own);
+ v.cx=v.lateral=-4.65;
+ es.km=1; frame(); es.km=400;
+ q.deck=true;frame();q.deck=false;
+ es.tireW[0].Fz=0;frame();es.tireW[0].Fz=700;
+ assert.ok(!D.pts);
+ frame();
+ const g=D.pts.geometry,a=g.attributes;
+ assert.equal(D.count,2);
+ assert.equal(v.scene.children.length,1);
+ assert.ok(a.position.getX(0)<-5&&a.drift.getX(0)>0);
+ es.lastCross=6;v.cz-=1;frame();
+ assert.ok(a.drift.getX(2)<0&&a.position.getZ(0)>a.position.getZ(2));
+ for(let i=0;i<230;i++) frame();
+ assert.equal(g.drawRange.count,D.max);
+ assert.equal(D.pts.geometry,g);
+ es.v=0;for(let i=0;i<60;i++) frame();
+ assert.ok(!D.pts.visible);
+ // 追い越し車の最後尾が路肩へ出たときだけ発生。遠くの車は対象外。
+ const obj=new THREE.Group();v.scene.add(obj);
+ obj.userData.zf=-9.4;
+ obj.userData.units=[{zR:-40,motion:{ready:true,x:4.8,y:0,z:-202,rearLat:4.8}}];
+ Traffic.cars=[{mesh:obj,s:250,L:53,W:2.6,v:24,lat:2.6}];
+ obj.position.set(0,0,-150);frame();assert.ok(!D.pts.visible);
+ obj.position.set(0,0,-30);frame();assert.ok(D.pts.visible);
+ Traffic.cars=[];
+ ctx.Rain.wet=.7;es.v=20;frame();
+ assert.ok(!D.pts&&S.own.pts.visible);
+ ctx.Rain.wet=0;frame();
+ assert.ok(!S.own&&D.pts);
+ v.road={};es.v=0;frame();assert.ok(!D.pts);
+ S.reset();v.scene.remove(obj);assert.equal(v.scene.children.length,0);
+ Traffic.cars=old;atmosphere.view=oldView;ctx.SceneMats.get=oldGet;delete ctx.Rain;
+}
+console.log("PASS 砂埃は乾いた路肩と接地輪から発生、横風・車両距離・粒数上限・降雨・道路再生成に追従");
