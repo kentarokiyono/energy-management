@@ -1203,9 +1203,12 @@ let carY= br? br.y : site? pHere.y+(site.y||0) : pHere.y;
 if(!Number.isFinite(carY)) carY=pHere.y;   // 高さが壊れても画面全体を道連れにしない
 carY-=(this.sink||0)*0.8;   // 柔らかい土に沈む
 if(typeof Skid!=="undefined"){ const gy=carY+(this.sink||0)*0.8, slid=es.v>2||Math.abs(this.tire&&this.tire.vy||0)>1;   // タイヤ痕 (舗装の上で滑る)・轍 (道の外の土・砂を転がる)
- Skid.frame(this.scene,this.cx,gy,this.cz,this.ch,slid&&!es.offroad&&!br? es.tireW : null,Skid.kOf);
- Ruts.frame(this.scene,this.cx,gy,this.cz,this.ch,es.offroad? (es.tireW||Tire.params().wh) : null,Ruts.kOfSink(this.sink));
- if(typeof WetTrk!=="undefined") WetTrk.frame(this.scene,this.cx,gy,this.cz,this.ch,!es.offroad&&Math.abs(es.v||0)>1? es.tireW : null,typeof Rain!=="undefined"? Rain.wet||0 : 0); }
+ const edge=Math.min(pHere.L+this.lateral,pHere.R-this.lateral);
+ const verge=edge<2.5&&!br&&!site&&!es.camp&&!pHere.deck&&!pHere.wd&&looseVerge(es.km);
+ const lat=verge?this.lateral:null;
+ Skid.frame(this.scene,this.cx,gy,this.cz,this.ch,slid&&(!es.offroad||verge)&&!br? es.tireW : null,Skid.kOf,pHere,lat);
+ Ruts.frame(this.scene,this.cx,gy,this.cz,this.ch,es.offroad||verge? (es.tireW||Tire.params().wh) : null,Ruts.kOfSink(this.sink),pHere,lat);
+ if(typeof WetTrk!=="undefined") WetTrk.frame(this.scene,this.cx,gy,this.cz,this.ch,(!es.offroad||verge)&&Math.abs(es.v||0)>1? es.tireW : null,typeof Rain!=="undefined"? Rain.wet||0 : 0,pHere,lat); }
 if(typeof PushCrew!=="undefined"&&(this.pushOn||PushCrew.g)) PushCrew.update(this.scene,!!this.pushOn,this.cx,carY+(this.sink||0)*0.8,this.cz,this.ch,es.v,carDims()[0],dtR);   // 砂に埋まったとき、押し出すクルー
 const nx=Math.cos(pHere.h), nz=Math.sin(pHere.h);
 const hCar=this.ch;

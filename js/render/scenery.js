@@ -339,7 +339,9 @@ buildChunk(view,s0,s1){
    }
    _sc.setHex(bio.urban?0x8f8a7a:0x8a6a50).lerp(_sv.setHex(bio.soil),0.35);
    _sc.setHex(_sc.getHex()).convertSRGBToLinear(); _sv.convertSRGBToLinear();
-   return {y:-0.05,c:_sc,veg:[_sv.r,_sv.g,_sv.b,0.08],misc:[0,0.15,0],margin:Math.abs(c.off0)===W?1:.6};
+   // 路端で舗装とつなぎ、1.2 m 外側までに 5 cm 下げる。
+   const edge=Math.abs(c.off0)===W;
+   return {y:edge?0:-.05,c:_sc,veg:[_sv.r,_sv.g,_sv.b,0.08],misc:[0,0.15,0],margin:edge?1:.6};
   }};
  }));
  // ---- 周辺地形 ----
