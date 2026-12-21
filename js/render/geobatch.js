@@ -6,34 +6,79 @@ if(flat) g.computeVertexNormals();
 return { p:g.attributes.position.array, n:g.attributes.normal.array, uv:g.attributes.uv?g.attributes.uv.array:null, c:g.attributes.color?g.attributes.color.array:null };
 }
 /* 岩の形 (4 種): 正 20 面体を細かくしてノイズででこぼこにし、平面で何か所か割って (角ばった割れ面)、底を平らに (半分埋まる)。
- 頂点の明るさ: 上は日に焼けて明るく、下と割れ面のくぼみは暗く、黒っぽい筋 (砂漠の岩の表面の黒い膜)。round=1 は丸く風化した花崗岩 (なめらか) */
-function _rockGeo(seed,round,half=0){
+ 頂点の明るさ: 上は日に焼けて明るく、下と割れ面のくぼみは暗く、黒っぽい筋 (砂漠の岩の表面の黒い膜) */
+function _rockGeo(seed){
  let sd=seed*7919+13; const R=()=>((sd=(sd*16807)%2147483647)/2147483647);
  const g0=new THREE.IcosahedronGeometry(1,typeof GFX!=="undefined"&&GFX.key()==="high"? 3 : 2), P=g0.attributes.position, v=new THREE.Vector3();   // 細かく (写真の凹凸を載せても輪郭がカクカクしない)
- const ph=[R()*9,R()*9,R()*9], planes=[]; if(!round) for(let k=0;k<5;k++){ const n=new THREE.Vector3(R()-0.5,R()*0.6-0.1,R()-0.5).normalize(); planes.push([n,0.45+R()*0.35]); }
+ const ph=[R()*9,R()*9,R()*9], planes=[]; for(let k=0;k<5;k++){ const n=new THREE.Vector3(R()-0.5,R()*0.6-0.1,R()-0.5).normalize(); planes.push([n,0.45+R()*0.35]); }
  const nz=(x,y,z)=>Math.sin(x*2.1+ph[0])*Math.sin(y*2.7+ph[1])*Math.sin(z*2.3+ph[2])+0.5*Math.sin(x*5.3+ph[1])*Math.sin(y*4.9+ph[2])*Math.sin(z*5.7+ph[0]);
  for(let i=0;i<P.count;i++){ v.fromBufferAttribute(P,i);
-  if(round){ const q=Math.pow(Math.pow(Math.abs(v.x),3)+Math.pow(Math.abs(v.y),3)+Math.pow(Math.abs(v.z),3),1/3); v.multiplyScalar(1/q); }   // 丸みのある箱形 (風化した花崗岩の塊)
-  v.multiplyScalar(1+(round?0.07:0.22)*nz(v.x,v.y,v.z)+(round?0.015:0.05)*nz(v.x*3.1+1,v.y*3.3,v.z*2.9)+(round?0:0.04*Math.sin(v.x*11+v.z*9)));
-  if(half&&v.x>-0.05) v.x=-0.05-(v.x+0.05)*0.02;   // 割れた岩の半分 (割れ面は平ら)
+  v.multiplyScalar(1+0.22*nz(v.x,v.y,v.z)+0.05*nz(v.x*3.1+1,v.y*3.3,v.z*2.9)+0.04*Math.sin(v.x*11+v.z*9));
   for(const [n,d] of planes){ const t=v.dot(n); if(t>d) v.addScaledVector(n,d-t); }
   if(v.y<-0.35) v.y=-0.35-(v.y+0.35)*0.1;
   P.setXYZ(i,v.x,v.y,v.z); }
  const g=g0.index? g0.toNonIndexed() : g0;
  g.computeVertexNormals();
- if(round||PHOTO.use()){   // なめらかな法線: 同じ位置の頂点の面の法線を平均 (割れ面の平らさは形のまま。輪郭のカクカクが消える)
+ if(PHOTO.use()){   // なめらかな法線: 同じ位置の頂点の面の法線を平均 (割れ面の平らさは形のまま。輪郭のカクカクが消える)
   const Q=g.attributes.position, N=g.attributes.normal, acc=new Map(), key=i=>Math.round(Q.getX(i)*1e4)+","+Math.round(Q.getY(i)*1e4)+","+Math.round(Q.getZ(i)*1e4);
   for(let i=0;i<Q.count;i++){ const k=key(i); let a=acc.get(k); if(!a){ a=[0,0,0]; acc.set(k,a); } a[0]+=N.getX(i); a[1]+=N.getY(i); a[2]+=N.getZ(i); }
   for(let i=0;i<Q.count;i++){ const a=acc.get(key(i)), l=Math.hypot(a[0],a[1],a[2])||1; N.setXYZ(i,a[0]/l,a[1]/l,a[2]/l); } }   // 写真の岩肌のときはなめらかな法線 (割れ面の平らさは形のまま)
  const Q=g.attributes.position, col=new Float32Array(Q.count*3);
  for(let i=0;i<Q.count;i++){ const x=Q.getX(i), y=Q.getY(i), z=Q.getZ(i);
   let k=0.62+0.45*Math.min(1,Math.max(0,(y+0.35)/1.2));
-  k*=1-0.5*Math.max(0,Math.sin(x*3.1+z*2.3+ph[0]*3)*Math.sin(y*(round?5:9)+ph[2]))**2;   // 黒い筋 (上から垂れる)
+  k*=1-0.5*Math.max(0,Math.sin(x*3.1+z*2.3+ph[0]*3)*Math.sin(y*9+ph[2]))**2;   // 黒い筋 (上から垂れる)
   k*=0.85+0.3*Math.abs(Math.sin(x*13+y*7+z*11+ph[1])*Math.sin(x*5-z*8+ph[2]));
-  const li=Math.max(0,Math.sin(x*4.3+ph[1])*Math.sin(z*3.7+ph[0])*Math.sin(y*2.9+ph[2]+1)-0.15)*(round?0.7:2.2);   // 灰色のまだら (赤い色を抜く)
+  const li=Math.max(0,Math.sin(x*4.3+ph[1])*Math.sin(z*3.7+ph[0])*Math.sin(y*2.9+ph[2]+1)-0.15)*2.2;   // 灰色のまだら (赤い色を抜く)
   col[i*3]=k*(1-0.22*li); col[i*3+1]=k*(0.98-0.02*li); col[i*3+2]=k*(0.95+0.45*li); }
  g.setAttribute("color",new THREE.BufferAttribute(col,3));
  return g;
+}
+/* Karlu Karlu: PVの9個の花崗岩。丸み、上部の傾き、色の倍率を固定し、
+   生成順や路上の乱数に依存させない。上下の極と経度の継ぎ目は頂点を共有する。 */
+const KARLU_SHAPES=[
+ [0.8291,0.1712,0.9318],[0.7416,-0.0766,1.1261],[0.6800,-0.1000,1.1224],
+ [0.9801,0.0043,1.1731],[0.9318,0.1170,1.0394],[0.8384,-0.0596,0.9970],
+ [0.8688,0.1509,1.1149],[0.7644,0.1852,0.9824],[0.9546,-0.0810,1.0649]
+];
+function karluStone(id,rows,half=false){
+ const key="granite"+id+"_"+rows+(half?"H":"");
+ if(TPL[key]) return TPL[key];
+ const [power,lean,tone]=KARLU_SHAPES[id-1], cols=2*rows, p=[], colors=[];
+ const curve=v=>Math.sign(v)*Math.pow(Math.abs(v),power);
+ for(let j=0;j<=rows;j++){
+  const v=Math.PI*(j/rows-0.5), pole=j===0||j===rows;
+  for(let i=0;i<(pole?1:cols);i++){
+   const u=i*2*Math.PI/cols, x=pole?0:Math.cos(u)*Math.cos(v), y=Math.sin(v), z=pole?0:Math.sin(u)*Math.cos(v);
+   const w=x*3.2+y*1.6;
+   const q=1+0.063*Math.sin(w+id)*Math.cos(z*3.1)+0.019*Math.sin(z*9.2+w*1.4)+0.012*Math.sin(y*13.2+w*0.93);
+   const px=curve(x)*q;
+   p.push(half?Math.min(px,-0.05):px,curve(y)*q,curve(z)*q);
+   // 重なった岩の接触部の陰と風化の色むら。遠景でも同じ頂点色を使う。
+   const t=Math.min(1,(y+1)*0.88);
+   const contact=(id===1||id===4)?1-0.87*Math.max(0,y)**5:1;
+   const stain=1-0.6*Math.max(0,Math.sin(w*2+id)*Math.sin(z*5-y*3))**2;
+   const foot=(id===1||id===4||id===6)?0.5+0.5*Math.min(1,Math.max(0,y*2)):1;
+   const k=(tone*(0.71+0.28*t*t*(3-2*t)))**2*contact*stain*foot;
+   colors.push(k,k,k);
+  }
+ }
+ const indices=step=>{
+  const out=[], top=p.length/3-1;
+  for(let i=0;i<cols;i+=step){
+   const next=(i+step)%cols;
+   for(let j=0;j<rows;j+=step){
+    const a=1+(j-1)*cols, b=a+step*cols;
+    if(j===0) out.push(0,b+i,b+next);
+    else if(j+step===rows) out.push(a+i,top,a+next);
+    else out.push(a+i,b+i,a+next, a+next,b+i,b+next);
+   }
+  }
+  return out;
+ };
+ const g=new THREE.BufferGeometry(), near=indices(1);
+ g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
+ g.setIndex(near); g.computeVertexNormals();
+ return TPL[key]={p:g.attributes.position.array,n:g.attributes.normal.array,c:new Float32Array(colors),lean,near,far:indices(2)};
 }
 /* アリ塚 (大聖堂型): 下が太く上へ細る塔に、縦の溝・こぶ・いくつかの尖塔。seed で形を変える。底面中心が原点・高さ 1・半径 1 前後
  slim=1 は脇の細い尖塔。頂点の明るさ: 根元は湿って暗め、上は日に焼けて明るい */
@@ -187,9 +232,9 @@ case "starPicket": { // Y 断面の両面と頭の白塗り。軸を共有し、
  g=new THREE.BufferGeometry();
  g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
  g.setAttribute("color",new THREE.Float32BufferAttribute(c,3)); break; }
-case "rock0": case "rock1": case "rock2": case "rock3": TPL[name]=_tpl(_rockGeo(+name[4]+1,0),false); return TPL[name];
-case "boulder0": case "boulder1": case "boulder2": TPL[name]=_tpl(_rockGeo(+name[7]+11,1),false); return TPL[name];
-case "boulderH": TPL[name]=_tpl(_rockGeo(17,1,1),false); return TPL[name];
+case "rock0": case "rock1": case "rock2": case "rock3": TPL[name]=_tpl(_rockGeo(+name[4]+1),false); return TPL[name];
+case "boulder0": case "boulder1": case "boulder2": return karluStone(+name[7]+1,6);
+case "boulderH": return karluStone(4,6,true);
 case "mound0": case "mound1": case "mound2": TPL[name]=_moundGeo(+name[5]+3); return TPL[name];
 case "moundS": TPL[name]=_moundGeo(41,1); return TPL[name];
 case "cabin": { // 車の客室: 幅 1・高さ 1・長さ 1 の箱の上面を前後左右にすぼめた形 (前のガラスは寝て、後ろは少し立つ)。底面中心が原点
@@ -329,16 +374,16 @@ const m=new THREE.Mesh(g,mat); m.castShadow=cast; m.receiveShadow=receive; m.mat
 return m;
 }
 }
-/* アリ塚は物体単位で区画に入れ、近景・遠景の索引を一度だけ作る。
+/* アリ塚と花崗岩は物体単位で区画に入れ、近景・遠景の索引を一度だけ作る。
    変形は従来どおり Crash.crumble が位置を直接更新。距離が変わっても崩れた形を保つ。 */
 class MoundBatch{
- constructor(){ this.tiles=new Map(); }
+ constructor(kind="mound"){ this.tiles=new Map(); this.kind=kind; }
  get empty(){ return !this.tiles.size; }
  add(t,m,col){
   const e=m.elements, key=Math.floor(e[12]/200)+","+Math.floor(e[14]/200);
   let tile=this.tiles.get(key);
   if(!tile){
-   const batch=new GeoBatch(BatchSet.AO.mound); batch.dust=true;
+   const batch=new GeoBatch(BatchSet.AO[this.kind]); batch.dust=true;
    tile={batch,near:[],far:[]}; this.tiles.set(key,tile);
   }
   const {batch,near,far}=tile, base=batch.p.length/3;
@@ -376,12 +421,12 @@ class MoundBatch{
 /* マテリアル名→GeoBatch の束 */
 class BatchSet{
 constructor(){ this.b={}; }
-get(name){ if(!this.b[name]){ const g=name==="mound"? new MoundBatch() : new GeoBatch(BatchSet.AO[name]||0); g.dust=BatchSet.DUST.includes(name); g.noSplit=name==="solidB"||name==="retroB"; this.b[name]=g; } return this.b[name]; }
+get(name){ if(!this.b[name]){ const g=(name==="mound"||name==="boulder")? new MoundBatch(name) : new GeoBatch(BatchSet.AO[name]||0); g.dust=BatchSet.DUST.includes(name); g.noSplit=name==="solidB"||name==="retroB"; this.b[name]=g; } return this.b[name]; }
 toGroup(grp){
 for(const k in this.b){ const bt=this.b[k]; if(bt.empty) continue;
  const def=SceneMats.get(k);
  // 幹と葉は細かく分割すると数本しか入らない区画が多い。広めにまとめて描く。
- const ms=bt.meshes(def.mat,{cast:def.cast,receive:true},k==="bark"?400:k==="leafc"?300:200); if(k==="mound") grp.mounds=ms; if(ms.length===1) bt._mesh=ms[0]; for(const m of ms) grp.add(m); }
+ const ms=bt.meshes(def.mat,{cast:def.cast,receive:true},k==="bark"?400:k==="leafc"?300:200); if(bt instanceof MoundBatch) grp.mounds=(grp.mounds||[]).concat(ms); if(ms.length===1) bt._mesh=ms[0]; for(const m of ms) grp.add(m); }
 return grp;
 }
 }
