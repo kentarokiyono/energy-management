@@ -957,13 +957,63 @@ townOverlay(ctx){
   for(const k of [-0.8,0.8]) this.wires(ctx,poles.map(p=>[p[0]+p[3]*k,p[1],p[2]+p[4]*k]),[0],0.35,0x222222);
  }
 },
+/* PVの主岩群。道路に沿う位置と路肩からの奥行きは実寸(m)。
+   上段は土台の地面を共有し、斜面でも岩の間に隙間を作らない。 */
+karlu(ctx,s,side){
+ const {view,bs}=ctx, high=GFX.key()==="high";
+ // 写真の岩肌を使わない場合は、拡散色だけで赤褐色を出す。
+ const granite=PHOTO.use()?0x673821:0xb16036;
+ const stack=(along,depth,stones)=>{
+  const q=this.at(view,s+along,side*(view.SHOULDER+8+depth));
+  const radius=stones[0][4];
+  if(q.blocked||this.surfHit(ctx,q.x,q.z,radius)) return;
+  const ry=Math.PI/2-q.h;
+  for(const [id,dx,dy,dz,rx,rySize,rz] of stones){
+   const x=q.x+q.fx*dx+q.nx*dz, z=q.z+q.fz*dx+q.nz*dz;
+   // 二段の主岩を最も細かくし、周囲の単岩と小岩は面数を抑える。
+   const rows=!high||rx<2?8:stones.length===2?12:10;
+   const stone=karluStone(id,rows);
+   const m=M4(x,q.y+dy,z,rx,rySize,rz,ry);
+   // PVと同様、実寸の高さに比例して岩を前後に傾ける。
+   m.elements[4]+=q.fx*stone.lean*rySize;
+   m.elements[6]+=q.fz*stone.lean*rySize;
+   bs.get("boulder").add(stone,m,linCol(granite));
+  }
+  PR._blob(bs,q.x,q.y,q.z,radius*1.5);
+  if(typeof Collide!=="undefined"&&Collide.owner!=null){
+   const it=Collide.circle(q.x,q.z,radius);
+   if(it){ it.pr="marbles"; it.y=q.y; it.sc=radius/3; }
+  }
+ };
+ // 石ごとに [形、土台からの前・上・右、3軸の半径]
+ stack(-5.7,4,[[1,0,0,0,5,2.23,3.7],[2,0.1,4.08,-0.3,3.07,2.45,2.71]]);
+ stack(-1.8,2.1,[[3,0,0.64,0,1.26,1.21,1.33]]);
+ stack(4.1,5,[[4,0,-0.15,0,4.36,2.78,3.64],[5,0.3,4.47,0,2.73,2.37,2.96]]);
+ stack(10,5.6,[[6,0,0.25,0,3.5,2.95,3.35]]);
+ stack(-13,7,[[7,0,1,0,3.75,3.7,3.3]]);
+ stack(-11,0.4,[[8,0,1,0,1.27,1.8,2.47]]);
+ stack(14,12,[[9,0,1.9,0,3.35,3.8,3.9]]);
+ // 手前の欠片は高画質のみ。路肩を空け、周辺の植生用の乱数には触れない。
+ if(high) for(let i=0;i<18;i++){
+  const along=-12+((i*17)%29), depth=6+2.5*Math.sin(4.7*i);
+  const q=this.at(view,s+along,side*(view.SHOULDER+depth));
+  const r=0.17+0.44*Math.sin(i*2.7)**2;
+  if(q.blocked||this.surfHit(ctx,q.x,q.z,r)) continue;
+  bs.get("boulder").add(karluStone(6+i%4,4),M4(q.x,q.y,q.z,r*1.15,r*0.68,r,i),linCol(granite));
+  PR._blob(bs,q.x,q.y,q.z,r*1.7);
+ }
+},
 features(ctx){
  const {view,bs,s0,s1,kmA,kmB}=ctx, SH=view.SHOULDER;
  for(const f of FEATURES){
   if(kmB<f.km0||kmA>f.km1) continue;
   if(f.id==="devils_marbles"){
+   const anchor=view.sOfKm(1090)+5;   // 入口の枝道から離す
+   if(s0<=anchor&&anchor<s1) this.karlu(ctx,anchor,f.side);
    for(let i=0;i<34;i++){ const s=rndr(s0,s1); if(this.kmOfS(view,s)<f.km0||this.kmOfS(view,s)>f.km1) continue;
-    const sd=f.side||(rnd()<0.5?-1:1), q=this.at(view,s,sd*(SH+rndr(12,200))); PR.marbles(bs,q.x,q.y,q.z,rndr(0.7,1.3)); }
+    const sd=f.side||(rnd()<0.5?-1:1), depth=rndr(12,200);
+    if(Math.abs(s-anchor)<27&&depth<32) continue;   // 主岩群に別の岩を重ねない
+    const q=this.at(view,s,sd*(SH+depth)); PR.marbles(bs,q.x,q.y,q.z,rndr(0.7,1.3)); }
    for(let i=0;i<30;i++){ const s=rndr(s0,s1); if(this.kmOfS(view,s)<f.km0||this.kmOfS(view,s)>f.km1) continue;   // 群れの間に散らばる 1 個ずつの丸い岩
     const sd=f.side||(rnd()<0.5?-1:1), q=this.at(view,s,sd*(SH+rndr(8,220))), r=rndr(0.4,1.4);
     PR.rock(bs,q.x,q.y,q.z,r,0xa84c27); }

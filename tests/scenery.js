@@ -172,6 +172,41 @@ console.log("PASS 自車の映り込みの方位、更新間隔、コース移�
 
 vm.runInContext(fs.readFileSync(require.resolve("../js/render/scenery.js"),"utf8"),ctx);
 const scenery=vm.runInContext("Scenery",ctx);
+{
+ // 1090 km が区画の境界に来ても、入口の奥の主岩群は片方だけに出る。
+ const site=Object.create(scenery), v={SHOULDER:8,sOfKm:k=>(k-1090)*1000+95};
+ site.kmOfS=()=>0; // 背景の散布を除いて主岩群だけを検査
+ site.at=(_,s,x)=>({x,y:0,z:-s,h:0,nx:1,nz:0,fx:0,fz:-1});
+ const make=level=>{
+  ctx.GFX.key=()=>level;
+  const group=new THREE.Group(), bs=new StreamBatch(), collisions=[];
+  ctx.Collide={owner:group,circle:(x,z,r)=>{collisions.push([x,z,r]);return {};}};
+  const part={view:v,bs,kmA:1089,kmB:1091};
+  site.features({...part,s0:0,s1:100});
+  assert.equal(bs.jobs.size,0);
+  site.features({...part,s0:100,s1:200});
+  delete ctx.Collide;
+  assert.equal(collisions.length,7);
+  for(const [x,z,r] of collisions) assert.ok(x+r<-v.SHOULDER);
+  bs.toGroup(group);
+  StreamBatch.advance({chunks:[{mesh:group,startS:100}]},0,0);
+  assert.equal(group.mounds.length,1);
+  const g=group.mounds[0].geometry, p=g.attributes.position;
+  for(const i of g.index.array) assert.ok(i<p.count);
+  for(let i=0;i<p.count;i++) assert.ok(p.getX(i)<-v.SHOULDER);
+  g.computeBoundingBox();
+  assert.ok(g.boundingBox.max.y>6&&g.boundingBox.max.y<7);
+  const near=g.drawRange.count/3;
+  camera.position.set(0,0,900); MoundBatch.update(group,camera);
+  const far=g.drawRange.count/3;
+  camera.position.set(0,0,-100); MoundBatch.update(group,camera);
+  assert.equal(g.drawRange.count/3,near);
+  return [near,far];
+ };
+ assert.deepEqual(make("low"),[9*224,9*48]);
+ assert.deepEqual(make("high"),[4*528+3*360+2*224+18*48,4*120+3*80+2*48+18*8]);
+ console.log("PASS カールー・カールーの区画境界・道路との間隔・岩の高さと距離別の面数");
+}
 const stripView={SEG:1,road:{builtS:5},roadPoint:s=>({x:0,y:0,z:-s,h:0}),maxCurv:()=>[0,0]};
 const cols=[-5,-1,2,5].map((off,i)=>({off,breakBefore:i===2}));
 const strip=scenery.ribbon(stripView,0,2,cols,mat,()=>({at:()=>({y:0,c:new THREE.Color()})})).geometry;
