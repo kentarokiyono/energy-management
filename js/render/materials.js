@@ -986,23 +986,44 @@ function leafTex(kind="euc"){
  const N=512,[cv,c]=_cv(N,N), bush=kind==="bush"; let sd=bush?913:777; const R=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
  c.clearRect(0,0,N,N); c.lineCap="round";
  // 小枝の向きを房ごとにまとめて隙間を残す。葉先を切り落とさない余白を確保する。
- const nb=bush? 34 : 25;
- for(let b=0;b<nb;b++){   // 小枝: 房の中心付近から外へ。葉は小枝に沿って互い違いに付く
-  const a=Math.floor(b/3)*2.4+R()*.78, reach=.68+.32*Math.sin(b*1.8)**2;
-  const L=N*(bush ? .412 : .35)*reach, r0=N*.026*R(), x0=N/2+Math.cos(a)*r0, y0=N/2+Math.sin(a)*r0;
-  const x1=x0+Math.cos(a)*L, y1=y0+Math.sin(a)*L+(bush?0:L*.07);
-  c.strokeStyle=bush?"rgb(150,140,120)":"rgb(110,96,80)"; c.lineWidth=bush?1.4:2.2; c.beginPath(); c.moveTo(x0,y0); c.quadraticCurveTo((x0+x1)/2,(y0+y1)/2-L*0.2,x1,y1); c.stroke();
-  const n=bush? 16+Math.floor(R()*8) : 14+Math.floor(R()*6);
-  for(let i=0;i<n;i++){ const t=0.08+0.92*i/n, px=x0+(x1-x0)*t, py=y0+(y1-y0)*t-L*0.4*t*(1-t), side=i%2?1:-1;
-   const la=a+side*(0.45+R()*0.6)+(bush?0:.78*Math.cos(a)), ll=N*(bush? 0.034+R()*0.025 : 0.07+R()*0.038), lw=ll*(bush? 0.45+R()*0.2 : 0.17+R()*0.07);
-   const l=.78+R()*.22, gg=218+R()*37;   // 明暗のばらつき (色は頂点色で付ける。平均は白に近く)
-   c.save(); c.translate(px,py); c.rotate(la); c.fillStyle=`rgb(${Math.round(gg*l*0.93)},${Math.round(gg*l)},${Math.round(gg*l*0.88)})`;
-   c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*0.45,-lw,ll,lw*0.25); c.quadraticCurveTo(ll*0.45,lw*0.9,0,0); c.fill();
-   if(!bush){ // 葉脈は葉の内側だけ。遠くではミップマップで平均される
-    c.clip(); c.strokeStyle="rgba(255,246,192,.55)"; c.lineWidth=.95;
-    c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*.45,-lw*.08,ll,lw*.25); c.stroke();
+ // ユーカリは弓なりの枝に細く垂れる葉、低木は株元から扇状に伸びる銀葉。
+ // 枝の途中から複数の小枝が分かれ、空が抜ける部分と濃い葉陰を作る。
+ const branch=(x,y,mx,my,tx,ty,w)=>{
+  c.strokeStyle=bush?"#a0957f":"#887769"; c.lineWidth=w;
+  c.beginPath(); c.moveTo(x,y); c.quadraticCurveTo(mx,my,tx,ty); c.stroke();
+ };
+ const nb=bush?15:12;
+ for(let b=0;b<nb;b++){
+  const a=b*2.4+R()*.58, side=b%2?1:-1;
+  const x0=N*(.45+.1*R()),y0=N*(bush?.91:.55);
+  const dx=N*(bush?side*(.04+.34*R()):Math.cos(a)*(.21+.14*R()));
+  const dy=N*(bush?-(.46+.32*R()-.57*Math.abs(dx)/N):Math.sin(a)*.26-.09);
+  const lift=N*(.05+.095*R());
+  branch(x0,y0,x0+dx*.42,y0+dy*.5-lift,x0+dx,y0+dy,bush?3.3:3.9);
+  for(let j=0;j<5;j++){
+   const f=.24+.19*j, x=x0+dx*f*(.84+.16*f), y=y0+dy*f-2*lift*f*(1-f);
+   const tilt=j%2?1:-1, sx=(bush?.29:.32)*dx+tilt*N*(.04+R()*.055);
+   const sy=bush?-(22+R()*49):dy*.22+R()*76;
+   const tx=clamp(x+sx,42,N-42),ty=clamp(y+sy,34,N-72);
+   branch(x,y,(x+tx)*.5,(y+ty)*.5-16,tx,ty,1.65);
+   const value=176+56*R()+(N*.55-ty)*.12;
+   for(let i=0;i<12;i++){
+    const t=(i+R()*.8)/12, d=i%2?1:-1;
+    const px=x+(tx-x)*t,py=y+(ty-y)*t-32*t*(1-t);
+    const la=bush?-1.57+d*(.43+R()*.75):1.57+d*(.21+R()*.91)-.005*sx;
+    const ll=bush?15+R()*16:26+R()*34, lw=ll*(bush?.33+R()*.28:.12+R()*.12);
+    const l=value*(.77+.33*R()),bend=(R()-.5)*lw;
+    c.save(); c.translate(px,py); c.rotate(la);
+    c.fillStyle=`rgb(${l*.96},${l},${l*(bush?.92:.83)})`;
+    c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(ll*.45,bend-lw,ll,bend);
+    c.quadraticCurveTo(ll*.45,bend+lw*.82,0,0); c.fill();
+    // 葉の折れに沿うハイライト。輪郭を太らせず色の差だけを付ける。
+    c.fillStyle="rgba(255,244,188,.28)"; c.beginPath(); c.moveTo(0,0);
+    c.quadraticCurveTo(ll*.45,bend-lw,ll,bend); c.quadraticCurveTo(ll*.45,bend,0,0); c.fill();
+    c.restore();
    }
-   c.restore(); } }
+  }
+ }
  return TEX[key]=foliageTexture(cv,[176,186,161],4);
 }
 /* 再帰反射 (標識の板・ガイドポストの反射板): 前照灯の光が光源の方へ戻る。カメラは車のすぐ後ろなので、照らされた所が光って見える。
@@ -1040,7 +1061,7 @@ function palmTex(){
 function makeLeafMaterial(kind){
  const m=new THREE.MeshLambertMaterial({vertexColors:true,map:kind==="palm"?palmTex():leafTex(kind),alphaTest:kind==="bush" ? .31 : .36,side:THREE.DoubleSide,color:new THREE.Color(1,1,1).multiplyScalar(kind==="bush"?1.75:kind==="palm"?1.95:1.45)});   // 葉の間の隙間と房の内側の陰の分、明るく
  m.customProgramCacheKey=()=>"leaf_"+kind;
- m.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,WindU); const amp=kind==="palm"? "uv.y" : kind==="bush"? "0.45" : "1.0";
+ m.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,WindU); const amp=kind==="palm"? "uv.y" : kind==="bush"? "(uv.y*.48)" : "1.0";
   sh.vertexShader="uniform float uTime;\nuniform vec2 uWind;\n"+sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
   { vec3 wp=(modelMatrix*vec4(transformed,1.0)).xyz; float ph=dot(wp.xz,vec2(0.11,0.07));   /* 房ごとにゆっくり揺れ、葉先は細かく震える */
     float sw=sin(uTime*1.3+ph)*0.55+sin(uTime*2.3+ph*1.7)*0.25+0.35, fl=sin(uTime*7.0+dot(wp,vec3(3.1,2.3,2.7)))*0.35;

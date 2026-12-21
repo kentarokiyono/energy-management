@@ -225,7 +225,8 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  if(bs.reflectors&&!lod) bs.reflectors.push({x,y,z,w:cfg.cr[1]*sc*2.6,d:0,h:H,ry});
  const gum=kind==="woodland"||kind==="redgum"||kind==="ghost";
  // 同じ高さでも枝分かれの位置を変える。追加の乱数で後続の景観を動かさない。
- const fork=H*(gum?(.40+.12*Math.sin(3*ry+x)):cfg.top);
+ const canopy=gum&&PHOTO.use();
+ const fork=H*(gum?(.40+(canopy?.17:.12)*Math.sin(3*ry+x)):cfg.top);
  const lean=(rnd()-.5)*(gum ? .25 : .12);
  bs.get("bark").add(tpl("trunk"),M4(x,y,z,tr,fork+.6,tr,ry,lean,0),linCol(cfg.bark,.08));
  PR._blob(bs,x,y,z,Math.min(4.5,1.0+H*0.22));
@@ -237,20 +238,25 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
    const a=ry+b*6.283/nB+rnd()*.7, t=rndr(.3,.62)*(gum?1.33:1);
    const len=H*rndr(.2,.3)*(gum ? 1.68 : kind==="mango" ? .7 : 1);
    const base=hb+(fork-hb)*(b/(nB-1)), bx=x+base*dx, by=y+base*Math.cos(lean), bz=z+base*dz;
-   bs.get("bark").add(tpl("trunk"),M4(bx,by,bz,tr*.46,len,tr*.46,a,t,0),linCol(cfg.bark,0.08));
+   bs.get("bark").add(tpl(canopy?"gumLimb":"trunk"),M4(bx,by,bz,tr*.46,len,tr*.46,a,t,0),linCol(cfg.bark,0.08));
    const tx=bx+len*Math.sin(t)*Math.sin(a), ty=by+len*Math.cos(t), tz=bz+len*Math.sin(t)*Math.cos(a);
+   // 枝先から節に向かう途中に下がる房をつける。節は gumLimb の中間断面。
+   const ex=canopy?tr*.46*(1.65*Math.cos(a)+1.1*Math.cos(t)*Math.sin(a)):0;
+   const ey=canopy?-tr*.46*1.1*Math.sin(t):0;
+   const ez=canopy?tr*.46*(-1.65*Math.sin(a)+1.1*Math.cos(t)*Math.cos(a)):0;
    const k=5+Math.floor(rnd()*3);
-   { const r=rndr(cfg.cr[0],cfg.cr[1])*sc*0.32;   // 枝の途中にも房 (枝がむき出しに見えない)
-    PR._leaf(bs,M4(bx+(tx-bx)*.66,by+(ty-by)*.66,bz+(tz-bz)*.66,r,r*0.7,r,rnd()*6,rnd()*0.4,0),linCol(cfg.crown,0.16).clone().multiplyScalar(0.8)); }
+   { const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(canopy?.81:.32);   // 枝の途中にも房 (枝がむき出しに見えない)
+    PR._leaf(bs,M4(bx+(tx-bx)*.61+ex*.76,by+(ty-by)*.61+ey*.76,bz+(tz-bz)*.61+ez*.76,r,r*(canopy?1.18:.7),r,rnd()*6,rnd()*0.4,0),linCol(cfg.crown,0.16).clone().multiplyScalar(0.8)); }
    for(let j=0;j<k;j++){
-    const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango" ? .6 : gum ? .52 : .38);
-    const ox=(rnd()-.5)*r*3.35, oz=(rnd()-.5)*r*3.35, oy=(rnd()-.35)*r*1.8;
+    const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango" ? .6 : canopy ? .73 : gum ? .52 : .38);
+    const span=canopy?2.58:3.35;
+    const ox=(rnd()-.5)*r*span, oz=(rnd()-.5)*r*span, oy=(rnd()-(canopy?.5:.35))*r*1.8;
     const col=linCol(cfg.crown,0.18).clone().multiplyScalar(oy<0? 0.78 : 1.06);
     if(gum&&PHOTO.use()&&j%2===0){
-     const m=.64+.055*j, ax=bx+(tx-bx)*m, ay=by+(ty-by)*m, az=bz+(tz-bz)*m;
+     const m=.64+.055*j,f=(1-m)/.51, ax=bx+(tx-bx)*m+ex*f, ay=by+(ty-by)*m+ey*f, az=bz+(tz-bz)*m+ez*f;
      addTwig(bs,ax,ay,az,tx+ox-ax,ty+oy-ay,tz+oz-az,tr*.21,linCol(cfg.bark));
     }
-    PR._leaf(bs,M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6),col,j>0);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
+    PR._leaf(bs,M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9)*(canopy?1.25:1),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6),col,j>0);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
    }
   }
   // 幹のまわりの小さな房 (中が透けすぎない)
@@ -261,13 +267,19 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  const nC=Math.max(2,Math.ceil(cfg.n/3));
  for(let i=0;i<nC;i++){
   const cy=y+H*rndr(.55,.95);
-  const a=rnd()*6.28, d=rnd()*cfg.spread*cfg.cr[1]*sc*0.8;
-  const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango"||gum?1:.75);
+  const a=rnd()*6.28, d=rnd()*cfg.spread*cfg.cr[1]*sc*(canopy?1.24:.8);
+  const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(canopy?1.48:kind==="mango"||gum?1:.75);
   const ax=x+fork*Math.sin(lean)*Math.sin(ry), az=z+fork*Math.sin(lean)*Math.cos(ry);
   const dx=Math.cos(a)*d, dz=Math.sin(a)*d, by=y+fork*Math.cos(lean);
   if(gum) addTwig(bs,ax,by,az,dx,cy-by,dz,tr*.45,linCol(cfg.bark));
-  if(PHOTO.use()) PR._leaf(bs,M4(ax+dx,cy,az+dz,r*rndr(0.8,1.2)*1.25,r*(kind==="mango"?0.85:rndr(0.6,0.85))*1.3,r*rndr(0.8,1.2)*1.25,rnd()*6,rnd()*0.3,rnd()*0.3),linCol(cfg.crown,0.14));   // 遠くの木も切り抜きの葉 (少し大きめ)
+  if(PHOTO.use()) PR._leaf(bs,M4(ax+dx,cy,az+dz,r*rndr(0.8,1.2)*1.25,r*(kind==="mango"?0.85:rndr(0.6,0.85))*1.3,r*rndr(0.8,1.2)*1.25,rnd()*6,rnd()*0.3,rnd()*0.3),linCol(cfg.crown,0.14),canopy);   // 遠くの木も切り抜きの葉 (少し大きめ)
   else bs.get("veg").add(tpl("ico0"),M4(ax+dx,cy,az+dz,r*rndr(0.8,1.2),r*(kind==="mango"?0.85:rndr(0.6,0.85)),r*rndr(0.8,1.2),rnd()*6,rnd(),rnd()),linCol(cfg.crown,0.14));
+ }
+ // 遠景は樹冠2房から水平の板を1枚ずつ節約し、幹の下の不揃いな低木に振り分ける。
+ // 新しい描画バッチも乱数も増やさない。草地の切れ目には空間を残す。
+ if(canopy&&kind!=="redgum"&&Math.sin(x*.21+z*.13)+Math.sin(z*.42)>-.62){
+  const size=sc*(1.7+.75*Math.sin(ry+z));
+  PR._leaf(bs,M4(x+Math.sin(ry)*.9,y+.54*size,z+Math.cos(ry)*.9,size*1.48,size,size*1.18,ry,.08,.15),linCol(0x777b51),true);
  }
 },
 desertoak(bs,x,y,z,sc=1){   // デザートオーク: 細長い柱のような樹形。灰緑の細い葉が垂れる房を縦に重ねる
@@ -277,13 +289,17 @@ desertoak(bs,x,y,z,sc=1){   // デザートオーク: 細長い柱のような�
  for(let i=0;i<n;i++){ const f=i/(n-1), a=rnd()*6.28, d=(0.15+rnd()*0.5)*sc*(1-f*0.5), w=(1.15-0.55*f)*sc*rndr(0.8,1.1);
   PR._leaf(bs,M4(x+Math.cos(a)*d,y+H*(0.35+0.6*f),z+Math.sin(a)*d,w*1.2,w*rndr(1.4,1.9),w*1.2,rnd()*6,rnd()*0.3,0),linCol(0x56604f,0.12).clone().multiplyScalar(0.85+0.25*f)); }
 },
-mulga(bs,x,y,z,sc=1,lod=0){   // マルガ: 根元から何本も V 字に分かれる低木。平たい灰緑の房。lod: 遠く (幹を省き、房を 2 つまで)
+mulga(bs,x,y,z,sc=1,lod=0){   // マルガ: 根元から何本も V 字に分かれる低木。平たい灰緑の房。lod: 遠くは小枝と房を2つまで
  const H=rndr(2.5,5)*sc, n=3+Math.floor(rnd()*3);
  for(let i=0;i<n;i++){ const a=rnd()*6.28, t=0.25+rnd()*0.3, L=H*rndr(0.65,0.85);
   if(lod&&i>=2){ rnd(); rnd(); rnd(); continue; }
-  if(!lod) bs.get("bark").add(tpl("cyl5"),M4(x,y,z,0.06*sc,L,0.06*sc,a,t,0),linCol(0x3a2e25,0.1));
+  if(!lod) bs.get("bark").add(tpl(PHOTO.use()?"trunk":"cyl5"),M4(x,y,z,0.06*sc,L,0.06*sc,a,t,0),linCol(0x3a2e25,0.1));
   const tx=x+L*Math.sin(t)*Math.sin(a), ty=y+L*Math.cos(t), tz=z+L*Math.sin(t)*Math.cos(a), r=rndr(0.7,1.1)*sc;
-  PR._leaf(bs,M4(tx,ty,tz,r*1.5,r*0.7,r*1.5,rnd()*6),linCol(0x6e7452,0.14).clone().multiplyScalar(rndr(0.85,1.08))); }
+  const detail=PHOTO.use();
+  if(lod&&detail) addTwig(bs,x,y,z,tx-x,ty-y,tz-z,.058*sc,linCol(0x4a3d2e));
+  PR._leaf(bs,M4(tx,ty,tz,r*1.5,r*(detail?1.26:.7),r*1.5,rnd()*6,detail?.24*Math.sin(a):0),linCol(0x6e7452,0.14).clone().multiplyScalar(rndr(0.85,1.08)),!!lod||i<2);
+  if(!lod&&detail&&i<2) PR._leaf(bs,M4((x+tx)*.5,y+.45*L,(z+tz)*.5,r*1.1,L*.81,r*1.1,a,0,.12),linCol(0x79815a),true);
+ }
 },
 spinifex(bs,x,y,z,sc=1){
  const r=rndr(0.4,0.95)*sc;
@@ -298,8 +314,9 @@ grass(bs,x,y,z,sc=1){ // 乾季の枯れ草の株(ソルガム/ミッチェル�
 },
 saltbush(bs,x,y,z,sc=1){ // ソルトブッシュ/ブルーブッシュ: 低い灰緑の株 (画質「標準」以上は小さな葉の茂み。乱数の使う回数は前と同じ)
  const r=rndr(0.5,1.0)*sc, c=rnd()<0.55?0x7d8a6c:0x8a9590, leafy=PHOTO.use();
+ const shape=leafy?Math.sin(x*7.4+z*.81):0;
  const bush=(m,col)=>{ if(leafy) bs.get("bushc").add(tpl("leafcard"),m,col); else bs.get("veg").add(tpl("ico0"),m,col); };
- bush(M4(x,y+r*(leafy?0.55:0.3),z,r*(leafy?1.15:1),r*(leafy?0.9:0.75),r*rndr(0.8,1.2)*(leafy?1.15:1),rnd()*6),linCol(c,0.1));
+ bush(M4(x,y+r*(leafy?.58+.15*shape:.3),z,r*(leafy?1.24-.17*shape:1),r*(leafy?.93+.22*shape:.75),r*rndr(0.8,1.2)*(leafy?1.15:1),rnd()*6,.13*shape,-.08*shape),linCol(c,0.1));
  PR._blob(bs,x,y,z,r*1.3);
  if(rnd()<0.6){ const a=rnd()*6.28; bush(M4(x+Math.cos(a)*r*0.8,y+r*(leafy?0.4:0.2),z+Math.sin(a)*r*0.8,r*0.7,r*0.6,r*0.7,rnd()*6),linCol(c,0.12)); }
 },

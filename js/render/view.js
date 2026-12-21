@@ -162,13 +162,32 @@ replayCam(dtR,vv,hCar){ const R=this.rp||(this.rp={i:-1,t:1e9}), car=this.car.po
  if(R.kind==="wheel"){ const p=car.clone().addScaledVector(r,R.sd*1.25).addScaledVector(f,-2.6); p.y+=0.32; return {pos:p,look:car.clone().addScaledVector(f,6).setY(car.y+0.35),fov:62}; }
  if(R.kind==="front"){ const p=car.clone().addScaledVector(f,7.5).addScaledVector(r,R.sd*1.6); p.y+=0.7; return {pos:p,look,fov:34}; }
  const a=R.t*0.12*R.sd, p=car.clone().addScaledVector(f,-26*Math.cos(a)).addScaledVector(r,26*Math.sin(a)+R.sd*6); p.y+=17; return {pos:p,look,fov:30}; },   // heli
+// 一枚の影を車体の姿勢から路面座標へ戻す。傾斜は進行方向が道路とずれても同じ。
+groundContact(car,road,y,heading,tip,rolled){
+ const mesh=car.userData.contact;
+ if(!mesh) return;
+ mesh.visible=!rolled&&tip<.6;
+ if(!mesh.visible) return;
+ const inv=this._contactInv||(this._contactInv=new THREE.Quaternion());
+ const e=this._contactEuler||(this._contactEuler=new THREE.Euler());
+ const turn=this._contactTurn||(this._contactTurn=new THREE.Quaternion());
+ inv.copy(car.quaternion).invert();
+ mesh.position.set(0,y+.008-car.position.y,0).applyQuaternion(inv);
+ mesh.quaternion.setFromEuler(e.set(Math.atan(road.g||0),-road.h,0,"YXZ"));
+ turn.setFromEuler(e.set(-Math.PI/2,road.h-heading,0,"YXZ"));
+ mesh.quaternion.multiply(turn).premultiply(inv);
+ mesh.material.opacity=1-clamp(tip/.6,0,1);
+},
 buildCar(){
 if(this.car) this.scene.remove(this.car);
 if(typeof Crash!=="undefined") Crash.clear();
 if(this.streetProbe) this.streetProbe.dispose();
 this.streetProbe=P.shape==="wadai"&&GFX.key()==="high"&&P.mode==="race"&&GFX.pbr()&&!/[?&]noenv\b/.test(location.search)?new YataReflections():null;
 const m=this.buildCarModelImpl(this.streetProbe);
-this.car=m.group; this.carBody=m.body; this.canopyMesh=m.canopy; if(typeof Cockpit!=="undefined") Cockpit.attachRearView(this);
+this.car=m.group; this.carBody=m.body;
+// 接地影は自車直下に移し、外板の揺れや衝突変形から切り離す。
+if(this.car.userData.contact) this.car.add(this.car.userData.contact);
+this.canopyMesh=m.canopy; if(typeof Cockpit!=="undefined") Cockpit.attachRearView(this);
 this.scene.add(this.car);
 },
 /* 自車とは別の場面に置く車 (朝・夕方の話し合いなど)。作るときに運転席の部品 (ハンドル・液晶・バックビュー・スイッチ) の参照が
@@ -194,7 +213,7 @@ if(P.shape==="wadai"){
 // YATA(61) — 車両諸元 (非公開ファイル) があれば実車の形
 const SB=VEH.active?VEH.spec.body:(typeof YATA_PUBLIC_BODY!=="undefined"?YATA_PUBLIC_BODY:null);   // 実車の値が無い端末は公開用の形 (2 cm 単位に丸めた値)
 const Y=buildYATA(SB,false,GFX.key()==="high"); this.cockOpening=Y.opening; g.userData.yMesh=Y.mesh? Y : null; g.userData.hatches=Y.group.userData.hatches||null;   // メンテナンスハッチ
-body.add(Y.group); g.userData.shell=Y.group;   // 外板 (衝突のへこみ・割れを付ける所)
+body.add(Y.group); g.userData.contact=Y.shadow; g.userData.shell=Y.group;   // 外板 (衝突のへこみ・割れを付ける所)
 if(Y.canopy) canopyWindow(Y.canopy,Y.marked,probe);
 if(Y.marked&&Y.canopy) yataDeckReflection(Y.tilt.children[0],Y.canopy,probe);
 g.userData.canopy=Y.canopy; g.userData.upperTilt=Y.tilt;
@@ -1274,6 +1293,7 @@ if(View.yokeMesh) View.yokeMesh.rotation.z=-Input.steer*.9;
 if(View.yokeMesh) View.yokeMesh.rotation.z=-Input.steer*.9;
 View.updateDash(es);
 if(es.gridShake>0){ es.gridShake-=dtR; if(es.v>1) this.car.position.y+=(Math.random()-0.5)*0.13; }
+this.groundContact(this.car,pHere,carY+(this.sink||0)*.8,hCar,this.tipA||0,es.rolledOver);
 if(es.camp){
 this.pitGroup.visible=true;
 const pk=typeof Demo!=="undefined"&&Demo.on? -9 : -11; if(this.pitGroup.children[0]) this.pitGroup.children[0].visible=pk===-11;   // デモ映像: 道の外の野営地 (床の板なし、テントは車の横)
