@@ -101,23 +101,27 @@ function yataContact(BD,width,length,hullW,zBell){
  const c=cv.getContext("2d"), im=c.createImageData(128,512);
  for(let j=0;j<512;j++){
   const z=((j+.5)/512-.5)*length, u=clamp(.5+z/BD.L,0,1);
-  const h=Math.max(.07,zBell(u)), w=hullW(u), fall=.15+.52*h;
+  const h=Math.max(.07,zBell(u)), w=hullW(u), fall=.115+.60*h;
   const end=Math.max(0,Math.abs(z)-BD.L*.5);
   for(let i=0;i<128;i++){
    const x=((i+.5)/128-.5)*width, dx=Math.max(0,Math.abs(x)-w*.75);
    const fade=clamp((width*.5-Math.abs(x))/.22,0,1)*clamp((length*.5-Math.abs(z))/.38,0,1);
-   im.data[4*(j*128+i)+3]=255*fade*.76/(1+2*h)*Math.exp(-(dx*dx+end*end)/(fall*fall));
+   const d2=dx*dx+end*end;
+   const core=.68*Math.exp(-d2/(fall*fall))/(1+2.3*h);
+   const penumbra=.21*Math.exp(-d2/(.34+fall)**2)/(1+h);
+   im.data[4*(j*128+i)+3]=255*fade*(core+penumbra);
   }
  }
  c.putImageData(im,0,0);
  for(const [x,z,r,w] of BD.wheels){
   c.save(); c.translate((.5+x/width)*128,(.5+z/length)*512);
-  c.scale((w||.1)*1.6*128/width,r*.95*512/length);
+  c.scale((w||.1)*2.2*128/width,r*1.26*512/length);
   const g=c.createRadialGradient(0,0,0,0,0,1);
-  g.addColorStop(0,"rgba(0,0,0,.94)"); g.addColorStop(.32,"rgba(0,0,0,.74)"); g.addColorStop(1,"rgba(0,0,0,0)");
+  g.addColorStop(0,"rgba(0,0,0,.99)"); g.addColorStop(.23,"rgba(0,0,0,.9)"); g.addColorStop(.57,"rgba(0,0,0,.38)"); g.addColorStop(1,"rgba(0,0,0,0)");
   c.fillStyle=g; c.fillRect(-1,-1,2,2); c.restore();
  }
- YATA_CACHE.contactKey=key; return YATA_CACHE.contact=new THREE.CanvasTexture(cv);
+ const tex=new THREE.CanvasTexture(cv); tex.anisotropy=4;
+ YATA_CACHE.contactKey=key; return YATA_CACHE.contact=tex;
 }
 /* 公開ロゴまたは車両設定 body.marks の number / wordmark を既存の塗装に描く。
    box は [左, 上, 幅, 高さ]、各層は [SVG パス, 色]。色は単色か [x0,y0,x1,y1,開始色, …, 終了色]。

@@ -136,6 +136,20 @@ case "palmStem": {
  g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
  return TPL[name]=_tpl(g,false);
 }
+case "gumLimb": { // 主枝。中間の節を横に曲げ、三角断面2段で既存の幹と同じ12面に収める。
+ const p=[],idx=[];
+ for(const [x,y,z,r] of [[0,0,0,1],[1.65,.49,1.1,.8],[0,1,0,.28]]){
+  for(let i=0;i<3;i++){
+   const a=i*2*Math.PI/3;
+   p.push(x+r*Math.cos(a),y,z+r*Math.sin(a));
+  }
+ }
+ for(let j=0;j<6;j++){
+  const k=j%3===2?j-2:j+1;
+  idx.push(j,j+3,k,k,j+3,k+3);
+ }
+ g=new THREE.BufferGeometry();
+ g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));g.setIndex(idx);break; }
 case "trunk": g=new THREE.CylinderGeometry(0.55,1,1,6,1,true); g.translate(0,0.5,0); break;
 case "blade": g=new THREE.ConeGeometry(1,1,3,1,true); g.translate(0,0.5,0); break;
 case "autoFrame": tpl("autoGlass"); return TPL.autoFrame;

@@ -229,7 +229,7 @@ console.log("PASS 草の近景・遠景の面数と風で動かない根元");
 for(const [kind,near,far] of [["woodland",1169337907,424962143],["redgum",844818271,1252591377]]){
  for(const lod of [0,1]){
   const b=new BatchSet(), matrices=[], bark=b.get("bark"), add=bark.add.bind(bark);
-  bark.add=(t,m,c)=>{ if(t===tpl("trunk")) matrices.push(m.clone()); add(t,m,c); };
+  bark.add=(t,m,c)=>{ if(t===tpl("trunk")||t===tpl("gumLimb")) matrices.push(m.clone()); add(t,m,c); };
   srand(12345); PR.tree(b,11,1,-17,kind,1,lod);
   assert.equal(vm.runInContext("_rngState",ctx),lod?far:near);
   const inv=matrices.shift().invert();
@@ -1048,3 +1048,45 @@ console.log("PASS ブレーキ痕・土の轍・濡れたタイヤ跡の表面�
  Traffic.cars=old;atmosphere.view=oldView;ctx.SceneMats.get=oldGet;delete ctx.Rain;
 }
 console.log("PASS 砂埃は乾いた路肩と接地輪から発生、横風・車両距離・粒数上限・降雨・道路再生成に追従");
+
+{
+ // 下草を含め、遠くのユーカリは従来の2房 (各6面) に収める。
+ assert.equal(tpl("gumLimb").p.length,tpl("trunk").p.length);
+ for(let i=0;i<20;i++){
+  const b=new BatchSet(); srand(271+i);
+  PR.tree(b,i*3.7,0,-i,"woodland",1,1);
+  const leaves=b.get("leafc");
+  assert.ok([8,12].includes(leaves.p.length/9));
+  assert.equal(leaves.p.length,leaves.n.length);
+  assert.equal(leaves.uv.length*3,leaves.p.length*2);
+  PR.mulga(b,2*i,0,i,1,i%2);
+  PR.saltbush(b,-i,0,i);
+  for(const part of Object.values(b.b)){
+   assert.ok(part.p.every(Number.isFinite)&&part.n.every(Number.isFinite));
+   assert.ok(part.c.every(Number.isFinite));
+  }
+ }
+}
+console.log("PASS 遠景のユーカリと下草の面数・曲がった枝と低木の頂点");
+{
+ const V=vm.runInContext("View",ctx);
+ const car=new THREE.Group(),shade=new THREE.Mesh(new THREE.PlaneGeometry(2,5),new THREE.MeshBasicMaterial());
+ car.add(shade); car.userData.contact=shade;
+ const q={h:.4,g:.06}, h=.84;
+ const normal=new THREE.Vector3(-Math.sin(q.h)*q.g,1,Math.cos(q.h)*q.g).normalize();
+ for(const roll of [-.24,0,.2]){
+  car.position.set(8,1.7+roll,-42);
+  car.rotation.set(roll*.3,-h,roll,"YXZ");
+  V.groundContact(car,q,1.7,h,0,false);
+  const pos=shade.getWorldPosition(new THREE.Vector3());
+  assert.ok(pos.distanceTo(new THREE.Vector3(8,1.708,-42))<1e-6);
+  const up=new THREE.Vector3(0,0,1).transformDirection(shade.matrixWorld);
+  assert.ok(up.distanceTo(normal)<1e-6);
+  assert.ok(shade.visible&&shade.material.opacity===1);
+ }
+ V.groundContact(car,q,1.7,h,.3,false);
+ assert.equal(shade.material.opacity,.5);
+ V.groundContact(car,q,1.7,h,0,true);
+ assert.ok(!shade.visible);
+}
+console.log("PASS YATAの接地影は坂道でサスペンションの上下・ピッチ・ロールに追従せず横転中は消える");

@@ -115,7 +115,7 @@ const YataMesh={
   const wheelFit=M.wheels&&M.wheels.length?this.wheelFit(M.wheels):null;
   if(wheelFit) Y.shadow.position.y+=wheelFit[0].dy;
   grp.add(Y.shadow);
-  return {group:grp,wheelFit,marked:Y.marked,canopy,opening:Y.opening,tilt:pivot,mesh:true,hull:grp.children.filter(o=>o.isMesh&&o.material===paint)}; },
+  return {group:grp,wheelFit,shadow:Y.shadow,marked:Y.marked,canopy,opening:Y.opening,tilt:pivot,mesh:true,hull:grp.children.filter(o=>o.isMesh&&o.material===paint)}; },
  /* 側面の灯火など (コードの車体の位置に置いてある小さな部品) を、この車体の表面に付け直す */
  snap(body,hull){ const rc=new THREE.Raycaster(); body.updateMatrixWorld(true);
   for(const o of body.children){ if(!o.isMesh||!o.geometry||o.geometry.type!=="BoxGeometry"||Math.abs(o.position.x)<0.25||o.userData.noSnap) continue; const sx=Math.sign(o.position.x);
