@@ -622,18 +622,25 @@ ruralRest(ctx){
  for(let s=g0;s<s1;s+=20) for(const sd of [-1,1]){
   if(this.brNear(view,s,0,sd)) continue;
   const q=this.at(view,s,sd*(W+2.3)); if(!this.roadClear(view,q.x,q.z,s)) continue;
-  if(typeof Crash!=="undefined"&&typeof Collide!=="undefined"&&Collide.owner!=null){ const r0=bs.get("retroB").p.length/3, pt=Crash.part(bs,"solidB",bn=>PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0,bn)), pr={bt:bs.get("retroB"),a:r0,b:bs.get("retroB").p.length/3}; Crash.regPost(ctx.grp,q.x,q.y+0.03,q.z,[pt,pr],Collide.circle(q.x,q.z,0.09,"solid")); }   // 当たると折れて飛ぶ (止まらない・罰なし)
-  else PR.guidePost(bs,q.x,q.y+0.03,q.z,-q.h,sd<0);
+  if(typeof Crash!=="undefined"&&typeof Collide!=="undefined"&&Collide.owner!=null){ const r0=bs.get("retroB").p.length/3, pt=Crash.part(bs,"solidB",bn=>PR.guidePost(bs,q.x,q.y,q.z,-q.h,sd<0,bn)), pr={bt:bs.get("retroB"),a:r0,b:bs.get("retroB").p.length/3}; Crash.regPost(ctx.grp,q.x,q.y,q.z,[pt,pr],Collide.circle(q.x,q.z,0.09,"solid")); }   // 当たると折れて飛ぶ (止まらない・罰なし)
+  else PR.guidePost(bs,q.x,q.y,q.z,-q.h,sd<0);
  }
  // 牧場の境界フェンス (農地は常時/内陸は時々)
  const w=this.floraWeights(this.kmOfS(view,(s0+s1)/2));
  const fenceP=(w.fence||0)>0.5?1:(biomeAt(this.kmOfS(view,s0)).id==="barkly"||biomeAt(this.kmOfS(view,s0)).id==="sa_north")?0.6:0.25;
  if(rnd()<fenceP){
+  const pts=[];
   for(const sd of [-1,1]){
-   const off=sd*(SH+rndr(14,22)), pts=[];
-   for(let s=Math.ceil(s0/8)*8;s<s1;s+=8){ const q=this.at(view,s,off); if(this.brNear(view,s,8,sd)||!this.roadClear(view,q.x,q.z,s)){ this.wires(ctx,pts,[0.55,0.95],0.02,0x6b5d4f); pts.length=0; continue; } PR.fencePost(bs,q.x,q.y,q.z,-q.h); pts.push([q.x,q.y,q.z]); }
-   this.wires(ctx,pts,[0.55,0.95],0.02,0x6b5d4f);
+   const off=sd*(SH+rndr(14,22));
+   for(let s=Math.ceil(s0/8)*8;s<s1;s+=8){
+    const q=this.at(view,s,off);
+    if(this.brNear(view,s,8,sd)||!this.roadClear(view,q.x,q.z,s)){ pts.push(null); continue; }
+    PR.fencePost(bs,q.x,q.y,q.z,-q.h);
+    pts.push([q.x,q.y,q.z]);
+   }
+   pts.push(null);
   }
+  this.wires(ctx,pts,[.55,.95],.02,0x6b5d4f);
  }
  if((w.windbreak||0)>0.2 && rnd()<0.6){ // 防風林の並木
   const sd=rnd()<0.5?-1:1, off=sd*rndr(60,160);
@@ -944,12 +951,14 @@ wires(ctx,pts,heights,sag,color){
  if(pts.length<2) return;
  const v=[];
  for(const hh of heights) for(let i=0;i<pts.length-1;i++){
-  const a=pts[i],b=pts[i+1], N=6;
+  const a=pts[i],b=pts[i+1], N=sag<=.03?3:6;
+  if(!a||!b) continue; // null で柵を切り、道路の両側を 1 回で描画
   for(let k=0;k<N;k++){
    const t0=k/N,t1=(k+1)/N, s0=sag*4*t0*(1-t0), s1=sag*4*t1*(1-t1);
    v.push(lerp(a[0],b[0],t0),lerp(a[1],b[1],t0)+hh-s0,lerp(a[2],b[2],t0), lerp(a[0],b[0],t1),lerp(a[1],b[1],t1)+hh-s1,lerp(a[2],b[2],t1));
   }
  }
+ if(!v.length) return;
  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(v,3));
  if(!this._lineMats) this._lineMats={};
  const lm=this._lineMats[color]||(this._lineMats[color]=new THREE.LineBasicMaterial({color:new THREE.Color(color).convertSRGBToLinear(),transparent:true,opacity:0.8}));

@@ -157,5 +157,6 @@ const Susp={
   // 左右のずれ: 長い波ほど左右でそろう (車幅 0.84 m で 13 m の波は 0.2 rad、0.7 m の波はほぼ別々)。向きは成分ごとに交互
   let z=0, sg=1; for(const [L,a,ph] of this.roughWaves){ z+=a*Math.sin(2*Math.PI*(s+sg*0.5*y)/L+ph); sg=-sg; } return z*k*roadK; },
  /* キャトルグリッド [m]: 鉄の棒 (間隔 0.13 m) のすき間でタイヤが少し落ちる (接地面が棒をまたぐので浅い)。d: グリッドの中心からの距離 [m] (± 1.5 m の範囲) */
- gridAt(d){ return Math.abs(d)>1.5? 0 : -0.0025*Math.pow(Math.sin(Math.PI*d/0.13),2)*this.params().roadK; },
+ gridPitch:0.13, gridHalf:1.5, // 描画の横桟と共有
+ gridAt(d){ return Math.abs(d)>this.gridHalf? 0 : -0.0025*Math.pow(Math.sin(Math.PI*d/this.gridPitch),2)*this.params().roadK; },
 };

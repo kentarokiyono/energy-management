@@ -618,14 +618,28 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  g.userData.setRed=(red)=>{ for(const L of lamps){ const on= red? L.i===0 : L.i===2; L.m.material.color.setHex(on?L.c:0x161616); } };
  g.userData.setRed(false);
 } else if(lm.t==="grid"){
- const base=new THREE.Mesh(new THREE.BoxGeometry(Fw,0.02,3.4),lam(0x17191d)); base.position.set(Cw,0.03,0); g.add(base);
- for(let i=0;i<7;i++) bs.get("solid").add(tpl("box"),M4(Cw,0.02,-1.4+i*0.47,Fw,0.06,0.14),linCol(0x7d8288));
- for(const sd of [-1,1]){ // 境界フェンスが道路と交差する
-  const pts=[]; for(let x=(sd<0?Lw:Rw)+1.5;x<160;x+=7){ bs.get("solid").add(tpl("box"),M4(sd*x,0,0,0.07,1.25,0.07),linCol(0x5a4a3a,0.1)); pts.push([sd*x,0,0]); }
-  bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+1):(Rw+1)),0,0,0.25,1.4,1.0),linCol(0xc2c4c4));
-  this._wireLocal(g,pts,[0.6,1.0],0.03);
+ const s=this.sOfKm(lm.km), pts=[];
+ PR.cattleGrid(bs,Lw,Rw,rp0.g||0);
+ for(const sd of [-1,1]){
+  if(pts.length) pts.push(null);
+  for(let off=1.5;off<155;off+=7){
+   const x=sd*((sd<0?Lw:Rw)+off), y=Scenery.groundY(this,s,sd*(W+off))-rp0.y;
+   bs.get("solid").add(tpl("box"),M4(x,y-.12,0,.09,1.37,.09),linCol(0x5a4a3a,.1));
+   pts.push([x,y,0]);
+  }
  }
- signBoard("warn","cow",-(Lw+2.2),2.6,-30,1.3,1.3);
+ Scenery.wires({grp:g},pts,[.56,1.03],.03,0x625447);
+ // カーブでも格子の 30 m 手前の路肩に注意標識を立てる。裏板・柱は横桟と同じバッチにまとめる。
+ const q=Scenery.at(this,s-30,-(W+3)), dx=q.x-rp0.x, dz=q.z-rp0.z, sn=Math.sin(rp0.h), cs=Math.cos(rp0.h);
+ const x=cs*dx+sn*dz, z=cs*dz-sn*dx, y=q.y-rp0.y, ry=rp0.h-q.h;
+ if(!this._gridWarning){
+  const mat=addRetro(new THREE.MeshLambertMaterial({map:signTex("warn","GRID",true,1),alphaTest:.5}),3.5);
+  this._gridWarning=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3),mat);
+ }
+ const plate=this._gridWarning.clone();
+ plate.position.set(x,y+2.35,z); plate.rotation.y=ry; g.add(plate);
+ bs.get("solid").add(tpl("boxC"),M4(x-.015*Math.sin(ry),y+2.35,z-.015*Math.cos(ry),.83,.83,.018,ry,0,Math.PI/4),linCol(0x94999b));
+ bs.get("solid").add(tpl("cyl8"),M4(x-.062*Math.sin(ry),y-.09,z-.062*Math.cos(ry),.038,2.68,.038,ry),linCol(0x969b9c));
 } else if(lm.t==="bridge"||lm.t==="river"){
  const wet=/Katherine River|Elizabeth River|Gawler River|Broughton River|Adelaide River/.test(lm.n);
  for(const sd of [-1,1]){ // W-ビーム ガードレール
@@ -661,14 +675,6 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
 }
 bs.toGroup(g);
 return g;
-},
-_wireLocal(g,pts,heights,sag){
- const v=[];
- for(const hh of heights) for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1];
-  for(let k=0;k<4;k++){ const t0=k/4,t1=(k+1)/4;
-   v.push(lerp(a[0],b[0],t0),a[1]+hh-sag*4*t0*(1-t0),lerp(a[2],b[2],t0), lerp(a[0],b[0],t1),a[1]+hh-sag*4*t1*(1-t1),lerp(a[2],b[2],t1)); } }
- const geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.Float32BufferAttribute(v,3));
- g.add(new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x5a5048})));
 },
 /* 他チームの車: 自車 (YATA) と同じ作り方 (buildYATA) で、なめらかな胴体に車輪を収め、上にソーラーパネルとキャノピーを載せる。
  チームごとに 全長・キャノピーの位置/幅/高さ・パネルの幅・胴体の幅・キャノピーの形・色 を変える。前は -z。
@@ -973,7 +979,7 @@ resetRoad(ahead=1500){   // ahead: すぐ作る先の距離 [m] (イベントの
  this.lastGenKm=this.kmOfS(0);
  this.lateral=-2.4; this.relHeading=0; this.prevRoadH=0; this.genY=0;
  this.gen={grade:0,targetGrade:0,gradeRemain:400,curv:0,targetCurv:0,curvRemain:600};
- for(const [,e] of this.lmMap) this.scene.remove(e.mesh); this.lmMap.clear();
+ for(const [,e] of this.lmMap) this.removeLandmark(e); this.lmMap.clear();
  this.ensureRoad(this.s+ahead); Horizon.lastKm=-1e9;
  const p=this.roadPoint(this.s);
  this.cx=p.x+Math.cos(p.h)*this.lateral; this.cz=p.z+Math.sin(p.h)*this.lateral; this.ch=p.h; this.tire=null; this.susp=null; this._gt=null; this.tipA=0; this.tipW=0; this.rollX=undefined; this.rollXd=0; this.tumble=null; if(typeof Skid!=="undefined"){ Skid.clear(); Ruts.clear(); if(typeof Scrape!=="undefined") Scrape.clear(); } if(typeof Crash!=="undefined") Crash.clear(); if(typeof WetTrk!=="undefined") WetTrk.clear(); this.sink=0; this.pushOn=false; this.stuckT=0; this.soilA=0; this.tipA=0; this.tipW=0; this.iProj=Math.floor(this.s/this.SEG);
@@ -1528,6 +1534,13 @@ updateEnvironment(es,pHere,alt,hor){
   SceneMats.eachRoad(u=>{ u.uMirage.value=heat*(bio.urban?0.3:1); u.uSkyCol.value.copy(hor).multiplyScalar(1.05); u.uTime.value=t; u.uSunDir.value.copy(sd); u.uSunCol.value.copy(sc); }); if(typeof PHOTO!=="undefined") PHOTO.sun.value.copy(sd); }
  Horizon.update(this,es);
 },
+removeLandmark(ent){
+ this.scene.remove(ent.mesh);
+ // 格子ごとに生成した鋼材と金網だけを解放。標識板の形状と各材質は共有。
+ if(ent.lm.t==="grid") for(const m of ent.mesh.children){
+  if(m.geometry&&m.geometry!==this._gridWarning.geometry) m.geometry.dispose();
+ }
+},
 updateLandmarks(es){
 const range=1000;
 const visNow=Route.vis(es.km);
@@ -1560,7 +1573,7 @@ setTimeout(()=>{ ent.red=false; if(this.redSignalKm===ent.lm.km) this.redSignalK
 }
 } else {
 const ent=this.lmMap.get(key);
-if(ent){ this.scene.remove(ent.mesh); this.lmMap.delete(key); }
+if(ent){ this.removeLandmark(ent); this.lmMap.delete(key); }
 }
 }
 },

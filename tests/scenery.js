@@ -1090,3 +1090,84 @@ console.log("PASS 遠景のユーカリと下草の面数・曲がった枝と�
  assert.ok(!shade.visible);
 }
 console.log("PASS YATAの接地影は坂道でサスペンションの上下・ピッチ・ロールに追従せず横転中は消える");
+{
+ // 実際のサスの山と横桟の中心が一致するか。テスト用の Susp は後で戻す。
+ const previous=ctx.Susp;
+ const susp=vm.runInNewContext(fs.readFileSync(require.resolve("../js/susp.js"),"utf8")+"\nSusp");
+ susp.params=()=>({roadK:1});
+ ctx.Susp=susp;
+ const bar=vm.runInContext('tpl("gridBar")',ctx);
+ for(const grade of [-.08,0,.08]){
+  const batch=new BatchSet(),solid=batch.get("solid"),add=solid.add.bind(solid),centres=[];
+  solid.add=(t,m,c)=>{
+   if(t===bar){
+    const {x,y,z}=new THREE.Vector3().setFromMatrixPosition(m);
+    assert.equal(x,1); // 左 4 m / 右 6 m
+    assert.ok(Math.abs(y+grade*z-.013)<1e-6);
+    assert.ok(Math.abs(susp.gridAt(-z))<1e-12);
+    assert.ok(susp.gridAt(-z+.065)<-.0024);
+    centres.push(z);
+   }
+   add(t,m,c);
+  };
+  PR.cattleGrid(batch,4,6,grade);
+  assert.equal(centres.length,23);
+  centres.forEach((z,i)=>assert.ok(Math.abs(z-(i-11)*.13)<1e-6));
+  assert.ok(solid.p.every(Number.isFinite)&&solid.n.every(Number.isFinite));
+  assert.equal(batch.toGroup(new THREE.Group()).children.length,1);
+ }
+ ctx.lerp=(a,b,t)=>a+(b-a)*t;
+ const v=Object.create(vm.runInContext("View",ctx)), lm={km:1,t:"grid"};
+ v.road={builtS:100}; v.sOfKm=()=>50;
+ v.roadPoint=s=>({x:s,y:s*.04,z:0,h:Math.PI/2,g:.04,L:4,R:6});
+ v._gridWarning=new THREE.Mesh(new THREE.PlaneGeometry(),mat);
+ v.scene=new THREE.Scene();
+ const ground=scenery.groundY;
+ scenery.groundY=(_,s,off)=>s*.04-.05;
+ let mesh;
+ try{ mesh=v.mkLandmark(lm); } finally{ scenery.groundY=ground; }
+ v.scene.add(mesh);
+ assert.equal(mesh.children.length,3);
+ for(const m of mesh.children) assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));
+ const plate=mesh.children.find(m=>m.geometry===v._gridWarning.geometry);
+ assert.ok(plate.position.distanceTo(new THREE.Vector3(-7,1.1,30))<1e-6);
+ const disposed=[];
+ for(const m of mesh.children) m.geometry.addEventListener("dispose",()=>disposed.push(m));
+ v.removeLandmark({lm,mesh});
+ assert.equal(v.scene.children.length,0);
+ assert.equal(disposed.length,2);
+ assert.ok(!disposed.includes(plate));
+ console.log("PASS 注意標識は道路の向きと標高を反映して手前に配置、通過後は共有板を残して解放");
+ ctx.Susp=previous;
+ const grp=new THREE.Group();
+ scenery.wires({grp},[[-9,1,0],[-6,2,0],null,[6,2,0],[9,1,0]],[1],.03,0x625447);
+ assert.equal(grp.children.length,1);
+ const wire=grp.children[0].geometry.attributes.position;
+ for(let i=0;i<wire.count;i+=2) assert.ok(wire.getX(i)*wire.getX(i+1)>0);
+ assert.equal(wire.getY(0),2);
+ assert.equal(wire.getY(wire.count/2-1),3);
+}
+console.log("PASS 格子の間隔とサスの位相・勾配・左右非対称の幅、柵は地形に追従して車道を横切らない");
+{
+ for(const left of [true,false]){
+  const bs=new BatchSet(),retro=bs.get("retroB");
+  const part=Crash.part(bs,"solidB",name=>PR.guidePost(bs,0,0,0,0,left,name));
+  const body=part.bt;
+  assert.ok(Math.min(...body.p.filter((_,i)=>i%3===1))<0);
+  assert.ok((body.p.length+retro.p.length)/9<=20);
+  for(let i=0;i<retro.p.length;i+=3){
+   const front=retro.p[i+2]>0;
+   assert.equal(retro.n[i+2]>0,front);
+   assert.equal(retro.c[i]>retro.c[i+1]*2,front===left);
+  }
+  bs.toGroup(new THREE.Group());
+  const broken=Crash.extract([part,{bt:retro,a:0,b:retro.p.length/3}]);
+  assert.equal(broken.children.length,2);
+ }
+ const bs=new BatchSet();
+ PR.fencePost(bs,0,0,2,0);
+ const steel=bs.get("solid");
+ assert.equal(steel.p.length/9,24);
+ assert.ok(steel.n.every(Number.isFinite));
+}
+console.log("PASS 反射板の表裏と左右・地中の根元・衝突時の分離、鋼製杭の面数");
