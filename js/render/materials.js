@@ -251,7 +251,10 @@ function facadeMaterial(kind,map){
    ${shop?`
     // 枠、腰板、看板を除く。ガラスにはひさしの暗い下面も映る。
     vec2 cell=fract(vUv*4.);
-    pane*=smoothstep(.035,.08,cell.y)*(1.-smoothstep(.70,.735,cell.y));
+    // 右端の列はサッシ 3 種と給油機。窓の上まで反射させ、給油機は除外。
+    float top=mix(.735,.95,step(.875,vUv.x));
+    pane*=smoothstep(.035,.08,cell.y)*(1.-smoothstep(top-.035,top,cell.y));
+    pane*=1.-step(.875,vUv.x)*(1.-step(.25,vUv.y));
     skyTint*=1.-.78*smoothstep(.04,.31,ray.y+.25*cell.y);
     outgoingLight*=1.+pane*.65;
    `:`
@@ -275,6 +278,40 @@ function facadeMaterial(kind,map){
  };
  return mat;
 }
+// 店舗の画像の右 128 px。窓枠の陰、通りの映り込み、ブラインドは読み込み時に一度だけ描く。
+function retailDetails(c){
+ for(let i=0;i<3;i++){
+  c.save(); c.translate(896,i*128);
+  c.fillStyle="#c8c2b3"; c.fillRect(0,0,128,128);
+  c.fillStyle="#373831"; c.fillRect(6,6,116,116);
+  const g=c.createLinearGradient(0,9,15,119);
+  for(const [t,col] of [[0,"#23313b"],[.37,"#63859b"],[.54,"#8b9a9c"],[.55,"#4b544f"],[1,"#242923"]]) g.addColorStop(t,col);
+  c.fillStyle=g; c.fillRect(9,9,110,110);
+  for(let j=0;j<2;j++){
+   const x=9+j*56, h=[[46,27],[85,85],[10,59]][i][j];
+   c.fillStyle="rgba(213,202,174,.63)"; c.fillRect(x,10,54,h);
+   c.fillStyle="rgba(42,47,46,.56)";
+   for(let k=11;k<h+10;k+=4) c.fillRect(x,k,54,1.6);
+   c.fillStyle="rgba(188,216,229,.16)"; c.fillRect(x+3,11,12,107);
+  }
+  c.fillStyle="rgba(21,19,17,.42)"; c.fillRect(7,7,114,9); c.fillRect(7,16,5,104);
+  c.fillStyle="#363830";c.fillRect(60,6,7,116); c.fillRect(7,36,114,5);
+  c.fillStyle="#dbd8c9";c.fillRect(61,6,3,116); c.fillRect(6,36,116,2); c.fillRect(2,120,124,4);
+  c.restore();
+ }
+ c.save(); c.translate(896,384);
+ c.fillStyle="#ecebe3"; c.fillRect(0,0,128,128);
+ c.fillStyle="#1f282b"; c.fillRect(5,5,118,92);
+ c.fillStyle="#b6c3b1"; c.fillRect(30,13,68,31);
+ c.fillStyle="#35433f"; c.font="bold 13px monospace"; c.fillText("0.00",60,26); c.fillText("0.00",60,40);
+ for(let i=0;i<3;i++){
+  c.fillStyle=["#5c9953","#d8ad39","#2e6486"][i]; c.fillRect(11+i*37,69,32,22);
+  c.fillStyle="#151e21";c.fillRect(20+i*37,72,15,17);
+  c.fillStyle="#c2c5bf"; c.fillRect(20+i*37,53,15,6);
+ }
+ c.fillStyle="#a33223";c.fillRect(0,103,128,25);
+ c.restore();
+}
 /* 通りに面した店の窓と看板。1 枚にまとめ、地域ごとに違う列を使う。
    店名や実在の広告を複製せず、業種だけを表示。 */
 function retailTex(){
@@ -282,6 +319,8 @@ function retailTex(){
  if(TEX[key]) return TEX[key];
  const [cv,c]=_cv(1024*scale,512*scale);
  c.scale(scale,scale);
+ retailDetails(c);
+ c.scale(.875,1); // 16 店舗を各 224 × 128 に収め、テクスチャの総面積を維持
  const names=["CAFE","MARKET","PHARMACY","BAKERY","COFFEE","OUTDOORS","GROCER","HARDWARE",
   "MOTEL","TYRES","GENERAL STORE","TAKE AWAY","OPALS","GALLERY","MOTEL","GEMS"];
  const colors=["#264644","#944d36","#355d70","#b17b36","#424938","#824737","#306257","#806343",
@@ -357,18 +396,6 @@ function retailTex(){
  return map;
 }
 /* 商店ファサード: 8m×4m (下2.7mがガラス、上は看板帯) */
-function shopTex(){
-if(TEX.shop) return TEX.shop;
-const W=256,H=128,[cv,c]=_cv(W,H);
-c.fillStyle="#ece6da"; c.fillRect(0,0,W,H);
-c.fillStyle="#d0c6b4"; c.fillRect(0,0,W,40);
-const g=c.createLinearGradient(0,44,0,H); g.addColorStop(0,"#3a4a55"); g.addColorStop(1,"#1d262d");
-c.fillStyle=g; c.fillRect(6,46,W-12,H-50);
-c.fillStyle="rgba(255,255,255,0.15)"; c.fillRect(6,46,W-12,12);
-c.fillStyle="#bcb6aa"; for(const x of [64,128,192]) c.fillRect(x-2,46,4,H-50);
-c.fillStyle="#7a5a3a"; c.fillRect(110,60,36,H-64);
-TEX.shop=_tex(cv); return TEX.shop;
-}
 /* ---- 標識(キャンバス文字) ---- */
 const SIGN_CACHE=new Map(), SIGN_META=new Map();
 function _signWH(kind){ let W=512,H=256; if(kind==="speed"){W=256;H=320;} if(kind==="banner"){W=512;H=160;} if(kind==="warn"){W=256;H=256;} if(kind==="giveway"){W=256;H=230;} return [W,H]; }
@@ -1109,7 +1136,6 @@ get(name){
  }
  case "office": case "resi": def={mat:facadeMaterial(name,floorMap(name==="resi")),cast:true}; break;
  case "retail": def={mat:facadeMaterial(name,retailTex()),cast:false}; break;
- case "shop": def={mat:L({map:shopTex()}),cast:true}; break;
  case "glass": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.12,metalness:0.6,envMapIntensity:1.0}),cast:false}; break;
  case "paint": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.3,metalness:0.45,envMapIntensity:1.1}),cast:true}; break;   // 車の塗装 (空が映る)
  case "chrome": def={mat:new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.18,metalness:1.0,envMapIntensity:1.2}),cast:true}; break;   // めっき・アルミホイール

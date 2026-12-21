@@ -386,7 +386,7 @@ return grp;
 }
 }
 BatchSet.AO={solidB:0.32,veg:0.4,leafc:0.4,bushc:0.45,bark:0.35,solid:0.32,rock:0.4,boulder:0.38,mound:0.3,solidDS:0.25,brick:0.3,corr:0.25,resi:0.3,shop:0.3,office:0.25};   // 根元の暗さ (材質ごと)
-BatchSet.DUST=["solid","solidB","rock","boulder","mound","brick","corr","resi","shop"];   // 根元を赤土の色で汚す材質
+BatchSet.DUST=["solid","solidB","rock","boulder","mound","brick","corr","resi"];   // 根元を赤土の色で汚す材質
 
 /* 遠方の植生・岩は配置と当たり判定を確定してから、頂点展開を数フレームに分ける。
    行列と色は M4/linCol が使い回すため、呼んだ時点で保存。乱数は後で使わない。

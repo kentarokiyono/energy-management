@@ -109,7 +109,7 @@ const Grass={
   const k=typeof GFX!=="undefined"? GFX.cur().density : 1, SH=view.SHOULDER;
   let seed=(i*2654435761)>>>0; const rnd=()=>{ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; };
   const n=Math.round(Math.min(1.4,tot)*(0.45+0.6*bio.cov)*200*k*1.6);   // (衛星の草地の多さで間引く分を見込む)
-  const c=new THREE.Color();
+  const c=new THREE.Color(), lots=Scenery.stationLots(view,s0,s0+this.CELL);
   for(let j=0;j<n;j++){
    const sd=rnd()<0.5?-1:1, off=sd*(SH+this.OFF0+Math.pow(rnd(),1.45)*(this.OFF1-this.OFF0)), s=s0+rnd()*this.CELL;
    if(Scenery.salt(km,off)) continue;
@@ -117,7 +117,7 @@ const Grass={
    const vc= typeof TreeData!=="undefined"? TreeData.cls(Scenery.dataKm(view,s),off) : -1, u0=rnd();
    if(vc>=0){ if(u0>[0.08,0.45,0.55,1][vc]) continue; }
    else if(typeof LandCover!=="undefined"&&LandCover.ok()&&u0*1.6>LandCover.k(km,sd,off,"grass")) continue;
-   const q=Scenery.at(view,s,off); if(!Number.isFinite(q.y)) continue;
+   const q=Scenery.at(view,s,off); if(!Number.isFinite(q.y)||lots.length&&Scenery.inStation(lots,q.x,q.z,.45)) continue;
    // まばらにまとまる (広い濃淡)
    if(vc!==3&&vnoise(q.x*0.045+1.3,q.z*0.045-2.1)<0.18+0.3*(1-bio.cov)) continue;
    const r=rnd()*tot; let kind= r<sp? 0 : r<sp+gr? 1 : 2;

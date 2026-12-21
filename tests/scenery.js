@@ -325,10 +325,25 @@ console.log("PASS 空と雲の面数・画質切替時の画像共有・低画�
   const b=new BatchSet();
   PR.shopStrip(b,0,0,0,0,3,style);
   const f=b.b.retail;
-  assert.equal(f.p.length,3*2*9);
-  assert.ok(f.n.every((v,i)=>i%3!==2||v<-.99));
+  // 右端の列は側窓・上階。店舗部分だけを抜き出して従来の面数と向きを確認。
+  const shop=[];
+  let panes=0;
+  for(let i=0;i<f.uv.length;i+=12){
+   const uv=f.uv.slice(i,i+12);
+   if(uv[0]>.875){
+    assert.ok(uv.every((v,k)=>k%2?v>.25:v>.875));
+    panes++;
+   }else{
+    const j=i*1.5;
+    assert.ok(f.n.slice(j,j+18).every((v,k)=>k%3!==2||v<-.99));
+    assert.ok(uv.every((v,k)=>k%2||v<.875));
+    shop.push(...uv);
+   }
+  }
+  assert.ok(panes>=4);
+  assert.equal(shop.length,3*12);
   assert.ok(f.uv.every(v=>v>0&&v<1));
-  return f.uv;
+  return shop;
  };
  for(const [km,style,row] of [[321,"tropical",2],[987.33,"veranda",1],[1494.38,"ochre",1],[2180.31,"opal",0]]){
   assert.equal(street(km),style);
@@ -1171,3 +1186,57 @@ console.log("PASS 格子の間隔とサスの位相・勾配・左右非対称�
  assert.ok(steel.n.every(Number.isFinite));
 }
 console.log("PASS 反射板の表裏と左右・地中の根元・衝突時の分離、鋼製杭の面数");
+{
+ const side=scenery.stationSide;
+ assert.equal(side({n:"NOONAMAH On left Fuel"}),-1);
+ assert.equal(side({n:"Fuel Left hand side"}),-1);
+ assert.equal(side({n:"On right CLOSED"}),1);
+ assert.equal(side({n:"THREE WAYS Roadhouse"}),1);
+ ctx.LANDMARKS=[{km:42,n:"On left",t:"roadhouse"},{km:60,n:"On right",t:"roadhouse"},{km:42,t:"camp"}];
+ const v={road:{builtS:800},sOfKm:k=>k*10,roadPoint:s=>({x:s,z:0,L:5,R:8,h:Math.PI/2})};
+ const lots=scenery.stationLots(v,400,470);
+ assert.equal(lots.length,1);
+ assert.ok(scenery.inStation(lots,420,-27));
+ assert.ok(scenery.inStation(lots,420,-7)); // 店の前の進入路
+ assert.ok(!scenery.inStation(lots,420,0));
+ assert.ok(!scenery.inStation(lots,420,27));
+ assert.ok(!scenery.inStation(lots,438,-7));
+ assert.ok(!scenery.inStation(lots,450,-27));
+ assert.ok(scenery.inStation(scenery.stationLots(v,584,590),600,30));
+ delete ctx.LANDMARKS;
+}
+console.log("PASS ロードハウスの左右と道幅・区画のまたぎ、前庭と進入路に植生を置かない");
+{
+ const station=(sd,level,closed)=>{
+  ctx.GFX.key=()=>level;ctx.PHOTO.use=()=>level!=="low";srand(291);
+  const bs=new BatchSet();
+  PR.roadhouse(bs,sd*27,.045,0,sd*Math.PI/2,{closed});
+  const tiles=bs.get("retail");
+  let shops=0,pumps=0;
+  for(let i=0;i<tiles.uv.length;i+=12){
+   const j=i*1.5;
+   if(tiles.uv[i]<.875){
+    assert.ok(tiles.n[j]*sd<-.99); // 正面が道路を向く
+    assert.ok(tiles.p[j]*sd>27);
+    shops++;
+   }else if(tiles.uv[i+1]<.25){
+    assert.ok(tiles.p[j]*sd<27);
+    pumps++;
+   }
+  }
+  assert.equal(shops,closed?0:2);
+  assert.equal(pumps,6);
+  for(const a of Object.values(bs.b)) for(const v of [a.p,a.c,a.uv,a.n]) assert.ok(v.every(Number.isFinite));
+  assert.ok(!bs.b.shop);
+  return {next:vm.runInContext("rnd()",ctx),count:bs.b.solid.p.length/9};
+ };
+ for(const sd of [-1,1]){
+  const high=station(sd,"high",false),mid=station(sd,"mid",false),low=station(sd,"low",false);
+  assert.equal(high.next,mid.next);
+  assert.equal(high.next,low.next);
+  assert.ok(high.count>mid.count);
+  assert.equal(station(sd,"high",true).next,high.next);
+ }
+ ctx.GFX.key=()=>"high";ctx.PHOTO.use=()=>true;
+}
+console.log("PASS 給油機と店の向き・閉店表示・画質別の詳細と乱数維持");

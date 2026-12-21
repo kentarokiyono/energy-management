@@ -68,7 +68,7 @@ function pageTools(){
      for(const script of ["js/lib/three.min.js","js/render/materials.js"]) await isolated.addScriptTag({path:path.join(ROOT,script)});
      const fallback=await isolated.evaluate(()=>{
       let tier="low";
-      window.GFX={key:()=>tier};
+      window.GFX={key:()=>tier,pbr:()=>tier!=="low"};
       const requested=[];
       window.Image=class { set src(url){ requested.push(url); this.onerror?.(); } };
       const maps=()=>["retail","office","resi"].map(k=>SceneMats.get(k).mat.map);
