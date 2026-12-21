@@ -370,6 +370,7 @@ buildChunk(view,s0,s1){
   this.capMesh(tm,capL); grp.add(tm);   // 近くを通る本線のほかの区間の上にかぶらない
  }
  // ---- 景観オブジェクト ----
+ ctx.stations=this.stationLots(view,ctx.s0,ctx.s1);
  this.buildOcc(ctx); this._ctxOcc=ctx.occ;
  this.buildSurf(ctx); this.guardPR(); this._guard=ctx;
  if(P.mode==="race"){ this.sites(ctx); this.bridges(ctx); this.gradeSeps(ctx); }
@@ -449,6 +450,30 @@ ovalHit(view,x,z){ for(const c of RP_CS){ if(c.site!=="park"&&c.site!=="oval") c
 bldFree(x,z,r,owner){ const L=this._bld||(this._bld=[]);
  for(const b of L){ const d=r+b.r; if(Math.abs(b.x-x)<d&&Math.abs(b.z-z)<d&&(b.x-x)*(b.x-x)+(b.z-z)*(b.z-z)<d*d*0.72) return false; }
  L.push({x,z,r,o:owner}); return true; },
+// Route Notes で左側と指定された給油所だけ左に移す。未指定は従来の右側。
+stationSide(lm){ return /\bleft\b/i.test(lm.n)?-1:1; },
+// 本線沿いのロードハウス。近くの区画にだけ敷地を登録し、時間圧縮のある区間も表示距離で判定。
+stationLots(view,s0,s1){
+ const out=[];
+ if(typeof LANDMARKS==="undefined") return out;
+ // 草の区画ごとに全地点を距離変換しない。ワープ時は道路ごと更新。
+ if(!view.road.stations) view.road.stations=LANDMARKS.filter(lm=>lm.t==="roadhouse").map(lm=>({s:view.sOfKm(lm.km),sd:this.stationSide(lm)}));
+ for(const {s,sd} of view.road.stations){
+  if(s<s0-32||s>s1+32||s<0||s>=view.road.builtS) continue;
+  const q=view.roadPoint(s), nx=Math.cos(q.h),nz=Math.sin(q.h);
+  const d=sd*((sd<0?q.L:q.R)+22);
+  out.push({x:q.x+d*nx,z:q.z+d*nz,nx,nz,sd});
+ }
+ return out;
+},
+inStation(lots,x,z,pad=0){
+ for(const q of lots){
+  const dx=x-q.x,dz=z-q.z;
+  const across=(dx*q.nx+dz*q.nz)*q.sd, along=Math.abs(dz*q.nx-dx*q.nz);
+  if(along<20+pad&&across<15+pad&&across>-(along<14+pad?22:16)-pad) return true;
+ }
+ return false;
+},
 guardPR(){
  if(PR.__guarded) return; PR.__guarded=true;
  const keep=new Set(["solarCar","woodPole","stobie"]), DECOR=new Set(["tree","desertoak","mulga","spinifex","grass","saltbush","pandanus","palm","termite","rock"]);   // 柱は電線の高さを返すので常に置く (位置は clearAt で道路を避け済み)
@@ -458,6 +483,7 @@ guardPR(){
   const kp=keep.has(k);
   const decor=DECOR.has(k);
   PR[k]=function(bs,x,y,z,...r){ const g=Scenery._guard; if(!kp&&g&&Scenery.surfHit(g,x,z,pad[k]!=null?pad[k]:0.25)) return;
+   if(g&&g.stations&&g.stations.length&&(decor||BR[k]||k==="car"||k==="stone")&&Scenery.inStation(g.stations,x,z,BR[k]||1)) return;
    if(g&&BR[k]&&k!=="tank"&&Scenery.ovalHit(g.view,x,z)) return;   // CS の芝のオーバルの上には建てない
    if(g&&BR[k]){ const rr= k==="shopStrip"? 5+4.5*(r[1]||3) : k==="mullock"||k==="marbles"? BR[k]*(r[0]||1) : BR[k];
     if(Scenery.mainHit(g.view,x,z,((typeof Collide!=="undefined"&&Collide.PR_R[k])||rr*0.75)+0.5)) return;   // 本線の路面に掛かる建物・ボタ山は置かない (曲線の内側など)
@@ -621,7 +647,7 @@ ruralRest(ctx){
  const g0=Math.ceil(s0/20)*20;
  for(let s=g0;s<s1;s+=20) for(const sd of [-1,1]){
   if(this.brNear(view,s,0,sd)) continue;
-  const q=this.at(view,s,sd*(W+2.3)); if(!this.roadClear(view,q.x,q.z,s)) continue;
+  const q=this.at(view,s,sd*(W+2.3)); if(!this.roadClear(view,q.x,q.z,s)||this.inStation(ctx.stations,q.x,q.z)) continue;
   if(typeof Crash!=="undefined"&&typeof Collide!=="undefined"&&Collide.owner!=null){ const r0=bs.get("retroB").p.length/3, pt=Crash.part(bs,"solidB",bn=>PR.guidePost(bs,q.x,q.y,q.z,-q.h,sd<0,bn)), pr={bt:bs.get("retroB"),a:r0,b:bs.get("retroB").p.length/3}; Crash.regPost(ctx.grp,q.x,q.y,q.z,[pt,pr],Collide.circle(q.x,q.z,0.09,"solid")); }   // 当たると折れて飛ぶ (止まらない・罰なし)
   else PR.guidePost(bs,q.x,q.y,q.z,-q.h,sd<0);
  }
@@ -634,7 +660,7 @@ ruralRest(ctx){
    const off=sd*(SH+rndr(14,22));
    for(let s=Math.ceil(s0/8)*8;s<s1;s+=8){
     const q=this.at(view,s,off);
-    if(this.brNear(view,s,8,sd)||!this.roadClear(view,q.x,q.z,s)){ pts.push(null); continue; }
+    if(this.brNear(view,s,8,sd)||!this.roadClear(view,q.x,q.z,s)||this.inStation(ctx.stations,q.x,q.z,1)){ pts.push(null); continue; }
     PR.fencePost(bs,q.x,q.y,q.z,-q.h);
     pts.push([q.x,q.y,q.z]);
    }
@@ -792,6 +818,7 @@ treeOverlay(view,chunk){
  const grp=chunk.mesh, u=grp.userData; if(!u.treeMiss) return; u.treeMiss=false;
  const bs=new BatchSet(), ctx={view,grp,bs,signs:[],s0:chunk.startS,s1:chunk.endS,kmA:u.kmA,kmB:u.kmB,branches:[]};
  if(view.streetProbe){ bs.reflectors=u.reflectors||(u.reflectors=[]); view.streetProbe.road=null; }
+ ctx.stations=this.stationLots(view,ctx.s0,ctx.s1);
  this.buildOcc(ctx); this._ctxOcc=ctx.occ; this.buildSurf(ctx); this.guardPR(); this._guard=ctx; this._bOcc=u.bOcc||null;
  if(typeof Collide!=="undefined") Collide.owner=grp;
  srand(Math.floor(u.kmA*1000)+Math.floor(chunk.startS)*7+29);

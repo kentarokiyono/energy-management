@@ -569,7 +569,7 @@ srand(Math.floor(lm.km*997)+7);
 const lam=(c)=>new THREE.MeshLambertMaterial({color:new THREE.Color(c).convertSRGBToLinear()});
 const signBoard=(kind,text,x,y,z,w,h)=>{
  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:signTex(kind,text)}));   // 表だけ
- m.position.set(x,y,z); g.add(m);
+ m.userData.signBoard=true; m.position.set(x,y,z); g.add(m);
  bs.get("solid").add(tpl("box"),M4(x,y-h/2,z-0.012,w,h,0.018),linCol(0x8d9093));   // 裏: 灰色のアルミ板
  for(const t of [0.22,0.78]) bs.get("solid").add(tpl("box"),M4(x,y-h/2+h*t-0.03,z-0.035,w*0.92,0.06,0.03),linCol(0x6f7275));
  bs.get("solid").add(tpl("box"),M4(x,0,z-0.05,0.08,y-h/2+0.1,0.08),linCol(0x9a9da0));
@@ -665,13 +665,25 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  bs.get("corr").add(tpl("gable"),M4(Rw+16,2.6,-8,4.4,0.7,4.6),linCol(0x55635a),3);
  PR.tank(bs,Rw+24,0,6,0.9);
  bs.get("solid").add(tpl("cyl8"),M4(Rw+13,0,4,0.35,0.9,0.35),linCol(0x2e6b3a));
- for(let i=0;i<6;i++) PR.tree(bs,Rw+rndr(8,40),0,rndr(-28,28),rnd()<0.5?"redgum":"ghost",0.8);
+ // 時間圧縮で休憩所と給油所が近接する場合、隣の前庭には植えない。
+ const s=this.sOfKm(lm.km), lots=Scenery.stationLots(this,s-40,s+40), sn=Math.sin(rp0.h), cs=Math.cos(rp0.h);
+ for(let i=0;i<6;i++){
+  const x=Rw+rndr(8,40), z=rndr(-28,28), sp=rnd()<.5?"redgum":"ghost";
+  if(!Scenery.inStation(lots,rp0.x+x*cs-z*sn,rp0.z+x*sn+z*cs,2)) PR.tree(bs,x,0,z,sp,.8);
+ }
  if(rnd()<0.6){ const tn=new THREE.Mesh(new THREE.ConeGeometry(1.8,1.5,4),lam(0x2f6b3a)); tn.position.set(Rw+22,0.75,14); g.add(tn); }
 } else if(lm.t==="roadhouse"){
- PR.roadhouse(bs,Rw+22,0,0,-Math.PI/2);
- signBoard("brown",lm.n.toUpperCase().slice(0,18)+"\nFUEL · FOOD",Rw+4,3.4,-24,4.2,1.7);
- for(let i=0;i<5;i++) PR.tree(bs,Rw+rndr(30,70),0,rndr(-40,40),"redgum",0.9);
- PR.windmill(bs,Rw+52,0,-22);
+ const sd=Scenery.stationSide(lm), edge=sd<0?Lw:Rw, closed=/\bclosed\b/i.test(lm.n);
+ // 建物の正面はローカル -Z。給油機側を必ず本線へ向ける。
+ PR.roadhouse(bs,sd*(edge+22),.045,0,sd*Math.PI/2,{closed});
+ const name=lm.n.split(/\s+(?:on |roadhouse|police|medical|control |services|\()/i)[0].trim();
+ const title=name.length<=18&&!/fuel/i.test(name)?name.toUpperCase():"ROADHOUSE";
+ signBoard("brown",title+(closed?"\nCLOSED":"\nFUEL · FOOD"),sd*(edge+4),3.4,24,4.2,1.7);
+ for(let i=0;i<5;i++){
+  const d=rndr(30,70), dz=rndr(-40,40);
+  PR.tree(bs,sd*(edge+(Math.abs(dz)<23?Math.max(42,d):d)),0,dz,rnd()<.5?"redgum":"ghost",.9);
+ }
+ PR.windmill(bs,sd*(edge+52),0,-22);
 }
 bs.toGroup(g);
 return g;
@@ -1536,6 +1548,10 @@ updateEnvironment(es,pHere,alt,hor){
 },
 removeLandmark(ent){
  this.scene.remove(ent.mesh);
+ if(ent.lm.t==="roadhouse") for(const m of ent.mesh.children){
+  if(m.geometry) m.geometry.dispose();
+  if(m.userData.signBoard) m.material.dispose();
+ }
  // 格子ごとに生成した鋼材と金網だけを解放。標識板の形状と各材質は共有。
  if(ent.lm.t==="grid") for(const m of ent.mesh.children){
   if(m.geometry&&m.geometry!==this._gridWarning.geometry) m.geometry.dispose();

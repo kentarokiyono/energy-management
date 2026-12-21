@@ -8,14 +8,15 @@ function addTwig(bs,x,y,z,dx,dy,dz,r,color){
  bs.get("bark").add(tpl("twig"),M4(x,y,z,r,len,r,Math.atan2(dx,dz),Math.atan2(d,dy)),color);
 }
 // 店先の板は道路に向く 2 三角形のみ。奥に壁があるので背面は不要。
+// 0〜15 は店舗、16〜18 は窓、19 は給油機。retailTex のアトラスと対応。
 const shopPanels=[];
-function retailFront(bs,x,y,z,ry,w,h,index){
- const i=index&15;
+function retailFront(bs,x,y,z,ry,w,h,i){
  if(!shopPanels[i]){
   const face=tpl("plane"), uv=face.uv.slice();
+  const extra=i>=16, row=extra?i-16:Math.floor(i/4);
   for(let k=0;k<uv.length;k+=2){
-   uv[k]=(i%4+.009+.982*uv[k])/4;
-   uv[k+1]=(3-Math.floor(i/4)+.014+.972*uv[k+1])/4;
+   uv[k]=((extra?896:224*(i%4))+2+(extra?124:220)*uv[k])/1024;
+   uv[k+1]=(3-row+.014+.972*uv[k+1])/4;
   }
   shopPanels[i]={p:face.p,n:face.n,uv};
  }
@@ -204,7 +205,6 @@ _detail(bs,L,ry,x,y,z,w,d,h,ew,ed,opt={}){
   bs.get("solid").add(tpl("box"),M4(ax,y+0.35,az,0.32,0.62,0.85,ry),linCol(0xdcdcd6,0.03));
   bs.get("solid").add(tpl("box"),M4(ax+Math.cos(ry)*sx*0.17,y+0.42,az-Math.sin(ry)*sx*0.17,0.02,0.45,0.45,ry),linCol(0x4a4c4e)); }
 },
-_frame(bs,wx,wy,wz,ry,fw,fh){ bs.get("solid").add(tpl("box"),M4(wx,wy-0.08,wz,fw+0.16,fh+0.16,0.07,ry),linCol(0xeeeeea)); },   // 窓枠 (ガラスの後ろの白い枠)
 /* 葉の房: 画質「標準」以上は切り抜きの葉 (細長い葉と小枝)、「低」は従来の板の房 */
 _leaf(bs,m,col,pair=false){ if(PHOTO.use()) bs.get("leafc").add(tpl(pair?"leafpair":"leafcard"),m,col); else bs.get("veg").add(tpl("leaves"),m,col); },
 /* 接地の陰 (足元の地面を丸く暗く)。乱数 rnd() は使わない (景色の並びを変えない) */
@@ -432,8 +432,7 @@ houseTropical(bs,x,y,z,ry){
   bs.get("solid").add(tpl("box"),M4(px,y,pz,0.25,stilt,0.25,ry),linCol(0xd8d4c8)); }
  bs.get("solid").add(tpl("box"),M4(x,y+stilt,z,w,h,d,ry),linCol(rndPick([0xf1eee4,0xe8e1c9,0xdfe8e2,0xf3e7d3]),0.03));
  for(let i=0;i<3;i++){ const [wx,wz]=L(-w*0.32+i*w*0.32,-d/2-0.05);
-  PR._frame(bs,wx+Math.sin(ry)*0.03,y+stilt+0.7,wz+Math.cos(ry)*0.03,ry,2.1,1.3);
-  bs.get("glass").add(tpl("box"),M4(wx,y+stilt+0.7,wz,2.1,1.3,0.08,ry),linCol(0x3a4a50)); }
+  retailFront(bs,wx,y+stilt+.62,wz,ry,2.26,1.46,16+i); }
  PR._detail(bs,L,ry,x,y+stilt,z,w,d,h,w+1.6,d+2.4,{doorX:w*0.16});
  bs.get("corr").add(tpl("gable"),M4(x,y+stilt+h,z,d+2.4,1.1,w+1.6,ry+Math.PI/2),linCol(rndPick([0xe4e2d5,0xd9d6c8,0x8a9a93,0x6c7a83]),0.04),4);
  const [gx,gz]=L(0,-d/2-5); bs.get("solid").add(tpl("box"),M4(gx,y-0.12,gz,w+6,0.14,10,ry),linCol(0x5d7f31,0.12));
@@ -450,8 +449,7 @@ houseOutback(bs,x,y,z,ry){
  for(const lx of [-w/2-1.8,w/2+1.8]) for(const lz of [-d/2-1.8,d/2+1.8]){ const [px,pz]=L(lx,lz);
   bs.get("solid").add(tpl("box"),M4(px,y,pz,0.12,h,0.12,ry),linCol(0xe8e6e0)); }
  for(const lx of [-w*0.28,w*0.28]){ const [wx,wz]=L(lx,-d/2-0.05);
-  PR._frame(bs,wx+Math.sin(ry)*0.03,y+0.9,wz+Math.cos(ry)*0.03,ry,1.4,1.2);
-  bs.get("glass").add(tpl("box"),M4(wx,y+0.9,wz,1.4,1.2,0.08,ry),linCol(0x2c363a)); }
+  retailFront(bs,wx,y+.82,wz,ry,1.56,1.36,lx<0?16:18); }
  PR._detail(bs,L,ry,x,y,z,w,d,h,w+4,d+4);
  const [tx,tz]=L(w/2+4,d/2-1); PR.tank(bs,tx,y,tz,1);
  const [yx,yz]=L(0,-d/2-6); bs.get("solid").add(tpl("box"),M4(yx,y-0.12,yz,w+8,0.14,10,ry),linCol(0x9a7a55,0.15));
@@ -513,18 +511,25 @@ shopStrip(bs,x,y,z,ry,n=3,style="city"){
    bs.get("solid").add(tpl("box"),M4(px,y+h+.49,pz,bw*.75,.11,.42,ry),linCol(trim));
   }
   // 端の店舗の側面。波板の搬入口、腰壁と雨樋。隣に隠れる面には付けない。
-  if(i===0||i===n-1){
-   const side=i===0?-1:1, end=side*(total/2+.035), yaw=ry+side*Math.PI/2;
+  for(const side of [-1,1]){
+   if(side<0?i!==0:i!==n-1) continue;
+   const end=side*(total/2+.035), yaw=ry+side*Math.PI/2;
    const panel=(offset,base,w,h,col,mat="solid")=>{
     const [px,pz]=L(end,offset);
     bs.get(mat).add(tpl("plane"),M4(px,y+base+h*.5,pz,w,h,1,yaw),linCol(col));
    };
-   panel(0,0,d,.55,trim);
+   for(const [a,b] of [[-d*.5,d*.18-1.7],[d*.18+1.7,d*.5]]) panel((a+b)/2,0,b-a,.55,trim);
    panel(0,h-.24,d,.24,trim);
-   panel(d*.18,.55,3.4,2.44,0xa9a49b,"corr");
+   // 搬入口の巻き上げ戸。波板を横向きに使い、下端の水切りと日よけを手前に出す。
+   const [hx,hz]=L(end,d*.18);
+   bs.get("corr").add(tpl("plane"),M4(hx,y+1.49,hz,2.91,3.4,1,yaw,0,Math.PI/2),linCol(0xbeb9aa),2);
+   panel(d*.18,2.96,3.55,.16,trim);
+   const [px,pz]=L(end+side*.18,d*.18);
+   bs.get("corr").add(tpl("plane"),M4(px,y+3.1,pz,3.55,.42,1,yaw,-1.48),linCol(trim));
    for(const t of [-.34,-.18]){
-    panel(d*t,1.06,1.33,1.49,0x394751);
-    if(two) panel(d*t,4.46,1.33,1.95,0x364952);
+    const [wx,wz]=L(end,d*t), k=t===-.34?0:1;
+    retailFront(bs,wx,y+1.06,wz,yaw+Math.PI,1.33,1.49,16+(id+k)%3);
+    if(two) retailFront(bs,wx,y+4.46,wz,yaw+Math.PI,1.33,1.95,16+(id+k+1)%3);
    }
    const [dx,dz]=L(end,-d*.445);
    bs.get("solid").add(streetPart("post"),M4(dx,y,dz,.15,h,.15,ry),linCol(fascia));
@@ -532,16 +537,20 @@ shopStrip(bs,x,y,z,ry,n=3,style="city"){
   if(two){
    for(const k of [-.25,.25]){
     const [wx,wz]=L(lx+k*bw,-d/2-.06);
-    bs.get("glass").add(tpl("plane"),M4(wx,y+5.43,wz,bw*.38,1.95,1,ry+Math.PI),linCol(0x465362));
+    retailFront(bs,wx,y+4.45,wz,ry,bw*.38,1.95,16+(id+(k>0?1:0))%3);
     if(detailed){
      bs.get("solid").add(streetPart("trim"),M4(wx,y+4.36,wz,bw*.41,.13,.44,ry),linCol(fascia));
-     bs.get("solid").add(streetPart("panel"),M4(wx,y+4.48,wz,.085,1.94,.13,ry),linCol(fascia));
     }
    }
    if(north){
     for(let j=0;j<5;j++){
      const [ax,az]=L(lx,-d/2-.99);
      bs.get("corr").add(tpl("plane"),M4(ax,y+4.22+j*.53,az,bw-.24,.38,1,ry,1.04),linCol(0x486f59));
+    }
+    // 持ち出したルーバーの両端を軒から庇まで縦枠で固定。
+    for(const side of [-1,1]){
+     const [ux,uz]=L(lx+side*(bw/2-.16),-d/2-.99);
+     bs.get("solid").add(streetPart("post"),M4(ux,y+3.1,uz,.095,h-3.1,.14,ry),linCol(trim));
     }
     const [gx,gz]=L(lx,-d/2-.45);
     bs.get("corr").add(tpl("gable"),M4(gx,y+h,gz,bw+.1,1.18,2.25,ry),linCol(0xc9c4b4));
@@ -642,9 +651,12 @@ footprint(bs,x,y,z,ry,L,W,H,o){
   if(!o.det) return;
   const nw=Math.max(1,Math.floor(L/3.4));   // 2 階の縦長の窓
   for(let i=0;i<nw;i++){ const lx=-L/2+L*(i+0.5)/nw, [wx,wz]=Lf(lx,-W/2-0.05);
-   PR._frame(bs,wx+sin*0.03,y+4.4,wz+cos*0.03,ry,0.95,1.7); bs.get("glass").add(tpl("box"),M4(wx,y+4.4,wz,0.95,1.7,0.08,ry),linCol(0x2c363a)); }
+   retailFront(bs,wx,y+4.32,wz,ry,1.11,1.86,16+i%3); }
   const n=Math.max(1,Math.round(L/7)), bw=L/n;   // 1 階: 店のガラス面
-  for(let i=0;i<n;i++){ const lx=-L/2+bw*(i+0.5), [fx,fz]=Lf(lx,-W/2-0.06); bs.get("shop").add(boxMetric(bw-0.4,3.2,0.06,8,4),M4(fx,y,fz,1,1,1,ry),linCol(0xffffff)); }
+  for(let i=0;i<n;i++){
+   const [fx,fz]=Lf(-L/2+bw*(i+.5),-W/2-.06);
+   retailFront(bs,fx,y,fz,ry,bw-.4,3.2,(sd+i*5)%12);
+  }
   const vd=o.heritage, [vx,vz]=Lf(0,-W/2-vd/2);   // ひさし (少し外へ下がる波板) と柱・前の帯
   bs.get("corr").add(tpl("box"),M4(vx,y+3.35,vz,L,0.08,vd,ry,-0.06,0),linCol(pick([0x9aa39b,0xb7b9b4,0x5e6c75,0x8d3b2a]),0.04));
   const [bx,bz]=Lf(0,-W/2-vd+0.05); bs.get("solid").add(tpl("box"),M4(bx,y+3.05,bz,L,0.35,0.08,ry),linCol(pick([0x2f5d50,0x3a3f44,0xeeeae0,0x7a2e22])));
@@ -678,10 +690,10 @@ footprint(bs,x,y,z,ry,L,W,H,o){
   if(o.shop){   // 通り沿いの店: ガラスの前面・看板・歩道の上のひさし
    const n=Math.max(1,Math.round(L/9)), bw=L/n;
    for(let i=0;i<n;i++){ const lx=-L/2+bw*(i+0.5), [fx,fz]=Lf(lx,-W/2-0.04);
-    bs.get("shop").add(boxMetric(bw-0.3,Math.min(4,H),0.06,8,4),M4(fx,y,fz,1,1,1,ry),linCol(0xffffff));
-    bs.get("solid").add(tpl("box"),M4(fx-sin*0.02,y+H-0.9,fz-cos*0.02,bw,0.9,0.25,ry),linCol(pick([0xc0392b,0x1f5f9b,0xe5b324,0x2e7d4f,0xf0f0f0,0x333333]))); }
+    retailFront(bs,fx,y,fz,ry,bw-.3,Math.min(4,H),[0,1,2,3,4,5,6,7,9,10,11][(sd+i*3)%11]);
+    bs.get("solid").add(streetPart("trim"),M4(fx-sin*.02,y+H-.18,fz-cos*.02,bw,.18,.25,ry),linCol(pick([0xc0392b,0x1f5f9b,0xe5b324,0x2e7d4f,0xf0f0f0,0x333333]))); }
    const [vx,vz]=Lf(0,-W/2-1.5); bs.get("corr").add(tpl("box"),M4(vx,y+3.1,vz,L,0.1,3,ry,0.05,0),linCol(pick([0xd9d6c8,0x9aa39b,0x8d3b2a]),0.04));
-   for(let i=0;i<=n*2;i++){ const [px,pz]=Lf(-L/2+i*L/(n*2),-W/2-2.8); bs.get("solid").add(tpl("box"),M4(px,y,pz,0.12,3.05,0.12,ry),linCol(0x2e3a35)); }
+   for(let i=0;i<=n*2;i++){ const [px,pz]=Lf(-L/2+i*L/(n*2),-W/2-2.8); bs.get("solid").add(streetPart("post"),M4(px,y,pz,0.12,3.05,0.12,ry),linCol(0x2e3a35)); }
   } else {   // 巻き上げの戸
    const [dx,dz]=Lf(r()*L*0.4-L*0.2,-W/2-0.05); bs.get("solid").add(tpl("box"),M4(dx,y,dz,Math.min(5,L*0.3),Math.min(4.4,H-0.5),0.1,ry),linCol(0x55595c)); }
   return; }
@@ -695,8 +707,7 @@ footprint(bs,x,y,z,ry,L,W,H,o){
  if(!o.det) return;
  const nw=Math.max(1,Math.min(4,Math.floor(L/4.5)));
  for(let i=0;i<nw;i++){ const lx=-L/2+L*(i+0.5)/nw; if(nw>1&&Math.abs(lx)<0.9) continue; const [wx,wz]=Lf(lx,-W/2-0.05);
-  PR._frame(bs,wx+sin*0.03,y+0.9,wz+cos*0.03,ry,1.5,1.2);
-  bs.get("glass").add(tpl("box"),M4(wx,y+0.9,wz,1.5,1.2,0.08,ry),linCol(0x2c363a)); }
+  retailFront(bs,wx,y+.82,wz,ry,1.66,1.36,16+i%3); }
  PR._detail(bs,Lf,ry,x,y,z,L,W,H,L+ov,W+ov,{doorX:nw>1?0:L*0.3});
  if(o.reg==="out"&&r()<0.4){ const [tx,tz]=Lf(L/2+1.8,W/2-1.2); PR.tank(bs,tx,y,tz,0.9); }
 },
@@ -709,23 +720,93 @@ shed(bs,x,y,z,ry){ // 工業団地の倉庫
  bs.get("solid").add(tpl("box"),M4(x-sin*(d/2+0.05),y,z-cos*(d/2+0.05),5,4.6,0.1,ry),linCol(0x55595c));
  bs.get("solid").add(tpl("box"),M4(x-sin*(d/2+0.08),y+h-1.6,z-cos*(d/2+0.08),w*0.5,1.1,0.1,ry),linCol(rndPick([0x1f5f9b,0xc0392b,0xf0f0f0])));
 },
-roadhouse(bs,x,y,z,ry){ // ロードハウス: 給油キャノピー+店舗+タンク
- const cos=Math.cos(ry),sin=Math.sin(ry);
- const L=(lx,lz)=>[x+lx*cos+lz*sin, z-lx*sin+lz*cos];
- const [cx,cz]=L(0,-6);
- bs.get("solid").add(tpl("box"),M4(cx,y+4.6,cz,16,0.6,9,ry),linCol(0xe9e6df));
- bs.get("solid").add(tpl("box"),M4(cx,y+4.6,cz,16.1,0.25,9.1,ry),linCol(0xc0392b));
- for(const lx of [-5,0,5]){ const [px,pz]=L(lx,-6);
-  bs.get("solid").add(tpl("box"),M4(px,y,pz,0.4,4.6,0.4,ry),linCol(0xe0e0e0));
-  bs.get("solid").add(tpl("box"),M4(px,y,pz,0.9,1.6,0.5,ry),linCol(0x2e5f9e)); }
+roadhouse(bs,x,y,z,ry,road=null){
+ const closed=road&&road.closed;
+ // -Z が道路。給油所と店舗は同じ舗装面を基準とし、基礎を地中まで延ばす。
+ const cos=Math.cos(ry),sin=Math.sin(ry), high=GFX.key()==="high", solid=bs.get("solid");
+ const L=(u,v)=>[x+u*cos+v*sin,z-u*sin+v*cos];
+ const box=(u,h,v,w,b,d,col,shape="box",tilt=0)=>{
+  const [px,pz]=L(u,v);
+  solid.add(shape==="post"?streetPart(shape):tpl(shape),M4(px,y+h,pz,w,b,d,ry,tilt),linCol(col));
+ };
+ const shade=(u,v,w,d)=>{
+  const [px,pz]=L(u,v);
+  contactPatch(bs,px,y,pz,w,d,ry);
+ };
+ const trim=closed?0x5d6561:0x9f3626, chalk=0xe2dfcf;
+ // キャノピー。下端の水切りと影の帯を分け、柱は給油機の後ろに立てる。
+ box(0,4.63,-6,17,.5,9.4,chalk);
+ box(0,4.68,-6,17.08,.23,9.48,trim,"post");
+ box(0,4.58,-6,16.94,.06,9.34,0x46443f);
+ shade(0,-6,11,6);
+ if(high) for(const u of [-8.25,-2.75,2.75,8.25]){
+  shade(u,-6,1.37,3.2);
+  shade(u+.23,-5.31,.81,1.48);
+ }
+ for(const u of [-5.5,0,5.5]){
+  box(u,0,-6,1.16,.15,3.34,0xa49e92);
+  if(high) for(const side of [-1,1]) box(u,.004,-6+side*2.12,1.16,.009,.105,0xdcc797);
+  box(u,.15,-5.22,.34,4.44,.34,0xb7b6ad,"post");
+  box(u,.15,-6.48,.75,.88,1.08,trim,"post");
+  box(u,1.03,-6.48,.84,.84,1.16,chalk);
+  box(u,1.87,-6.48,.9,.09,1.2,0x434741);
+  for(const side of [-1,1]){
+   const [px,pz]=L(u+side*.431,-6.48);
+   retailFront(bs,px,y+1.04,pz,ry-side*Math.PI/2,1.14,.81,19);
+   if(!high) continue;
+   box(u,.15,-6+side*1.44,.135,.81,.135,0xe1a92a);
+   box(u,.72,-6+side*1.44,.14,.12,.14,0x30312c,"post");
+   // 斜めに下がるホースとその折り返し。柱と同じ静的バッチ。
+   const tube=u+side*.455;
+   box(tube,.39,-6.96,.044,1.16,.044,0x1c2020,"post",.12);
+   box(tube,.39,-6.96,.044,.85,.044,0x1c2020,"post",.57);
+  }
+  if(high) for(const v of [-9,-3]) box(u,4.54,v,1.48,.046,.42,0xf7efd9);
+ }
+ // 波板の切妻、棟包み、日陰の深いベランダ。既存の店先の画像を 2 区画に割り当てる。
  const [sx,sz]=L(0,8);
- bs.get("solid").add(tpl("box"),M4(sx,y,sz,20,4.2,11,ry),linCol(0xd9cdb2,0.05));
- const [vx,vz]=L(0,1.6); bs.get("corr").add(tpl("box"),M4(vx,y+3.4,vz,20,0.12,3.4,ry,0.08,0),linCol(0xb7b9b4));
- const [fx,fz]=L(0,2.45); bs.get("shop").add(boxMetric(14,4,0.06,8,4),M4(fx,y,fz,1,1,1,ry),linCol(0xffffff));
- for(let i=0;i<2;i++){ const [cx,cz]=L(-14-i*4,4); PR.car(bs,cx,y,cz,ry,i===0); }
+ bs.get("corr").add(boxMetric(20,4.2,11,1.5,1.5),M4(sx,y,sz,1,1,1,ry),linCol(0xe5d9bc,.05));
+ bs.get("corr").add(tpl("gable"),M4(sx,y+4.2,sz,12,1.52,21,ry+Math.PI/2),linCol(0xb3a89a),9);
+ box(0,5.63,8,21.15,.13,.21,trim);
+ box(0,4.1,2,21,.17,.17,trim);
+ box(0,3.17,.63,20.64,.14,3.9,0xada89b,"box",-.085);
+ box(0,3.01,-1.32,20.72,.24,.12,trim);
+ for(let i=-2;i<=2;i++) box(i*5,0,-1.19,.13,3.14,.13,0x42423c,"post");
+ for(const side of [-1,1]){
+  const [fx,fz]=L(side*4.34,2.44);
+  if(closed) box(side*4.34,0,2.45,8.46,3.12,.11,0x696963);
+  else retailFront(bs,fx,y,fz,ry,8.46,3.98,side>0?10:11);
+  for(const v of [5.2,8.2]){
+   const [wx,wz]=L(side*10.06,v);
+   retailFront(bs,wx,y+1.1,wz,ry-side*Math.PI/2,1.87,1.52,17);
+  }
+  box(side*10.05,0,8,.13,.54,11,trim);
+  box(side*10.05,0,2.55,.15,4.2,.15,chalk,"post");
+ }
+ shade(0,1.6,13,3.3);
+ if(high&&!closed){
+  shopFurniture(bs,L,ry,y,-6,.68,4);
+  shopFurniture(bs,L,ry,y,1,.57,9);
+  shopFurniture(bs,L,ry,y,8,.7,7);
+ }
+ for(let i=0;i<2;i++){
+  const [cx,cz]=L(-13-i*3.6,3.9);
+  PR.car(bs,cx,y,cz,ry,i===0);
+ }
+ for(let i=0;i<3;i++) box(-11.2-i*3.6,.004,3.8,.095,.009,5.65,0xe2d9bd);
  const [tx,tz]=L(13,10); PR.tank(bs,tx,y,tz,1.3);
  const [t2x,t2z]=L(16,6); PR.tank(bs,t2x,y,t2z,1.1);
- const [ax,az]=L(-4,-6); bs.get("solid").add(tpl("box"),M4(ax,y-0.1,az,30,0.12,26,ry),linCol(0x7d6a58,0.1));
+ const [ax,az]=L(0,-.5);
+ const paving=bs.get("pavement");
+ const concrete=linCol(0x958373,.1);
+ paving.add(boxMetric(40,1.2,31,5,5),M4(ax,y-1.2,az,1,1,1,ry),concrete);
+ // 肩から入る通路。CS 会場では既存の舗装を使う。
+ if(road){
+  const [px,pz]=L(0,-18.97);
+  const face=tpl("stripe"),uv=face.uv.slice();
+  for(let i=0;i<uv.length;i+=2){ uv[i]=uv[i]*5.4+1.3; uv[i+1]=uv[i+1]*1.2+6.2; }
+  paving.add({p:face.p,n:face.n,uv},M4(px,y-.028,pz,27,.003,6,ry,-.009),concrete);
+ }
 },
 car:parkedCar,
 /* ---------- 人物 (簡易シルエット) ---------- */
