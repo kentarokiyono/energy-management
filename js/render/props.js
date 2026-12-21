@@ -761,16 +761,59 @@ solarCar(bs,x,y,z,ry,kind,col){
   const [wx,wz]=L(lx,lz); bs.get("solid").add(tpl("cyl12"),M4(wx,y+0.27,wz,0.27,0.08,0.27,ry,0,Math.PI/2),linCol(0x161616)); }
 },
 /* ---------- 道路付属物 ---------- */
-guidePost(bs,x,y,z,ry,left,bn="solid"){ // 白いガイドポスト: 左側=赤反射板 / 右側=白反射板
- bs.get(bn).add(tpl("box"),M4(x,y,z,0.12,1.0,0.07,ry),linCol(0xf2f2ee));
- bs.get(bn==="solidB"?"retroB":"retro").add(tpl("box"),M4(x,y+0.78,z,0.125,0.16,0.075,ry),linCol(left?0xd11a1a:0xf6f6f6));   // 反射板 (夜に前照灯で光る)
- bs.get(bn).add(tpl("box"),M4(x,y+0.86,z,0.125,0.03,0.075,ry),linCol(0x1a1a1a));
+cattleGrid(bs,L,R,grade){
+ const solid=bs.get("solid"), x=(R-L)/2, w=R+L+.96, half=Susp.gridHalf, pitch=Susp.gridPitch;
+ // 道路を切り抜かず、暗い底板と縦桁の上に横桟を載せる。進行方向は -Z。
+ // Y だけを路面に合わせる。柱を鉛直に保ち、坂道でも標識の白帯と板を離さない。
+ const box=(x,y,z,w,h,d,col)=>{
+  const m=M4(x,y-grade*z,z,w,h,d);
+  m.elements[9]=-grade*d;
+  solid.add(tpl("box"),m,linCol(col));
+ };
+ box(x,-.045,0,w,.058,2*half,0x141315);
+ for(let i=1;i<8;i++) box(x+w*(i/8-.5),.013,0,.055,.003,2*half,0x5a4840);
+ const n=Math.floor(half/pitch);
+ for(let i=-n;i<=n;i++){
+  const z=i*pitch;
+  solid.add(tpl("gridBar"),M4(x,.013-grade*z,z,w,1,1,0,Math.atan(grade)),linCol(i%3?0x979495:0x888583));
+ }
+ for(const sd of [-1,1]){
+  box(x,-.04,sd*(half+.055),w,.067,.11,0x65574d);
+  const edge=sd<0?-L:R, rail=edge+sd*.6;
+  box(rail,-.15,0,.26,.32,3.44,0x9b8976);
+  box(rail,.17,0,.26,.034,3.44,0xc9bba8);
+  // 白い側柵と斜材。両端には車道側に向けて下がる白黒の障害物標。
+  for(const z of [-half,0,half]) box(rail,.18,z,.085,1.04,.085,0xdfdcd2);
+  for(const h of [.57,1.16]) box(rail,h,0,.078,.068,3.14,0xe6e1d5);
+  for(const face of [-1,1]){
+   const z=face*half, dy=.9-grade*z;
+   solid.add(tpl("boxC"),M4(rail,.69-grade*z/2,z/2,.048,Math.hypot(dy,z),.048,0,Math.atan2(z,dy)),linCol(0xc3c0b6));
+   box(rail,.27,z+face*.06,.28,1.04,.036,0x201f1c);
+   for(let i=0;i<3;i++){
+    solid.add(tpl(face*sd<0?"gridStripeL":"gridStripeR"),M4(rail,.46+i*.327-grade*(z+face*.082),z+face*.082,.28,.16,1,face<0?Math.PI:0),linCol(0xf5f1dd));
+   }
+  }
+  // 道路を横切る柵の端柱までつなぐ
+  for(const h of [.51,.98]) box(edge+sd*1.05,h,0,.92,.055,.055,0x766553);
+ }
 },
-fencePost(bs,x,y,z,ry){   // 柵の杭: 4 本に 1 本は太い木の杭、ほかは鋼の星形の杭 (Y 字の断面・黒っぽい緑、先が白)。少し傾く
+guidePost(bs,x,y,z,ry,left,bn="solid"){
+ const body=bs.get(bn), retro=bs.get(bn==="solidB"?"retroB":"retro");
+ body.add(tpl("box"),M4(x,y-.09,z,.112,1.09,.036,ry),linCol(0xedece3));
+ // 進行方向から左が赤、右が白。反対車線から見た裏面では色を入れ替える。
+ for(const front of [true,false]){
+  const angle=front?ry:ry+Math.PI, nx=Math.sin(angle),nz=Math.cos(angle);
+  body.add(tpl("plane"),M4(x+nx*.019,y+.83,z+nz*.019,.107,.227,1,angle),linCol(0x212324));
+  retro.add(tpl("plane"),M4(x+nx*.021,y+.83,z+nz*.021,.067,.144,1,angle),linCol(front===left?0xd11a1a:0xf6f6f6));
+ }
+},
+fencePost(bs,x,y,z,ry){
  const h=Math.abs(Math.sin(x*12.9898+z*78.233)*43758.5)%1, lean=(h-0.5)*0.08;
- if(h<0.25){ bs.get("bark").add(tpl("cyl5"),M4(x,y,z,0.07,1.3,0.07,ry,lean,0),linCol(0x6a5a48,0.15)); return; }
- for(let k=0;k<3;k++) bs.get("solid").add(tpl("box"),M4(x,y,z,0.045,1.2,0.006,ry+k*2.094,lean,0),linCol(0x2f3a30,0.1));
- bs.get("solid").add(tpl("box"),M4(x+Math.sin(ry)*lean*1.15,y+1.12,z+Math.cos(ry)*lean*1.15,0.05,0.09,0.05,ry),linCol(0xe8e8e2)); },
+ if(h<0.25){ bs.get("bark").add(tpl("cyl5"),M4(x,y-.1,z,.07,1.4,.07,ry,lean,0),linCol(0x6a5a48,.15)); return; }
+ bs.get("solid").add(tpl("starPicket"),M4(x,y-.08,z,1,1,1,ry,lean,0),linCol(0xffffff,.08));
+ // 従来は 3 枚の羽根ごとに色を振っていた。後続の景観の乱数列を維持。
+ for(let i=0;i<4;i++) rnd();
+},
 // 電柱の腕木の上の碍子 (3 個) と、腕木を支える斜めの金具
 _insul(bs,x,y,z,ry,half){ const cx=Math.cos(ry+Math.PI/2), cz=-Math.sin(ry+Math.PI/2);
  for(const t of [-0.85,0,0.85]){ const px=x+cx*t*half, pz=z+cz*t*half; bs.get("solid").add(tpl("cyl8"),M4(px,y+0.06,pz,0.045,0.16,0.045),linCol(0x6e4a32)); bs.get("solid").add(tpl("cyl8"),M4(px,y+0.12,pz,0.07,0.035,0.07),linCol(0x6e4a32)); }

@@ -160,6 +160,33 @@ case "stripe": // 道路の白線。従来の箱の上面だけを残す
  g=new THREE.PlaneGeometry(1,1); g.rotateX(-Math.PI/2); g.translate(0,.5,0); break;
 case "boxC": g=new THREE.BoxGeometry(1,1,1); break;
 case "plane": g=new THREE.PlaneGeometry(1,1); break;
+case "gridStripeL": case "gridStripeR": { // 平行四辺形の帯。両端を標識板の縁で揃える。
+ g=new THREE.PlaneGeometry(1,1);
+ const p=g.attributes.position;
+ for(let i=0;i<p.count;i++) p.setY(i,p.getY(i)+(name==="gridStripeL"?-1:1)*p.getX(i));
+ break; }
+case "gridBar": { // 断面の上半分だけ。中央はタイヤで磨かれ、縁の下は錆びて暗い
+ const p=[],c=[];
+ for(const [z,y,k] of [[.045,0,.12],[.032,.013,.56],[.018,.018,1],[-.018,.018,1],[-.032,.013,.56],[-.045,0,.12]]){
+  for(const x of [-.5,.5]){ p.push(x,y,z); c.push(k,k*(.72+.28*k),k*(.55+.45*k)); }
+ }
+ g=new THREE.BufferGeometry();
+ g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
+ g.setAttribute("color",new THREE.Float32BufferAttribute(c,3));
+ const idx=[]; for(let a=0;a<8;a+=2) idx.push(a,a+1,a+2,a+2,a+1,a+3);
+ g.setIndex(idx); break; }
+case "starPicket": { // Y 断面の両面と頭の白塗り。軸を共有し、杭全体を一緒に傾ける
+ const p=[],c=[];
+ for(let i=0;i<3;i++){
+  const x=Math.cos(i*Math.PI*2/3)*.025,z=Math.sin(i*Math.PI*2/3)*.025;
+  for(const [lo,hi,col] of [[0,1.2,[.029,.042,.031]],[1.2,1.29,[.81,.81,.77]]]){
+   const a=[0,lo,0],b=[x,lo,z],d=[0,hi,0],e=[x,hi,z];
+   for(const v of [a,b,d,b,e,d,d,b,a,d,e,b]){ p.push(...v); c.push(...col); }
+  }
+ }
+ g=new THREE.BufferGeometry();
+ g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
+ g.setAttribute("color",new THREE.Float32BufferAttribute(c,3)); break; }
 case "rock0": case "rock1": case "rock2": case "rock3": TPL[name]=_tpl(_rockGeo(+name[4]+1,0),false); return TPL[name];
 case "boulder0": case "boulder1": case "boulder2": TPL[name]=_tpl(_rockGeo(+name[7]+11,1),false); return TPL[name];
 case "boulderH": TPL[name]=_tpl(_rockGeo(17,1,1),false); return TPL[name];
