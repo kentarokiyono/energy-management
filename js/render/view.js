@@ -21,7 +21,24 @@ function canopyMask(mat,bb,win,seal=false,probe=null){ const m=mat.clone(), lo=b
    }
    vec4 coat=mapTexelToLinear(texture2D(map,labelUV));
    // 天頂付近の左右の境界で文字が引き伸ばされないようにする。
-   diffuseColor.rgb*=mix(vec3(.003,.004,.007),coat.rgb,gl_FrontFacing?smoothstep(.015,.063,abs(vCanP.x)):0.);`);
+   diffuseColor.rgb*=mix(vec3(.003,.004,.007),coat.rgb,gl_FrontFacing?smoothstep(.015,.063,abs(vCanP.x)):0.);
+   // 写真の青枠は屋根の前後2セル。局所座標を使い、充電時も曲面に密着させる。
+   float pitch=${YATA_GRID.pitch};
+   vec2 roof=abs((vCanP.zx-(uCanLo.zx+uCanHi.zx)*.5)/pitch);
+   float aa=clamp(fwidth(roof.x)+fwidth(roof.y),.008,.18)*.5;
+   float rim=max(roof.x-1.,roof.y-.5);
+   float film=(1.-smoothstep(.016-aa,.016+aa,rim))*step(.72,q.y);
+   vec2 cell=vec2(abs(roof.x-.5),roof.y);
+   float edge=max(max(cell.x,cell.y)-.488,cell.x+cell.y-.92);
+   float silicon=1.-smoothstep(-aa,aa,edge);
+   float wire=min(abs(cell.x-.25),cell.x);
+   float strip=1.-smoothstep(.004-aa,.004+aa,wire);
+   vec3 pv=mix(vec3(.029,.039,.054),vec3(.006,.011,.024)+.008*strip,silicon);
+   diffuseColor.rgb=mix(diffuseColor.rgb,pv,film);`)
+   .replace("#include <lights_physical_fragment>",`#include <lights_physical_fragment>
+    #ifdef CLEARCOAT
+     material.clearcoatRoughness=mix(material.clearcoatRoughness,mix(.24,.135,silicon),film);
+    #endif`);
   // 外板の側だけに窓のゴムと細い縁を描く。運転席の視界、ガラスの開口は変えない。
   if(seal) sh.fragmentShader=sh.fragmentShader.replace("#include <color_fragment>",`
    #include <color_fragment>
