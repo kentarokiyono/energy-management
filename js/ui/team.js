@@ -56,10 +56,13 @@ const Team={
    <div class="dim team-note">傾向の速い計算を、ゲームのエンジンの走りに合わせる倍率です。車両の値を変えたら合わせ直してください。</div>`; },
  /* ---- 足回り (サスペンション) ---- */
  sus(){ const p=Susp.params(), f=(x,d)=>Number.isFinite(x)? x.toFixed(d) : "―", o=P.susp||{}, S=(VEH.active&&VEH.spec.susp)||{};
-  const rows=Susp.TUNE.map(([k,l,u,lo,hi,st])=>{ const v=Susp.val(k), src= o[k]!=null? "設定" : S[k]!=null? "実車の値" : "既定";
+  const rows=Susp.TUNE.map(([k,l,u,lo,hi,st])=>{ const v=Susp.val(k), src= o[k]!=null? "設定" : S[k]!=null? "実車の値" : Susp.frontCAD()&&k in Susp.FRONT? "CAD推定" : "既定";
    return `<div class="team-row"><span class="lb">${l}</span><span class="num"><input type="number" class="team-num" step="${st}" min="${lo}" max="${hi}" value="${v}" onchange="Susp.set('${k}',this.value);Team.render('sus')"> ${u}</span><span class="dim">${src}</span></div>`; }).join("");
   const fw=p.wh.find(w=>w.geo.kind==="wishbone"), cam= fw? Susp.geoAt(fw,0.03).camber*180/Math.PI : NaN;
   return `<label class="chk team-chk"><input type="checkbox" ${P.xray?"checked":""} onchange="P.xray=this.checked;Settings.save()"><i></i>車体を透かしてサスペンションを見る (走行中は T キー)</label>
+   ${P.shape==="wadai"?`<div class="team-act"><button class="btn ana-sm" type="button" onclick="FrontView.open()">前輪を拡大して動かす</button></div>
+   <label class="chk team-chk"><input type="checkbox" ${Susp.frontCAD()?"checked":""} onchange="Susp.setFrontCAD(this.checked);Team.render('sus')"><i></i>YATA 61 の前輪に CAD 画像から推定した取付位置を使う</label>
+   <div class="dim team-note">アームの動きとキャンバー、ロールセンターに反映します。実車の諸元と手入力を優先します。外すと従来の取付位置に戻ります。</div>`:""}
    <div class="team-sec">ばね・ダンパー・アーム</div>${rows}
    <div class="team-row"><span class="lb">後ろ: アームの付く側</span><span class="num"><select class="team-num" onchange="Susp.setSide(this.value);Team.render('sus')"><option value="R" ${Susp.side()>0?"selected":""}>右</option><option value="L" ${Susp.side()<0?"selected":""}>左</option></select></span><span class="dim">運転席に座って前を見たときの向き</span></div>
    <div class="team-act"><button class="btn ana-sm" onclick="Susp.reset();Team.render('sus')">${this.ic("x")}既定に戻す</button></div>

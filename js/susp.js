@@ -25,16 +25,25 @@ const Susp={
  DEF:{fHz:4.0, rHz:3.7, zetaC:0.35, zetaR:0.6, antiDive:20, pF:5.0, pR:5.0, lowerL:0.30, upperL:0.22, upH:0.20, upTilt:-0.04, swingL:0.33, rLinkL:0.33, rVw:0.20, rUpH:0.265, rLowDz:0.01, rUpDz:0, rearSide:"R", mr:0.6, travel:0.06, fAirL:0.16, caster:6, ack:60, toe:0.05, camber0:-0.25, muF:8, muR:20, kt:180000, roadK:1},
  TUNE:[["fHz","前のばね (固有振動数)","Hz",1,6,0.1],["rHz","後ろのばね (固有振動数)","Hz",1,6,0.1],["zetaC","ダンパー: 縮み側 (減衰比)","",0.05,1.5,0.05],["zetaR","ダンパー: 伸び側 (減衰比)","",0.05,1.5,0.05],
   ["antiDive","前: アンチダイブ (ブレーキで前が沈むのをアームが打ち消す割合)","%",0,100,5],["pF","前のタイヤの空気圧","bar",2,9,0.1],["pR","後ろのタイヤの空気圧","bar",2,9,0.1],
-  ["lowerL","ロアアームの長さ","m",0.15,0.5,0.01],["upperL","アッパーアームの長さ","m",0.1,0.5,0.01],["upH","アップライトの高さ (ボールジョイントの間隔)","m",0.1,0.3,0.01],
+  ["lowerL","ロアアームの長さ","m",0.15,0.5,0.01],["upperL","アッパーアームの長さ","m",0.1,0.5,0.01],["upH","アップライトの高さ (ボールジョイントの間隔)","m",0.1,0.45,0.01],
   ["upTilt","アッパーアームの内側の高さ (外側との差)","m",-0.1,0.1,0.01],["swingL","後ろ: 下のアームの長さ (前後)","m",0.2,0.8,0.01],["rLinkL","後ろ: 上のアームの長さ (前後)","m",0.15,0.8,0.01],["rVw","後ろ: V の開き (車体側の 2 点の間隔)","m",0.05,0.5,0.01],
   ["rUpH","後ろ: アップライトの長さ (上のアームから下へ、下のアームまで)","m",0.06,0.36,0.01],["rLowDz","後ろ: 下のアームの車体側の高さ (車輪側との差)","m",-0.1,0.1,0.005],
   ["rUpDz","後ろ: 上のアームの車体側の高さ (車輪側との差)","m",-0.1,0.1,0.005],["mr","ばねのレバー比","",0.3,1,0.05],["fAirL","前: エアサスの空気室の長さ (車輪の動きに換算。短いほど奥で硬い)","m",0.08,0.5,0.01],["travel","ストロークの限界 (片側)","m",0.02,0.12,0.005],
   ["caster","前: キャスター角 (ハンドルの戻り・切ったときの車輪の傾き)","°",0,15,0.5],["ack","前: アッカーマン (内輪を多く切る割合、100 % で同じ円の中心)","%",0,120,5],
   ["toe","前: トー (片輪、+ = トーイン)","°",-1,1,0.01],["camber0","前: 静的キャンバー (− = 上が内側)","°",-3,3,0.05],
   ["muF","前: ばね下の重さ (1 輪)","kg",2,30,0.5],["muR","後ろ: ばね下の重さ (インホイールモーター込み)","kg",5,40,0.5],["kt","タイヤの縦の硬さ","N/m",60000,400000,5000],["roadK","路面の凸凹の大きさ (倍率)","",0,3,0.1]],
+ // 公開用の車輪径を物差しに正面図・平面図の比率から丸めた推定。実測値ではない。
+ // 前輪の取付点のみ。既存の車輪換算のばね定数・減衰・後輪は変更しない。
+ FRONT:{lowerL:.30,upperL:.26,upH:.35,upTilt:-.02},
+ frontCAD(){
+  return P.shape==="wadai"&&(typeof P.susp?.frontCAD==="boolean"?P.susp.frontCAD:!(typeof VEH!=="undefined"&&VEH.active));
+ },
+ setFrontCAD(on){
+  P.susp={...P.susp,frontCAD:!!on}; this._p=null; Settings.save();
+ },
  H:0.002,
  val(k){ const o=P.susp&&typeof P.susp==="object"? P.susp : {}, S=(typeof VEH!=="undefined"&&VEH.active&&VEH.spec.susp)||{}, T=this.TUNE.find(t=>t[0]===k);
-  let v=Number.isFinite(+o[k])&&o[k]!==""&&o[k]!=null? +o[k] : Number.isFinite(S[k])? S[k] : this.DEF[k];
+  let v=Number.isFinite(+o[k])&&o[k]!==""&&o[k]!=null? +o[k] : Number.isFinite(S[k])? S[k] : this.frontCAD()&&k in this.FRONT? this.FRONT[k] : this.DEF[k];
   return T? clamp(v,T[3],T[4]) : v; },
  side(){ const o=P.susp&&typeof P.susp==="object"? P.susp : {}, S=(typeof VEH!=="undefined"&&VEH.active&&VEH.spec.susp)||{}, v=o.rearSide||S.rearSide||this.DEF.rearSide; return v==="L"? -1 : 1; },
  setSide(v){ P.susp=Object.assign({},P.susp&&typeof P.susp==="object"?P.susp:{},{rearSide:v==="L"?"L":"R"}); this._p=null; Settings.save(); },
@@ -44,8 +53,9 @@ const Susp={
  /* 車の値 (Tire の車輪の配置・荷重の配分を使う) */
  _p:null, _key:"",
  params(){
-  const tp=Tire.params(), key=tp.m+"|"+JSON.stringify(P.susp||{})+"|"+tp.wh.length;
-  if(this._p&&this._key===key) return this._p;
+  const tp=Tire.params(), key=tp.m+"|"+JSON.stringify(P.susp||{})+"|"+tp.wh.length+"|"+this.frontCAD();
+  if(this._p&&this._key===key&&this._tires===tp) return this._p;
+  this._tires=tp;
   const v=k=>this.val(k), m=tp.m, g=GRAV;
   const wh=tp.wh.map(w=>{ const mi=w.share*m, f=w.front? v("fHz") : v("rHz"), k=(2*Math.PI*f)**2*mi;
    const mu=w.front? v("muF") : v("muR"), kt=v("kt")*this.pressK(w.front? v("pF") : v("pR")).kt, cc=2*Math.sqrt(k*mi);
@@ -64,28 +74,51 @@ const Susp={
   const Ll=Math.hypot(lo.y-li.y,lo.z-li.z), Lu=Math.hypot(up.y-ui.y,up.z-ui.z), U=Math.hypot(up.y-lo.y,up.z-lo.z), a0=Math.atan2(up.z-lo.z,up.y-lo.y);
   const cw={y:0-lo.y,z:R-lo.z}, cp={y:0-lo.y,z:0-lo.z};   // 車輪の中心・接地点 (アップライトに固定)
   const solve=(al)=>{ const L1={y:li.y+Ll*Math.cos(al),z:li.z+Ll*Math.sin(al)};   // 下のアームの角度 → アップライトの下の点
-   const dx=ui.y-L1.y, dz=ui.z-L1.z, d=Math.hypot(dx,dz); if(d>Lu+U||d<Math.abs(Lu-U)) return null;
+   const dx=ui.y-L1.y, dz=ui.z-L1.z, d=Math.hypot(dx,dz); if(d<1e-10||d>Lu+U||d<Math.abs(Lu-U)) return null;
    const a=(U*U-Lu*Lu+d*d)/(2*d), hh=Math.sqrt(Math.max(0,U*U-a*a)), mx=L1.y+dx*a/d, mz=L1.z+dz*a/d;
    const U1={y:mx-dz*hh/d,z:mz+dx*hh/d}, U2={y:mx+dz*hh/d,z:mz-dx*hh/d}, Uj= U1.z>U2.z? U1 : U2;   // 上側の解
    const rot=Math.atan2(Uj.z-L1.z,Uj.y-L1.y)-a0, cs=Math.cos(rot), sn=Math.sin(rot), tr=p=>({y:L1.y+p.y*cs-p.z*sn,z:L1.z+p.y*sn+p.z*cs});
    return {L1,U1:Uj,rot,wc:tr(cw),cp:tr(cp)}; };
   const al0=Math.atan2(lo.z-li.z,lo.y-li.y), f=(al,c)=>{ const s=solve(al); return s? s.wc.z-R-c : NaN; };
   const up_=f(al0+0.01,0)>f(al0-0.01,0);   // 下のアームの角度が増えるとき車輪が上がるか
-  const at=(c)=>{ let a=al0-0.6, b=al0+0.6; for(let i=0;i<40;i++){ const m=(a+b)/2, v=f(m,c);
+  const at=(c)=>{ let a=al0-0.6, b=al0+0.6, valid=al0; for(let i=0;i<40;i++){ const m=(a+b)/2, v=f(m,c);
     if(!Number.isFinite(v)){ if(m>al0) b=m; else a=m; continue; }   // リンクが届かない角度: 静止の角度の側へ縮める
-    if((v>=0)===up_) b=m; else a=m; } return solve((a+b)/2); };
+    valid=m;
+    if((v>=0)===up_) b=m; else a=m; }
+   // 短いアームと長い指定ストロークの組合せでは、可動限界直外で二分探索が終わる場合がある。
+   return solve((a+b)/2)||solve(valid); };
   const N=24, tab=[]; for(let i=0;i<=N;i++){ const c=-T+2*T*i/N, q=at(c); tab.push({c,rot:q.rot,L1:q.L1,U1:q.U1,wc:q.wc,cp:q.cp}); }
   const ix=(p1,p2,p3,p4)=>{ const d=(p1.y-p2.y)*(p3.z-p4.z)-(p1.z-p2.z)*(p3.y-p4.y); if(Math.abs(d)<1e-9) return null; const t=((p1.y-p3.y)*(p3.z-p4.z)-(p1.z-p3.z)*(p3.y-p4.y))/d; return {y:p1.y+t*(p2.y-p1.y),z:p1.z+t*(p2.z-p1.z)}; };
   return {tab,ic:ix(li,lo,ui,up)};
  },
  /* 前輪のダブルウィッシュボーン (正面から見る。外向き +)。キャンバー・横ずれ・ロールセンター */
  wishbone(w,v){
-  const R=w.R, lo={y:-0.02,z:R-v("upH")/2}, up={y:-0.05,z:R+v("upH")/2};   // 外側のボールジョイント (少し内側に倒したキングピン)
+  const R=w.R, cad=this.frontCAD(), height=v("upH"), bottom=R-height*(cad ? .4 : .5);
+  const lo={y:cad?-.07:-.02,z:bottom}, up={y:cad?-.10:-.05,z:bottom+height};
   const li={y:lo.y-v("lowerL"),z:lo.z}, ui={y:up.y-v("upperL"),z:up.z+v("upTilt")};   // 内側の取り付け (車体側)
   const K=this.linkage(li,ui,lo,up,R,v("travel")*1.5), tab=K.tab.map(t=>({c:t.c,camber:-t.rot,scrub:t.cp.y,L1:t.L1,U1:t.U1,wc:t.wc}));   // camber: 上が外へ傾く向き +
   // ロールセンター (静止): アームの延長の交点 (瞬間中心) と接地点を結ぶ線が、車の中心を通る高さ
   const ic=K.ic, half=Math.abs(w.x0!=null? w.x0 : w.py), rc= ic&&Math.abs(ic.y)>1e-6? clamp(-half*ic.z/ic.y,-0.2,0.4) : 0;
-  return {kind:"wishbone",li,ui,lo,up,tab,rc,ic};
+  // 上側の支点を車輪軸より後ろに置く。ダンパーのブラケットは下側の外寄り。
+  const customMR=P.susp?.mr!=null||(typeof VEH!=="undefined"&&VEH.active&&VEH.spec.susp?.mr!=null);
+  const caster=v("caster")*Math.PI/180, ratio=cad&&!customMR ? .8 : v("mr");
+  const shock={ratio, y:lo.y-.13, z:up.z-.045};
+  return {kind:"wishbone",li,ui,lo,up,tab,rc,ic,cad,caster,shock};
+ },
+ // ダンパー下端のピンは下アーム上の台座に固定。アームの回転に合わせて台座も傾ける。
+ frontShock(g,L){
+  const dy=L.y-g.li.y,dz=L.z-g.li.z, h=.025/Math.hypot(dy,dz);
+  const y=g.li.y+dy*g.shock.ratio-dz*h,z=g.li.z+dz*g.shock.ratio+dy*h;
+  return {y,z,length:Math.hypot(y-g.shock.y,z-g.shock.z)};
+ },
+ // ストロークで変わるハブ位置 + キングピンまわりの操舵。a は描画のヨー角 (右切りが負)。
+ // タイヤモデルと同じキャスターによる傾きを使い、回転しても車輪の中心がずれ続けないよう毎回静止位置を起点にする。
+ frontPose(w,s,sg,a,cam0){
+  if(!w.geo.cad) return {x:0,z:0,roll:-sg*(s.camber+cam0)};
+  const f=clamp((s.wc.z-s.L1.z)/Math.max(.001,s.U1.z-s.L1.z),0,1);
+  const pin=s.L1.y+(s.U1.y-s.L1.y)*f, arm=sg*(s.wc.y-pin);
+  return {x:sg*s.wc.y+arm*(Math.cos(a)-1),z:-arm*Math.sin(a),
+   roll:-sg*(s.camber+cam0)+Math.sin(w.geo.caster)*a};
  },
  /* 後輪 (片持ち): 上下 2 本の非対称な V 字のアーム (横から見る。前 +)。アップライトはインホイールモーターに直付け。
   車体側の 2 点は同じ前後位置で、アームの軸は左右方向。車輪は車体と一緒に傾く (キャンバーの変化なし)。アームは片側 (rearSide) だけ。

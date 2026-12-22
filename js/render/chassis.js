@@ -64,7 +64,10 @@ const ChassisMesh={
    const rack=add(new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,xr*2,12),alu)); rack.rotation.z=Math.PI/2; rack.position.set(0,yR,zR);
    const rod=()=>{ const gg=new THREE.CylinderGeometry(.007,.007,1,8); gg.translate(0,.5,0); return add(new THREE.Mesh(gg,alu)); };
    steer={rack,yR,zR,xr,ties:FW.map(w=>({w,m:rod()})),col:rod()};
-   const yp=V.yokePivot; if(yp) this.link(steer.col,new THREE.Vector3(yp.position.x,yp.position.y-.02,yp.position.z+.02),new THREE.Vector3(0,yR+.02,zR)); }
+   const yp=V.yokePivot; if(yp){
+    steer.from=new THREE.Vector3(yp.position.x,yp.position.y-.02,yp.position.z+.02);
+    steer.to=new THREE.Vector3(0,yR+.02,zR); this.link(steer.col,steer.from,steer.to);
+   } else steer.col.visible=false; }
   // ---- 運転席の左右 (左右対称): 箱 (内側の壁・前の壁) と、ドライバーの横だけ X 字の穴の天板 ----
   const zMid=O.z1+.02, yP=Math.min(top(O.z0),top(zMid))-.012;
   const plate=(outline,holes,y)=>{ const sh=new THREE.Shape(outline.map(([x,z])=>new THREE.Vector2(x,z))); for(const h of holes) sh.holes.push(new THREE.Path(h.map(([x,z])=>new THREE.Vector2(x,z))));
@@ -145,6 +148,7 @@ const ChassisMesh={
  sync(car){ const C=car&&car.userData.chassis, S=C&&C.steer, W=car&&car.userData.wheels;
   if(C&&C.pedal){ const es=typeof Engine!=="undefined"&&Engine.st; C.pedal.rotation.x=-0.35*clamp(es? es.brakePhys||0 : 0,0,1); }   // ブレーキペダル (踏むと前へ倒れる)
   if(!S||!W) return;
+  if(!S.rack.visible) return;   // 透過時の中央アームとタイロッドは YataFront で更新
   const fr=W.filter(w=>w.front); if(fr.length<2) return;
   const ry=fr.reduce((a,w)=>a+(w.g.rotation.y||0),0)/fr.length; S.rack.position.x=-ry*.06;   // 舵角 0.1 rad でラックが 6 mm
   for(const t of S.ties){ const w=fr.reduce((b,q)=>Math.abs(q.g.position.x-t.w.x)<Math.abs(b.g.position.x-t.w.x)? q : b,fr[0]), sg=Math.sign(t.w.x)||1, a=w.g.rotation.y||0, arm=.11;

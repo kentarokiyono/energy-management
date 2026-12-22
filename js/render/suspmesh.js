@@ -21,8 +21,9 @@ const SuspMesh={
  build(car){
   if(typeof Susp==="undefined"||!car.userData.wheels) return null;
   const p=Susp.params(), M=this.mat(), g=new THREE.Group(); g.visible=false; car.add(g);
+  const detailed=P.shape==="wadai"&&car.userData.wheels.filter(w=>w.front).length===2&&typeof YataFront!=="undefined";
   const parts=p.wh.map((w,i)=>{ const o={w,i};
-   if(w.geo.kind==="wishbone"){ o.lf=this.rod(0.009,M.arm); o.lr=this.rod(0.009,M.arm); o.uf=this.rod(0.008,M.arm); o.ur=this.rod(0.008,M.arm);
+   if(w.geo.kind==="wishbone"){ if(detailed) return o; o.lf=this.rod(0.009,M.arm); o.lr=this.rod(0.009,M.arm); o.uf=this.rod(0.008,M.arm); o.ur=this.rod(0.008,M.arm);
     o.upr=this.rod(0.016,M.up); o.spd=this.rod(0.012,M.up); o.br=this.rod(0.008,M.arm); o.can=this.rod(0.024,M.damp); o.stan=this.rod(0.013,M.arm); [o.lf,o.lr,o.uf,o.ur,o.upr,o.spd,o.br,o.can,o.stan].forEach(m=>g.add(m)); }   // 前: ロアアームのサス受けのブラケット・マウンテンバイク用のエアサス (空気の缶 + 細い筒)
    else { o.ls=this.rod(0.009,M.arm); o.ld=this.rod(0.009,M.arm); o.us=this.rod(0.009,M.arm); o.ud=this.rod(0.009,M.arm); o.br=this.rod(0.008,M.arm); o.upr=this.rod(0.02,M.up); o.hub=(()=>{ const g2=new THREE.BoxGeometry(0.045,1,0.045); g2.translate(0,0.5,0); return new THREE.Mesh(g2,M.arm); })(); o.toe=this.rod(0.006,M.arm); o.toeB=this.rod(0.013,M.arm); g.add(o.toe,o.toeB); o.cal=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.07,0.05),new THREE.MeshStandardMaterial({color:0xd9a521,roughness:0.35,metalness:0.6})); o.blk=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,0.05),M.arm); o.adj=[0,1].map(()=>this.rod(0.014,M.arm)); g.add(o.cal,o.blk,...o.adj);   // キャリパー (金)・上のアームの先の継ぎ手のブロック・上のアームの長さ調整部
     if(car.userData.wheels&&car.userData.wheels[i]){ const wg=car.userData.wheels[i].g, sd=w.geo.side||1, R=w.R||0.26;   // インホイールモーター (外側が回る): 赤い外殻・紫のハブ・ブレーキディスク。車輪と一緒に回る
@@ -31,13 +32,26 @@ const SuspMesh={
      const disc=new THREE.Mesh(new THREE.CylinderGeometry(R*0.66,R*0.66,0.005,32),new THREE.MeshStandardMaterial({color:0xb8bcc2,roughness:0.3,metalness:0.85})); disc.rotation.z=Math.PI/2; disc.position.x=sd*0.07; wg.add(disc); } o.dmp=this.rod(0.016,M.damp); o.cl=this.coil(); [o.ls,o.ld,o.us,o.ud,o.br,o.upr,o.hub,o.dmp,o.cl].forEach(m=>g.add(m));
     o.bk=[0,1,2,3].map(()=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(.045,.06,.03),M.arm); g.add(b); return b; }); }   // 仕切り板のアルミのブラケット (アームの車体側の軸)   // 後ろ: 上の V 字のアーム・下の A 字のアーム (サスを付けるブラケット)・アップライト・モーターへの取り付け・ばね (コイル)
    return o; });
-  return car.userData.susp={g,parts,V:[0,1,2,3,4,5,6,7].map(()=>new THREE.Vector3())};
+  return car.userData.susp={g,parts,detailed,V:[0,1,2,3,4,5,6,7].map(()=>new THREE.Vector3())};
  },
  /* 毎フレーム: c = 車輪ごとのストローク [m] (縮む +)。車輪のグループの位置もここで決める (アームとつながるように) */
  update(car,c,show){
-  const U=car.userData.susp; if(!U) return; U.g.visible=!!show; if(!show) return;
+  const U=car.userData.susp; if(!U) return;
+  if(U.detailed&&U.g.visible!==!!show){
+   const steer=car.userData.chassis?.steer;
+   if(steer){ if(!show&&steer.from) this.link(steer.col,steer.from,steer.to); steer.rack.visible=!show; for(const tie of steer.ties) tie.m.visible=!show; }
+  }
+  U.g.visible=!!show; if(!show) return;
   const p=Susp.params(), W=car.userData.wheels, V=U.V;
-  for(const o of U.parts){ const w=o.w, wm=W&&W[o.i]; if(!wm) continue; const wx=wm.g.position.x, wz=wm.g.position.z, sg=wx>=0?1:-1, ci=c[o.i]||0;
+  if(U.detailed){
+   if(!U.front){ U.front=new YataFront(); U.g.add(U.front.root); }
+   U.front.update(W,p,c);
+   const steer=car.userData.chassis?.steer;
+   if(steer?.from&&U.front.column) this.link(steer.col,steer.from,U.front.column);
+  }
+  for(const o of U.parts){ const w=p.wh[o.i]||o.w;
+   if(U.detailed&&w.front) continue;
+   const wm=W&&W[o.i]; if(!wm) continue; const wx=wm.g.position.x, wz=wm.g.position.z, sg=wx>=0?1:-1, ci=c[o.i]||0;
    if(w.geo.kind==="wishbone"){ const G=w.geo, s=Susp.geoAt(w,ci), P=(q,dz)=>new THREE.Vector3(wx+sg*q.y,q.z,wz+dz);
     const li=G.li, ui=G.ui, mr=p.mr;
     this.link(o.lf,P(li,-0.13),P(s.L1,0)); this.link(o.lr,P(li,0.13),P(s.L1,0));
@@ -69,8 +83,15 @@ const SuspMesh={
   部品の見た目も合わせる。戻り値: 車輪ごとのストローク */
  pose(car,th,ph,zb,zu){
   const W=car.userData.wheels; if(!W) return null; const cv=car.userData._cv||(car.userData._cv=[]), tp=typeof Susp!=="undefined"? Susp.params() : null;
-  W.forEach((w,i)=>{ if(w.z0==null) w.z0=w.g.position.z; const x=w.g.position.x, z=w.z0, u=zu&&Number.isFinite(zu[i])? zu[i] : 0, c=th*z+ph*x-zb+u; cv[i]=c;   // u: 車輪の上下 (路面の凸凹で跳ねる)
+  W.forEach((w,i)=>{ if(w.z0==null) w.z0=w.g.position.z; if(w.x0==null) w.x0=w.g.position.x; const x=w.x0, z=w.z0, u=zu&&Number.isFinite(zu[i])? zu[i] : 0, c=th*z+ph*x-zb+u; cv[i]=c;   // u: 車輪の上下 (路面の凸凹で跳ねる)
    w.g.position.y=w.r+(w.dy||0)+c; const sw=tp&&tp.wh[i], gm=sw&&sw.geo.tab? Susp.geoAt(sw,c) : null;
+   w.g.position.x=x;
+   if(gm&&sw.geo.cad){
+    const a=Susp.frontPose(sw,gm,Math.sign(x),w.g.rotation.y,tp.cam0);
+    w.g.position.x=x+a.x; w.g.position.z=z+a.z;
+    w.g.rotation.order="YZX"; w.g.rotation.z=a.roll;
+    return;
+   }
    w.g.position.z= gm&&sw.geo.kind==="link"? z-gm.wc.y : z;   // 後ろ: リンクの動きで車輪が少し前後する
    const c0= sw&&sw.geo.kind==="wishbone"? tp.cam0 : 0;
    w.g.rotation.order="YZX"; w.g.rotation.z=ph-(x>=0?1:-1)*((gm? gm.camber : 0)+c0); });   // 車体のロールを打ち消し、アームの幾何のキャンバーだけ傾ける
