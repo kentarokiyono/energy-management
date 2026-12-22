@@ -1275,3 +1275,61 @@ console.log("PASS ロードハウスの左右と道幅・区画のまたぎ、�
  ctx.GFX.key=()=>"high";ctx.PHOTO.use=()=>true;
 }
 console.log("PASS 給油機と店の向き・閉店表示・画質別の詳細と乱数維持");
+
+// 2025 年の対戦相手。実際のガレージと同じチーム名で造形を選び、距離と充電状態を切り替える。
+{
+ const canvas=new Proxy({},{get:()=>()=>{}});
+ const env=vm.createContext({THREE,SceneMats:ctx.SceneMats,GFX:{},PHOTO:{use:()=>true},
+  Path2D:class{},document:{createElement:()=>({getContext:()=>canvas})}});
+ for(const k of ["geobatch","props","hiddenvalley","opponents"]){
+  vm.runInContext(fs.readFileSync(require.resolve("../js/render/"+k+".js"),"utf8"),env,{filename:k});
+ }
+ const {HV,Opponents}=vm.runInContext("({HV,Opponents})",env);
+ assert.equal(Opponents.build(),null);
+ const teams=HV.TEAMS.filter(t=>t&&t.no!=="61");
+ for(const level of ["high","low"]){
+  env.GFX.key=()=>level;
+  const numbers=new Set();
+  let cells;
+  for(const tm of teams){
+   const car=Opponents.build(tm), {number,top,parts,tiltSign}=car.userData;
+   numbers.add(number);
+   if(tm.no) assert.equal(number,+tm.no);
+   const box=new THREE.Box3().setFromObject(top);
+   assert.ok(box.min.z>=-2.51&&box.max.z<=2.51&&box.max.x<=1.01&&box.min.x>=-1.01);
+   assert.ok(box.max.y>=1&&box.max.y<1.6);
+   const [body,trim,,panel,glass]=parts.map(p=>p.mesh);
+   const cabin=new THREE.Box3().setFromObject(glass).getCenter(new THREE.Vector3());
+   if([3,88].includes(number)) assert.ok(cabin.x>.5);
+   if([2,7,8,10,21].includes(number)) assert.ok(Math.abs(cabin.x)<.01);
+   if(number===8) assert.ok(box.max.y>1.3);
+   assert.ok(Math.abs(new THREE.Box3().setFromObject(trim).min.y)<.001);
+   if(cells) assert.equal(panel.material.map,cells);
+   cells=panel.material.map;
+   top.rotation.z=.6*tiltSign; car.updateMatrixWorld();
+   assert.equal(body.matrixWorld.elements[1],0);
+   assert.ok(Math.abs(panel.matrixWorld.elements[1])>.5);
+   const vertex=new THREE.Vector3();
+   top.traverse(m=>{
+    if(!m.isMesh) return;
+    const p=m.geometry.attributes.position;
+    for(let i=0;i<p.count;i++) assert.ok(vertex.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).y>0,tm.team);
+   });
+   let close=0,distant=0;
+   Opponents.range(car,200);
+   for(const {mesh,near,far} of parts){
+    const g=mesh.geometry;
+    assert.equal(g.drawRange.count,far);
+    assert.equal(g.drawRange.start,near);
+    for(const i of g.index.array) assert.ok(i<g.attributes.position.count);
+    assert.ok(g.attributes.normal.array.every(Number.isFinite));
+    close+=near; distant+=far;
+   }
+   assert.ok(close/3<7000&&distant<close*.36);
+   Opponents.range(car,80); assert.ok(car.userData.far);
+   Opponents.range(car,40); assert.equal(body.geometry.drawRange.start,0);
+  }
+  assert.equal(numbers.size,25);
+ }
+ console.log("PASS 対戦車25台の固有形状・タイヤの接地・充電時の支点・太陽電池の共有と距離切替");
+}
