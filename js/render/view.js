@@ -750,17 +750,18 @@ const rp=this.roadPoint(clamp(this.s+o.rel,0,this.road.builtS-this.SEG));
 const stopped=o.tm.status==="run"&&!(o.tm.vNow>0.5)&&o.tm.latV<-(rp.L+1);   // CS・夜: 道の外に止めて、アッパーカウルを傾ける
 const nx=Math.cos(rp.h), nz=Math.sin(rp.h);
 sl.mesh.position.set(rp.x+nx*o.tm.latV,rp.y,rp.z+nz*o.tm.latV);
-sl.mesh.rotation.y=-rp.h;
-Opponents.range(sl.mesh,this.camera.position.distanceTo(sl.mesh.position));
+sl.mesh.rotation.set(Math.atan(rp.g||0),-rp.h,0,"YXZ");
+Opponents.brake(sl.mesh,o.braking);
 /* 他チームも 前方車 + ソーラーカー + 後方車 の隊列 (止まっているときは同じく道の外に並べる) */
 if(!sl.lead){ sl.lead=this.mkVan(0xf4f4f4); sl.chase=this.mkVan(0xc9ced6); this.scene.add(sl.lead,sl.chase); }
-{ const dnf=o.tm.status==="dnf", put=(m,ds,lat)=>{ const q=this.roadPoint(clamp(this.s+o.rel+ds,0,this.road.builtS-this.SEG)), cx=Math.cos(q.h), cz=Math.sin(q.h); m.position.set(q.x+cx*lat,q.y,q.z+cz*lat); m.rotation.y=-q.h; m.visible=!dnf; };
+{ const dnf=o.tm.status==="dnf", put=(m,ds,lat)=>{ const q=this.roadPoint(clamp(this.s+o.rel+ds,0,this.road.builtS-this.SEG)), cx=Math.cos(q.h), cz=Math.sin(q.h); m.position.set(q.x+cx*lat,q.y,q.z+cz*lat); m.rotation.set(Math.atan(q.g||0),-q.h,0,"YXZ"); m.visible=!dnf; };
   const latC= stopped? o.tm.latV-1.2 : o.tm.latV, same=!stopped&&!o.tm.passing&&Math.abs(latC-this.lateral)<2.2;
   // 同じ車線で自車をはさむときは、自車から 12 m 以上離れる所まで隊列を詰める (入らなければその車は出さない)
   let dL=stopped?9:70, dC=stopped?-9:-24;
   if(same&&o.rel<0) dL=Math.min(dL,-o.rel-12); if(same&&o.rel>0) dC=Math.max(dC,-(o.rel-12));
   put(sl.lead,dL,latC); put(sl.chase,dC,latC); sl._sL=sl._s+dL; sl._sC=sl._s+dC; if(dL<8) sl.lead.visible=false; if(dC>-8) sl.chase.visible=false; }
 const top=sl.mesh.userData.top; if(top){ const tw=stopped&&o.tm.status==="run"? 0.6*(sl.mesh.userData.tiltSign||-1) : 0; top.rotation.z=lerp(top.rotation.z,tw,clamp(dtR*2,0,1)); }   // 充電: アッパーカウルだけ傾ける
+Opponents.range(sl.mesh,this.camera.position.distanceTo(sl.mesh.position));
 }   // 自車との接触は当たり判定 (dynColliders) が見る
 if(es.camp||es.stopTimer>0||es.fire) return;
 /* 前の遅いチームに目標の速さを聞く: 相手の今の速さと、自車が出したい速さ (指示の速さ・自動運転の設定) で比べる。

@@ -1285,6 +1285,7 @@ console.log("PASS 給油機と店の向き・閉店表示・画質別の詳細�
   vm.runInContext(fs.readFileSync(require.resolve("../js/render/"+k+".js"),"utf8"),env,{filename:k});
  }
  const {HV,Opponents}=vm.runInContext("({HV,Opponents})",env);
+ let sheet;
  assert.equal(Opponents.build(),null);
  const teams=HV.TEAMS.filter(t=>t&&t.no!=="61");
  for(const level of ["high","low"]){
@@ -1298,7 +1299,23 @@ console.log("PASS 給油機と店の向き・閉店表示・画質別の詳細�
    const box=new THREE.Box3().setFromObject(top);
    assert.ok(box.min.z>=-2.51&&box.max.z<=2.51&&box.max.x<=1.01&&box.min.x>=-1.01);
    assert.ok(box.max.y>=1&&box.max.y<1.6);
-   const [body,trim,,panel,glass]=parts.map(p=>p.mesh);
+   const [body,trim,shell,panel,glass]=parts.map(p=>p.mesh);
+   if(sheet) assert.equal(sheet,shell.material.map);
+   sheet=shell.material.map;
+   const {lens,lensStart,stop}=car.userData;
+   const off=lens.array.slice();
+   Opponents.brake(car,true);
+   assert.ok(stop.color.r>.8);
+   for(let i=lensStart;i<lens.count;i++) assert.ok(lens.getX(i)>1);
+   assert.deepEqual(lens.array.slice(0,lensStart*3),off.slice(0,lensStart*3));
+   const updated=lens.version;
+   Opponents.brake(car,true);
+   assert.equal(lens.version,updated);
+   Opponents.brake(car,false);
+   assert.deepEqual(lens.array,off);
+   assert.ok(stop.color.r<.8);
+   assert.equal(glass.material.transparent,level==="high");
+   const occupied=trim.geometry.drawRange.count;
    const cabin=new THREE.Box3().setFromObject(glass).getCenter(new THREE.Vector3());
    if([3,88].includes(number)) assert.ok(cabin.x>.5);
    if([2,7,8,10,21].includes(number)) assert.ok(Math.abs(cabin.x)<.01);
@@ -1315,6 +1332,13 @@ console.log("PASS 給油機と店の向き・閉店表示・画質別の詳細�
     const p=m.geometry.attributes.position;
     for(let i=0;i<p.count;i++) assert.ok(vertex.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).y>0,tm.team);
    });
+   Opponents.range(car,10);
+   assert.equal(trim.geometry.drawRange.count<occupied,level==="high");
+   assert.equal(glass.material.opacity,1);
+   top.rotation.z=0;
+   Opponents.range(car,10);
+   assert.equal(trim.geometry.drawRange.count,occupied);
+   assert.equal(glass.material.opacity<1,level==="high");
    let close=0,distant=0;
    Opponents.range(car,200);
    for(const {mesh,near,far} of parts){
@@ -1326,10 +1350,29 @@ console.log("PASS 給油機と店の向き・閉店表示・画質別の詳細�
     close+=near; distant+=far;
    }
    assert.ok(close/3<7000&&distant<close*.36);
+   assert.equal(glass.material.opacity,1);
    Opponents.range(car,80); assert.ok(car.userData.far);
    Opponents.range(car,40); assert.equal(body.geometry.drawRange.start,0);
   }
   assert.equal(numbers.size,25);
  }
- console.log("PASS 対戦車25台の固有形状・タイヤの接地・充電時の支点・太陽電池の共有と距離切替");
+ console.log("PASS 対戦車25台の固有形状・接地・充電・窓・表示の共有・制動灯・距離切替");
+}
+{
+ const env=vm.createContext({clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),speedLimitAt:()=>110});
+ const cars=vm.runInContext(fs.readFileSync(require.resolve("../js/render/teams.js"),"utf8")+"\nTeamCars",env);
+ const view={s:0,road:{builtS:200},SEG:1,roadPoint:()=>({L:5}),kmOfS:()=>0};
+ const a={mode:"lane",lat:-2.4,s:100,v:20}, tm={status:"run",vSet:72};
+ const tick=(v,acc)=>{
+  a.v=v;
+  cars.idm=()=>acc;
+  cars.step(view,{hour:12},tm,a,[],.01);
+  return a.braking;
+ };
+ assert.equal(tick(20,-.55),false);
+ assert.equal(tick(20,-1),true);
+ assert.equal(tick(20,-.55),true);
+ assert.equal(tick(20,-.25),false);
+ assert.equal(tick(0,-1),false);
+ console.log("PASS 対戦車の減速度による制動灯の点灯・消灯と境界のちらつき防止");
 }
