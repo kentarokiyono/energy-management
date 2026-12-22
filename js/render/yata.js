@@ -19,46 +19,109 @@ function yataLivery(u,zn){
 const YATA_BARE={tip:0.5, front:0.85, side:0.40, sideBack:1.25};   // tip: 鼻先からここまでの上面はオレンジ
 function yataBare(zN,ax){ const B=YATA_BARE; return zN>=B.tip&&(zN<B.front||(ax>B.side&&zN<B.sideBack)); }
 function yataTipOrange(zN){ return zN<YATA_BARE.tip; }
-// 高画質の自車だけ。封止面はなめらかに、セルの面取りとモジュールの継ぎ目は反射をぼかす。
-// 既存の色テクスチャと同じ 8×8 枚。走行用の乱数は使わず車両を作り直しても共有する。
-function yataCoating(){
- if(YATA_CACHE.coating) return YATA_CACHE.coating;
- const cv=document.createElement("canvas"); cv.width=cv.height=512;
- const c=cv.getContext("2d");
- c.fillStyle="#bbb"; c.fillRect(0,0,512,512);
- for(let j=0;j<8;j++) for(let i=0;i<8;i++){
-  const x=i*64+1,y=j*64+1,w=62,k=3.5, v=58+(i*7+j*13+i*j*3)%18;
-  c.fillStyle=`rgb(${v},${v},${v})`;
-  c.beginPath(); c.moveTo(x+k,y); c.lineTo(x+w-k,y); c.lineTo(x+w,y+k); c.lineTo(x+w,y+w-k);
-  c.lineTo(x+w-k,y+w); c.lineTo(x+k,y+w); c.lineTo(x,y+w-k); c.lineTo(x,y+k); c.closePath(); c.fill();
+/* 充電中の写真から読み取った配置案。図の左が後端、右がノーズ、下がヒンジ側。
+   1文字が1セル、同じ文字が一枚のモジュール。空白は外周とキャノピーの逃げ。
+   手書きの番号・色は印刷しない。発電面積やストリングの接続には使わない。 */
+const YATA_MODULES=[
+ " AABBBBBBBCCCCCCCDDDEEEFFFFFFGGG       ",
+ " AABBBBBBBCCCCCCCDDDEEEFFFFFFHHHHHHH   ",
+ "AAABBBBBBBCCCCCCCDDDEEEIIIIIIHHHHHHHJJJ",
+ "AAAKKKKKKKLLLLLLLDDDEEEIII   HHHHHHHJJJ",
+ "AAAKKKKKKKLLLLLLLDDDEEE             JJJ",
+ "AAAKKKKKKKLLLLLLLMMMMM              JJJ",
+ "NNNNNNOOOOOOPPPPPMMMMM              JJJ",
+ "NNNNNNOOOOOOPPPPPMMMMM              JJJ",
+ "NNNNNNOOOOOOPPPPPQQQRRRSSSSSSTTTTTTTJJJ",
+ "UUUUVVVVVVWWWWWWWQQQRRRXXXXXXTTTTTTT   ",
+ "UUUUVVVVVVWWWWWWWQQQRRRXXXXXXTTTTTTT   ",
+ " UUUVVVVVVWWWWWWWQQQRRRXXXXXXYYY       "
+];
+// 公開車の翼に合わせた仮のピッチ。実寸のUVは (ノーズからの距離, 横位置+.9)。
+const YATA_GRID={length:5.76,pitch:.125,margin:.034};
+function yataModuleMap(kind,detail=true){
+ const W=kind==="color"&&detail?1536:1024,H=W*5/16;
+ const key="array_"+kind+W;
+ if(YATA_CACHE[key]) return YATA_CACHE[key];
+ const {length,pitch,margin}=YATA_GRID;
+ const cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+ const c=cv.getContext("2d"), scale=W/length;
+ // 全面に同じ座標を使い、車体メッシュと充電時のヒンジは変えない。
+ c.fillStyle=kind==="color"?"#111621":kind==="normal"?"#8080ff":"#8d8d8d";
+ c.fillRect(0,0,W,H);
+ c.scale(scale*pitch,scale*pitch);
+ c.translate(margin/pitch,.9/pitch-YATA_MODULES.length/2);
+ const bevel=.061;
+ // 先端の独立した3列は、左右の灯体の間に7段を収める。
+ const noseScale=(YATA_BARE.side-.02)*2/(7*pitch);
+ const lip=(x,y,w,h,col)=>{ c.fillStyle=col; c.fillRect(x,y,w,h); };
+ for(let j=0;j<YATA_MODULES.length;j++){
+  c.save();
+  const row=YATA_MODULES[j];
+  for(let i=0;i<row.length;i++){
+   const id=row[i];
+   if(id===" ") continue;
+   if(id==="J"&&row[i-1]!==id){
+    c.translate(0,YATA_MODULES.length/2);
+    c.scale(1,noseScale);
+    c.translate(0,-5.5);
+   }
+   const k=id.charCodeAt(0), seed=(i*31+j*53+k*19)%11;
+   const left=row[i-1]!==id, right=row[i+1]!==id;
+   const top=YATA_MODULES[j-1]?.[i]!==id, bottom=YATA_MODULES[j+1]?.[i]!==id;
+   const x=i+(left? .031:.009), y=j+(top? .031:.009), X=i+1-(right? .031:.009), Y=j+1-(bottom? .031:.009);
+   if(kind==="normal"){
+    // 封止材の浅い起伏。モジュール内のセル境界には段差を入れない。
+    const dx=125+(k*7)%8,dy=125+(k*13)%7;
+    c.fillStyle="rgb("+dx+","+dy+",255)"; c.fillRect(i,j,1,1);
+    if(left) lip(i,j,.055,1,"#6380ff");
+    if(right) lip(i+.945,j,.055,1,"#9d80ff");
+    if(top) lip(i,j,1,.055,"#809dff");
+    if(bottom) lip(i,j+.945,1,.055,"#8063ff");
+    continue;
+   }
+   if(kind==="color"){
+    c.fillStyle="#333947"; c.fillRect(i,j,1,1);
+    const v=seed*.56+(k%4)*.86;
+    c.fillStyle="rgb("+(11+v)+","+(17+v)+","+(29+v)+")";
+   }else{
+    c.fillStyle="#777"; c.fillRect(i,j,1,1);
+    const v=56+(k*13)%19+seed;
+    c.fillStyle="rgb("+v+","+v+","+v+")";
+   }
+   c.beginPath(); c.moveTo(x+bevel,y); c.lineTo(X-bevel,y); c.lineTo(X,y+bevel); c.lineTo(X,Y-bevel);
+   c.lineTo(X-bevel,Y); c.lineTo(x+bevel,Y); c.lineTo(x,Y-bevel); c.lineTo(x,y+bevel); c.closePath(); c.fill();
+   if(kind==="color"){
+    c.fillStyle="rgba(130,151,176,.12)";
+    for(const d of [.25,.5,.75]) c.fillRect(i+d,y+.04,.013,Y-y-.08);
+   }
+   c.fillStyle=kind==="color"?"#080c13":"#fff";
+   if(left) c.fillRect(i,j,.026,1);
+   if(right) c.fillRect(i+.974,j,.026,1);
+   if(top) c.fillRect(i,j,1,.026);
+   if(bottom) c.fillRect(i,j+.974,1,.026);
+  }
+  c.restore();
  }
- // 外周は圧着の継ぎ目。4 セルごとのモジュールの区切りを反射にも残す。
- c.fillStyle="#fff"; for(const x of [0,256]){ c.fillRect(x,0,3,512); c.fillRect(0,x,512,3); }
- const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=4;
- return YATA_CACHE.coating=t;
+ // 各面を平らな鏡にせず、封止材の緩いうねりを起動時だけ法線に加える。
+ if(kind==="normal"){
+  const im=c.getImageData(0,0,W,H), p=im.data, wave=new Float32Array(W+H);
+  for(let i=0;i<wave.length;i++){
+   const t=2*Math.PI*i/scale;
+   wave[i]=1.8*Math.sin(t)+1.2*Math.sin(3*t)+.6*Math.sin(7*t);
+  }
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+   const k=(y*W+x)*4, r=.5*wave[x+y];
+   p[k]+=wave[x]+r; p[k+1]+=wave[y]+r;
+  }
+  c.putImageData(im,0,0);
+ }
+ const t=new THREE.CanvasTexture(cv);
+ t.repeat.set(-1/length,-1/1.8); t.offset.set(1,1); t.anisotropy=kind==="color"?8:4;
+ if(kind==="color") t.encoding=THREE.sRGBEncoding;
+ return YATA_CACHE[key]=t;
 }
-/* 1 m 四方の封止材。端の継ぎ目とわずかなうねりだけをクリア層の法線に焼く。
-   下のセルの形も生成済みのメッシュも変えない。 */
-function yataLaminate(){
- if(YATA_CACHE.laminate) return YATA_CACHE.laminate;
- const n=256, pixels=new Uint8Array(n*n*4), tau=Math.PI*2;
- const slope=new Float32Array(n), wave=new Float32Array(n);
- for(let i=0;i<n;i++){
-  const x=(i+.5)/n, d=x-Math.round(2*x)*.5;
-  slope[i]=d*28*Math.exp(-d*d*5600);
-  wave[i]=.017*Math.sin(tau*x)+.012*Math.sin(3*tau*x)+.005*Math.sin(7*tau*x);
- }
- for(let j=0;j<n;j++) for(let i=0;i<n;i++){
-  const p=4*(j*n+i), ripple=wave[(i+j)%n]*.5;
-  pixels[p]=Math.round(127.5*(1+slope[i]+wave[i]+ripple));
-  pixels[p+1]=Math.round(127.5*(1+slope[j]+wave[j]+ripple));
-  pixels[p+2]=pixels[p+3]=255;
- }
- const t=new THREE.DataTexture(pixels,n,n,THREE.RGBAFormat);
- t.wrapS=t.wrapT=THREE.RepeatWrapping; t.generateMipmaps=true;
- t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.needsUpdate=true;
- return YATA_CACHE.laminate=t;
-}
+function yataCoating(){ return yataModuleMap("roughness"); }
+function yataLaminate(){ return yataModuleMap("normal"); }
 /* 左右とも前端からの距離と底面からの高さで同じ塗装を参照する。旧設定の企業名は描かない。 */
 function yataSidePaint(BD){
  const W=2048,H=256, front=BD.wheels.find(w=>w[1]<0);
@@ -311,6 +374,10 @@ const matBare=marked?new THREE.MeshStandardMaterial({color:0xffffff,map:yataNose
 const matTip=race?paint(0xf2820c):PBR? new THREE.MeshPhongMaterial({color:BD.accent!=null?BD.accent:0xa63a06,specular:0x020202,shininess:30,side:DS}) : matOrange;   // 鼻先の上面のオレンジ (空の映り込みで白っぽくならないように)
 const matArray=PBR? new THREE.MeshPhysicalMaterial({color:0xffffff,metalness:0,roughness:.3,reflectivity:.5,clearcoat:.7,clearcoatRoughness:.05,map:T.cellL,side:DS,envMapIntensity:.5})
  : new THREE.MeshPhysicalMaterial({color:0x0b0e12,roughness:.42,clearcoat:.5,clearcoatRoughness:.25,map:T.cell,side:DS,envMapIntensity:.35});
+if(marked) {
+ matArray.map=yataModuleMap("color",detail);
+ if(!PBR) matArray.color.setHex(0xffffff);
+}
 if((detail||race)&&LIV&&PBR){
  if(race){
   matTip.color.convertSRGBToLinear().multiplyScalar(.78); matTip.metalness=0; matTip.roughness=.33; matTip.clearcoat=.67; matTip.clearcoatRoughness=.17;
@@ -318,7 +385,7 @@ if((detail||race)&&LIV&&PBR){
   if(detail) matArray.clearcoatNormalMap=yataLaminate();
   matOrange.color.copy(matTip.color);
  }
- matArray.clearcoatRoughness=.24; if(detail) matArray.clearcoatRoughnessMap=yataCoating();
+ matArray.clearcoatRoughness=.24; if(detail&&marked) matArray.clearcoatRoughnessMap=yataCoating();
 }
 // キャノピーの窓: 透過 (外から中が少し見える濃い色のガラス)
 const glassMat=(c,fallback)=> PBR? new THREE.MeshPhysicalMaterial({color:c,transmission:.9,transparent:true,opacity:1,ior:1.5,roughness:.05,metalness:0,clearcoat:1,clearcoatRoughness:.03,side:DS,envMapIntensity:1,depthWrite:false}) : fallback;
@@ -614,11 +681,7 @@ function yataDeckReflection(upper,canopy,probe=null){
      reflectedLight.indirectSpecular+=cloud*skyTint.b*vec3(.96,.90,.78);`:""}
      ${local}
      // モジュール境界の樹脂は鏡面が鈍る。縮小されたら平均に戻す。
-     vec2 seam=abs(fract(vUv*2.+.5)-.5);
-     vec2 px=max(fwidth(vUv)*2.,vec2(.001));
-     vec2 line=1.-smoothstep(vec2(.002),vec2(.012)+px*.5,seam);
-     line*=min(vec2(1.),vec2(.014)/px);
-     reflectedLight.indirectSpecular*=1.-.58*max(line.x,line.y);
+     reflectedLight.indirectSpecular*=1.-.62*smoothstep(.118,.22,material.clearcoatRoughness);
      vec3 radii=cabSpan*vec3(.48,.97,.49);
      vec3 start=(deckPos-cabBase)/radii, dir=normalize(ray/radii);
      float t=-dot(start,dir);

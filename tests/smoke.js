@@ -74,6 +74,17 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     shadow:copy.group.children.some(m=>m.material&&m.material.map===YATA_CACHE.contact&&Math.abs(m.position.y+(View.carDY||0)-.02)<1e-5)};
   });
   check("高画質の車番は外側だけ、封止材の再利用と車高補正後の接地影",Object.values(paint).every(Boolean),JSON.stringify(paint));
+  const modules=await p.evaluate(()=>{
+   const wing=View.car.userData.upperTilt.children[0];
+   const m=wing.children.find(o=>o.material&&o.material.clearcoatNormalMap).material;
+   const layout=YATA_MODULES.join("").replace(/ /g,"");
+   const maps=[m.map,m.clearcoatNormalMap,m.clearcoatRoughnessMap];
+   return {deck:YATA_MODULES.every(row=>row.length===39)&&layout.length===384&&new Set(layout).size===25,
+    reused:m.map===yataModuleMap("color")&&m.clearcoatRoughnessMap===yataCoating(),
+    aligned:maps.every(t=>t.repeat.equals(m.map.repeat)&&t.offset.equals(m.map.offset)),
+    reduced:yataModuleMap("color",false).image.width<m.map.image.width};
+  });
+  check("YATA のデッキ配置・反射の位置と画質別テクスチャ",Object.values(modules).every(Boolean),JSON.stringify(modules));
   const form=await p.evaluate(()=>{
    const car=View.car.userData, lenses=[];
    View.car.traverse(m=>{ if(m.isMesh&&m.material===car.headMat) lenses.push(m); });
