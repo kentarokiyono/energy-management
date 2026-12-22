@@ -56,6 +56,20 @@ const Opponents=(()=>{
   const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.anisotropy=4;
   return t;
  }
+ // キャノピー側面の番号は全車で1枚のシートを共有。UV(0,0)は無地。
+ const raceNumbers=Object.values(cars).map(spec=>spec[0]);
+ let numbers;
+ function numberSheet(){
+  if(!numbers) numbers=texture(512,512,c=>{
+   c.fillStyle="#fff"; c.fillRect(0,0,512,512);
+   c.textAlign="center"; c.textBaseline="middle"; c.font="900 44px Arial,sans-serif";
+   raceNumbers.forEach((no,i)=>{
+    c.fillStyle=no===21?"#bd1126":"#101c2c";
+    c.fillText(String(no).padStart(2,"0"),64+(i%5)*96,64+Math.floor(i/5)*96);
+   });
+  });
+  return numbers;
+ }
  let cells;
  function panels(){
   if(!cells){
@@ -138,6 +152,7 @@ const Opponents=(()=>{
    g.setIndex(this.near.concat(this.far)); g.setDrawRange(0,this.near.length);
    const m=new THREE.Mesh(g,mat); m.castShadow=m.receiveShadow=true;
    parts.push({mesh:m,near:this.near.length,far:this.far.length}); parent.add(m);
+   return m;
   }
  }
  function build(tm){
@@ -200,7 +215,7 @@ const Opponents=(()=>{
   contactPatch(shadow,x0*.6,0,0,1.22,L*.73);
   for(const [x,t] of wheels){
    contactPatch(shadow,x,0,z(t),.34,.57);
-   trim.grid(16,6,(a,b)=>{
+   trim.grid(12,6,(a,b)=>{
     const r=profile([.001,.203,.218,.221,.218,.203,.001],b), angle=2*Math.PI*a;
     return [x+(b-.5)*.094,.221+r*Math.cos(angle),z(t)+r*Math.sin(angle),0x141516];
    });
@@ -219,7 +234,7 @@ const Opponents=(()=>{
    const at=t=>mix(a,b,t);
    surface.grid(count,10,(t,v)=>{
     const u=at(t),x=(2*v-1)*pvWidth(u);
-    return [x,deck(u,x),z(u),color,x*.78,u*L*.78];
+    return surface===panel?[x,deck(u,x),z(u),color,x*.78,u*L*.78]:[x,deck(u,x),z(u),color];
    });
    for(const sd of [-1,1]){
     upper.grid(count,1,(t,v)=>{
@@ -231,7 +246,7 @@ const Opponents=(()=>{
      return [x*(1-.026*v*v),deck(u,x)-v*thick(u),z(u),v<.75?edge:night];
     },sd<0);
    }
-   upper.grid(count,6,(t,v)=>{
+   upper.grid(count,4,(t,v)=>{
     const u=at(t),x=(2*v-1)*wing(u);
     return [x*.974,deck(u,x)-thick(u),z(u),night];
    },true);
@@ -253,13 +268,71 @@ const Opponents=(()=>{
    const h=profile(capY,t)*Math.sin(angle)**(no===88? .5:.72);
    return [x,mix(deck(u,x)-.014,roof,h),z(u),col];
   };
-  const roofStart=no===88? .18:bubble? .43:.33, rear=no===3||no===88? .55:no===8? .65:.71;
+  // 前窓を屋根側で丸く切り上げ、横窓は後端ほど細くする。境界の頂点は両面で揃える。
+  const roofStart=no===88? .17:bubble? .42:.32, rear=no===3||no===88? .55:no===8? .62:.66;
   const capColor=no===85||no===48?night:white;
-  // 窓と柱の境界を同じ座標で接続する
-  for(const [a,b,lo,hi,isGlass] of [[0,roofStart,0,1,true],[roofStart,rear,0,1/3,true],
-    [roofStart,rear,2/3,1,true],[roofStart,rear,1/3,2/3,false],[rear,1,0,1,false]]){
-   (isGlass?glass:upper).grid(fine?8:4,hi-lo===1?18:6,(t,v)=>
-    dome(mix(a,b,t),mix(lo,hi,v),isGlass?0x2c4055:capColor));
+  const frontEdge=v=>roofStart-.038*Math.sin(v*Math.PI)**4;
+  const backEdge=v=>rear-.066*Math.cos(v*2*Math.PI);
+  const cols=16, n=fine?8:4;
+  const tint=(t,v)=>t<.02||v<.035||v>.965?0x0e1820:0x486179;
+  glass.grid(n,cols,(t,v)=>dome(t*frontEdge(v),v,tint(t,v)));
+  for(const sd of [-1,1]){
+   const side=(t,q)=>{
+    const w=mix(.25,no===88? .135:.183,t);
+    return sd<0?q*w:1-q*w;
+   };
+   glass.grid(n,4,(t,q)=>{
+    const v=side(t,q);
+    return dome(mix(frontEdge(v),backEdge(v),t),v,q===1||t===1?night:tint(1,v));
+   },sd>0);
+   // 屋根と後部の塗装。番号は左右とも車外から正立するように曲面へ投影。
+   const slot=raceNumbers.indexOf(no), numY=mix(deck(center,x0),roof,no===88? .26:.37);
+   const unit=no===88? .18:bubble? .21:.26;
+   const cap=(t,v)=>dome(mix(backEdge(v),1,t),v,capColor);
+   upper.grid(n,8,(t,q)=>{
+    const v=sd<0?q*.5:1-q*.5;
+    const p=cap(t,v);
+    if(capColor===white){
+     const uNum=.5-sd*(p[2]-z(center)-(rear-.5)*length-.132)/unit;
+     const vNum=.5+(p[1]-numY)/unit;
+     const pad=x=>12+72*Math.min(1,Math.max(0,x));
+     p.push((16+96*(slot%5)+pad(uNum))/512,(496-96*Math.floor(slot/5)-96+pad(vNum))/512);
+    }
+    return p;
+   },sd>0);
+   if(fine){
+    // 窓越しに反対側の番号の裏面が見えないよう、塗装面の内側を覆う。
+    upper.grid(4,6,(t,q)=>{
+     const v=sd<0?q*.5:1-q*.5, [x,y,z0]=cap(t,v);
+     return [mix(x,x0,.06),y-.012,z0-.015,0x19212a];
+    },sd<0,true);
+    // 窓の下端のシール。キャノピーと一緒に傾く。
+    upper.grid(12,1,(t,v)=>{
+     const [x,y,z0]=dome(t*rear,sd<0?0:1,night);
+     return [x+sd*.003,y+.011+v*.019,z0,night];
+    },sd>0,true);
+   }
+  }
+  upper.grid(n,8,(t,q)=>{
+   const start=mix(.25,no===88? .135:.183,t), v=mix(start,1-start,q);
+   return dome(mix(frontEdge(v),backEdge(v),t),v,capColor);
+  });
+  // 高画質の近景だけ、下部車体にシートとヘルメットをまとめる。
+  // 充電時は運転席部分の索引を外し、傾けたパネルに人が付いて回らないようにする。
+  const cockpitStart=trim.near.length;
+  if(fine){
+   const headZ=z(center)+length*(no===88?-.13:0), headY=roof-.218;
+   trim.grid(8,12,(t,v)=>{
+    const a=2*Math.PI*v, r=Math.sin(t*Math.PI);
+    const visor=t>=.375&&t<=.5&&Math.cos(a)<-.25;
+    const color=visor?0x132434:t>.75?night:t===.625?stripe:0xd4d8dc;
+    return [x0+.136*r*Math.sin(a),headY+.162*Math.cos(t*Math.PI),headZ+.153*r*Math.cos(a),color];
+   },false,true);
+   trim.grid(6,8,(t,v)=>{
+    const a=v*Math.PI;
+    const shoulder=Math.sin(a)*Math.sin(t*Math.PI);
+    return [x0-.168*Math.cos(a),mix(H-.04,headY-.10,shoulder),headZ+(t-.5)*.47,night];
+   },false,true);
   }
   // 横風用のフィン。Nuna は反対側にも装着した仕様、Apollo はコクピット後方の二枚。
   const fins=no===3?[x0,-x0]:no===8?[-.092,.092]:no===48?[x0]:[];
@@ -272,12 +345,22 @@ const Opponents=(()=>{
      root+t*chord+v*.257,no===48?night:white];
    },sd>0);
   }
-  const lamps=[];
-  for(const sd of [-1,1]) for(const front of [true,false]){
-   const u=front?(x0? .002:.088):1, x=sd*wing(u)*.76;
-   const y=deck(u,x)-thick(u)*.43, zz=z(u)+(front?-.014:.006);
-   upper.grid(1,2,(t,v)=>[x+(v-.5)*.101,y+(t-.5)*(front? .04:.022),zz,front?0xe5eeff:0xc31212],!front,true);
-   lamps.push({p:[x,y,zz],f:[0,0,front?-1:1],role:front?"head":"tail",s:.72});
+  // 尾灯は上部車体の連続した頂点にまとめ、点灯の切り替え時だけ色を更新。
+  const lamps=[], stop={color:new THREE.Color(0x680b0b).convertSRGBToLinear()};
+  for(const sd of [-1,1]){
+   const u=x0? .002:.088, x=sd*wing(u)*.76;
+   const y=deck(u,x)-thick(u)*.43, zz=z(u)-.014;
+   upper.grid(1,2,(t,v)=>[x+(v-.5)*.101,y+(t-.5)*.04,zz,0xe5eeff],false,true);
+   lamps.push({p:[x,y,zz],f:[0,0,-1],role:"head",s:.72});
+  }
+  const lensStart=upper.c.length/3;
+  for(const sd of [-1,1]){
+   const x=sd*wing(1)*.76, zz=z(1)+.005;
+   upper.grid(1,2,(t,v)=>{
+    const px=x+(v-.5)*.134;
+    return [px,deck(1,px)-.031+t*.025,zz,0x680b0b];
+   },true);
+   lamps.push({p:[x,deck(1,x)-.018,zz],f:[0,0,1],role:"tail",mat:stop,s:.78});
   }
   const material=(roughness,metalness,map=null)=>{
    const opt={side:THREE.DoubleSide,vertexColors:true,map};
@@ -285,20 +368,40 @@ const Opponents=(()=>{
     new THREE.MeshStandardMaterial({...opt,roughness,metalness,envMapIntensity:1.15});
   };
   body.mesh(group,material(.32,.14,livery(tm,no,base,stripe,edge)),parts);
-  trim.mesh(group,material(.72,.06),parts);
-  upper.mesh(top,material(.29,.19),parts);
+  const lower=trim.mesh(group,material(.72,.06),parts);
+  const shell=upper.mesh(top,material(.29,.19,numberSheet()),parts);
   panel.mesh(top,material(.21,.32,panels()),parts);
-  glass.mesh(top,material(.12,.56),parts);
-  if(typeof Glare!=="undefined") Glare.attach(group,lamps);
+  const windowMat=material(.115,.31);
+  if(fine) Object.assign(windowMat,{transparent:true,opacity:.57,depthWrite:false,side:THREE.FrontSide});
+  glass.mesh(top,windowMat,parts);
+  const lens=shell.geometry.attributes.color;
+  Object.assign(group.userData,{stop,lens,lensStart,lower,cockpitStart,windowMat});
+  if(typeof Glare!=="undefined") Glare.attach(top,lamps);
   return group;
  }
  function range(g,dist){
   const u=g.userData;
   if(!u.parts) return;
-  const far=dist>(u.far?75:90);
-  if(far===u.far) return;
-  u.far=far;
-  for(const p of u.parts) p.mesh.geometry.setDrawRange(far?p.near:0,far?p.far:p.near);
+  const far=dist>(u.far?75:90), open=Math.abs(u.top.rotation.z)>.02;
+  if(far===u.far&&open===u.open) return;
+  u.far=far; u.open=open;
+  for(const p of u.parts){
+   const near=open&&p.mesh===u.lower?u.cockpitStart:p.near;
+   p.mesh.geometry.setDrawRange(far?p.near:0,far?p.far:near);
+  }
+  if(u.windowMat.transparent) u.windowMat.opacity=far||open?1:.57;
  }
- return {build,range};
+ function brake(g,on){
+  const u=g.userData;
+  if(!u.stop||!!u.braking===on) return;
+  u.braking=on;
+  const c=u.stop.color;
+  if(on) c.setRGB(2,.001,.002);
+  else c.setHex(0x680b0b).convertSRGBToLinear();
+  for(let i=u.lensStart;i<u.lens.count;i++) u.lens.setXYZ(i,c.r,c.g,c.b);
+  u.lens.updateRange.offset=u.lensStart*3;
+  u.lens.updateRange.count=(u.lens.count-u.lensStart)*3;
+  u.lens.needsUpdate=true;
+ }
+ return {build,range,brake};
 })();

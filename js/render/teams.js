@@ -30,7 +30,7 @@ const TeamCars={
   // 動かす
   const obs=this.obstacles(V,es);
   for(const [tm,a] of this.ag) this.step(V,es,tm,a,obs,dtR);
-  const out=[]; for(const [tm,a] of this.ag){ tm.km=clamp(V.kmOfS(a.s),0,TOTAL_KM); tm.vNow=a.v*3.6; tm.latV=a.lat; out.push({tm,rel:a.s-V.s}); }
+  const out=[]; for(const [tm,a] of this.ag){ tm.km=clamp(V.kmOfS(a.s),0,TOTAL_KM); tm.vNow=a.v*3.6; tm.latV=a.lat; out.push({tm,rel:a.s-V.s,braking:a.braking}); }
   return out;
  },
  spawn(V,es,tm,s){
@@ -102,7 +102,10 @@ const TeamCars={
     const pb=a.passOf&&this.ag.get(a.passOf), clearOf=!pb||pb.s+this.FRONT<a.s-this.REAR-12||pb.s-this.REAR>a.s+this.FRONT+15;
     const back=clearOf&&!obs.some(o=>o.team!==tm&&!o.sig&&this.inLane(o,home)&&o.f>a.s-this.REAR-12&&o.r<a.s+this.FRONT+40);
     if(back){ a.mode="lane"; a.latT=home; a.passOf=null; if(tm.passing&&this.meRear(obs,a)==null){ tm.passing=false; tm.boost=false; } } } }
-  const acc=this.idm(a,ld,v0); a.v=Math.max(0,a.v+acc*dtR); a.s+=a.v*dtR;
+  const acc=this.idm(a,ld,v0);
+  // 追従・停止の減速で尾灯を点灯。しきい値の付近で点滅させない。
+  a.braking=a.v>.2&&acc<(a.braking?-.35:-.7);
+  a.v=Math.max(0,a.v+acc*dtR); a.s+=a.v*dtR;
   const vl= stop? 1.2 : Math.min(1.3,0.08*a.v+0.4), dl=clamp(a.latT-a.lat,-vl*dtR,vl*dtR); a.lat+=dl;
   if(tm.holdT>0) tm.holdT-=dtR;
  },
