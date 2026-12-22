@@ -688,11 +688,11 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
 bs.toGroup(g);
 return g;
 },
-/* 他チームの車: 自車 (YATA) と同じ作り方 (buildYATA) で、なめらかな胴体に車輪を収め、上にソーラーパネルとキャノピーを載せる。
- チームごとに 全長・キャノピーの位置/幅/高さ・パネルの幅・胴体の幅・キャノピーの形・色 を変える。前は -z。
- 充電のときはアッパーカウル (パネル + キャノピー) だけを傾ける */
+/* 2025 年の対戦車はチーム別の形状。タイムアタックのゴースト (引数なし) と
+   登録外のチームには従来の汎用車を使う。どちらも userData.top だけが充電時に傾く。 */
 TEAM_COLOR:{ "BRUNEL":0xf26b1d, "TWENTE":0xc8102e, "INNOPTUS":0x1a1a1a, "SONNENWAGEN":0x1f5fbf, "TOKAI":0x1d4fa8, "MICHIGAN":0x00274c, "KOGAKUIN":0x1d3f9a, "WESTERN SYDNEY":0xd4001a, "JU SOLAR":0x1b6fd1, "ECLIPSE":0x7a1fa2 },
 mkAICar(tm){
+if(tm){ const car=Opponents.build(tm); if(car) return car; }
 const g=new THREE.Group(), name=tm&&tm.team||"";
 let h=0; for(let i=0;i<name.length;i++) h=(h*31+name.charCodeAt(i))>>>0;
 const r=(k)=>((h>>>(k*3))%97)/96;   // チームごとに決まる 0〜1 の値
@@ -751,6 +751,7 @@ const stopped=o.tm.status==="run"&&!(o.tm.vNow>0.5)&&o.tm.latV<-(rp.L+1);   // C
 const nx=Math.cos(rp.h), nz=Math.sin(rp.h);
 sl.mesh.position.set(rp.x+nx*o.tm.latV,rp.y,rp.z+nz*o.tm.latV);
 sl.mesh.rotation.y=-rp.h;
+Opponents.range(sl.mesh,this.camera.position.distanceTo(sl.mesh.position));
 /* 他チームも 前方車 + ソーラーカー + 後方車 の隊列 (止まっているときは同じく道の外に並べる) */
 if(!sl.lead){ sl.lead=this.mkVan(0xf4f4f4); sl.chase=this.mkVan(0xc9ced6); this.scene.add(sl.lead,sl.chase); }
 { const dnf=o.tm.status==="dnf", put=(m,ds,lat)=>{ const q=this.roadPoint(clamp(this.s+o.rel+ds,0,this.road.builtS-this.SEG)), cx=Math.cos(q.h), cz=Math.sin(q.h); m.position.set(q.x+cx*lat,q.y,q.z+cz*lat); m.rotation.y=-q.h; m.visible=!dnf; };
