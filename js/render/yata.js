@@ -19,25 +19,6 @@ function yataLivery(u,zn){
 const YATA_BARE={tip:0.5, front:0.85, side:0.40, sideBack:1.25};   // tip: 鼻先からここまでの上面はオレンジ
 function yataBare(zN,ax){ const B=YATA_BARE; return zN>=B.tip&&(zN<B.front||(ax>B.side&&zN<B.sideBack)); }
 function yataTipOrange(zN){ return zN<YATA_BARE.tip; }
-/* 充電中の写真から読み取った配置案。図の左が後端、右がノーズ、下がヒンジ側。
-   1文字が1セル、同じ文字が一枚のモジュール。空白は外周とキャノピーの逃げ。
-   手書きの番号・色は印刷しない。発電面積やストリングの接続には使わない。 */
-const YATA_MODULES=[
- " AABBBBBBBCCCCCCCDDDEEEFFFFFFGGG       ",
- " AABBBBBBBCCCCCCCDDDEEEFFFFFFHHHHHHH   ",
- "AAABBBBBBBCCCCCCCDDDEEEIIIIIIHHHHHHHJJJ",
- "AAAKKKKKKKLLLLLLLDDDEEEIII   HHHHHHHJJJ",
- "AAAKKKKKKKLLLLLLLDDDEEE             JJJ",
- "AAAKKKKKKKLLLLLLLMMMMM              JJJ",
- "NNNNNNOOOOOOPPPPPMMMMM              JJJ",
- "NNNNNNOOOOOOPPPPPMMMMM              JJJ",
- "NNNNNNOOOOOOPPPPPQQQRRRSSSSSSTTTTTTTJJJ",
- "UUUUVVVVVVWWWWWWWQQQRRRXXXXXXTTTTTTT   ",
- "UUUUVVVVVVWWWWWWWQQQRRRXXXXXXTTTTTTT   ",
- " UUUVVVVVVWWWWWWWQQQRRRXXXXXXYYY       "
-];
-// 公開車の翼に合わせた仮のピッチ。実寸のUVは (ノーズからの距離, 横位置+.9)。
-const YATA_GRID={length:5.76,pitch:.125,margin:.034};
 function yataModuleMap(kind,detail=true){
  const W=kind==="color"&&detail?1536:1024,H=W*5/16;
  const key="array_"+kind+W;
@@ -52,7 +33,7 @@ function yataModuleMap(kind,detail=true){
  c.translate(margin/pitch,.9/pitch-YATA_MODULES.length/2);
  const bevel=.061;
  // 先端の独立した3列は、左右の灯体の間に7段を収める。
- const noseScale=(YATA_BARE.side-.02)*2/(7*pitch);
+ const noseScale=YATA_GRID.noseHalf*2/(7*pitch);
  const lip=(x,y,w,h,col)=>{ c.fillStyle=col; c.fillRect(x,y,w,h); };
  for(let j=0;j<YATA_MODULES.length;j++){
   c.save();
@@ -71,7 +52,7 @@ function yataModuleMap(kind,detail=true){
    const x=i+(left? .031:.009), y=j+(top? .031:.009), X=i+1-(right? .031:.009), Y=j+1-(bottom? .031:.009);
    if(kind==="normal"){
     // 封止材の浅い起伏。モジュール内のセル境界には段差を入れない。
-    const dx=125+(k*7)%8,dy=125+(k*13)%7;
+    const dx=124+(k*7)%10,dy=124+(k*13)%9;
     c.fillStyle="rgb("+dx+","+dy+",255)"; c.fillRect(i,j,1,1);
     if(left) lip(i,j,.055,1,"#6380ff");
     if(right) lip(i+.945,j,.055,1,"#9d80ff");
@@ -110,7 +91,7 @@ function yataModuleMap(kind,detail=true){
    wave[i]=1.8*Math.sin(t)+1.2*Math.sin(3*t)+.6*Math.sin(7*t);
   }
   for(let y=0;y<H;y++) for(let x=0;x<W;x++){
-   const k=(y*W+x)*4, r=.5*wave[x+y];
+   const k=(y*W+x)*4, r=.55*wave[x+y]+.32*wave[Math.abs(x-2*y)];
    p[k]+=wave[x]+r; p[k+1]+=wave[y]+r;
   }
   c.putImageData(im,0,0);
@@ -148,6 +129,17 @@ function yataSidePaint(BD){
   c.strokeStyle="rgba(22,26,33,.59)"; c.lineWidth=1.6;
   c.beginPath(); c.moveTo(left,H); c.lineTo(left,top+r); c.arcTo(left,top,right,top,r);
   c.arcTo(right,top,right,H,r); c.lineTo(right,H); c.stroke();
+  // 上辺の閉じ目と押さえ金具。側面と同じUVなので開いたハッチにも追従。
+  c.fillStyle="rgba(12,14,17,.65)"; c.fillRect(left+r,top+1,right-left-2*r,1.8);
+  c.fillStyle="rgba(255,255,250,.65)"; c.fillRect(left+r,top+3,right-left-2*r,1);
+  for(const px of [left+32,right-32]){
+   c.fillStyle="#56544e"; c.fillRect(px-8,top-1,16,4);
+   c.fillStyle="#b9b3a6"; c.fillRect(px-7,top,14,1.5);
+  }
+  for(let x=65;x<W-46;x+=122){
+   c.fillStyle="#453b32"; c.beginPath(); c.arc(x,34,1.9,0,Math.PI*2); c.fill();
+   c.fillStyle="#e7dbc9"; c.fillRect(x-1,33,2,1);
+  }
   for(const px of [left+12,right-12]) for(const y of [top+r,213]){
    c.fillStyle="#86888a"; c.beginPath(); c.arc(px,y,3,0,Math.PI*2); c.fill();
    c.fillStyle="#303339"; c.fillRect(px-2,y-1,4,2);
@@ -676,7 +668,7 @@ function yataDeckReflection(upper,canopy,probe=null){
      float ct=max(0.,skyRay.y);
      float thin=cirrusLight*smoothstep(.012,.13,ct)*(1.-smoothstep(.45,.72,atmA.x));
      float threads;
-     float cloud=atmCirrus(skyRay,ct,threads)*thin;
+     float cloud=atmCirrus(skyRay,ct,threads)*thin*(1.+.35*pow(1.-clamp(dot(eye,surface),0.,1.),3.));
      vec3 skyTint=reflectedLight.indirectSpecular;
      reflectedLight.indirectSpecular+=cloud*skyTint.b*vec3(.96,.90,.78);`:""}
      ${local}
@@ -698,4 +690,107 @@ function yataDeckReflection(upper,canopy,probe=null){
     #endif`);
   };
  }
+}
+
+// 側面用の共通マスク。R=赤土、G=乾いた雨筋、B=前端に付いた虫。景色の乱数と独立。
+function yataFilm(){
+ if(YATA_CACHE.film) return YATA_CACHE.film;
+ const cv=document.createElement("canvas"); cv.width=1024; cv.height=192;
+ const c=cv.getContext("2d");
+ let seed=61;
+ const r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const wash=c.createLinearGradient(0,45,0,192);
+ wash.addColorStop(0,"#000"); wash.addColorStop(.67,"#380000"); wash.addColorStop(1,"#bc0000");
+ c.fillStyle=wash; c.fillRect(0,0,1024,192);
+ c.globalCompositeOperation="lighter";
+ c.fillStyle="rgba(255,0,0,.37)";
+ for(let i=0;i<6600;i++){
+  const x=r()*1024,y=192-156*r()**3;
+  c.fillRect(x,y,.5+2*r(),.6+1.4*r());
+ }
+ for(let i=0;i<210;i++){
+  const x=r()*1024,y=26+r()*40,len=r()*138;
+  c.beginPath(); c.moveTo(x,y); c.quadraticCurveTo(x+r()*5,y+len*.6,x+len*r()*.24,y+len);
+  c.strokeStyle="rgba(0,255,0,"+(.12+r()*.58)+")"; c.lineWidth=.35+r(); c.stroke();
+ }
+ c.fillStyle="#0000f5";
+ for(let i=0;i<52;i++){
+  const x=r()**2*200,y=23+110*r();
+  c.fillRect(x,y,1,1+2*r()); c.fillRect(x+1,y,1+2*r(),.8);
+ }
+ const map=new THREE.CanvasTexture(cv); map.anisotropy=4;
+ return YATA_CACHE.film=map;
+}
+function yataWeathering(root){
+ const coat={value:new THREE.Vector3()};
+ root.traverse(o=>{
+  const mat=o.material;
+  if(!mat||!mat.map||mat.map!==YATA_CACHE.side) return;
+  mat.customProgramCacheKey=()=>"yataFlank";
+  mat.onBeforeCompile=sh=>{
+   sh.uniforms.filmLevel=coat; sh.uniforms.roadFilm={value:yataFilm()};
+   sh.fragmentShader="uniform vec3 filmLevel; uniform sampler2D roadFilm;\n"+sh.fragmentShader
+    .replace("#include <map_fragment>",`#include <map_fragment>
+     vec3 grime=texture2D(roadFilm,vUv).rgb*filmLevel;
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.105,.036),grime.r*.72);
+     diffuseColor.rgb*=1.-.32*grime.g;
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.065,.04,.014),.82*grime.b);`)
+    .replace("#include <lights_physical_fragment>",`#include <lights_physical_fragment>
+     #ifdef CLEARCOAT
+      material.clearcoatRoughness+=.47*grime.r+.18*grime.g;
+     #endif`);
+  };
+ });
+ return coat;
+}
+// 車輪のローカル上方向は回転するため、モデル行列から鉛直を逆変換して接地面を作る。
+// リム・バルブ・ステアリングの干渉判定には触れない。
+function yataTyre(rot,tire,K,r,off,spokes){
+ const flex={value:new THREE.Vector2(r,0)};
+ tire.material=tire.material.clone();
+ tire.material.customProgramCacheKey=()=>"yataRubber";
+ tire.material.onBeforeCompile=sh=>{
+  sh.uniforms.tyreFlex=flex;
+  sh.vertexShader="uniform vec2 tyreFlex;\n"+sh.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+   vec3 up=normalize(vec3(modelMatrix[0].y,modelMatrix[1].y,modelMatrix[2].y));
+   float h=dot(up,position)+tyreFlex.x;
+   float footprint=1.-smoothstep(.0,.034,h);
+   transformed-=up*min(max(h,0.),tyreFlex.y*footprint);
+   transformed.y*=1.+7.*tyreFlex.y*footprint;`);
+ };
+ // 高速時はスポーク10本を回転方向に露光したリング1枚で置き換える。
+ const mat=new THREE.MeshStandardMaterial({color:0xb01722,transparent:true,depthWrite:false,
+  roughness:.4,metalness:.48,side:THREE.DoubleSide});
+ const sweep={value:0};
+ mat.customProgramCacheKey=()=>"yataSpokes";
+ mat.onBeforeCompile=sh=>{
+  sh.uniforms.sweep=sweep;
+  sh.vertexShader="varying vec2 spokePos;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nspokePos=position.xy;");
+  sh.fragmentShader="varying vec2 spokePos; uniform float sweep;\n"+sh.fragmentShader.replace("#include <color_fragment>",`#include <color_fragment>
+   float gap=.62831853, a=mod(atan(spokePos.y,spokePos.x)+gap*.5,gap)-gap*.5;
+   float halfW=.0065/max(.04,length(spokePos)), d=abs(a), arc=sweep*.5;
+   float span=max(0.,min(halfW,d+arc)-max(-halfW,d-arc));
+   diffuseColor.a=clamp((span+max(0.,arc+halfW-gap+d))/max(.001,sweep),0.,1.);`);
+ };
+ const ring=new THREE.Mesh(new THREE.RingGeometry(K.rOut-.002,K.rb-.01,48),mat);
+ ring.rotation.x=-Math.PI/2; ring.position.y=off; ring.visible=false; rot.add(ring);
+ return (deflection,speed)=>{
+  flex.value.y=clamp(deflection,0,.011);
+  sweep.value=Math.min(Math.PI/5,speed/(r*125));
+  ring.visible=sweep.value>.11;
+  for(const s of spokes) s.visible=!ring.visible;
+ };
+}
+
+// 追走カメラの慣性。路面・荷重移動は既存のばね、横風は実際の横力を参照する。
+function yataRide(car,es,S,dt,speed){
+ const m=car.userData.ride||(car.userData.ride={side:0,fore:0,lift:0});
+ const v=clamp(speed/9,0,1);
+ const side=clamp(-(es.gLat||0)*.35+(es.trainFy||0)*.00039+((es.gustCross||0)+(es.lastCross||0))*.005,-.32,.32);
+ const fore=clamp(es.gLong||0,-1,1)*.33;
+ m.side+=(v*side-m.side)*(1-Math.exp(-dt*6));
+ m.fore+=(v*fore-m.fore)*(1-Math.exp(-dt*5));
+ const heave=clamp((S?.zd||0)*.055+(S?.thd||0)*.08,-.048,.048);
+ m.lift+=(heave*v-m.lift)*(1-Math.exp(-dt*14));
+ return m;
 }

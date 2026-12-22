@@ -44,11 +44,12 @@ const Model={
   const cz=Math.sin(alt), ghi=dni*cz+dhi;
   let G;
   if(o.tilted){   // 傾けて充電: パネルを太陽の方位へ向ける
-   const tiltR=(o.tiltDeg==null?40:o.tiltDeg)*Math.PI/180, cosInc=Math.max(0,Math.cos(Math.PI/2-alt-tiltR));
+   const tiltR=(o.tiltDeg==null?40:o.tiltDeg)*Math.PI/180;
+   const cosInc=Math.max(0,o.azOffset?cz*Math.cos(tiltR)+Math.cos(alt)*Math.sin(tiltR)*Math.cos(o.azOffset):Math.cos(Math.PI/2-alt-tiltR));
    G=dni*cosInc*Phys.iam(cosInc)+dhi*(1+Math.cos(tiltR))/2*0.95+PRO.albedo*ghi*(1-Math.cos(tiltR))/2*0.9;
   } else G=dni*cz*Phys.iam(cz)+dhi*0.95;
   const k=o.k==null?1:o.k;
-  return {G:Math.max(0,G)*k,alt,az,ghi:ghi*k,dni:dni*k};
+  return {G:Math.max(0,G)*k,alt,az,ghi:ghi*k,dni:dni*k,tilt: o.tilted?(o.tiltDeg??40)*Math.PI/180:0,offset:o.azOffset||0};
  },
 
  /* 発電 [W] (MPPT 出力)。Tcell: セル温度 [°C] (高いほど効率が落ちる) */
@@ -112,4 +113,133 @@ const Model={
  },
  /* 電池温度の定常値 [°C] (ジュール熱と走行風の放熱がつり合う) */
  battTempSS(Tamb,I,R,v){ return Tamb+I*I*R/(PRO.battUA*(1+0.04*Math.max(0,v))); },
+};
+
+/* 充電中の写真から読み取った配置案。図の左が後端、右がノーズ、下がヒンジ側。
+   1文字が1セル、同じ文字が一枚のモジュール。空白は外周とキャノピーの逃げ。
+   手書きの番号・色は印刷しない。面積は設定値を維持。配線は別に指定する。 */
+const YATA_MODULES=[
+ " AABBBBBBBCCCCCCCDDDEEEFFFFFFGGG       ",
+ " AABBBBBBBCCCCCCCDDDEEEFFFFFFHHHHHHH   ",
+ "AAABBBBBBBCCCCCCCDDDEEEIIIIIIHHHHHHHJJJ",
+ "AAAKKKKKKKLLLLLLLDDDEEEIII   HHHHHHHJJJ",
+ "AAAKKKKKKKLLLLLLLDDDEEE             JJJ",
+ "AAAKKKKKKKLLLLLLLMMMMM              JJJ",
+ "NNNNNNOOOOOOPPPPPMMMMM              JJJ",
+ "NNNNNNOOOOOOPPPPPMMMMM              JJJ",
+ "NNNNNNOOOOOOPPPPPQQQRRRSSSSSSTTTTTTTJJJ",
+ "UUUUVVVVVVWWWWWWWQQQRRRXXXXXXTTTTTTT   ",
+ "UUUUVVVVVVWWWWWWWQQQRRRXXXXXXTTTTTTT   ",
+ " UUUVVVVVVWWWWWWWQQQRRRXXXXXXYYY       "
+];
+// 公開車の翼に合わせた仮のピッチ。実寸のUVは (ノーズからの距離, 横位置+.9)。
+const YATA_GRID={length:5.76,pitch:.125,margin:.034,noseHalf:.38};
+// 実車の結線は未確認。各文字をバイパス可能な一区画、各列を独立したMPPTと仮定。
+// Zは屋根の2セル。面積はセル数の比で配分し、描画寸法から発電面積を作らない。
+const YataPV={
+ enabled(){ return P.modulePV===true&&P.shape==="wadai"&&P.mode==="race"&&!P.event; },
+ offset(){ return this.enabled()?clamp(Number(P.pvOffset)||0,-90,90)*Math.PI/180:0; },
+ example:"ABC DEF GHIJ KLM NOP QRST UVW XYZ",
+ parse(spec){
+  if(typeof spec!=="string"||!/^[A-Z ]+$/i.test(spec)) return null;
+  const groups=spec.trim().toUpperCase().split(/\s+/);
+  if(groups.join("").split("").sort().join("")!=="ABCDEFGHIJKLMNOPQRSTUVWXYZ") return null;
+  return groups.map(g=>Array.from(g,c=>c.charCodeAt(0)-65));
+ },
+ init(){
+  if(this.samples) return;
+  const {length,pitch,margin,noseHalf}=YATA_GRID;
+  this.samples=[]; this.count=new Uint16Array(26); this.count[25]=2;
+  for(let j=0;j<YATA_MODULES.length;j++) for(let i=0;i<YATA_MODULES[j].length;i++){
+   const id=YATA_MODULES[j][i], k=id.charCodeAt(0)-65;
+   if(id===" ") continue;
+   this.count[k]++;
+   for(const dx of [.25,.75]) for(const dz of [.25,.75]){
+    const x=id==="J"?(j+dx-5.5)*2*noseHalf/7:(j+dx-6)*pitch;
+    // 公開車のキャノピーを半楕円体で近似。x は右、z は前。
+    const z=2.12-(length-margin-(i+dz)*pitch);
+    const px=x/.18,pz=z/.86,r2=px*px+pz*pz;
+    if(r2>=1) this.samples.push(px,pz,k,r2-1);
+   }
+  }
+  this.total=this.count.reduce((a,b)=>a+b,0);
+  this.cache=new Map();
+ },
+ // 直達光だけを遮る。局所座標の太陽方向を3度ずつキャッシュして補間。
+ shade(a,h){
+  a=(a+120)%120;
+  const key=h*120+a;
+  if(this.cache.has(key)) return this.cache.get(key);
+  const rad=Math.PI/60, ca=Math.cos(h*rad);
+  const x=ca*Math.sin(a*rad)/.18,z=ca*Math.cos(a*rad)/.86,y=Math.sin(h*rad)/.48;
+  const inv=1/(x*x+y*y+z*z), arr=new Float32Array(26);
+  const samples=this.samples;
+  for(let i=0;i<samples.length;i+=4){
+   const dot=samples[i]*x+samples[i+1]*z;
+   if(dot<0&&dot*dot*inv>samples[i+3]) arr[samples[i+2]]++;
+  }
+  for(let i=0;i<26;i++) arr[i]/=4*this.count[i];
+  this.cache.set(key,arr); return arr;
+ },
+ // 同一日射の戦略計算では車速が変わっても影を再計算しない。
+ light(sol,bearing){
+  this.init();
+  if(sol._pv&&sol._pv.bearing===bearing) return sol._pv;
+  const alt=sol.alt, c=Math.cos(alt), s=Math.sin(alt), tilt=sol.tilt||0, off=sol.offset||0;
+  const x=tilt?c*Math.cos(off)*Math.cos(tilt)-s*Math.sin(tilt):c*Math.sin(sol.az-bearing);
+  const z=tilt?c*Math.sin(off):c*Math.cos(sol.az-bearing);
+  const y=clamp(s*Math.cos(tilt)+c*Math.cos(off)*Math.sin(tilt),0,1);
+  const beam=Math.min(sol.G,sol.dni*y*Phys.iam(y));
+  const a=Math.atan2(x,z)*60/Math.PI,h=Math.asin(y)*60/Math.PI;
+  const i=Math.floor(a),j=Math.min(29,Math.floor(h)),u=a-i,v=h-j;
+  const A=this.shade(i,j),B=this.shade(i+1,j),C=this.shade(i,j+1),D=this.shade(i+1,j+1);
+  const flux=new Float64Array(26);
+  let loss=0;
+  for(let k=0;k<26;k++){
+   const shade=(A[k]*(1-u)+B[k]*u)*(1-v)+(C[k]*(1-u)+D[k]*u)*v;
+   flux[k]=sol.G-beam*shade;
+   loss+=beam*shade*this.count[k];
+  }
+  return sol._pv={flux,bearing,loss:loss/this.total};
+ },
+ // 矩形のI-V近似。候補電流ごとに、その電流を出せる直列区画の電圧を加算。
+ power(sol,bearing,Tamb,air,tilted,state=null,dt=0){
+  if(!state&&sol.G===0) return 0;
+  const {flux,loss}=this.light(sol,bearing);
+  const config=P.pvStrings||this.example;
+  if(config!==this.config){ this.groups=this.parse(config)||this.parse(this.example); this.config=config; }
+  const gamma=PANEL_TYPES[P.panel].gamma, scale=P.arrayArea*P.cellEff*P.mpptEff*PRO.solarScale/this.total;
+  const volts=this.volts||(this.volts=new Float64Array(26));
+  const temps=state&&(state.pvTemps||(state.pvTemps=[])), alpha=1-Math.exp(-dt/240);
+  // 放熱係数は同じ車体上で共通。温度は区画ごとの日射と前の温度から計算する。
+  const heat=cellTempSS(0,1,air,tilted);
+  let sum=0,ideal=0,actual=0,lo=Infinity,hi=-Infinity;
+  for(let i=0;i<26;i++){
+   const ss=Tamb+heat*flux[i];
+   const t=temps&&Number.isFinite(temps[i])?temps[i]+alpha*(ss-temps[i]):ss;
+   if(temps) temps[i]=t;
+   sum+=t*this.count[i]; lo=Math.min(lo,t); hi=Math.max(hi,t);
+   volts[i]=this.count[i]*clamp(1-gamma*Math.max(0,t-25),.6,1);
+   ideal+=volts[i]*flux[i];
+  }
+  for(const group of this.groups){
+   let best=0;
+   for(const k of group){
+    let v=0;
+    for(const i of group) if(flux[i]>=flux[k]) v+=volts[i];
+    best=Math.max(best,v*flux[k]);
+   }
+   actual+=best;
+  }
+  if(state){
+   state.TcellDyn=sum/this.total;
+   state.pvMin=lo; state.pvMax=hi; state.pvMismatch=Math.max(0,ideal-actual)*scale;
+   state.pvShade=sol.G>0?loss/sol.G:0;
+  }
+  return actual*scale;
+ },
+ forecast(sol,bearing,tilted,Tamb,air,cross=0){
+  if(!this.enabled()) return Model.pvSteady(sol.G,sol.alt,tilted,Tamb,Math.max(0,air));
+  return this.power(sol,bearing,Tamb,Math.hypot(air,cross),tilted);
+ }
 };

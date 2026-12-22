@@ -226,6 +226,10 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  const gum=kind==="woodland"||kind==="redgum"||kind==="ghost";
  // 同じ高さでも枝分かれの位置を変える。追加の乱数で後続の景観を動かさない。
  const canopy=gum&&PHOTO.use();
+ // ユーカリの群落ごとの乾燥むらと、枯れて枝だけ残る部分。房の大きさを変え、乱数列は保つ。
+ const dry=canopy?Math.max(0,(vnoise(x*.029,z*.029)-.43)*1.7+.25*Math.sin(ry*5)):0;
+ if(dry>.55){ cfg.crown=kind==="ghost"?0xada477:0x948453; cfg.bark=0x998878; }
+ else if(canopy&&dry<.12) cfg.crown=kind==="woodland"?0x667954:0x536e60;
  const fork=H*(gum?(.40+(canopy?.17:.12)*Math.sin(3*ry+x)):cfg.top);
  const lean=(rnd()-.5)*(gum ? .25 : .12);
  bs.get("bark").add(tpl("trunk"),M4(x,y,z,tr,fork+.6,tr,ry,lean,0),linCol(cfg.bark,.08));
@@ -245,10 +249,11 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
    const ey=canopy?-tr*.46*1.1*Math.sin(t):0;
    const ez=canopy?tr*.46*(-1.65*Math.sin(a)+1.1*Math.cos(t)*Math.cos(a)):0;
    const k=5+Math.floor(rnd()*3);
-   { const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(canopy?.81:.32);   // 枝の途中にも房 (枝がむき出しに見えない)
+   const dieback=dry>.58&&Math.cos(3*a+ry)>.07;
+   { const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(dieback?.24:canopy?.81:.32);   // 枝の途中にも房 (枝がむき出しに見えない)
     PR._leaf(bs,M4(bx+(tx-bx)*.61+ex*.76,by+(ty-by)*.61+ey*.76,bz+(tz-bz)*.61+ez*.76,r,r*(canopy?1.18:.7),r,rnd()*6,rnd()*0.4,0),linCol(cfg.crown,0.16).clone().multiplyScalar(0.8)); }
    for(let j=0;j<k;j++){
-    const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(kind==="mango" ? .6 : canopy ? .73 : gum ? .52 : .38);
+    const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(dieback?.33:kind==="mango" ? .6 : canopy ? .73 : gum ? .52 : .38);
     const span=canopy?2.58:3.35;
     const ox=(rnd()-.5)*r*span, oz=(rnd()-.5)*r*span, oy=(rnd()-(canopy?.5:.35))*r*1.8;
     const col=linCol(cfg.crown,0.18).clone().multiplyScalar(oy<0? 0.78 : 1.06);
@@ -256,7 +261,8 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
      const m=.64+.055*j,f=(1-m)/.51, ax=bx+(tx-bx)*m+ex*f, ay=by+(ty-by)*m+ey*f, az=bz+(tz-bz)*m+ez*f;
      addTwig(bs,ax,ay,az,tx+ox-ax,ty+oy-ay,tz+oz-az,tr*.21,linCol(cfg.bark));
     }
-    PR._leaf(bs,M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9)*(canopy?1.25:1),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6),col,j>0);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
+    const shape=M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9)*(canopy?1.25:1),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6);
+    if(!dieback||j===0) PR._leaf(bs,shape,col,j>0);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
    }
   }
   // 幹のまわりの小さな房 (中が透けすぎない)
@@ -878,6 +884,32 @@ cattleGrid(bs,L,R,grade){
   for(const h of [.51,.98]) box(edge+sd*1.05,h,0,.92,.055,.055,0x766553);
  }
 },
+// 路肩だけの小物。全て既存のバッチへまとめ、当たり判定や走行の乱数には加えない。
+vergeObject(bs,q,kind,u){
+ const body=bs.get("solid"), ry=-q.h+(u-.5)*1.3, c=Math.cos(ry),s=Math.sin(ry);
+ const part=(shape,x,y,z,w,h,d,color,angle=0,rx=0)=>body.add(tpl(shape),
+  M4(q.x+x*c+z*s,q.y+y,q.z+z*c-x*s,w,h,d,ry+angle,rx),linCol(color));
+ if(kind==="rubber"){
+  for(let i=-3;i<=3;i++) part("boxC",i*i*.012,.031+.013*Math.cos(i),i*.15,.15,.043,.17,0x2b2724,i*.16,.09*Math.sin(i));
+  part("boxC",.18,.021,.59,.064,.027,.25,0x373430,.53);
+ }else if(kind==="box"){
+  part("box",0,0,0,.34,.082,.49,0x987049);
+  part("box",0,.08,0,.08,.009,.49,0xc8a275);
+  part("boxC",.28,.032,.04,.20,.04,.37,0x806044,-.33,.1);
+ }else{
+  // 路外に横たわるカンガルー。血液・傷の表現は入れない。
+  part("ico1",0,.145,0,.21,.18,.43,0x786146);
+  part("ico1",.02,.105,-.45,.105,.097,.17,0x67523d);
+  for(const sd of [-1,1]){
+   part("ico0",.02+sd*.052,.13,-.61,.04,.035,.106,0x554837,-.36*sd);
+   part("ico1",.10,.115,.18*sd+.12,.30,.105,.114,0x977659,.26*sd);
+   part("ico0",.41,.044,.18*sd+.12,.19,.046,.05,0x564739,-.25);
+  }
+  part("ico1",-.075,.08,.55,.095,.08,.32,0x6a543d,-.21);
+  part("ico0",-.22,.042,.97,.048,.04,.24,0x584634,-.4);
+ }
+ contactPatch(bs,q.x,q.y,q.z,.56,.96,ry);
+},
 guidePost(bs,x,y,z,ry,left,bn="solid"){
  const body=bs.get(bn), retro=bs.get(bn==="solidB"?"retroB":"retro");
  body.add(tpl("box"),M4(x,y-.09,z,.112,1.09,.036,ry),linCol(0xedece3));
@@ -888,8 +920,9 @@ guidePost(bs,x,y,z,ry,left,bn="solid"){
   retro.add(tpl("plane"),M4(x+nx*.021,y+.83,z+nz*.021,.067,.144,1,angle),linCol(front===left?0xd11a1a:0xf6f6f6));
  }
 },
-fencePost(bs,x,y,z,ry){
+fencePost(bs,x,y,z,ry,farm=false){
  const h=Math.abs(Math.sin(x*12.9898+z*78.233)*43758.5)%1, lean=(h-0.5)*0.08;
+ if(farm&&h<.25){ bs.get("bark").add(tpl("box"),M4(x,y-.1,z,.18,1.46,.16,ry,lean*.6,0),linCol(0x817565,.15)); return; }
  if(h<0.25){ bs.get("bark").add(tpl("cyl5"),M4(x,y-.1,z,.07,1.4,.07,ry,lean,0),linCol(0x6a5a48,.15)); return; }
  bs.get("solid").add(tpl("starPicket"),M4(x,y-.08,z,1,1,1,ry,lean,0),linCol(0xffffff,.08));
  // 従来は 3 枚の羽根ごとに色を振っていた。後続の景観の乱数列を維持。
@@ -902,6 +935,8 @@ _insul(bs,x,y,z,ry,half){ const cx=Math.cos(ry+Math.PI/2), cz=-Math.sin(ry+Math.
 stobie(bs,x,y,z,ry){ // アデレード名物のストビーポール(鋼+コンクリート)
  bs.get("solid").add(tpl("trunk"),M4(x,y,z,0.22,10,0.14,ry),linCol(0x9d9b95,0.04));
  bs.get("solid").add(tpl("boxC"),M4(x,y+9.4,z,2.4,0.12,0.12,ry+Math.PI/2),linCol(0x6b6b6b));
+ // コンクリートを挟む二本の鋼材。
+ for(const sd of [-1,1]) bs.get("solid").add(tpl("box"),M4(x+.18*sd*Math.cos(ry),y,z-.18*sd*Math.sin(ry),.046,9.57,.21,ry),linCol(0x57565a));
  PR._insul(bs,x,y+9.46,z,ry,1.2);
  return y+9.5;
 },

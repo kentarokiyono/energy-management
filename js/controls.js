@@ -49,8 +49,7 @@ s.tiltDeg=parseFloat(v);
 document.getElementById("td-val").textContent=v+"°";
 const prof=profileAt(s.km);
 const sol=Engine.solarCalc(prof.lat,s.hour,true);
-const tempLoss=clamp(1-PANEL_TYPES[P.panel].gamma*Math.max(0,cellTempSS(s.Tamb||30,sol.G,s.windSpeed||2,true)-25),0.6,1);
-const w=P.arrayArea*P.cellEff*tempLoss*P.mpptEff*sol.G*PRO.solarScale;
+const w=YataPV.forecast(sol,prof.bearing,true,s.Tamb??30,s.windSpeed??2);
 document.getElementById("td-watt").textContent=w.toFixed(0);
 },
 confirm(){

@@ -71,8 +71,10 @@ const Post={
    float sunVis(){ float v=0.0; for(int i=0;i<12;i++){ float a=float(i)*0.5236; v+=bri(uSun+vec2(cos(a)/uAsp,sin(a))*0.006*(1.0+float(i-i/2*2))); } return v/12.0; }
    void main(){ vec2 c0=vec2(0.5,0.54), d=vUv-c0; float r=length(d*vec2(1.25,1.0));
     vec3 col;
-    if(uBlur>0.001){ float a=uBlur*0.085*smoothstep(0.10,0.75,r); float j=h21(vUv*917.0+uTime)-0.5; vec3 s=vec3(0.0);
-     for(int i=0;i<10;i++){ float t=(float(i)+j)/10.0; s+=texture2D(tDiffuse,vUv-d*a*t).rgb; } col=s/10.0; }
+    // 路肩の光の流れ。中央の車体・計器と空は除外し、外側だけ多点合成。
+    float verge=smoothstep(.17,.48,abs(d.x))*(1.-smoothstep(.42,.61,vUv.y));
+    if(uBlur*verge>0.001){ float a=uBlur*.095*verge; float j=h21(vUv*917.0+uTime)-0.5; vec3 s=vec3(0.0);
+     for(int i=0;i<6;i++){ float t=(float(i)+.5+j)/6.; s+=texture2D(tDiffuse,vUv-d*a*t).rgb; } col=s/6.; }
     else col=texture2D(tDiffuse,vUv).rgb;
     if(uFx>0.5){ float ca=0.0016*smoothstep(0.2,0.9,r); col.r=mix(col.r,texture2D(tDiffuse,vUv+d*ca).r,0.6); col.b=mix(col.b,texture2D(tDiffuse,vUv-d*ca).b,0.6); }
     if(uSunK>0.001){ float k=uSunK*sunVis();   /* 逆光: 太陽のまわりのにじみ・光の筋 (6 本)・レンズの中の反射 (画面の中心をはさんだ反対側に並ぶ輪) */
@@ -189,7 +191,7 @@ const Post={
   if(w!==this.w||h!==this.h||pr!==this.pr){ this.comp.setPixelRatio(pr); this.comp.setSize(w,h); this.w=w; this.h=h; this.pr=pr; }
   this.rp.scene=scene; this.rp.camera=cam;
   { const on=!!(this.dof&&this.dof.focus>0); this.dofP.enabled=on; this._df=(this._df||0)+1; if(on&&(this._df%2===0||!this.dRT)) this.depth(r,scene,cam,w,h); }   /* 深度は 2 コマに 1 回 */
-  { const U=GFX.ultra(), u=this.fin.uniforms; u.uBlur.value= U? this.blur||0 : 0; const DM=typeof Demo!=="undefined"&&Demo.on; u.uFx.value= U&&!DM?1:0; u.uGrade.value= DM? 1 : 0; u.uTime.value=(performance.now()/1000)%100; u.uBloom.value= U?0.18:0.14; this.sunUni(u,cam,w,h); }
+  { const U=GFX.ultra(), u=this.fin.uniforms; u.uBlur.value=(U?1:GFX.key()==="high"?.54:0)*(this.blur||0); const DM=typeof Demo!=="undefined"&&Demo.on; u.uFx.value= U&&!DM?1:0; u.uGrade.value= DM? 1 : 0; u.uTime.value=(performance.now()/1000)%100; u.uBloom.value= U?0.18:0.14; this.sunUni(u,cam,w,h); }
   this.comp.render();
  },
 };

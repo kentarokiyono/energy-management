@@ -749,7 +749,7 @@ mat.onBeforeCompile=(sh)=>{
  sh.vertexShader="varying vec3 vWPos;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;");
  sh.fragmentShader=(pbr&&RURAL?"#define ROAD_CHIPS\nuniform sampler2D uChips;\n":"")+(pbr?"uniform sampler2D uRepairs;\n":"")+(RPH? "#define RPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhR;\n" : "")+"uniform float uMirage;uniform vec3 uSkyCol;uniform float uTime;uniform float uWet;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform float uAtm;uniform vec3 uSkyTop;uniform vec3 uSkyHor;uniform vec3 uCldCol;uniform float uDry;varying vec3 vWPos;\n"+GLSL_NOISE+sh.fragmentShader
   .replace("#include <map_fragment>",`#include <map_fragment>
-float roadTar=0., roadPaint=0., roadWear=0., roadStone=0.;
+float roadTar=0., roadPaint=0., roadWear=0., roadStone=0., roadCrack=0.;
 #ifdef USE_MAP
 { // 路面の変化 (繰り返しの模様の上に、場所ごとに違うものを重ねる)。vUv.x = 車線の横の位置、vUv.y * 12 = 道に沿った距離 m
  float vv=vUv.y*12.0, uu=vUv.x;
@@ -784,6 +784,9 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0.;
   // 切削面は新しい骨材の色を残し、縁のシールだけを濃くする。
   diffuseColor.rgb*=1.-dot(mask,vec3(.69,.26+.19*fract(key*9.),.63));
   roadTar=mask.b+.55*mask.g;
+  roadCrack=mask.r;
+  // ひびの周りに露出した骨材と、目地を塞いだタールのわずかな盛り上がり。
+  diffuseColor.rgb+=vec3(.035,.03,.022)*mask.r*(1.-mask.r);
  }
  #else
  // 補修の跡: 片側の車線の中の四角い継ぎ当て (色が濃い)。車線の線にはかからない
@@ -863,7 +866,8 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0.;
   if(roadDist<32.){
    // 侵食された舗装の端まで路肩と同じ砕石を延ばし、散らばった粒だけを白線側に残す。
    vec4 chip=texture2D(uChips,vWPos.xz*.78);
-   float pile=1.-smoothstep(.01,.23+.33*dw,em+.13*(.5-chip.r));
+   float drift=smoothstep(.42,.78,gVn(vec2(vv*.23,sd2*7.)));
+   float pile=1.-smoothstep(.01,.19+.33*dw+.21*drift,em+.18*(.5-chip.r));
    float loose=smoothstep(.24,.78,chip.r);
    roadStone=max(gm,pile*loose)*(1.-smoothstep(12.,32.,roadDist));
    float lit=dot(chip.gb-.502,uSunDir.xz);
@@ -898,7 +902,10 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0.;
  roadSample.xy=mix(roadSample.xy,vec2(.5),.55*roadWear);
  roughnessFactor=mix(roughnessFactor,.94,roadStone);
  // アスファルトより滑らかな補修材。雨による変化はこの上に適用。
- roughnessFactor=mix(roughnessFactor,.49,roadTar);
+ roughnessFactor=mix(roughnessFactor,.46,roadTar);
+ roughnessFactor=mix(roughnessFactor,.97,roadCrack);
+ float relief=.038*roadTar-.09*roadCrack;
+ roadSample.xy+=clamp(vec2(dFdx(relief),dFdy(relief)),vec2(-.04),vec2(.04))*closeUp;
  // 残った塗膜の反射と摩耗して露出した骨材を分ける。
  roughnessFactor=mix(roughnessFactor,.63,roadPaint);
  roadSample.xy=mix(roadSample.xy,vec2(.5),.48*roadTar+.32*roadPaint);
@@ -922,7 +929,13 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0.;
  float graz=1.0-smoothstep(0.005,0.03,hgt/d);
  float patchy=smoothstep(0.35,0.75,gVn(vWPos.xz*0.012+vec2(0.,uTime*0.05)));
  float m=graz*smoothstep(90.,260.,d)*(1.0-smoothstep(900.,1400.,d))*patchy*uMirage;
- float sh=0.5+0.5*sin(vWPos.x*0.21+vWPos.z*0.17+uTime*3.1);
+ float sh=.5+.5*sin(vWPos.x*.21+vWPos.z*.17+uTime*3.1);
+ if(m>.001){
+  // 遠方の薄い空の像。高さ方向の揺らぎを路面の座標で固定し、手前や車体には広げない。
+  float column=gVn(vWPos.xz*.14+vec2(.4,-.62)*uTime);
+  sh=.5+.5*sin(520.*hgt/d+11.*column+uTime*4.);
+  m*=smoothstep(.13,.59,column+.18*sh);
+ }
  gl_FragColor.rgb=mix(gl_FragColor.rgb,uSkyCol,clamp(m*(0.6+0.3*sh),0.0,0.85));
  if(uWet>0.001){   // 濡れた路面: 暗くなり、浅い角度で空が映る。水たまりはまだら
   // 乾きかけはまだら: 場所ごとに乾く順が違い、雨が止んだ後は車輪の通り道 (轍の外の盛り上がりより先) から乾く
@@ -932,11 +945,15 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0.;
   #endif
   float dn=gVn(vWPos.xz*0.05)*0.7+gVn(vWPos.xz*0.31)*0.3+0.3*rw*uDry;
   float wl=smoothstep(dn*0.6,dn*0.6+0.35,uWet);
-  float pud=smoothstep(0.5,0.78,gVn(vWPos.xz*0.09))*smoothstep(0.2,0.9,wl);
+  // 浅い轍と補修のくぼみは雨上がりも水を残す。水膜が薄くなると石と塗膜が先に出る。
+  float basin=gVn(vWPos.xz*.09)+.19*rw+.14*roadCrack-.12*roadPaint-.24*roadStone;
+  float pool=smoothstep(.68,.88,basin)*smoothstep(.025,.32,uWet);
+  wl=max(wl,pool*.86);
+  float pud=max(pool,smoothstep(.53,.78,basin)*smoothstep(.2,.9,wl));
   float fres=pow(1.0-clamp(hgt/d*6.0,0.0,1.0),3.0), near=1.0-smoothstep(160.0,700.0,d);
   vec3 base=gl_FragColor.rgb*(1.0-0.38*wl-0.15*pud);
   float k=clamp((0.12+0.6*fres)*wl*(0.55+0.45*pud)+pud*0.25,0.0,0.75)*near;
-  float rip=0.85+0.15*sin(vWPos.x*3.1+uTime*9.0)*sin(vWPos.z*2.7-uTime*7.0);
+  float rip=1.-(1.-uDry)*.15+(1.-uDry)*.15*sin(vWPos.x*3.1+uTime*9.0)*sin(vWPos.z*2.7-uTime*7.0);
   vec3 skyR=uSkyCol*0.8;
   #if ${PBR}==1
   if(uAtm>0.5){   // 映る空: 反射の向きの空の色と雲 (雲の層と同じ形)。太陽は路面に縦に伸びるぎらつき

@@ -643,6 +643,22 @@ ruralRest(ctx){
     const q=this.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)||this.salt(km,off)) continue;
     const r= big<0.12? 0.5+0.6*h : 0.16+0.3*h;   // ほとんどは小石、ときどき 1 m 前後の岩
     PR.stone(bs,q.x,q.y-0.03,q.z,r,b.stone>0.5?0x4a2a1c:0x8b4426,h); } } }
+ // 走行障害物とは別に、路肩の外側へ低頻度で置く。位置はチャンクの分け方や乱数に依存しない。
+ if(GFX.key()==="high"&&P.mode==="race"&&!P.event){
+  for(let k=Math.floor(s0/480);k*480<s1;k++){
+   const u=hash2(k,68), s=(k+.18+.64*hash2(k,19))*480;
+   if(s<s0||s>=s1||u>.44) continue;
+   const km=this.kmOfS(view,s), side=hash2(k,45)<.5?-1:1;
+   const off=side*(SH+.35+hash2(k,79)*1.1), road=view.roadPoint(s);
+   const animal=u<.065;
+   if(animal&&(typeof Wildlife==="undefined"||!Wildlife.level()||Wildlife.forceOnly)) continue;
+   if(road.deck||road.wd||road.bh>.15||townKind(km)||this.salt(km,off)||this.csZone(km,off)) continue;
+   if(this.brNear(view,s,8,side)||this.pavedSite(view,s,off)||this.waterSite(view,s,off)) continue;
+   const q=this.at(view,s,off);
+   if(q.blocked||!Number.isFinite(q.y)||this.inStation(ctx.stations,q.x,q.z,2)||!this.roadClear(view,q.x,q.z,s)) continue;
+   PR.vergeObject(bs,q,animal?"animal":u<.31?"rubber":"box",hash2(k,66));
+  }
+ }
  // ガイドポスト (20m毎・左=赤/右=白 反射板)
  const g0=Math.ceil(s0/20)*20;
  for(let s=g0;s<s1;s+=20) for(const sd of [-1,1]){
@@ -661,12 +677,12 @@ ruralRest(ctx){
    for(let s=Math.ceil(s0/8)*8;s<s1;s+=8){
     const q=this.at(view,s,off);
     if(this.brNear(view,s,8,sd)||!this.roadClear(view,q.x,q.z,s)||this.inStation(ctx.stations,q.x,q.z,1)){ pts.push(null); continue; }
-    PR.fencePost(bs,q.x,q.y,q.z,-q.h);
+    PR.fencePost(bs,q.x,q.y,q.z,-q.h,(w.fence||0)>.5);
     pts.push([q.x,q.y,q.z]);
    }
    pts.push(null);
   }
-  this.wires(ctx,pts,[.55,.95],.02,0x6b5d4f);
+  this.wires(ctx,pts,(w.fence||0)>.5?[.36,.71,1.08]:[.55,.95],.02,0x6b5d4f);
  }
  if((w.windbreak||0)>0.2 && rnd()<0.6){ // 防風林の並木
   const sd=rnd()<0.5?-1:1, off=sd*rndr(60,160);
@@ -953,7 +969,9 @@ townOverlay(ctx){
  if(lots.length>2){
   const poles=[];
   for(let s=Math.ceil(s0/40)*40;s<s1;s+=40){ if(!townKind(this.kmOfS(view,s))) continue;
-   const q=this.clearAt(view,s,-(SH+3),-1); if(!q) continue; poles.push([q.x,PR.woodPole(bs,q.x,q.y,q.z,-q.h),q.z,q.nx,q.nz]); }
+   const q=this.clearAt(view,s,-(SH+3),-1); if(!q) continue;
+   const pole=this.kmOfS(view,s)>1800?PR.stobie:PR.woodPole;
+   poles.push([q.x,pole(bs,q.x,q.y,q.z,-q.h),q.z,q.nx,q.nz]); }
   for(const k of [-0.8,0.8]) this.wires(ctx,poles.map(p=>[p[0]+p[3]*k,p[1],p[2]+p[4]*k]),[0],0.35,0x222222);
  }
 },
@@ -1076,13 +1094,13 @@ signMesh(ctx,q,kind,text,w,h,postH,off){
 },
 /* 標識板: 外形どおりに切り抜いた表 (汚れ・日焼け入り) と同じ形の灰色の裏、亜鉛めっきの丸柱を板の後ろに通し、横の金具で留める */
 _signPlate(ctx,q,kind,text,w,h,postH,ry,posts){
- const bx=-Math.sin(ry), bz=-Math.cos(ry), yc=q.y+postH+h/2-0.1, brk=typeof Crash!=="undefined"&&ctx.grp;
+ const bx=-Math.sin(ry), bz=-Math.cos(ry), yc=q.y+postH+h/2-0.1, brk=!q.decorative&&typeof Crash!=="undefined"&&ctx.grp;
  const B=ctx.bs, bs={get:(n)=>B.get(brk&&n==="solid"?"solidB":n)}, a0=brk? B.get("solidB").p.length/3 : 0;   // 柱・金具は壊れる物の束へ (倒れるとき抜き出す)
  const top=kind==="warn"? yc+h*0.32 : yc+h*0.4, cols=[];
  for(const px of posts){ const x=q.x+q.nx*px+bx*0.055, z=q.z+q.nz*px+bz*0.055;
   bs.get("solid").add(tpl("cyl8"),M4(x,q.y,z,0.038,top-q.y,0.038,ry),linCol(0xa3a8ab));
   bs.get("solid").add(tpl("cyl8"),M4(x,top,z,0.042,0.02,0.042,ry),linCol(0x8a8f92)); }
- if(typeof Collide!=="undefined"&&Collide.owner!=null) for(const px of posts) cols.push(Collide.circle(q.x+q.nx*px,q.z+q.nz*px,0.12,"solid"));
+ if(!q.decorative&&typeof Collide!=="undefined"&&Collide.owner!=null) for(const px of posts) cols.push(Collide.circle(q.x+q.nx*px,q.z+q.nz*px,0.12,"solid"));
  const rails= kind==="warn"? [[0.36,0.42],[0.64,0.42]] : [[0.22,0.92],[0.78,0.92]];
  for(const [t,f] of rails) bs.get("solid").add(tpl("box"),M4(q.x+bx*0.03,yc-h/2+h*t-0.03,q.z+bz*0.03,w*f,0.06,0.025,ry),linCol(0x9a9fa2));
  if(!this._signMats) this._signMats=new Map();
@@ -1101,6 +1119,16 @@ _signPlate(ctx,q,kind,text,w,h,postH,ry,posts){
 roadSigns(ctx){
  const {view,kmA,kmB}=ctx, W=view.ROAD_W;
  const sAt=(k)=>view.sOfKm(k);
+ // 野生動物の注意板。路線記録の規制・案内標識とは独立した内陸の景観用。
+ if(P.mode==="race"&&!P.event&&typeof Wildlife!=="undefined"&&Wildlife.level()>0){
+  for(let k=47*Math.ceil(Math.max(750,kmA)/47);k<Math.min(2650,kmB);k+=47){
+   const s=sAt(k), off=-(W+3.35);
+   if(townKind(k)||this.brNear(view,s,25,-1)||this.csZone(k,off)||this.waterSite(view,s,off)||this.pavedSite(view,s,off)) continue;
+   const q=this.at(view,s,off);
+   if(q.blocked||this.inStation(ctx.stations,q.x,q.z,4)||!this.roadClear(view,q.x,q.z,s)) continue;
+   this.signMesh(ctx,{...q,decorative:true},"warn","kangaroo",1.3,1.3,1.8);
+  }
+ }
  // 制限速度標識 (Route Notes の変化点・左側)
  for(const [k,v] of Route.limits()){ if(k>=kmA&&k<kmB&&k>0.05){ const q=this.at(view,sAt(k),-(W+3.2)); this.signMesh(ctx,q,"speed",String(v),0.9,1.12,1.9); } }
  for(const e of Route.eventsIn(kmA,kmB)){

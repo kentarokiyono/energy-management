@@ -67,8 +67,8 @@ const Strategy={
   let real=null, cloud=null;
   if(RealWx.on()) real= fc&&!fut? {shift:fc.shift[clamp(day,0,6)],scale:fc.scale[clamp(day,0,6)]} : {shift:0,scale:1};
   else if(!fut){ const w=((fc&&fc.plan)||(s&&s.weatherPlan)||[]).find(w=>abs>=w.start&&abs<w.start+w.dur); if(w) cloud=w.factor; }
-  const r=Model.irradiance({lat,lon,elev,doy,hour:h,tilted,tiltDeg:s?s.tiltDeg:40,cloud,real,k:Engine.lateKAt(doy,true)});
-  if(fut){ r.G*=1.08; } return r;
+  const r=Model.irradiance({lat,lon,elev,doy,hour:h,tilted,tiltDeg:s?s.tiltDeg:40,azOffset:tilted?YataPV.offset():0,cloud,real,k:Engine.lateKAt(doy,true)});
+  if(fut){ r.G*=1.08; r.dni*=1.08; } return r;
  },
 
  /* 速度 v で今から走り切ったときの経過 → {ok, minSoc, minKm, finishAbs, socNextCS, kmToday, lateCS}
@@ -91,7 +91,7 @@ const Strategy={
   const charge=(hours,tl,aux)=>{ const pr=profileAt(km);
    for(let t=0;t<hours-1e-9;t+=this.CHG_STEP){ const d=Math.min(this.CHG_STEP,hours-t), a=abs+d/2, day=Math.floor(a/24), doy=PRO.dayOfYear+day, h=a-day*24;
     const r=this.irr(pr.lat,pr.lon,pr.elev,a,tl,futAt(a)), Tamb=Model.ambient(pr.lat,pr.lon,doy,h), w=Model.wind(pr.lat,pr.lon,doy,h);
-    const Ps=Model.pvSteady(r.G,r.alt,tl,Tamb,w.ms), b=Model.battStep(soc,Tbat==null?Tamb:Tbat,aux-Ps,d*3600);
+    const Ps=YataPV.forecast(r,pr.bearing,tl,Tamb,w.ms), b=Model.battStep(soc,Tbat==null?Tamb:Tbat,aux-Ps,d*3600);
     soc=Math.min(1,b.soc); Tbat=Model.battTempSS(Tamb,b.I,b.R,0); abs+=d; }
    vPrev=0; };
   for(let guard=0;guard<8000&&km<TOTAL_KM-1e-6;guard++){
@@ -110,7 +110,7 @@ const Strategy={
     abs=Math.max(abs,morning+6.25); charge(8-Engine.FLAT_BEFORE_START-6.25,true,2); charge(Engine.FLAT_BEFORE_START,false,2); abs=Math.max(abs,morning+8);   /* 充電を足した時刻の端数で 7:59.99… になると、朝の充電をもう一度してしまう (出発が 1.75 時間遅れる) */ if(stopRem>0){ stopH=stopRem; stopRem=0; } continue; }
    const su=typeof Storm!=="undefined"&&Storm.stopUntil(s,abs); if(su){ abs=su; vPrev=0; continue; }   // 暴風雨: 止まって待つ (発電はほぼ無い)
    const sg=this.segAt(km), seg=sg.k1-sg.k0, env=this.segEnv(sg,abs,soc), gMean=opt? 0 : (profileAt(sg.k1).elev-profileAt(sg.k0).elev)/(seg*1000);
-   const r0=this.irr(sg.lat,sg.lon,sg.elev,abs,false,futAt(abs)), Ps=Model.pvSteady(r0.G,r0.alt,false,env.Tamb,Math.max(0,20+env.head));
+   const r0=this.irr(sg.lat,sg.lon,sg.elev,abs,false,futAt(abs)), Ps=YataPV.forecast(r0,sg.bearing,false,env.Tamb,20+env.head,env.cross);
    let vk;
    if(opt){ vk=this.segBestV(sg,v.mu,env,vmax); if(soc>=0.97) vk=this.segMatchV(sg,vk,Ps,env,vmax); }   // 満タン: 発電を貯めきれない分を速度に回す
    else if(typeof v==="function"){ vk=v(gMean,km); if(soc>=0.97&&v.full&&Ps>this.drivePower(vk/3.6,gMean,env)) vk=v.full(gMean,km); }
@@ -119,9 +119,10 @@ const Strategy={
    // 加速 (停車の後・速度を上げる): 運動エネルギーの分。速度を下げるときは惰性で走る (走行抵抗の仕事に回る)
    const vNow=pcs.length? pcs[0][2] : vk/3.6, dKE=0.5*mEff*(vNow*vNow-vPrev*vPrev)/3600;
    const am=abs+run.t/2, rr=this.irr(sg.lat,sg.lon,sg.elev,am,false,futAt(am));   // 日射は区間の真ん中の時刻で
-   let first=true;
+   // 同一区間の同じ速度では日射・風・定常温度も同じ。電池だけは100 mごとに更新。
+   let first=true, lastMs=-1, Pv=0;
    for(const [dt,Pw,ms] of pcs){   // 100 m ごとの電力で電池を減らす (内部抵抗の損失は電流の 2 乗で効く)。発電はセル温度 (走行風) で変わる
-    const Pv=Model.pvSteady(rr.G,rr.alt,false,env.Tamb,Math.max(0,ms+env.head));
+    if(ms!==lastMs){ Pv=YataPV.forecast(rr,sg.bearing,false,env.Tamb,ms+env.head,env.cross); lastMs=ms; }
     const Pacc= first&&dt>0? (dKE>0? dKE/0.9 : dKE)/dt : 0; first=false;
     const b=Model.battStep(soc,Tbat==null?env.Tamb:Tbat,Pw+Pacc-Pv,dt*3600);
     soc=Math.min(1,b.soc); Tbat=Model.battTempSS(env.Tamb,b.I,b.R,ms); abs+=dt; }

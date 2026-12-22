@@ -46,6 +46,12 @@ function canopyMask(mat,bb,win,seal=false,probe=null){ const m=mat.clone(), lo=b
    float lip=1.0-smoothstep(.0005,.0025,abs(sealDistance-.010));
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.010,.013,.016),gasket)+lip*vec3(.082,.09,.1);`)
    .replace("#include <roughnessmap_fragment>","#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.76,gasket);");
+  // ガラス外面の斜視時は透過率が下がる。周縁は接着層の青緑を少し残す。
+  if(win&&m.isMeshPhysicalMaterial) sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+   float path=1.-abs(dot(normalize(vViewPosition),normal));
+   float bead=1.-smoothstep(.002,.011,abs(sealDistance));
+   diffuseColor.a=mix(diffuseColor.a,.985,clamp(pow(max(0.,path),3.)+.8*bead,0.,1.));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.014,.032,.034),.68*bead);`);
   if(probe&&probe.map.value){
    const local=probe.shader(sh,"reflect(-normalize(vViewPosition),normal)");
    sh.fragmentShader=sh.fragmentShader.replace("#include <aomap_fragment>","#include <aomap_fragment>\n"+local);
@@ -232,13 +238,14 @@ const SB=VEH.active?VEH.spec.body:(typeof YATA_PUBLIC_BODY!=="undefined"?YATA_PU
 const Y=buildYATA(SB,false,GFX.key()==="high"); this.cockOpening=Y.opening; g.userData.yMesh=Y.mesh? Y : null; g.userData.hatches=Y.group.userData.hatches||null;   // メンテナンスハッチ
 body.add(Y.group); g.userData.contact=Y.shadow; g.userData.shell=Y.group;   // 外板 (衝突のへこみ・割れを付ける所)
 if(Y.canopy) canopyWindow(Y.canopy,Y.marked,probe);
+if(Y.marked&&GFX.pbr()) g.userData.weathering=yataWeathering(Y.group);
 if(Y.marked&&Y.canopy) yataDeckReflection(Y.tilt.children[0],Y.canopy,probe);
 g.userData.canopy=Y.canopy; g.userData.upperTilt=Y.tilt;
 // 車輪 (諸元にある場合): [x, z(車体中心基準, 前方 -), 半径, 幅]
 if(SB&&SB.wheels){ g.userData.wheels=[];
  for(const [x,z,r,w] of SB.wheels){ const wg=new THREE.Group(); wg.position.set(x,r,z); const wheel=this.mkWheel(r,w||0.1,x<0?-1:1); wg.add(wheel);
   if(Y.marked) wg.traverse(o=>{ if(o.isMesh) o.receiveShadow=true; });
-  g.add(wg); g.userData.wheels.push({g:wg,r,front:z<0,profile:wheel.userData.profile}); }
+  g.add(wg); g.userData.wheels.push({g:wg,r,front:z<0,contactMotion:wheel.userData.contactMotion,profile:wheel.userData.profile}); }
  // 実車の外形 (STL のタイヤの位置が分かるとき): 車輪を形のタイヤの位置へ (7 cm 上・前後) 置き、車全体を 7 cm 下げて接地させる
  const WF=Y.wheelFit; this.carDY=0;
  if(WF){ g.userData.wheels.forEach((w,i)=>{ w.dy=WF[i].dy; w.g.position.z=WF[i].z; w.g.position.y=w.r+w.dy; }); this.carDY=-WF[0].dy; }
@@ -449,10 +456,12 @@ mkWheel(r,w,side){
  const t=new THREE.Mesh(K.tire,M.tire); t.castShadow=true; rot.add(t);
  rot.add(new THREE.Mesh(K.rimG,M.rim));
  const off=0.22*w, hub=new THREE.Mesh(K.hubG,M.hub); hub.position.y=off; rot.add(hub);
- for(let i=0;i<10;i++){ const s=new THREE.Mesh(K.spG,M.rim); s.position.y=off; s.rotation.y=i/10*Math.PI*2; rot.add(s); }
+ const spokes=[];
+ for(let i=0;i<10;i++){ const s=new THREE.Mesh(K.spG,M.rim); spokes.push(s); s.position.y=off; s.rotation.y=i/10*Math.PI*2; rot.add(s); }
  const holeG=View._holeG||(View._holeG=new THREE.CylinderGeometry(1,1,1,12));
  const va=new THREE.Mesh(holeG,M.valve); va.scale.set(0.004,0.03,0.004); va.position.set(K.rb-0.03,0.1*w,0); va.rotation.z=Math.PI/2; rot.add(va);
  const cp=new THREE.Mesh(holeG,M.cap); cp.scale.set(0.006,0.012,0.006); cp.position.set(K.rb-0.05,0.1*w,0); cp.rotation.z=Math.PI/2; rot.add(cp);
+ if(GFX.key()==="high") rot.userData.contactMotion=yataTyre(rot,t,K,r,off,spokes);
  rot.userData.profile=K.profile;
  return rot;
 },
@@ -1271,7 +1280,13 @@ const hCar=this.ch;
 this.car.position.set(this.cx, carY+(this.carDY||0), this.cz);
 this.car.rotation.y=-hCar;
 if(this.car.userData.wheels) this.car.userData.wheels.forEach((w,i)=>{   // 車輪の回転と前輪の舵角
- w.spin=((w.spin||0)+vv*dtR/w.r)%(Math.PI*2); w.g.rotation.order="YZX";
+ const spinSpeed=es.tireW?.[i]?.lock?0:vv;
+ if(w.contactMotion){
+  const tyre=Susp._p?.wh[i];
+  const flex=tyre?(this.susp?.Fz?.[i]??tyre.F0)/tyre.kt:.004;
+  w.contactMotion(flex,spinSpeed);
+ }
+ w.spin=((w.spin||0)+spinSpeed*dtR/w.r)%(Math.PI*2); w.g.rotation.order="YZX";
  const tp=Tire.params(), tw=tp.wh[i]; w.g.rotation.y= w.front? -(tw? Tire.steerOf(tp,tw,this.delta||0,Tire.align()) : (this.delta||0)) : 0; w.g.rotation.x=-w.spin; });   // 前輪の舵角は実際の値 (アッカーマン・トー込み)
  if(typeof ChassisMesh!=="undefined") ChassisMesh.sync(this.car);   // ステアリングラック・タイロッド
 /* サスペンション (Susp): 車体の上下・前後の傾き・左右の傾きはばねとダンパーの計算から (加減速・旋回・横風)。路面のうねり・荒れで上下に揺れる分を足す。
@@ -1288,6 +1303,8 @@ if(this.car.userData.wheels) this.car.userData.wheels.forEach((w,i)=>{   // 車�
   this.car.rotation.x=slopeA+th;
   if(typeof SuspMesh!=="undefined") SuspMesh.pose(this.car,th,ph,zb,S&&S.zu); }
 YataHatches.update(this.car,dtR);
+const film=this.car.userData.weathering;
+if(film) film.value.set(es.redDust||0,es.droplets||0,es.insects||0);
 this.car.rotation.order="YXZ";
 /* 何回も転がる横転 (強い突風・走行中): 風下へ転がりながら前へ滑る。回るたびに地面に当たって跳ね、砂ぼこりと火花。最後は横倒しで止まる */
 let tumbling=false;
@@ -1315,7 +1332,7 @@ if(!es.rolledOver&&this.tipA>0&&this.car){ const W=this.car.userData.wheels, dir
  O.applyQuaternion(this.car.quaternion); this.car.quaternion.multiply(Q); this.car.position.add(O); }
 let wantTilt=!es.rolledOver&&(es.camp||es.stopTimer>0||StopMenu.mode==="charge"||Engine.gridWait())&&!es.disconnected&&!Engine.preStartFlat()&&!Engine.csFlatEnd();
 if(typeof Crew!=="undefined"&&Crew.busy()&&Crew.phase!=="outside") wantTilt=false;   // ドライバーが乗っている間は傾けない
-const targetRoll=wantTilt? -es.tiltDeg*Math.PI/180*0.85 : 0;
+const targetRoll=wantTilt&&!(P.csTilt===false&&es.stopKind==="cp"&&es.hour>=8&&es.hour<17&&StopMenu.mode!=="charge")? -es.tiltDeg*Math.PI/180 : 0;
 const UT=this.car.userData.upperTilt;   // 和大型: アッパーカウルだけを傾ける
 if(UT){ UT.rotation.z=lerp(UT.rotation.z,targetRoll,dtR*2); this.carBody.rotation.z=0; }
 else this.carBody.rotation.z=lerp(this.carBody.rotation.z,targetRoll,dtR*2);
@@ -1346,12 +1363,15 @@ this.flames.forEach((f,i)=>{ f.scale.y=0.8+0.5*Math.sin(t*13+i*2.1); f.scale.x=f
 this.smokes.forEach((sm,i)=>{ sm.position.y=1.2+((t*0.8+i*0.5)%2.5); sm.material.opacity=0.5*(1-((t*0.8+i*0.5)%2.5)/2.5); sm.scale.setScalar(1+((t*0.8+i*0.5)%2.5)*0.8); });
 }
 let camPos,lookAt;
+const ride=yataRide(this.car,es,this.susp,dtR,vv);
 if(this.cam===0){
 const cx=this.car.position.x, cy=this.car.position.y, cz=this.car.position.z;
 const cd=7+clamp(vv,0,36)*0.05;   // 速いほど少し離れる (速度感)
 camPos=new THREE.Vector3(cx-Math.sin(hCar)*cd, cy+2.9-clamp(vv,0,36)*0.01, cz+Math.cos(hCar)*cd);
-const shk=clamp((vv-26)/45,0,1)*0.06;camPos.x+=(Math.random()-.5)*shk;camPos.y+=(Math.random()-.5)*shk;
-lookAt=new THREE.Vector3(cx+Math.sin(hCar)*20, cy+1.1, cz-Math.cos(hCar)*20);
+camPos.x+=Math.cos(hCar)*ride.side-Math.sin(hCar)*ride.fore;
+camPos.z+=Math.sin(hCar)*ride.side+Math.cos(hCar)*ride.fore;
+camPos.y-=ride.lift;
+lookAt=new THREE.Vector3(cx+Math.sin(hCar)*20, cy+1.1+clamp(this.pitchS||0,-.04,.04)*5, cz-Math.cos(hCar)*20);
 } else if(this.cam===1){
 const cx=this.car.position.x, cy=this.car.position.y, cz=this.car.position.z;
 camPos=new THREE.Vector3(cx-Math.sin(hCar)*1.8, cy+1.45, cz+Math.cos(hCar)*1.8);
@@ -1360,9 +1380,9 @@ lookAt=new THREE.Vector3(cx+Math.sin(hCar)*40, cy+1.0, cz-Math.cos(hCar)*40);
 this.car.updateMatrixWorld();
 const E0=(this.cockE0||(VEH.active&&VEH.spec.eye)||[0,.84,-.45]).slice(); E0[1]-=this.eyeDrop(); E0[2]+=this.eyeBack();   // 目線は低め (窓の上の縁より下から前を見る)
 /* 頭の動き: 横 G で外へ・加減速で前後へ傾き、路面の細かい揺れ (速いほど。硬い車体なので 11〜24 Hz の小刻みな震え) を拾う。曲がる先を少し見る */
- const gl=clamp(es.gLat||0,-1,1), gg=clamp(es.gLong||0,-1,1), t=performance.now()/1000, rv=clamp(vv/28,0,1)*(es.offroad?0.004:0.0015);   // 道の外の大きな揺れはサスの計算 (土の凸凹) で車体ごと揺れる
+ const gl=clamp(es.gLat||0,-1,1), gg=clamp(es.gLong||0,-1,1), t=this.s/26, rv=clamp(vv/28,0,1)*(es.offroad?0.004:0.0015);   // 道の外の大きな揺れはサスの計算 (土の凸凹) で車体ごと揺れる
  this.headX=lerp(this.headX||0,-gl*0.07,clamp(dtR*5,0,1)); this.headZ=lerp(this.headZ||0,gg*0.05,clamp(dtR*4,0,1)); this.lookX=lerp(this.lookX||0,clamp(this.yawR||0,-0.6,0.6)*9,clamp(dtR*3,0,1));
- const eye=new THREE.Vector3(E0[0]+this.headX, E0[1]+(Math.sin(t*71)+Math.sin(t*109.3)*0.6+Math.sin(t*151.7)*0.35)*rv-Math.abs(gg)*0.008, E0[2]+this.headZ);
+ const eye=new THREE.Vector3(E0[0]+this.headX+.048*ride.side, E0[1]-.12*ride.lift+(Math.sin(t*71)+Math.sin(t*109.3)*0.6+Math.sin(t*151.7)*0.35)*rv-Math.abs(gg)*0.008, E0[2]+this.headZ);
 eye.applyMatrix4(this.car.matrixWorld);
 const aim=new THREE.Vector3(this.lookX,.76,-30).applyMatrix4(this.car.matrixWorld);
 camPos=eye; lookAt=aim;
@@ -1533,7 +1553,7 @@ this.speedLines.forEach((pl,i)=>{
   pl.material.opacity=sInt*0.28;});
 Cockpit.renderRear(this);
 if(this._camCls!==this.cam){ this._camCls=this.cam; document.body.classList.toggle("cam-drv",this.cam===2); }   // 運転席視点: ハンドルの液晶を隠さないよう、指示の欄を上へ
-Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/36,0,1);
+Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/26,0,1);
 Post.dof= this.cam===4&&this.rp&&this.rp.kind!=="wheel"? {focus:this.camera.position.distanceTo(this.car.position),k:this.rp.kind==="side"||this.rp.kind==="low"||this.rp.kind==="crane"? 0.4 : 1} : null;   /* 道ばたの望遠カメラは弱めに */   // リプレイ: 車にピント (車載カメラは掛けない)   // 速度のぶれ (最高画質。リプレイの固定カメラ・後ろ向きでは掛けない)
 if(/[?&]noshadow\b/.test(location.search)){ if(this.sunLight) this.sunLight.castShadow=false; if(this.farSun) this.farSun.castShadow=false; }   // 切り分け用: 影なし
 if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=/[?&]nodof\b/.test(location.search)? null : Demo.dofV;   // ?nodof: 切り分け用   // デモ映像: カットごとのピント (ピント送り)
@@ -1559,7 +1579,8 @@ updateEnvironment(es,pHere,alt,hor){
  // 半球光の地面色=土の照り返し
  this.hemiLight.groundColor.copy(sc).multiplyScalar(1.05);
  // 逃げ水: 晴天・日中・高温ほど強い
- const heat=clamp(((es.Tamb||25)-22)/12,0,1)*clamp((alt-0.35)/0.4,0,1)*(1-0.85*(this.wxMix||0));
+ const heat=clamp(((es.Troad??es.Tamb??25)-30)/18,0,1)*clamp((alt-.22)/.48,0,1)
+   *(1-.85*(this.wxMix||0))*(1-clamp((es.roadWet||0)*4,0,1));
  const t=performance.now()/1000;
  { const sd=this.sun.position.clone().sub(this.car.position).normalize(), sc=this.sunLight.color.clone().multiplyScalar(this.sunLight.intensity*(sd.y>0?1:0));
   SceneMats.eachRoad(u=>{ u.uMirage.value=heat*(bio.urban?0.3:1); u.uSkyCol.value.copy(hor).multiplyScalar(1.05); u.uTime.value=t; u.uSunDir.value.copy(sd); u.uSunCol.value.copy(sc); }); if(typeof PHOTO!=="undefined") PHOTO.sun.value.copy(sd); }
