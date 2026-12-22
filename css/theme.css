@@ -1074,3 +1074,15 @@ body.xt-on #hud-brand{ display:none!important; }
 #road-ads-grid canvas{ width:100%; display:block; }
 #road-ads-grid .custom{ border-color:var(--acc); }
 #road-ads-status{ color:var(--acc); }
+
+/* 設定 → 足回り → 前輪 */
+dialog.front-view{width:min(940px,96vw);max-width:96vw;max-height:94dvh;overflow:auto;padding:18px;background:#101820;color:#eef4fa;border:1px solid #455260;border-radius:14px;font-size:14px}
+dialog.front-view::backdrop{background:#02070bba}
+.front-view .hd,.front-view .fv-controls{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.front-view .hd{font-size:20px;margin-bottom:6px}
+.front-view canvas{display:block;margin:12px 0;width:100%;aspect-ratio:1.85;max-height:50dvh;border-radius:8px}
+.front-view select{color:inherit;background:#293744;padding:6px;border-radius:6px}
+.front-view>label{display:block;margin:12px 0}
+.front-view input[type=range]{display:block;width:100%;margin-top:6px;accent-color:#f7b42d}
+.front-view output,.front-view .fv-metrics{color:#ffc657;font-variant-numeric:tabular-nums}
+.front-view .dim{color:#b3c1cc;font-size:13px;margin-top:6px}

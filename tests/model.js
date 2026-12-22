@@ -44,6 +44,39 @@ const T0=Date.now();
  check("影で温度差が生まれ走行風で出力が回復",q.hot>q.cool&&q.low>q.w);
 }
 
+{ // 前輪のCAD推定モデル。絶対寸法の校正ではなくリンクの拘束・対称性を検証。
+ const q=load().run(`(()=>{
+  const p=Susp.params(), w=p.wh.find(w=>w.front), g=w.geo;
+  const dist=(a,b)=>Math.hypot(a.y-b.y,a.z-b.z);
+  let err=0, shock=Infinity, mirror=true;
+  for(let i=-60;i<=60;i++){
+   const s=Susp.geoAt(w,i/1000), h=Susp.frontShock(g,s.L1);
+   err=Math.max(err,Math.abs(dist(g.li,g.lo)-dist(g.li,s.L1)),Math.abs(dist(g.ui,g.up)-dist(g.ui,s.U1)),
+    Math.abs(dist(s.L1,s.U1)-dist(g.lo,g.up)));
+   if(!(h.length<shock)) throw Error('ダンパーの伸縮が逆転'); shock=h.length;
+   const a=Susp.frontPose(w,s,1,.39,p.cam0),b=Susp.frontPose(w,s,-1,-.39,p.cam0);
+   mirror=mirror&&Math.abs(a.x+b.x)+Math.abs(a.z-b.z)+Math.abs(a.roll+b.roll)<1e-9;
+  }
+  const s=Susp.geoAt(w,.03), dh=Susp.frontShock(g,g.lo).length-Susp.frontShock(g,s.L1).length;
+  const alt=P.shape; P.shape="other"; const other=Susp.params().wh.find(w=>w.front).geo;
+  P.shape=alt; P.susp={frontCAD:false}; const old=Susp.params();
+  P.susp={frontCAD:true,upperL:.24}; const tune=Susp.val("upperL");
+  let safe=true;
+  for(const lowerL of [.15,.5]) for(const upperL of [.10,.5]) for(const upTilt of [-.10,.10]) for(const upH of [.10,.45]){
+   P.susp={lowerL,upperL,upTilt,upH,travel:.12};
+   const fr=Susp.params().wh.find(w=>w.front);
+   for(const t of fr.geo.tab) safe=safe&&Number.isFinite(t.wc.y+t.wc.z+t.camber);
+  }
+  P.susp={}; VEH.active=true; VEH.spec.susp={upperL:.29};
+  return {mirror,err,dh,safe,cad:g.cad,back:!old.wh.find(w=>w.front).geo.cad,other:!other.cad,tune,
+    custom:!Susp.frontCAD()&&Susp.val("upperL")===.29,
+    rear:p.wh.find(w=>!w.front).geo.rc===old.wh.find(w=>!w.front).geo.rc};
+ })()`);
+ check("前輪の上下アーム長・アップライト長・左右対称とダンパーの縮み",q.mirror&&q.err<.00005&&q.dh>.015&&q.dh<.03,JSON.stringify(q));
+ check("前輪のアームが指定ストロークに届かなくても可動端の解を返す",q.safe);
+ check("前輪の寸法推定は従来値に切替可。手入力・実車諸元・他車と後輪を保持",q.cad&&q.back&&q.other&&q.tune===.24&&q.custom&&q.rear);
+}
+
 { // ---- 走行抵抗・駆動電力 ----
  const C=load(), R=C.run;
  const p80=R(`Model.cruisePower(80/3.6,{m:massTotal()})+P.auxW`), p60=R(`Model.cruisePower(60/3.6,{m:massTotal()})+P.auxW`);
