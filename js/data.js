@@ -59,6 +59,7 @@ perov:{ name:"ペロブスカイト・タンデム", eff:0.28, gamma:0.0030, des
 };
 const P = {
 mode:"race", shape:"wadai", panel:"si",
+modulePV:false, pvStrings:"", pvOffset:0,
 arrayArea:4.0, cellEff:0.24, mpptEff:0.98,
 batteryWh:3027, Cd:0.12, frontal:1.00,
 massDry:190, massDriver:68, Crr:0.004,

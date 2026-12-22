@@ -102,7 +102,9 @@ class YataReflections {
      amount=shade*((o.h-y)%3.35<.85 ? .46 : .82);
     }else{
      if(Math.abs(y-crown)>spread && (edge>.065||y>o.h)) continue;
-     amount=.86;
+     // 樹冠の外縁は葉の隙間から空が映る。幹はそのまま残す。
+     const d=Math.abs(y-crown);
+     amount=d>spread?.86:(.88-.32*Math.max(edge,d/Math.max(spread,.01))**2)*(1-((i*31+j*17)&7)*.022);
     }
     const k=(j*w+col)*4, a=amount*fade;
     data[k]=a*252; data[k+1]=a*(o.d?237:230); data[k+2]=a*(o.d?221:254);

@@ -219,6 +219,9 @@ document.getElementById("stop-resume").style.display="none";
 document.getElementById("stop-skip").style.display="";
 }
 document.getElementById("tilt-watt").textContent=es.lastSolar.toFixed(0);
+const detail=document.getElementById("pv-detail");
+detail.hidden=!YataPV.enabled()||!es.pvTemps;
+if(!detail.hidden) detail.textContent=`推定　影による日射減 ${(es.pvShade*100).toFixed(1)}%　直列損失 ${es.pvMismatch.toFixed(1)} W　${es.pvMin.toFixed(1)}〜${es.pvMax.toFixed(1)} °C`;
 } else { ov.classList.add("hidden"); ov.classList.remove("flex"); }
 if(P.mode==="event"){
 const rem=Math.max(0,EVENT_DURATION-eventElapsed);

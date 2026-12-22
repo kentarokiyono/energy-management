@@ -88,7 +88,7 @@ const Coffee={
   for(let i=0;i<60;i++){ m4.compose(new THREE.Vector3(0,0.02,-180+i*6),q,new THREE.Vector3(1,1,1)); dash.setMatrixAt(i,m4); } sc.add(dash);
   /* 車: 朝は傾けて充電中 (パネルを朝日へ)、夕方は日没後なので平置き */
   const car=View.buildCarModelCopy(); car.group.position.set(6.2,0,0.5); car.group.rotation.y=Math.PI; sc.add(car.group);
-  const roll=pm? 0 : -(s.tiltDeg||40)*Math.PI/180*0.85, UT=car.group.userData.upperTilt; if(UT) UT.rotation.z=roll; else car.body.rotation.z=roll;
+  const roll=pm? 0 : -(s.tiltDeg??40)*Math.PI/180, UT=car.group.userData.upperTilt; if(UT) UT.rotation.z=roll; else car.body.rotation.z=roll;
   car.group.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
   /* テント・テーブル・いす・カップ・ノート PC */
   const C=this.center=new THREE.Vector3(11.5,0.8,2.4), grp=new THREE.Group(); sc.add(grp);
@@ -148,7 +148,7 @@ const Coffee={
  morningWh(d,km){ const s=Engine.st, save={doy:s.dayOfYear,km:s.km,w:s.weather}, pr=profileAt(km); let wh=0;
   try{ Strategy.fcOn=true; s.dayOfYear=PRO.dayOfYear+d-1; s.km=km;
    for(let h=6.25;h<8-Engine.FLAT_BEFORE_START-1e-6;h+=1/12){ const abs=(d-1)*24+h; s.weather= RealWx.on()? null : ((s.fc&&s.fc.plan)||s.weatherPlan||[]).find(w=>abs>=w.start&&abs<w.start+w.dur)||null;
-    const r=Engine.solarCalc(pr.lat,h,true,pr.lon,pr.elev); wh+=Model.pvSteady(r.G,r.alt,true,Model.ambient(pr.lat,pr.lon,s.dayOfYear,h),3)/12; }
+    const r=Engine.solarCalc(pr.lat,h,true,pr.lon,pr.elev); wh+=YataPV.forecast(r,pr.bearing,true,Model.ambient(pr.lat,pr.lon,s.dayOfYear,h),3)/12; }
   } finally{ Strategy.fcOn=false; s.dayOfYear=save.doy; s.km=save.km; s.weather=save.w; }
   return wh; },
  /* 臨機応変: 今日の残りの日射・明日の予報・電池で、攻め〜かなり守りを選ぶ (morning=true は朝の見込み用) */

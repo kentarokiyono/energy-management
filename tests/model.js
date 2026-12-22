@@ -7,6 +7,42 @@ const results=[]; let failed=0;
 function check(name,ok,info){ results.push(`${ok?"PASS":"FAIL"}  ${name}${info!=null?"  ("+info+")":""}`); if(!ok) failed++; }
 const near=(a,b,tol)=>Math.abs(a-b)<=tol;
 const T0=Date.now();
+{
+ const R=load().run;
+ const d=R(`(()=>{
+  const s={km:0,v:25,offroad:true};
+  yataDirt(s,1); s.km=1; yataDirt(s,1);
+  const dust=s.redDust, bugs=s.insects;
+  s.km=450; yataDirt(s,10);
+  const skip=s.redDust===dust;
+  s.weather={type:"squall"}; yataDirt(s,600);
+  return skip&&s.redDust<dust&&s.insects<bugs&&s.droplets===1;
+ })()`);
+ check("土埃と虫は移動で増え、章の移動では増えず、雨で減る",d);
+}
+{ // YATA の推定発電。面積・気温・方位・配線を独立に変える。
+ const R=load({realWeather:false}).run;
+ const q=R(`(()=>{
+  const pos={lat:-23.8,lon:133.89,elev:550,doy:238,hour:8,tilted:true,tiltDeg:57};
+  const a=Model.irradiance(pos), b=Model.irradiance({...pos,azOffset:Math.PI/2});
+  const old=YataPV.forecast(a,0,true,25,2)===Model.pvSteady(a.G,a.alt,true,25,2);
+  P.modulePV=true;
+  const s={},sun=Model.irradiance({...pos,tilted:false}),az=sun.az;
+  const w=YataPV.power(sun,az+1,30,0,false,s,10);
+  const low=YataPV.forecast(sun,az+1,false,30,25),rear=YataPV.forecast(sun,az,false,30,0);
+  const night=YataPV.forecast(Model.irradiance({...pos,hour:2}),0,true,25,2);
+  const independent=YataPV.example.replaceAll(" ","").split("").join(" ");
+  P.pvStrings=independent;
+  const best=YataPV.forecast(sun,az+1,false,30,0);
+  P.pvAltS=JSON.stringify(Array(9).fill(.7));
+  const calibrated=YataPV.forecast(sun,az+1,false,30,0);
+  return {old,w,low,rear,night,best,calibrated,shade:s.pvShade,loss:s.pvMismatch,hot:s.pvMax,cool:s.pvMin,
+    groups:YataPV.parse(independent).length,unique:!YataPV.parse(independent+" A"),count:YataPV.total,off:a.G>b.G};
+ })()`);
+ check("デッキと屋根の配線、従来の発電、方位と夜間",q.count===386&&q.groups===26&&q.unique&&q.old&&q.off&&q.night===0);
+ check("部分影と直列損失、方位差、実測補正の二重適用なし",q.shade>0&&q.shade<1&&q.loss>0&&near(q.best-q.w,q.loss,.001)&&q.w!==q.rear&&q.calibrated===q.best,JSON.stringify(q));
+ check("影で温度差が生まれ走行風で出力が回復",q.hot>q.cool&&q.low>q.w);
+}
 
 { // ---- 走行抵抗・駆動電力 ----
  const C=load(), R=C.run;

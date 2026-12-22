@@ -81,7 +81,7 @@ chapterState(targetKm){
  const doy0=s.dayOfYear, km0=s.km;
  let day=1, h=8.0, km=0, soc=clamp(PRO.startSoc,0,1), stopH=0, next=0, dc=false;
  const cs=RP_CS.filter(c=>c.km<targetKm), dck=RP_RULES.driverChange.km;
- const sol=(tilted)=>{ s.dayOfYear=doy0+day-1; s.km=km; const pr=profileAt(km), r=this.solarCalc(pr.lat,h,tilted,pr.lon,pr.elev); return Model.pvSteady(r.G,r.alt,tilted,ambientTemp(pr.lat,h),tilted?3:V); };
+ const sol=(tilted)=>{ s.dayOfYear=doy0+day-1; s.km=km; const pr=profileAt(km), r=this.solarCalc(pr.lat,h,tilted,pr.lon,pr.elev); return YataPV.forecast(r,pr.bearing,tilted,ambientTemp(pr.lat,h),tilted?3:V); };
  for(let guard=0;guard<20000&&km<targetKm;guard++){
   if(h>=17){ // 夜: 日没まで傾けて充電、翌朝 6〜8 時も充電
    const pr=profileAt(km), sunset=this.sunsetHour(pr.lat,pr.lon);
@@ -162,7 +162,7 @@ extPenaltyMin(ext){ return Math.ceil(Math.min(ext,10)+2*Math.max(0,ext-10)); },
 aiVehicle(r){ const j=()=>1+(Rng.r("team")-0.5)*0.06;
  return { socEve:0.12+0.15*Rng.r("team"), vmax:125-35*r, m:(225+70*r)*j(), cda:(0.085+0.05*r)*j(), crr:(0.0036+0.0016*r)*j(), area:4.0, eff:(0.245-0.025*r)*j(), mppt:0.98, wh:3000, eta:0.955-0.03*r, aux:30 }; },
 aiDrivePower(tm,v){ const V=tm.veh, F=V.crr*(1+0.003*v)*V.m*GRAV+0.5*1.17*V.cda*v*v; return F*v/V.eta+V.aux; },
-aiSolar(tm,tilted){ const pr=profileAt(tm.km), V=tm.veh; return V.area*V.eff*V.mppt*0.92*this.solarCalc(pr.lat,this.st.hour,tilted,pr.lon,pr.elev).G*PRO.solarScale; },
+aiSolar(tm,tilted){ const pr=profileAt(tm.km), V=tm.veh; return V.area*V.eff*V.mppt*0.92*this.solarCalc(pr.lat,this.st.hour,tilted,pr.lon,pr.elev,false).G*PRO.solarScale; },
 initTeams(){
 /* 2025 年大会 Challenger クラスの実在チーム (HV.TEAMS: 看板用に送られた結果のスクショ由来、順位順)。自チーム (和歌山大) を除く */
 const SHORT={"BRUNEL SOLAR TEAM":"Brunel","SOLAR TEAM TWENTE":"Twente","INNOPTUS SOLAR TEAM":"Innoptus","TEAM SONNENWAGEN AACHEN":"Sonnenwagen",
@@ -246,12 +246,12 @@ const s=this.st;
 if(lon==null) lon=profileAt(s.km).lon;
 return Phys.sunPos(lat,lon,s.dayOfYear,12).sunset;
 },
-solarCalc(lat,hour,tilted,lon,elev){   // 今の状態 (日付・天気・予報の先読み中か) での日射 → Model.irradiance
+solarCalc(lat,hour,tilted,lon,elev,player=true){   // 今の状態 (日付・天気・予報の先読み中か) での日射 → Model.irradiance
 const s=this.st;
 if(lon==null||elev==null){ const pr=profileAt(s.km); if(lon==null) lon=pr.lon; if(elev==null) elev=pr.elev; }
 let real=null;
 if(RealWx.on()){ real={shift:0,scale:1}; const fc=s.fc; if(fc&&typeof Strategy!=="undefined"&&Strategy.fcOn&&!Strategy.betNow){ const di=clamp(s.dayOfYear-PRO.dayOfYear,0,6); real={shift:fc.shift[di],scale:fc.scale[di]}; } }   // 予報 (戦略の先読み) は時刻と強さがずれる
-return Model.irradiance({lat,lon,elev,doy:s.dayOfYear,hour,tilted,tiltDeg:s.tiltDeg,cloud:s.weather?s.weather.factor:null,real,k:this.lateK()});
+return Model.irradiance({lat,lon,elev,doy:s.dayOfYear,hour,tilted,tiltDeg:s.tiltDeg,azOffset:player&&tilted?YataPV.offset():0,cloud:s.weather?s.weather.factor:null,real,k:this.lateK()});
 },
 chargingAllowed(){
 const s=this.st;
@@ -359,10 +359,18 @@ const tilted = ((parked && !csFlat) || s.camp) && !this.preStartFlat() && !this.
 const sol=this.solarCalc(prof.lat,s.hour,tilted);
 const Tamb=Model.ambient(prof.lat,prof.lon,s.dayOfYear,s.hour);
 const phiW=s.windDirWorld-prof.bearing+Math.PI;
+const byModule=YataPV.enabled();
+let modulePower=0;
+if(byModule){
+ const air=tilted?s.windSpeed:Math.hypot(s.v+s.windSpeed*Math.cos(phiW),s.windSpeed*Math.sin(phiW));
+ modulePower=YataPV.power(sol,prof.bearing,Tamb,air,tilted,s,dtS);
+}else{
+s.pvTemps=null;
 const airOverArray=tilted? s.windSpeed : Math.max(0,s.v+s.windSpeed*Math.cos(phiW));
 const TcSS=cellTempSS(Tamb,sol.G,airOverArray,tilted);
 if(s.TcellDyn==null) s.TcellDyn=TcSS;
 s.TcellDyn+=(TcSS-s.TcellDyn)*(1-Math.exp(-dtS/240));
+}
 const Tcell=s.TcellDyn;
 if(s.Tbat==null) s.Tbat=Tamb;
 /* タイヤとモーターの温度 (ゲーム内時間で)。タイヤ: 走ると温まり 5 分ほどで落ち着く (冷えていると転がり抵抗が大きい)。
@@ -377,9 +385,10 @@ s.Ttyre+=(Model.tyreTempSS(0.6*Tamb+0.4*s.Troad,s.v)-s.Ttyre)*(1-Math.exp(-dtS/3
 if(!Number.isFinite(s.tyreWear)) s.tyreWear=0;
 { const dk=Number.isFinite(s._wearKm)? Math.max(0,s.km-s._wearKm) : 0; s._wearKm=s.km;
   s.tyreWear=Math.min(1,s.tyreWear+(dk<5? dk : 0)/this.TYRE_LIFE_KM*(s.offroad?3:1)+(s.tireLock?0.01:s.tireSlide?0.003:0)*dtR); }
+if(P.shape==="wadai") yataDirt(s,dtS);
 Phys.motorRk=Model.motorRk(s.Tmot);
 const rho=Phys.airDensity(prof.elev,Tamb); s.lastRho=rho;
-let Psolar=Model.pv(sol.G,sol.alt,tilted,Tcell);
+let Psolar=byModule?modulePower:Model.pv(sol.G,sol.alt,tilted,Tcell);
 if(s.fault&&s.fault.type==="solar") Psolar*=0.3;
 if(s.vFault&&s.vFault.dv>0&&s.soc+s.vFault.dv/(PRO.vFull-PRO.vEmpty)>=0.97) Psolar*=0.25;   // 電圧の上振れ: 満充電と見なして発電を絞る
 if(s.disconnected) Psolar=0;
@@ -696,8 +705,8 @@ const st2=this.raceStartHour();
 const prof=profileAt(s.km);
 let wh=0;
 const sunset=this.sunsetHour(prof.lat);
-for(let h=17;h<sunset;h+=1/12){ const g=this.solarCalc(prof.lat,h,true); wh+=Model.pvSteady(g.G,g.alt,true,ambientTemp(prof.lat,h),3)/12; }
-for(let h=6.25;h<st2-this.FLAT_BEFORE_START-1e-6;h+=1/12){ const g=this.solarCalc(prof.lat,h,true); wh+=Model.pvSteady(g.G,g.alt,true,ambientTemp(prof.lat,h),3)/12; }
+for(let h=17;h<sunset;h+=1/12){ const g=this.solarCalc(prof.lat,h,true); wh+=YataPV.forecast(g,prof.bearing,true,ambientTemp(prof.lat,h),3)/12; }
+for(let h=6.25;h<st2-this.FLAT_BEFORE_START-1e-6;h+=1/12){ const g=this.solarCalc(prof.lat,h,true); wh+=YataPV.forecast(g,prof.bearing,true,ambientTemp(prof.lat,h),3)/12; }
 s.soc=clamp(s.soc+wh*0.5/P.batteryWh,0,1);
 s.whGen+=wh*0.5;
 if(s.hour>=17){ s.day++; s.dayOfYear++; }
@@ -706,3 +715,16 @@ s.hour=st2;
 },
 };
 function dKmSafe(s,dtS){ return s.v*dtS/1000; }
+
+// 距離で付着し、スコールで洗い流される。章の移動・巻き戻しでは増やさない。
+function yataDirt(es,dt){
+ const dk=es.km-(es.coatKm??es.km);
+ es.coatKm=es.km;
+ const travel=dk>0&&dk<5?dk:0;
+ const rain=es.weather&&es.weather.type==="squall";
+ const wash=rain?Math.exp(-dt/360):1;
+ const wet=clamp(es.roadWet||0,0,1);
+ es.redDust=clamp((es.redDust||0)*wash+travel*(es.offroad?.07:.00057)*(1-.85*wet),0,1);
+ es.droplets=rain?1:Math.max(0,(es.droplets||0)-dt/5400);
+ es.insects=clamp((es.insects||0)*Math.sqrt(wash)+travel*clamp(es.v/30,0,1)/700,0,1);
+}

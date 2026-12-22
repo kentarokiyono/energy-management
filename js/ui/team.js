@@ -70,8 +70,41 @@ const Team={
    ${this.row("ばね (車輪の位置で)",p.wh.map(w=>`${w.front?"前":"後"} ${f(w.k/1000,1)}`).join(" / ")+" N/mm","")}
    <div class="dim team-note">前はダブルウィッシュボーン (アッパーアーム・ロアアーム・アップライト) とマウンテンバイク用のエアサス (縮むほど硬い)。後ろは片持ち (上下 2 本の非対称な V 字のアーム、下はサスのブラケットで A 字。アップライトはインホイールモーターに直付け) とコイルばね。ばねの硬さは車体の揺れの周期 (Hz) で決めます。実車の値は非公開の諸元ファイル (susp) に入れると既定になります。</div>`; },
  /* ---- 運用 ---- */
+ moduleMap(){
+  // デッキと同じ配置データを使う。色はMPPTのグループ、文字は区画。
+  const groups=YataPV.parse(P.pvStrings)||YataPV.parse(YataPV.example);
+  const palette=["#f7bb52","#6cd6db","#b6b2ff","#f09483","#b0d792","#76b0fa","#e59fcd","#d0c191"];
+  const zones=Array.from({length:26},()=>[]);
+  YATA_MODULES.forEach((row,j)=>Array.from(row).forEach((id,i)=>{
+   if(id!==" ") zones[id.charCodeAt(0)-65].push([i,id==="J"?j+.5:j]);
+  }));
+  zones[25]=[[27,5.5],[28,5.5]];
+  const shapes=zones.map((points,k)=>{
+   const group=groups.findIndex(g=>g.includes(k)),color=palette[group%palette.length];
+   const x=points.reduce((s,p)=>s+p[0]+.5,0)/points.length;
+   const y=points.reduce((s,p)=>s+p[1]+.5,0)/points.length;
+   const path=points.map(([a,b])=>"M"+a+" "+b+"h1v1h-1Z").join("");
+   const id=String.fromCharCode(65+k);
+   return `<g><title>${id} · ${points.length}セル · MPPT ${group+1}</title>
+     <path fill="${color}" d="${path}"/><text x="${x}" y="${y+.32}" font-size="1" text-anchor="middle" font-weight="bold" fill="#0c1623">${id}</text></g>`;
+  });
+  return `<svg viewBox="-.3 -.3 39.6 12.6" role="img" aria-label="左が後端、右が前端。モジュール配置の模式図" style="width:100%;max-width:640px;background:#0b1320;margin:8px 0">${shapes.join("")}</svg>`;
+ },
+ wiring(input){
+  const spec=input.value.toUpperCase().trim().replace(/\s+/g," ");
+  if(!YataPV.parse(spec)){ input.value=P.pvStrings||YataPV.example; toast("A〜Z を重複なく1回ずつ入力してください"); return; }
+  P.pvStrings=spec; this.saved();
+ },
  ops(){ setTimeout(()=>this.aiState(),0); return `<label class="chk team-chk"><input type="checkbox" ${P.csTilt!==false?"checked":""} onchange="P.csTilt=this.checked;Team.saved();if(typeof Trend!=='undefined'&&Trend.left)Trend.left()"><i></i>CS (30 分の停車) で傾けて充電する</label>
    <div class="dim team-note">外すと、ゲーム本戦の CS では平置きのまま充電し、戦略・速度の指示・傾向もそれを前提に計算します (朝・夕方は傾ける)。</div>
+   <label class="chk team-chk"><input type="checkbox" id="pv-module" ${P.modulePV?"checked":""} onchange="P.modulePV=this.checked;Team.saved()"><i></i>YATA 61 のモジュール別発電を使う（推定）</label>
+   <div class="dim team-note">本戦と戦略でキャノピーの影・温度差・直列接続の損失を計算します。高さ別の校正と傾斜補正は併用しません。傾向・分析は従来の計算です。</div>
+   ${P.modulePV?`<label style="display:block;margin:12px 0">充電時の太陽からの方位差　<output>${clamp(Number(P.pvOffset)||0,-90,90)}°</output>
+    <input type="range" min="-90" max="90" step="1" value="${clamp(Number(P.pvOffset)||0,-90,90)}" oninput="this.previousElementSibling.value=this.value+'°'" onchange="P.pvOffset=+this.value;Team.saved()"></label>
+    <label style="display:block;margin-bottom:8px">直列の組み合わせ（仮配線）
+    <input class="mono" style="width:100%;background:#122437;color:white;padding:.5em;margin:5px 0;border:1px solid #45617c;border-radius:5px" maxlength="64" value="${YataPV.parse(P.pvStrings)?P.pvStrings:YataPV.example}" onchange="Team.wiring(this)"></label>
+    <div class="dim team-note">A〜Y は下図の各区画、Z はキャノピー上の2セル。空白ごとに独立したMPPTを仮定。各文字を1回ずつ使います。左が車尾です。方位差0°で太陽に正対します。</div>
+    ${this.moduleMap()}`:""}
    <label class="chk team-chk"><input type="checkbox" ${P.troubleStops?"checked":""} onchange="P.troubleStops=this.checked;Team.saved();if(typeof Trend!=='undefined'&&Trend.left)Trend.left()"><i></i>傾向 (完走率) にトラブルでの停車を入れる</label>
    <div class="dim team-note">1 日に約 3 分の 2 の確率で 1 回、10〜70 分止まる (2025 年の実車の記録: ハッチの脱落・異音の点検・パンク・電装の不具合。平均すると 1 日約 18 分)。</div>
    <label class="chk team-chk"><input type="checkbox" ${P.opsLoss?"checked":""} onchange="P.opsLoss=this.checked;Team.saved();if(typeof Trend!=='undefined'&&Trend.left)Trend.left()"><i></i>傾向 (完走率) に運用のロス (町・交通・交代) を入れる</label>

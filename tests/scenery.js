@@ -1376,3 +1376,30 @@ console.log("PASS 給油機と店の向き・閉店表示・画質別の詳細�
  assert.equal(tick(0,-1),false);
  console.log("PASS 対戦車の減速度による制動灯の点灯・消灯と境界のちらつき防止");
 }
+{
+ const {yataRide,yataTyre}=vm.runInContext("({yataRide,yataTyre})",ctx);
+ const car=new THREE.Group(),S={zd:.1,thd:.15};
+ const state=yataRide(car,{trainFy:220,gLat:.02,gLong:.3},S,1/30,28);
+ assert.ok(state.side>0&&state.lift>0&&state.fore>0);
+ for(let i=0;i<120;i++) yataRide(car,{},S,1/30,0);
+ assert.ok(Math.abs(state.side)+Math.abs(state.lift)+Math.abs(state.fore)<1e-6);
+ const tyre=new THREE.Mesh(new THREE.BoxGeometry(),mat),spokes=[new THREE.Group()];
+ const motion=yataTyre(car,tyre,{rOut:.08,rb:.20},.26,.02,spokes);
+ const shader={uniforms:{},vertexShader:"#include <begin_vertex>"};
+ tyre.material.onBeforeCompile(shader);
+ motion(.005,25);
+ assert.ok(!spokes[0].visible&&car.children[0].visible);
+ assert.equal(shader.uniforms.tyreFlex.value.y,.005);
+ motion(0,0);
+ assert.ok(spokes[0].visible&&!car.children[0].visible);
+ assert.equal(shader.uniforms.tyreFlex.value.y,0);
+ const state0=vm.runInContext("_rngState",ctx);
+ for(const kind of ["rubber","box","animal"]){
+  const batch=new BatchSet();
+  PR.vergeObject(batch,{x:0,y:0,z:0,h:.2},kind,.75);
+  const p=batch.get("solid").p;
+  assert.ok(p.length>0&&p.every(Number.isFinite));
+ }
+ assert.equal(state0,vm.runInContext("_rngState",ctx));
+}
+console.log("PASS 風圧・加減速への視点追従、接地荷重とスポークの切替、路肩の小物の乱数保持");
