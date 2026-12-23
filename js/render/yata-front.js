@@ -2,8 +2,52 @@
 /* YATA 前輪。走行時の透過表示と設定のプレビューで共用。
    アームの支点とダンパーは Susp の座標。金具の形・太さ、操舵アームの長さは写真からの近似。
    x 右、y 上、z 後ろ。車輪の回転をブレーキの支持部やナックルには伝えない。 */
+// x 右・y 上・z 後ろ。操舵アームは車軸の前、シャフトはそこから後ろの運転席へ。
+// 車内・透過・単体表示とも同じ支点を使う。舵角は既存のタイヤモデルから受け取る。
+class YataSteering {
+ constructor(){
+  this.pivot=new THREE.Vector3(); this.tip=new THREE.Vector3(); this.column=new THREE.Vector3();
+  this.axis=new THREE.Vector3(); this.right=new THREE.Vector3(); this.up=new THREE.Vector3();
+  this.attachment=new THREE.Quaternion(); this.euler=new THREE.Euler();
+  this.lead=.20; this.radius=.134;
+ }
+ solve(wheels,p,socket){
+  let yaw=0,z=0,y=0,n=0;
+  for(let i=0;i<wheels.length;i++){
+   const w=wheels[i], g=p.wh[i]?.geo;
+   if(!w.front||g?.kind!=="wishbone") continue;
+   yaw+=w.g.rotation.y; z+=w.z0??w.g.position.z; y+=g.up.z+(w.dy||0)+.023; n++;
+  }
+  if(n!==2) return false;
+  z/=n; y/=n;
+  this.tip.set(0,y,z-this.lead);   // 直進時、左右のタイロッドが一直線になる位置
+  // 単体表示では車軸をまたぐ部分まで。車内ではクイックリリースに直接つなぐ。
+  if(socket) this.column.copy(socket);
+  else this.column.set(0,y-this.radius+.12,z+.23);
+  // シャフトに直交するアーム。タイロッド中央、支点、ハンドルの3点は支点で直角。
+  const d=this.axis.subVectors(this.column,this.tip);
+  this.right.set(d.z,0,-d.x).normalize();
+  const tilt=Math.atan2(d.y,Math.hypot(d.x,d.z))+Math.asin(Math.min(1,this.radius/d.length()));
+  this.up.set(this.right.z*Math.sin(tilt),Math.cos(tilt),-this.right.x*Math.sin(tilt));
+  this.axis.crossVectors(this.right,this.up);
+  this.pivot.copy(this.tip).addScaledVector(this.up,-this.radius);
+  // 前引きなので、右操舵 (車輪の yaw は負) で両輪のアーム先端とタイロッドを右へ送る。
+  const dx=clamp(-this.lead*Math.sin(yaw/n),-this.radius*.96,this.radius*.96);
+  this.tip.copy(this.pivot).addScaledVector(this.right,dx)
+   .addScaledVector(this.up,Math.sqrt(this.radius*this.radius-dx*dx));
+  return true;
+ }
+ // 上側の球面継手から前に伸びるナックルアーム。ホイールの自転は除外。
+ outer(out,upper,w,s,g){
+  const r=w.g.rotation, dz=Math.tan(g.caster)*(s.U1.z-s.wc.z);
+  this.attachment.setFromEuler(this.euler.set(0,r.y,r.z,"YZX"));
+  return out.set(Math.sign(w.x0)*.023,.022,-this.lead-dz).applyQuaternion(this.attachment).add(upper);
+ }
+}
+
 class YataFront {
  constructor(){
+  this.steering=new YataSteering();
   this.root=new THREE.Group();
   this.batches=[];
   const batch=(geo,n,metalness,roughness)=>{
@@ -134,23 +178,16 @@ class YataFront {
    }
   }
  }
- update(wheels,p,stroke,rightOnly=false){
+ update(wheels,p,stroke,rightOnly=false,socket=null){
   this.next=0;
   for(const m of this.batches) m.count=0;
-  // 軸と一体の中央アームが上端を円弧に沿って送る。舵角そのものは既存の Ackermann 計算。
-  let angle=0, z=0, y=0, n=0;
-  for(let i=0;i<wheels.length;i++){
-   const w=wheels[i], g=p.wh[i]?.geo;
-   if(!w.front||g?.kind!=="wishbone") continue;
-   angle+=w.g.rotation.y; z+=w.z0+.20; y+=g.up.z+(w.dy||0)+.023; n++;
-  }
-  if(n!==2) return;
-  z/=n; y/=n;
-  const radius=.134, dx=clamp(.187*Math.sin(angle/n),-radius*.96,radius*.96);
-  const pivot=this.v(0,y-radius,z), tip=this.v(dx,pivot.y+Math.sqrt(radius*radius-dx*dx),z);
-  this.column=this.v(0,pivot.y,z+.23);
+  const link=this.steering;
+  if(!link.solve(wheels,p,socket)) return;
+  const {pivot,tip,column}=link;
   this.bar(pivot,tip,.029,0xaba9a2,this.box,.017); this.joint(tip);
-  this.bar(this.v(0,pivot.y,z-.02),this.column,.014,0x56575a);
+  this.bar(pivot,column,.014,0x90969c);
+  this.bar(this.v().copy(pivot).addScaledVector(link.axis,-.012),
+   this.v().copy(pivot).addScaledVector(link.axis,.018),.021,0x53585e);
   for(let i=0;i<wheels.length;i++){
    const w=wheels[i], sw=p.wh[i], g=sw?.geo;
    if(!w.front||g?.kind!=="wishbone"||(rightOnly&&w.x0<0)) continue;
@@ -168,7 +205,7 @@ class YataFront {
    this.bar(top,this.v(top.x-sg*.038,top.y+.025,top.z),.018,0x82817e,this.box,.03);
    this.bar(this.v(top.x-sg*.038,top.y+.025,top.z),this.v(top.x-sg*.038,g.ui.z-.019+(w.dy||0),top.z),.022,0x82817e,this.box,.036);
    this.damper(top,bottom); this.brake(w,sg,L,U);
-   const end=this.v(sg*.023,.022,.20-dz(s.U1)).applyQuaternion(this.hubQ).add(U);
+   const end=link.outer(this.v(),U,w,s,g);
    for(const d of [-.012,.012]){
     const start=this.v().copy(U); start.y+=d;
     const finish=this.v().copy(end); finish.y+=d;

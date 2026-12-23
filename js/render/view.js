@@ -1288,7 +1288,6 @@ if(this.car.userData.wheels) this.car.userData.wheels.forEach((w,i)=>{   // 車�
  }
  w.spin=((w.spin||0)+spinSpeed*dtR/w.r)%(Math.PI*2); w.g.rotation.order="YZX";
  const tp=Tire.params(), tw=tp.wh[i]; w.g.rotation.y= w.front? -(tw? Tire.steerOf(tp,tw,this.delta||0,Tire.align()) : (this.delta||0)) : 0; w.g.rotation.x=-w.spin; });   // 前輪の舵角は実際の値 (アッカーマン・トー込み)
- if(typeof ChassisMesh!=="undefined") ChassisMesh.sync(this.car);   // ステアリングラック・タイロッド
 /* サスペンション (Susp): 車体の上下・前後の傾き・左右の傾きはばねとダンパーの計算から (加減速・旋回・横風)。路面のうねり・荒れで上下に揺れる分を足す。
  車輪は路面に着いたまま (車体の動きの分を打ち消す)。前輪はアームの幾何でキャンバーが変わる */
 { const S=this.susp, hv=0;   // 路面の凸凹による揺れはサスペンションの計算 (Susp) の中
@@ -1302,6 +1301,7 @@ if(this.car.userData.wheels) this.car.userData.wheels.forEach((w,i)=>{   // 車�
   this.car.position.y+=zb; this.heave=zb; this.pitchS=th; this.suspRoll=ph;
   this.car.rotation.x=slopeA+th;
   if(typeof SuspMesh!=="undefined") SuspMesh.pose(this.car,th,ph,zb,S&&S.zu); }
+if(typeof ChassisMesh!=="undefined") ChassisMesh.sync(this.car);
 YataHatches.update(this.car,dtR);
 const film=this.car.userData.weathering;
 if(film) film.value.set(es.redDust||0,es.droplets||0,es.insects||0);

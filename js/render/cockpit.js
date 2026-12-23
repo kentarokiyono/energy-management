@@ -71,9 +71,8 @@ const Cockpit={
    const tick=box(.013,.002,.004,white,0,.016,0,d); return d; };
   this.thrDial=dial(1); this.rgnDial=dial(-1);
   V.yokeMesh=wheel; V.yokePivot.add(wheel);
-  // 軸 (銀) とクイックリリース (金)
+  // クイックリリース (金)。軸は ChassisMesh が前輪の操舵アームまで一本でつなぐ。
   const qr=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,.035,18),gold); qr.rotation.x=Math.PI/2; qr.position.set(0,0,-.04); V.yokePivot.add(qr);
-  const col=new THREE.Mesh(new THREE.CylinderGeometry(.011,.011,.45,12),alu); col.rotation.x=Math.PI/2; col.position.set(0,0,-.28); V.yokePivot.add(col);
   cock.add(V.yokePivot);
   // ---- スイッチ箱 (右斜め前の壁) ----
   const sb=new THREE.Group(); sb.position.set(ow-.016,top-.1,ez-.36); sb.rotation.set(0,0,Math.PI/2); sb.rotateOnWorldAxis(new THREE.Vector3(1,0,0),Math.PI/2);   // 右斜め前: 右の壁の側面に平らに付ける (操作面は内側, 横長)
