@@ -158,7 +158,7 @@ segFromSelect("scn-level","seg-scnlv");
 segFromSelect("tts","seg-tts");
 segFromSelect("fc-err","seg-fc");
 segFromSelect("ffb","seg-ffb",o=>o.value==="off"?"振動 OFF":o.textContent);
-FFB.init();
+FFB.init(); Pad.init();
 refreshQuali(); Save.menu();
 segFromSelect("chapter","seg-chap",o=>o.value==="0"?"スタート":"CS"+o.value);
 setInterval(pollGamepad,800);

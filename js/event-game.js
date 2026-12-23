@@ -220,6 +220,7 @@ tutorial(done){
   {t:"ハンドル",d:"A D ・ ← → ・ ハンドルを左右に",td:"左下の ‹ › を左右とも",ic:"wheel",ok:()=>{ if(K["a"]||K["arrowleft"]||Input.gpSteer<-0.35) seen.l=true; if(K["d"]||K["arrowright"]||Input.gpSteer>0.35) seen.r=true; return seen.l&&seen.r; }},
   {t:"ブレーキ",d:"スペース ・ ブレーキペダル",td:"右下の「ブレーキ」",ic:"stop",ok:()=>K[" "]||Input.gpBrake>0.3},
   ...(hv?[]:[{t:"ウインカー",d:"Z (左) ・ C (右) ― 曲がる前に出す",td:"右の ← か → ― 曲がる前に出す",ic:"left",ok:()=>K["z"]||K["c"]||!!(Engine.st&&Engine.st.signal)}])];
+ if(Input.gpPad) [Pad.ps?"R2 ボタン":"RT ボタン","左スティックを左右に",Pad.ps?"L2 ボタン":"LT ボタン",Pad.ps?"L1 (左) ・ R1 (右) ― 曲がる前に出す":"LB (左) ・ RB (右) ― 曲がる前に出す"].forEach((d,k)=>{ if(steps[k]) steps[k].d=d; });
  const touch=document.body.classList.contains("touch-on");   // スマホ: 画面の上に小さく出し、下のボタンを押せるようにする
  let el=document.getElementById("ev-tut"); if(!el){ el=document.createElement("div"); el.id="ev-tut"; el.style.cssText="position:fixed;inset:0;z-index:61;display:flex;align-items:center;justify-content:center;background:rgba(5,5,6,.6)"; document.body.appendChild(el); }
  el.style.display="flex"; el.classList.toggle("tut-touch",touch);
