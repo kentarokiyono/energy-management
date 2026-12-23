@@ -59,7 +59,7 @@ if(require.main!==module){} else if(!isMainThread){ const w=workerData, e=E.load
   const r=solve(e,cd,w.base,{...w.o,seeds}); res.push({ci,year:cd.year,ref,...r}); parentPort.postMessage({t:"one",ci}); }
  parentPort.postMessage({t:"done",res}); return; }
 else (async()=>{
- const base={...JSON.parse(fs.readFileSync(A.pol,"utf8")).levels[0].pol,fxGustStop:A["gust-stop"]!=="0"}   /* 突風の警告 (危険度 1.16 以上) で次の正時まで止まる規則は、既存の走り方と同じに守る (--gust-stop 0 で外す) */, o={block:+A.block||10,k:+A.k||30,speeds:rng(A.speeds||"35:105:10"),extra:(A.extra||"0,15,30").split(",").map(Number),refine:A.refine!=="0",floor:+A.floor||0};
+ const base={...JSON.parse(fs.readFileSync(A.pol,"utf8")).levels[0].pol,fxGustStop:A["gust-stop"]!=="0",fxGustSlow:A["gust-slow"]==="1"}   /* 突風の警告 (危険度 1.16 以上) で次の正時まで止まる規則は、既存の走り方と同じに守る (--gust-stop 0 で外す。--gust-slow 1 で、止まる代わりに減速する) */, o={block:+A.block||10,k:+A.k||30,speeds:rng(A.speeds||"35:105:10"),extra:(A.extra||"0,15,30").split(",").map(Number),refine:A.refine!=="0",floor:+A.floor||0};
  const seedPols={}; for(const f of (A["seed-res"]||"").split(",").filter(Boolean)) { const L=JSON.parse(fs.readFileSync(f,"utf8")).levels[0]; seedPols[f.split("/").pop().replace(/\.json$/,"")]={pol:L.pol,per:L.per}; }
  let cis=A.cis? A.cis.split(",").map(Number) : [];
  if(A.pick){ const [fx,fy,n]=A.pick.split(":"), X=JSON.parse(fs.readFileSync(fx)).levels[0].per, Y=JSON.parse(fs.readFileSync(fy)).levels[0].per, q=Math.ceil(+n/4), g={a:[],b:[],c:[],d:[]};

@@ -264,7 +264,9 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   // 何回も転がる横転: 突風 42 m/s・60 km/h で 5 回転 → 横倒しで止まる。転がっている間は停車パネルを出さない・車は地面から浮きっぱなしにならない
   await p.evaluate(()=>{ const es=Engine.st; es.lastCross=42; es.gustCross=0; Engine.rollover({dir:-1,wind:1,turn:0},60/3.6); }); await p.waitForTimeout(700);
   const tb0=await p.evaluate(()=>({N:Engine.st.rollN,rolling:!!View.tumble&&View.tumble.f<1,panel:!document.getElementById("stop-overlay").classList.contains("hidden")}));
-  await p.waitForFunction(()=>View.tumble&&View.tumble.f>=1,null,{timeout:20000}).catch(()=>{}); await p.waitForTimeout(500);
+  // 1 コマで進むのは最大 0.1 秒なので、描画の遅い CI では実時間で待っても終わらない。同じ loop を 0.05 秒刻みで最後まで進める
+  await p.evaluate(()=>{ const raf=window.requestAnimationFrame; window.requestAnimationFrame=()=>0;
+   try{ let rest=10; for(let i=0;i<400&&rest>0;i++){ loop(lastT+50); if(View.tumble&&View.tumble.f>=1) rest--; } } finally{ window.requestAnimationFrame=raf; lastT=performance.now(); } });
   const tb=await p.evaluate(()=>({...(View.tumble?{f:View.tumble.f}:{}),roll:+(View.carRoll||0).toFixed(2),y:+(View.car.position.y-View.roadPoint(View.s).y).toFixed(2),lat:+View.lateral.toFixed(1),rolled:Engine.st.rolledOver}));
   check("横転: 突風 42 m/s・60 km/h で 5 回転して横倒しで止まる・転がる間は停車パネルなし・地面の高さ",tb0.N===5&&tb0.rolling&&!tb0.panel&&tb.f>=1&&Math.abs(Math.abs(tb.roll)-1.75)<0.1&&tb.y>-0.2&&tb.y<1.2&&tb.rolled&&noErr(p).length===0,JSON.stringify({tb0,tb})+" "+noErr(p).slice(0,2).join(" | "));
   await p.evaluate(()=>{ Scenario.reset(); quitToMenu(); document.getElementById("scenario").value=""; }); await p.context().close(); }

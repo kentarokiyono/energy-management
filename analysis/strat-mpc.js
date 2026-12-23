@@ -14,6 +14,7 @@
   --fall far: 計画が立たないとき、既存の走り方の代わりに、電池の下限 0 で解き直し、それでも無理なら最も遠くまで行ける配分で走る
   --late-step: --late-from 時 (経過 h。132 = Day6 12:00) 以降は、この km ごとに確かめる (締め切り間際のずれに早く気づく)
   --soc-guard: 計画どおりの速度で走る途中で電池がこの割合を切ったら、発電と釣り合う速度まで落とす (計画が予報より楽観だったときの電池切れを防ぐ)
+  --gust-slow 1: 突風の警告で、次の正時まで止まる代わりに警告を下回る速度まで落とす (設定 gustSlow の既存の走り方と同じ規則。設定が gustSlow のときはこれを付けて比べる)
   --save-dir: 1 条件ずつ DIR/c-<条件>.json に保存。止めてもう一度同じコマンドを流すと、済んだ条件は飛ばす (割り振りは早く終わった並列から順に次の条件)
   --fc-k: 計画の日射を予報 × この倍率にする (予報のずれへの保守的な見込み)
   --known-stops 1: トラブル停車・運用のロスを計画でも知っている (上限の目安。実戦では分からない)
@@ -71,9 +72,9 @@ function traceOne(pol,base,o){ const e=E.load({ctx:A.ctx}), ci=+A.cis.split(",")
   cond:(({_c,_a,...c})=>c)(e.cond(ci)),base,ctx:A["trace-ctx"]==="0"? null : (({years,loc,locW,hours,gustCal,...c})=>c)(e.S.ctx),   /* 天気 (years・地点) は分析画面が足し直す */
   mpc:{ok:m.ok,fin:m.fin,km:+m.km.toFixed(1),why:m.why,nPlan:m.nPlan,nTrig:m.nTrig,trace:thin(T.mpc)},b0:res(b),f:res(f),dec:T.dec};
  fs.writeFileSync(A.trace,JSON.stringify(out)); process.stderr.write(`→ ${A.trace} (決め直し ${T.dec.length} 回・${m.ok?"完走":"未完走"})\n`); }
-if(!A.ctx||!A.pol||!A.cis){ console.log(fs.readFileSync(__filename,"utf8").split("\n").slice(2,16).join("\n")); process.exit(1); }
+if(!A.ctx||!A.pol||!A.cis){ console.log(fs.readFileSync(__filename,"utf8").split("\n").slice(2,17).join("\n")); process.exit(1); }
 (async()=>{
- const pol=JSON.parse(fs.readFileSync(A.pol,"utf8")).levels[0].pol, base={...pol,fxGustStop:true,socGuard:+A["soc-guard"]||0};
+ const pol=JSON.parse(fs.readFileSync(A.pol,"utf8")).levels[0].pol, base={...pol,fxGustStop:true,fxGustSlow:A["gust-slow"]==="1",socGuard:+A["soc-guard"]||0};
  const o=OPT(); if(A.trace) return traceOne(pol,base,o);
  const cis=A.cis.split(",").map(Number), SD=A["save-dir"]||null, res=[];
  if(SD){ fs.mkdirSync(SD,{recursive:true}); for(const ci of cis){ const f=`${SD}/c-${ci}.json`; if(fs.existsSync(f)) res.push(JSON.parse(fs.readFileSync(f,"utf8"))); } }

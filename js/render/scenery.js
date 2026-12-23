@@ -513,8 +513,12 @@ mainHit(view,x,z,pad){ const R=view.road; if(!R||!R.pts||!Number.isFinite(x)) re
  for(;M.n<P.length;M.n++){ const q=P[M.n], k=Math.floor(q.x/G)+","+Math.floor(q.z/G); let a=M.c.get(k); if(!a) M.c.set(k,a=[]); a.push(M.n); }
  const gx=Math.floor(x/G), gz=Math.floor(z/G), nr=Math.ceil((pad+12)/G), SEG=view.SEG;
  for(let dx=-nr;dx<=nr;dx++) for(let dz=-nr;dz<=nr;dz++){ const a=M.c.get((gx+dx)+","+(gz+dz)); if(!a) continue;
-  for(const i of a){ const q=P[i], ex=x-q.x, ez=z-q.z, lon=ex*Math.sin(q.h)-ez*Math.cos(q.h); if(Math.abs(lon)>SEG*0.5+0.05) continue;
-   const lat=ex*Math.cos(q.h)+ez*Math.sin(q.h); if(lat>-((q.L||5)+pad)&&lat<(q.R||5)+pad) return true; } }
+  for(const i of a){ const q=P[i], ex=x-q.x, ez=z-q.z, lon=ex*Math.sin(q.h)-ez*Math.cos(q.h);
+   const lat=ex*Math.cos(q.h)+ez*Math.sin(q.h); if(lat<=-((q.L||5)+pad)||lat>=(q.R||5)+pad) continue;
+   if(Math.abs(lon)<=SEG*0.5+0.05) return true;
+   // 急なカーブの外側は点ごとの帯の間がくさび形に空く: 次の点との間にあり、次の点から見ても幅の中なら路面とみなす
+   const n=P[i+1]; if(!n||lon<0) continue; const nx=x-n.x, nz=z-n.z, l2=nx*Math.cos(n.h)+nz*Math.sin(n.h);
+   if(nx*Math.sin(n.h)-nz*Math.cos(n.h)<=0&&l2>-((n.L||5)+pad)&&l2<(n.R||5)+pad) return true; } }
  return false; },
 clearAt(view,s,off,sd){ for(const d of [0,6,-6,12,-12]){ if(this.brNear(view,s+d,0,sd)) continue; if(this.waterSite(view,s+d,off)) continue; const q=this.at(view,s+d,off); if(this.roadClear(view,q.x,q.z,s+d)&&!(this._guard&&this.surfHit(this._guard,q.x,q.z,0.5))) return q; } return null; },
 /* 本線が同じ場所を再び通る (ループ・上下線の往復) 区間: 後から通る側の路面は先の路面/分岐の下へ沈めて重ね描きを避ける */
