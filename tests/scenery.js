@@ -1403,3 +1403,15 @@ console.log("PASS 給油機と店の向き・閉店表示・画質別の詳細�
  assert.equal(state0,vm.runInContext("_rngState",ctx));
 }
 console.log("PASS 風圧・加減速への視点追従、接地荷重とスポークの切替、路肩の小物の乱数保持");
+
+{ // 急カーブ (半径 8 m) の外側: 点ごとの帯のすき間でも路面と判定し、路面の外・内側の遠い点は判定しない。
+ const pts=[], R0=8, SEG=2.5;
+ for(let i=0;i<8;i++){ const h=-i*SEG/R0; pts.push({x:R0*Math.cos(h),z:R0*Math.sin(h),h,L:5,R:5}); }   // 左曲がり。右 (+) が外側
+ const view={road:{pts},SEG}, at=(k,r)=>scenery.mainHit(view,r*Math.cos(-k*SEG/R0),r*Math.sin(-k*SEG/R0),.8);
+ for(let k=0;k<=6;k+=.125){
+  for(const lat of [-3,0,3.9,4.9]) assert.ok(at(k,R0+lat),`路面の上 k=${k} lat=${lat}`);
+  assert.ok(!at(k,R0+6.2),`路面の外 k=${k}`);
+ }
+ assert.ok(!scenery.mainHit(view,0,0,.8));
+}
+console.log("PASS 急カーブの外側でも路面の判定にすき間がない");
