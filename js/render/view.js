@@ -215,7 +215,7 @@ this.scene.add(this.car);
 },
 /* 自車とは別の場面に置く車 (朝・夕方の話し合いなど)。作るときに運転席の部品 (ハンドル・液晶・バックビュー・スイッチ) の参照が
  その車に置き換わらないよう、前後で戻す (置き換わると、走行中のハンドル・液晶が止まり、パーキングブレーキなどが操作できなくなる) */
-buildCarModelCopy(){ const K=["dashCanvas","dashTex","rearCam","rearFrame","rearMon","rearRT","rearScreen","yokeMesh","yokePivot","cockDeckY","cockE0","cockOpening"], sv={};
+buildCarModelCopy(){ const K=["dashCanvas","dashTex","rearCam","rearFrame","rearMon","rearRT","rearScreen","yokeMesh","yokePivot","cockDeckY","cockE0","cockOpening","carDY"], sv={};
  for(const k of K) sv[k]=this[k]; const ck=typeof Cockpit!=="undefined"? Object.assign({},Cockpit) : null;
  try{ return this.buildCarModelImpl(); } finally{ for(const k of K) this[k]=sv[k]; if(ck) for(const k in ck) if(typeof ck[k]!=="function") Cockpit[k]=ck[k]; } },
 buildCarModelImpl(probe=null){
@@ -263,7 +263,7 @@ const E0=(VEH.active&&VEH.spec.eye)||[0,.84,-.45];
 const deckY=SB&&SB.profiles? .68 : .62;
 this.cockE0=E0; this.cockDeckY=deckY;   // 乗降手順 (crew.js) の配置基準
 Cockpit.build(this,cock,E0,deckY,carbon);   // 内装は js/render/cockpit.js
-if(typeof ChassisMesh!=="undefined"){ g.userData.chassis=ChassisMesh.build(this,body,SB,E0,carbon);
+if(typeof ChassisMesh!=="undefined"){ g.userData.chassis=ChassisMesh.build(this,body,SB,E0,carbon,g.userData.wheels);
  if(g.userData.yMesh&&YataMesh.section()){ const n=ChassisMesh.fit(g.userData.chassis,YataMesh.section()); if(n) console.info(`[chassis] 実車の外形に合わせて ${n} 個の部品を胴体の内側へ寄せた`); }
  if(g.userData.chassis){ const sec=g.userData.yMesh&&YataMesh.section(); ChassisMesh.fitRollbar(g.userData.chassis,g.userData.canopy,sec? sec.top : g.userData.chassis.top); } }   // 車内の構造 (前の足回り・上面の板・後部の板・バッテリー・ロールバー)
 body.add(cock);

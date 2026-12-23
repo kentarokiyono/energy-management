@@ -5,11 +5,12 @@
 // x 右・y 上・z 後ろ。操舵アームは車軸の前、シャフトはそこから後ろの運転席へ。
 // 車内・透過・単体表示とも同じ支点を使う。舵角は既存のタイヤモデルから受け取る。
 class YataSteering {
+ static lead=.20; // 車軸から前方への距離。ボックスの切り欠きと共用。
  constructor(){
   this.pivot=new THREE.Vector3(); this.tip=new THREE.Vector3(); this.column=new THREE.Vector3();
   this.axis=new THREE.Vector3(); this.right=new THREE.Vector3(); this.up=new THREE.Vector3();
   this.attachment=new THREE.Quaternion(); this.euler=new THREE.Euler();
-  this.lead=.20; this.radius=.134;
+  this.lead=YataSteering.lead; this.radius=.134;
  }
  solve(wheels,p,socket){
   let yaw=0,z=0,y=0,n=0;
@@ -45,12 +46,21 @@ class YataSteering {
  }
 }
 
-class YataFront {
- constructor(){
-  this.steering=new YataSteering();
+// 前後共通の金具。形状ごとにまとめ、表示時は変換行列だけを更新。
+class YataParts {
+ constructor(round=192,hex=96,boxes=90,balls=32){
   this.root=new THREE.Group();
   this.batches=[];
-  const batch=(geo,n,metalness,roughness)=>{
+  this.vectors=[]; this.axis=new THREE.Vector3(0,1,0);
+  this.q=new THREE.Quaternion(); this.hubQ=new THREE.Quaternion(); this.euler=new THREE.Euler();
+  this.direction=new THREE.Vector3(); this.scale=new THREE.Vector3(); this.matrix=new THREE.Matrix4();
+  this.color=new THREE.Color();
+  this.round=this.batch(new THREE.CylinderGeometry(1,1,1,16),round,.54,.32);
+  this.hex=this.batch(new THREE.CylinderGeometry(1,1,1,6),hex,.52,.31);
+  this.box=this.batch(new THREE.BoxGeometry(),boxes,.42,.38);
+  this.ball=this.batch(new THREE.SphereGeometry(1,10,7),balls,.62,.26);
+ }
+ batch(geo,n,metalness,roughness){
    const mat=new THREE.MeshStandardMaterial({metalness,roughness});
    const m=new THREE.InstancedMesh(geo,mat,n);
    // r128 の setColorAt は初回の count 分しか色を確保しない。組み立て前に最大数で用意。
@@ -59,28 +69,15 @@ class YataFront {
    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
    this.root.add(m); this.batches.push(m);
    return m;
-  };
-  this.round=batch(new THREE.CylinderGeometry(1,1,1,16),192,.54,.32);
-  this.hex=batch(new THREE.CylinderGeometry(1,1,1,6),96,.52,.31);
-  this.box=batch(new THREE.BoxGeometry(),90,.42,.38);
-  this.ball=batch(new THREE.SphereGeometry(1,10,7),32,.62,.26);
-  // ローターはタイヤと一緒に回転する。穴は表裏を貫通させる。
-  const disc=new THREE.Shape();
-  disc.absarc(0,0,.119,0,2*Math.PI,false);
-  const bore=(x,y,r)=>{ const p=new THREE.Path(); p.absarc(x,y,r,0,2*Math.PI,true); disc.holes.push(p); };
-  bore(0,0,.063);
-  for(let i=0;i<28;i++){
-   const a=i*Math.PI/14;
-   bore(.106*Math.cos(a),.106*Math.sin(a),.0036);
-   if(!(i%2)) bore(.081*Math.cos(a),.081*Math.sin(a),.009);
-  }
-  const rotor=new THREE.ExtrudeGeometry(disc,{depth:.005,bevelEnabled:false,curveSegments:5});
-  rotor.translate(0,0,-.0025); rotor.rotateY(Math.PI/2);
-  this.disc=batch(rotor,2,.65,.37);
-  this.vectors=[]; this.axis=new THREE.Vector3(0,1,0);
-  this.q=new THREE.Quaternion(); this.hubQ=new THREE.Quaternion(); this.euler=new THREE.Euler();
-  this.direction=new THREE.Vector3(); this.scale=new THREE.Vector3(); this.matrix=new THREE.Matrix4();
-  this.color=new THREE.Color();
+ }
+ begin(){
+  this.next=0;
+  for(const m of this.batches) m.count=0;
+ }
+ finish(lock=true){
+  if(!this.painted) for(const m of this.batches) m.instanceColor.needsUpdate=true;
+  if(lock) this.painted=true;
+  for(const m of this.batches) m.instanceMatrix.needsUpdate=true;
  }
  // 透過時の更新で部品ごとに Vector3 や Mesh を作り直さない。
  v(x=0,y=0,z=0){
@@ -113,6 +110,26 @@ class YataFront {
   this.bar(a,b,.006,0x55565a);
   this.bar(t(.09),t(.91),.0105,0xc6c3bd);
   for(const f of [.085,.915]) this.bar(t(f-.021),t(f+.021),.0115,0x787877,this.hex);
+ }
+}
+
+class YataFront extends YataParts {
+ constructor(){
+  super();
+  this.steering=new YataSteering();
+  // ローターはタイヤと一緒に回転する。穴は表裏を貫通させる。
+  const disc=new THREE.Shape();
+  disc.absarc(0,0,.119,0,2*Math.PI,false);
+  const bore=(x,y,r)=>{ const p=new THREE.Path(); p.absarc(x,y,r,0,2*Math.PI,true); disc.holes.push(p); };
+  bore(0,0,.063);
+  for(let i=0;i<28;i++){
+   const a=i*Math.PI/14;
+   bore(.106*Math.cos(a),.106*Math.sin(a),.0036);
+   if(!(i%2)) bore(.081*Math.cos(a),.081*Math.sin(a),.009);
+  }
+  const rotor=new THREE.ExtrudeGeometry(disc,{depth:.005,bevelEnabled:false,curveSegments:5});
+  rotor.translate(0,0,-.0025); rotor.rotateY(Math.PI/2);
+  this.disc=this.batch(rotor,2,.65,.37);
  }
  // 上下のアーム。下側はダンパーの台座の下で前後の脚をつなぐ。
  wishbone(p,z,spread,end){
@@ -179,8 +196,7 @@ class YataFront {
   }
  }
  update(wheels,p,stroke,rightOnly=false,socket=null){
-  this.next=0;
-  for(const m of this.batches) m.count=0;
+  this.begin();
   const link=this.steering;
   if(!link.solve(wheels,p,socket)) return;
   const {pivot,tip,column}=link;
@@ -213,8 +229,6 @@ class YataFront {
    }
    this.joint(end); this.tube(tip,end);
   }
-  if(!this.painted) for(const m of this.batches) m.instanceColor.needsUpdate=true;
-  if(!rightOnly) this.painted=true;
-  for(const m of this.batches) m.instanceMatrix.needsUpdate=true;
+  this.finish(!rightOnly);
  }
 }

@@ -60,7 +60,7 @@ const Team={
    return `<div class="team-row"><span class="lb">${l}</span><span class="num"><input type="number" class="team-num" step="${st}" min="${lo}" max="${hi}" value="${v}" onchange="Susp.set('${k}',this.value);Team.render('sus')"> ${u}</span><span class="dim">${src}</span></div>`; }).join("");
   const fw=p.wh.find(w=>w.geo.kind==="wishbone"), cam= fw? Susp.geoAt(fw,0.03).camber*180/Math.PI : NaN;
   return `<label class="chk team-chk"><input type="checkbox" ${P.xray?"checked":""} onchange="P.xray=this.checked;Settings.save()"><i></i>車体を透かしてサスペンションを見る (走行中は T キー)</label>
-   ${P.shape==="wadai"?`<div class="team-act"><button class="btn ana-sm" type="button" onclick="FrontView.open()">前輪を拡大して動かす</button></div>
+   ${P.shape==="wadai"?`<div class="team-act"><button class="btn ana-sm" type="button" onclick="FrontView.open()">前輪を拡大して動かす</button><button class="btn ana-sm" type="button" onclick="FrontView.open(true)">内部フレームと後輪を見る</button></div>
    <label class="chk team-chk"><input type="checkbox" ${Susp.frontCAD()?"checked":""} onchange="Susp.setFrontCAD(this.checked);Team.render('sus')"><i></i>YATA 61 の前輪に CAD 画像から推定した取付位置を使う</label>
    <div class="dim team-note">アームの動きとキャンバー、ロールセンターに反映します。実車の諸元と手入力を優先します。外すと従来の取付位置に戻ります。</div>`:""}
    <div class="team-sec">ばね・ダンパー・アーム</div>${rows}
