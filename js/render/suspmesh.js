@@ -39,15 +39,13 @@ const SuspMesh={
   const U=car.userData.susp; if(!U) return;
   if(U.detailed&&U.g.visible!==!!show){
    const steer=car.userData.chassis?.steer;
-   if(steer){ if(!show&&steer.from) this.link(steer.col,steer.from,steer.to); steer.rack.visible=!show; for(const tie of steer.ties) tie.m.visible=!show; }
+   if(steer){ steer.arm.visible=steer.col.visible=!show; for(const tie of steer.ties) tie.m.visible=!show; }
   }
   U.g.visible=!!show; if(!show) return;
   const p=Susp.params(), W=car.userData.wheels, V=U.V;
   if(U.detailed){
    if(!U.front){ U.front=new YataFront(); U.g.add(U.front.root); }
-   U.front.update(W,p,c);
-   const steer=car.userData.chassis?.steer;
-   if(steer?.from&&U.front.column) this.link(steer.col,steer.from,U.front.column);
+   U.front.update(W,p,c,false,car.userData.chassis?.steer?.socket);
   }
   for(const o of U.parts){ const w=p.wh[o.i]||o.w;
    if(U.detailed&&w.front) continue;
@@ -85,6 +83,7 @@ const SuspMesh={
   const W=car.userData.wheels; if(!W) return null; const cv=car.userData._cv||(car.userData._cv=[]), tp=typeof Susp!=="undefined"? Susp.params() : null;
   W.forEach((w,i)=>{ if(w.z0==null) w.z0=w.g.position.z; if(w.x0==null) w.x0=w.g.position.x; const x=w.x0, z=w.z0, u=zu&&Number.isFinite(zu[i])? zu[i] : 0, c=th*z+ph*x-zb+u; cv[i]=c;   // u: 車輪の上下 (路面の凸凹で跳ねる)
    w.g.position.y=w.r+(w.dy||0)+c; const sw=tp&&tp.wh[i], gm=sw&&sw.geo.tab? Susp.geoAt(sw,c) : null;
+   if(w.front) w.frontPose=gm;
    w.g.position.x=x;
    if(gm&&sw.geo.cad){
     const a=Susp.frontPose(sw,gm,Math.sign(x),w.g.rotation.y,tp.cam0);

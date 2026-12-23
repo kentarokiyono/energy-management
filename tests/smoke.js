@@ -680,19 +680,33 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    const loaded=F.batches.every(m=>m.count>0&&m.count<=m.instanceColor.count&&m.instanceMatrix.array.every(Number.isFinite));
    for(const w of W) if(w.front) w.g.rotation.y=-.28;
    SuspMesh.pose(car,0,0,0,W.map(w=>w.front ? .032 : 0));
-   const turned=first.some((f,i)=>Math.abs(F.disc.instanceMatrix.array[i]-f)>.001)&&!sw.rack.visible;
+   const turned=first.some((f,i)=>Math.abs(F.disc.instanceMatrix.array[i]-f)>.001)&&!sw.arm.visible;
    const pose=W.map(w=>w.g.position.clone()); SuspMesh.pose(car,0,0,0,W.map(w=>w.front ? .032 : 0));
    const fixed=W.every((w,i)=>w.g.position.distanceTo(pose[i])<1e-8);
    YataHatches.update(car,.1);
    const hatch=car.userData.hatches.some(h=>h.a>0);
+   // 前引き。タイロッドは車軸の前、軸の反対端は運転席。左右に切っても支点不動。
+   const center=F.steering.pivot.clone(), axle=W.find(w=>w.front).z0;
+   x.steering=[0,-.28,.28].every(yaw=>{
+    for(const w of W) if(w.front) w.g.rotation.y=yaw;
+    const pose=()=>{ SuspMesh.pose(car,0,0,0,null); ChassisMesh.sync(car); };
+    P.xray=true; pose();
+    const a=F.steering, arm=a.tip.clone().sub(a.pivot);
+    const arc=a.pivot.distanceTo(center)<1e-7&&Math.abs(arm.length()-a.radius)<1e-7&&Math.abs(arm.dot(a.axis))<1e-7;
+    const direction=a.tip.z<axle&&a.column.z>axle&&a.column.distanceTo(sw.socket)<1e-7&&Math.sign(a.tip.x)===-Math.sign(yaw);
+    P.xray=false; pose();
+    const same=sw.link.tip.distanceTo(a.tip)<1e-7&&sw.col.visible&&sw.col.position.distanceTo(a.pivot)<1e-7;
+    return arc&&direction&&same&&sw.ties.every(t=>t.end.z<axle&&(yaw!==0||Math.abs(t.end.z-a.tip.z)<.001));
+   });
    P.xray=false; View.update(1/60); x.off=!U.g.visible; P.susp={};
-   x.links=!!(lazy&&loaded&&turned&&fixed&&hatch&&sw.rack.visible&&F.disc.count===2);
+   x.links=!!(lazy&&loaded&&turned&&fixed&&hatch&&sw.arm.visible&&F.disc.count===2);
    return {rest,brake,turn,x}; });
   check("止まってブレーキを踏んでも車体は沈まない (加速度 0)",Math.abs(r.rest.g)<1e-6&&Math.abs(r.rest.th)<1e-4,`${r.rest.g.toFixed(4)} G・${(r.rest.th*57.3).toFixed(3)}°`);
   check("走りながらブレーキで前が沈む",r.brake.g<-0.2&&r.brake.th<-0.001,`${r.brake.g.toFixed(2)} G・${(r.brake.th*57.3).toFixed(2)}°`);
   check("右へ曲がると車体は外 (左) へ傾く",r.turn.gLat>0.1&&r.turn.ph<-0.002,`${r.turn.gLat.toFixed(2)} G・${(r.turn.ph*57.3).toFixed(2)}°`);
   check("車体を透かすとサスペンションの部品が見える (戻すと隠れる)",r.x.vis&&r.x.parts>=3&&r.x.tr&&r.x.off,JSON.stringify(r.x));
   check("前輪の詳細部品は透過時のみ作成し、操舵・上下動とハッチに追従して元に戻る",r.x.links);
+  check("ステアリング: 車軸前のタイロッドから運転席へ伸びる軸と操舵の向きが通常・透過で一致",r.x.steering);
   await p.context().close(); await b2.close(); }
  // ---- 戦略の先読みと実際の走行 (Engine.step) が一致する・天気番号で同じ天気・空が描画距離の内側 ----
  { const p=await newPage(b,base);

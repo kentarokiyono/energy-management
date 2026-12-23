@@ -10,7 +10,7 @@ const FrontView={
   d.innerHTML=`<div class="hd"><strong>YATA 61　前輪の動き</strong><button class="btn ana-sm" type="button" onclick="this.closest('dialog').close()">閉じる</button></div>
    <div class="dim">左右のアームと操舵を確認できます。寸法は${Susp.frontCAD()?"CAD画像からの推定":"従来モデル"}が基準です。</div>
    <canvas aria-label="前輪サスペンションの3D表示"></canvas>
-   <div class="fv-controls"><select aria-label="視点"><option>斜め上</option><option>正面</option><option>真上</option><option>右前輪の内側</option></select>
+   <div class="fv-controls"><select aria-label="視点"><option>斜め上</option><option>正面</option><option>真上（画面上が前方）</option><option>右前輪の内側</option></select>
    <label><input type="checkbox" checked> タイヤを表示</label><button type="button" class="btn ana-sm">直進・静止に戻す</button></div>
    <label>操舵角　<output></output><input type="range" min="-28" max="28" value="0"></label>
    <label>前輪のストローク　<output></output><input type="range" min="${-t}" max="${t}" value="0"></label>

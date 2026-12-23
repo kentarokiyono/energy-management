@@ -1,6 +1,6 @@
 "use strict";
 /* ============ 車内の構造 (和大型モノハル): チームの写真と聞き取りから ============
- ・前: 前輪ごとのカーボンの箱 (内側の壁・前後の壁・上の板)、ステアリングラックとタイロッド (舵角に合わせて動く)、ステアリングシャフト
+ ・前: 前輪ごとのカーボンの箱 (内側の壁・前後の壁・上の板)、中央操舵アームとタイロッド (舵角に合わせて動く)、ステアリングシャフト
  ・上面の板: 運転席の左右と後ろの、ロアカウルの上面に沿ったカーボンの板。軽くするための三角の穴 (左右は交互の三角、後ろは X 字)
  ・後部: 縦に立てた細長い板 2 枚を前後に通し、後ろのサス受けの所にロアカウルの断面に沿った仕切り板 1 枚。
    運転席のすぐ後ろ、2 枚の板の間に 20 kg のバッテリー (位置は Tire の重心の計算と同じ値)
@@ -58,16 +58,17 @@ const ChassisMesh={
    const pad=new THREE.Mesh(new THREE.BoxGeometry(.08,.05,.012),blk); pad.position.set(0,.155,.008); pedal.add(pad); pad.userData.noXray=true;
    const mc=add(new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,.12,10),alu)); mc.rotation.x=Math.PI/2; mc.position.set(0,yb+.09,zf+.08);
    fbox={fbx,yTop:yShelf,z:zw}; }   // サスの上端は棚板の外側の角
-  // ---- ステアリングラック・タイロッド・シャフト ----
+  // ---- 操舵アーム・タイロッド・シャフト。透過時は同じ取付位置で金具も描く ----
   let steer=null;
-  if(FW.length===2){ const zR=FW[0].z+.02, yR=uiY+.05, xr=fbx-.02;   // 棚板の上を左右に横切る
-   const rack=add(new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,xr*2,12),alu)); rack.rotation.z=Math.PI/2; rack.position.set(0,yR,zR);
-   const rod=()=>{ const gg=new THREE.CylinderGeometry(.007,.007,1,8); gg.translate(0,.5,0); return add(new THREE.Mesh(gg,alu)); };
-   steer={rack,yR,zR,xr,ties:FW.map(w=>({w,m:rod()})),col:rod()};
-   const yp=V.yokePivot; if(yp){
-    steer.from=new THREE.Vector3(yp.position.x,yp.position.y-.02,yp.position.z+.02);
-    steer.to=new THREE.Vector3(0,yR+.02,zR); this.link(steer.col,steer.from,steer.to);
-   } else steer.col.visible=false; }
+  if(FW.length===2){
+   const rod=r=>{ const gg=new THREE.CylinderGeometry(r,r,1,10); gg.translate(0,.5,0); return add(new THREE.Mesh(gg,alu)); };
+   const socket=V.yokePivot?.position.clone();
+   if(socket) socket.z-=.04;  // cockpit.js のクイックリリース中心
+   steer={socket,link:new YataSteering(),arm:rod(.012),col:rod(.011),
+    ties:FW.map(()=>({m:rod(.007),upper:new THREE.Vector3(),end:new THREE.Vector3()}))};
+   // 最初の姿勢更新前の展示車でも未配置の棒を出さない。
+   for(const m of [steer.arm,steer.col,...steer.ties.map(t=>t.m)]) m.scale.y=0;
+  }
   // ---- 運転席の左右 (左右対称): 箱 (内側の壁・前の壁) と、ドライバーの横だけ X 字の穴の天板 ----
   const zMid=O.z1+.02, yP=Math.min(top(O.z0),top(zMid))-.012;
   const plate=(outline,holes,y)=>{ const sh=new THREE.Shape(outline.map(([x,z])=>new THREE.Vector2(x,z))); for(const h of holes) sh.holes.push(new THREE.Path(h.map(([x,z])=>new THREE.Vector2(x,z))));
@@ -131,7 +132,7 @@ const ChassisMesh={
  /* 実車の外形で車体を作ったとき: 骨組みの頂点のうち胴体の外に出るものを、胴体の内側 (面から m) へ寄せる。
   動く部品 (ステアリング・ペダル) とロールバー (キャノピーの中) は除く。直した部品の数を返す */
  fit(C,S,m=.012){ if(!C||!C.g||!S) return 0; let n=0; const v=new THREE.Vector3(), inv=new THREE.Matrix4();
-  const skip=new Set(); if(C.steer){ skip.add(C.steer.rack); skip.add(C.steer.col); for(const t of C.steer.ties) skip.add(t.m); }
+  const skip=new Set(); if(C.steer){ skip.add(C.steer.arm); skip.add(C.steer.col); for(const t of C.steer.ties) skip.add(t.m); }
   if(C.pedal) C.pedal.traverse(o=>skip.add(o));
   for(const o of C.g.children){ if(!o.isMesh||skip.has(o)||o.name==="rollbar"||!o.geometry||!o.geometry.attributes.position) continue;
    o.updateMatrix(); inv.copy(o.matrix).invert(); const ps=o.geometry.attributes.position; let ch=false;
@@ -144,14 +145,22 @@ const ChassisMesh={
  _v:null, _up:null,
  link(o,a,b){ const v=this._v||(this._v=new THREE.Vector3()), up=this._up||(this._up=new THREE.Vector3(0,1,0)); v.subVectors(b,a); const L=v.length()||1e-4;
   o.position.copy(a); o.quaternion.setFromUnitVectors(up,v.multiplyScalar(1/L)); o.scale.set(1,L,1); },
- /* 毎フレーム: ラックを舵角に合わせて左右へ、タイロッドを車輪のナックルアームの先へ */
+ /* サスペンションの姿勢が決まった後に中央アームとタイロッドを接続する。 */
  sync(car){ const C=car&&car.userData.chassis, S=C&&C.steer, W=car&&car.userData.wheels;
-  if(C&&C.pedal){ const es=typeof Engine!=="undefined"&&Engine.st; C.pedal.rotation.x=-0.35*clamp(es? es.brakePhys||0 : 0,0,1); }   // ブレーキペダル (踏むと前へ倒れる)
-  if(!S||!W) return;
-  if(!S.rack.visible) return;   // 透過時の中央アームとタイロッドは YataFront で更新
-  const fr=W.filter(w=>w.front); if(fr.length<2) return;
-  const ry=fr.reduce((a,w)=>a+(w.g.rotation.y||0),0)/fr.length; S.rack.position.x=-ry*.06;   // 舵角 0.1 rad でラックが 6 mm
-  for(const t of S.ties){ const w=fr.reduce((b,q)=>Math.abs(q.g.position.x-t.w.x)<Math.abs(b.g.position.x-t.w.x)? q : b,fr[0]), sg=Math.sign(t.w.x)||1, a=w.g.rotation.y||0, arm=.11;
-   const kx=w.g.position.x-sg*.06+Math.sin(a)*arm, kz=w.g.position.z+Math.cos(a)*arm;   // ナックルアームの先 (車輪の中心から内側・後ろ)
-   this.link(t.m,new THREE.Vector3(S.rack.position.x+sg*S.xr,S.yR,S.zR),new THREE.Vector3(kx,S.yR,kz)); } },
+  if(C&&C.pedal){ const es=typeof Engine!=="undefined"&&Engine.st; C.pedal.rotation.x=-0.35*clamp(es? es.brakePhys||0 : 0,0,1); }
+  if(!S||!W||!S.arm.visible) return;
+  const p=Susp._p||Susp.params(), link=S.link;
+  if(!link.solve(W,p,S.socket)) return;
+  this.link(S.arm,link.pivot,link.tip);
+  this.link(S.col,link.pivot,link.column);
+  let j=0;
+  for(let i=0;i<W.length;i++){
+   const w=W[i], g=p.wh[i]?.geo, s=w.frontPose;
+   if(!w.front||g?.kind!=="wishbone"||!s) continue;
+   const t=S.ties[j++];
+   t.upper.set(w.x0+Math.sign(w.x0)*s.U1.y,s.U1.z+(w.dy||0),w.z0+Math.tan(g.caster)*(s.U1.z-s.wc.z));
+   link.outer(t.end,t.upper,w,s,g);
+   this.link(t.m,link.tip,t.end);
+  }
+ },
 };
