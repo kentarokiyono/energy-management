@@ -585,6 +585,28 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    return {paved,off,right,noRoad,offMode}; });
   check("振動・反力",f.paved.n>0&&f.paved.w>0.05&&f.paved.s<0.05&&f.off.s>0.3&&f.right.t<-10&&f.noRoad.w<0.01&&f.offMode.n===0,JSON.stringify(f));
   await ctx.close(); }
+ // ---- PS4 コントローラー: 仮のコントローラーで、メニューの選択・ペダル・離したときの惰行・ポーズ・抜けたとき・ハンコン割当の優先 ----
+ { const ctx=await BR.b.newContext({viewport:{width:1280,height:720}}); await ctx.addInitScript(()=>{ window._pad=null; navigator.getGamepads=()=>[window._pad];
+   window._mk=(id)=>window._pad={id:id||"Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",mapping:"standard",index:0,connected:true,axes:[0,0,0,0],buttons:Array.from({length:18},()=>({pressed:false,value:0}))};
+   window._set=(i,v)=>{ window._pad.buttons[i]={pressed:v>0.1,value:v}; };
+   window._tap=async(i)=>{ Pad.tick(); window._set(i,1); Pad.tick(); window._set(i,0); Pad.tick(); }; });
+  const p=await ctx.newPage(); p.errs=[]; p.on("pageerror",e=>p.errs.push(e.message)); p.on("console",m=>{ if(m.type()==="error") p.errs.push(m.text()); });
+  await gotoRetry(p,base+"index.html",()=>typeof Pad==="object"&&typeof startGame==="function"); await p.evaluate(()=>{ THREE.WebGLRenderer.prototype.render=function(){}; P.coffee=false; P.gfx="low"; }); await p.waitForFunction(()=>!Fade.busy); 
+  const m=await p.evaluate(async()=>{ const o={}; _mk(); Pad.tick(); await _tap(13); o.first=!!Pad.sel&&Pad.sel.matches(".pri"); o.reach=[]; const reach=(name)=>{ const s0=Pad.sel&&Pad.items().some(i=>i.e===Pad.sel)?Pad.sel:(Pad.clearSel(),Pad.move(0,1),Pad.sel), all=Pad.items().map(i=>i.e), seen=new Set([s0]), q=[s0]; while(q.length){ const e=q.shift(); for(const d of [[0,-1],[0,1],[-1,0],[1,0]]){ Pad.clearSel(); Pad.sel=e; Pad.move(...d); if(Pad.sel&&!seen.has(Pad.sel)){ seen.add(Pad.sel); q.push(Pad.sel); } } } Pad.pick(s0); o.reach.push(name+":"+all.length); return all.filter(e=>!seen.has(e)).map(e=>name+" "+(e.textContent||e.id).trim().slice(0,14)); };
+   o.miss=reach("menu"); Entry.drawer("more"); await new Promise(r=>setTimeout(r,500)); Pad.clearSel(); o.miss.push(...reach("detail")); Entry.drawer(null); await new Promise(r=>setTimeout(r,500)); DrvDlg.open(); await new Promise(r=>setTimeout(r,200)); Pad.clearSel(); o.miss.push(...reach("driver")); await _tap(0); o.drv=document.getElementById("drv-dlg").classList.contains("hidden");
+   openWheelConfig(); document.getElementById("pad-guide").open=true; Pad.clearSel(); o.miss.push(...reach("wheel")); closeWheelConfig(); Pad.clearSel();
+   Pad.pick(document.querySelector('#ent-sub [data-sub="race"]')||document.querySelector("#ent-practice")); const it=Pad.items().some(i=>i.e===Pad.sel); await _tap(1); o.click=it&&(document.querySelector('#ent-sub [data-sub="race"]').classList.contains("on")||P.mode==="race");
+   openWheelConfig(); await _tap(0); o.back=document.getElementById("wheel-config").classList.contains("hidden"); o.hint=document.getElementById("pad-hint").textContent; return o; });
+  check("コントローラー: メニュー",m.first&&m.miss.length===0&&m.reach.length===4&&m.drv&&m.click&&m.back&&/決定/.test(m.hint),JSON.stringify(m));
+  await p.evaluate(()=>{ P.mode="race"; startGame(); }); await p.waitForTimeout(1200);
+  const d=await p.evaluate(async()=>{ const o={}, es=Engine.st; running=true; modalPause=false; if(typeof Coffee!=="undefined") Coffee.active=false; o.menu=Pad.menu();
+   _set(7,0.6); updateInput(0.016); o.thr=es.throttleSet; _set(7,0); updateInput(0.016); o.coast=es.throttleSet; _set(12,1); for(let i=0;i<20;i++) updateInput(0.05); _set(12,0); updateInput(0.016); o.hold=es.throttleSet;
+   _set(6,1); for(let i=0;i<20;i++) updateInput(0.05); o.brk=es.brakePhys; _set(6,0); _pad.axes[0]=0.05; for(let i=0;i<30;i++) updateInput(0.05); o.dead=Input.steer; _pad.axes[0]=-1; for(let i=0;i<30;i++) updateInput(0.05); o.left=Input.steer; _pad.axes[0]=0;
+   const c=View.cam; await _tap(3); o.cam=View.cam!==c; await _tap(4); o.sig=es.signal===-1; await _tap(9); o.pause=paused; await _tap(0); o.resume=!paused;
+   _set(7,1); updateInput(0.016); _pad.connected=false; Pad.tick(); o.lost=paused&&es.throttleSet===0&&Input.gpThrottle===0; togglePause();
+   _mk(); Input.map.accel={axis:3,min:-1,max:1}; pollGamepad(); o.wheel=!Input.gpPad; Input.map.accel=null; _mk("Xbox 360 Controller (XInput STANDARD GAMEPAD)"); o.xb=Pad.keys(_pad).join(); return o; });
+  check("コントローラー: 走行",!d.menu&&Math.abs(d.thr-0.6)<0.02&&d.coast===0&&d.hold>0.2&&d.brk>0.9&&Math.abs(d.dead)<0.01&&d.left<-0.95&&d.cam&&d.sig&&d.pause&&d.resume&&d.lost&&d.wheel&&d.xb==="0,1"&&noErr(p).length===0,JSON.stringify(d)+noErr(p).slice(0,2).join("|"));
+  await ctx.close(); }
  // ---- キーの名前 (iPad の日本語入力などで e.key が変わってもスペースがブレーキ) ----
  { const p=await newPage(b,base);
   const k=await p.evaluate(()=>{ const ev=(t,o)=>dispatchEvent(new KeyboardEvent(t,o)), out=[];

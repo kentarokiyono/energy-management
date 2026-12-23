@@ -309,6 +309,7 @@ Input.gpSteer=clamp(st,-1,1);
 Input.gpThrottle=m.accel?axisToPedal(gp,m.accel):0;
 Input.gpBrake=m.brake?axisToPedal(gp,m.brake):0;
 Input.gpRegen=gp.buttons[0]&&gp.buttons[0].pressed;
+if(typeof Pad!=="undefined") Pad.read(gp);   // PS4 などのコントローラー: R2・L2 などをそのまま使う (js/pad.js)
 if(m.lcd!=null&&gp.buttons[m.lcd]){ const pr=gp.buttons[m.lcd].pressed; if(pr&&!Input._lcdPrev&&typeof Cockpit!=="undefined"&&typeof running!=="undefined"&&running) Cockpit.next(); Input._lcdPrev=pr; }   // 液晶のページ送り (押した瞬間だけ)
 if(m.ptt!=null&&gp.buttons[m.ptt]&&typeof Voice!=="undefined"){ const pr=gp.buttons[m.ptt].pressed; if(pr!==!!Input._pttPrev){ if(pr&&typeof running!=="undefined"&&running&&typeof Tele!=="undefined"&&Tele.conns.length){ Voice.role="driver"; Voice.send=(x)=>Tele.all(x); Voice.press(); } else if(!pr) Voice.release(); } Input._pttPrev=pr; }   // 無線: 押している間だけ
 }
@@ -318,11 +319,13 @@ const k=Input.keys, es=Engine.st;
 if(Object.values(k).some(Boolean))window._lastAct=performance.now();
 if(!es) return;
 if(typeof Crew!=="undefined"&&Crew.busy()){ Input.steer=lerp(Input.steer,0,clamp(dt*6,0,1)); return; }   // 車外・乗降手順中は運転操作なし
-const up=(k["w"]||k["arrowup"]);
-const dn=(k["s"]||k["arrowdown"]);
+const up=(k["w"]||k["arrowup"]||Input.gpPad&&Input.gpUp);
+const dn=(k["s"]||k["arrowdown"]||Input.gpPad&&Input.gpDn);
 if(up) es.throttleSet=clamp(es.throttleSet+0.35*dt,0,1);
 if(dn) es.throttleSet=clamp(es.throttleSet-0.5*dt,0,1);
 if(Input.gamepadOK&&Input.gpThrottle>0.03) es.throttleSet=Input.gpThrottle;
+else if(Input.gpPad&&Input._gpThr) es.throttleSet=0;   // R2 を離したら惰行 (素早く離すと途中の値が残るため)
+Input._gpThr=!!Input.gamepadOK&&Input.gpThrottle>0.03;
 es.brakePhys=lerp(es.brakePhys,Math.max(k[" "]?1:0,Input.gpBrake||0),clamp(dt*10,0,1));
 es.brakeRegen=lerp(es.brakeRegen,(k["r"]||Input.gpRegen)?1:0,clamp(dt*8,0,1));
 const kbS=((k["a"]||k["arrowleft"])?-1:0)+((k["d"]||k["arrowright"])?1:0);
@@ -345,7 +348,7 @@ Input.steer=clamp(Input.steer+clamp(d,-rate*dt,rate*dt),-1,1);
 /* ハンドルをいっぱいに切ったときの横加速度 [m/s²] (その速さでの限界) */
 function steerFullAccel(v){ return typeof Tire!=="undefined"? Tire.fullAccel(Math.max(v,0.5)) : Math.max(v,0.5)*clamp(6.5/Math.max(v,4),0.12,1.0); }
 let calibrating=null;
-function openWheelConfig(){ show("wheel-config",true); refreshWheelLabels(); }
+function openWheelConfig(){ show("wheel-config",true); { const g=document.getElementById("pad-guide"); if(g&&typeof Pad!=="undefined"&&Pad.on) g.open=true; } refreshWheelLabels(); }
 function closeWheelConfig(){ show("wheel-config",false); }
 function refreshWheelLabels(){
 const m=Input.map;

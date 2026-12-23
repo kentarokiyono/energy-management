@@ -1086,3 +1086,9 @@ dialog.front-view::backdrop{background:#02070bba}
 .front-view input[type=range]{display:block;width:100%;margin-top:6px;accent-color:#f7b42d}
 .front-view output,.front-view .fv-metrics{color:#ffc657;font-variant-numeric:tabular-nums}
 .front-view .dim{color:#b3c1cc;font-size:13px;margin-top:6px}
+/* コントローラー (js/pad.js): 選んでいる項目の枠・操作案内・割当の一覧 */
+.pad-sel{ outline:3px solid #fff !important; outline-offset:3px; box-shadow:0 0 0 6px rgba(0,0,0,.35),0 0 22px var(--acc) !important; }
+#pad-hint{ position:fixed; right:14px; bottom:10px; z-index:310; display:none; align-items:center; gap:6px; padding:6px 12px; border-radius:99px; background:rgba(13,14,16,.86); color:#e7e5e4; font:600 13px var(--fj); pointer-events:none; }
+#pad-hint b{ min-width:22px; height:22px; padding:0 6px; display:grid; place-items:center; border:1.5px solid currentColor; border-radius:99px; font:700 12px var(--fn); }
+#pad-hint span{ margin-right:8px; }
+.pad-keys{ margin-top:8px; font-size:12px; } .pad-keys div{ display:flex; justify-content:space-between; gap:12px; padding:3px 0; border-bottom:1px solid var(--ln); } .pad-keys span{ color:var(--tx2); text-align:right; }
