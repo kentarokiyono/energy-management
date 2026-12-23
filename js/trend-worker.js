@@ -161,7 +161,7 @@ function run(cd,pl,trace){
   if(sm&&abs+dt>sm.start&&abs<sm.start+sm.dur){ const gust= abs<sm.start+0.05? sm.max : sm.max*0.8; if(rollRisk(gust,v/3.6)>=1){ why="突風で横転・コースアウト"; km+=0; break; } }
   // その年の実際の突風 (再解析の最大瞬間風速 × 倍率) の、道に直角な成分: 方針が警告で止まるなら止まって待つ、走り続けて危険度が 1 を超えたら横転
   if(W.wg&&!NR&&!pl.noGust){ const th=abs+C.dayOff*24, gc=wx(W,"wg",km,th)*cd.gustK*(C.gustCal||1)*Math.abs(Math.sin(wx(W,"wd",km,th)*D2R-s.b)), rk=rollRisk(gc,v/3.6);
-   if(C.gustSlow&&!FX&&pl.stormLead>0&&rk>=ROLL_HIST*0.8&&rollRisk(gc,25/3.6)<ROLL_HIST*0.8){ let lo=25,hi=v; for(let k=0;k<12;k++){ const m=(lo+hi)/2; if(rollRisk(gc,m/3.6)<ROLL_HIST*0.8) lo=m; else hi=m; } gCap=lo; gCapI=i; continue; }   /* 止まる代わりに警告を下回る速度まで落とす (選んだときだけ) */
+   if((FX? pl.fxGustSlow : C.gustSlow)&&pl.stormLead>0&&rk>=ROLL_HIST*0.8&&rollRisk(gc,25/3.6)<ROLL_HIST*0.8){ let lo=25,hi=v; for(let k=0;k<12;k++){ const m=(lo+hi)/2; if(rollRisk(gc,m/3.6)<ROLL_HIST*0.8) lo=m; else hi=m; } gCap=lo; gCapI=i; continue; }   /* 止まる代わりに警告を下回る速度まで落とす (選んだときだけ。決まった速度でなぞるときは pl.fxGustSlow) */
    if(pl.stormLead>0&&rk>=ROLL_HIST*0.8&&(!FX||pl.fxGustStop)){ const t1=Math.floor(abs)+1; charge(abs,t1,false); stormStop+=t1-abs; abs=t1; nextPlan=0; continue; }
    if(rk>=ROLL_HIST){ why="突風で横転・コースアウト"; break; } }
   const dtT=dt*KT();   /* 加減速・減速の手前などで実際にかかる時間 (エンジンとの合わせ込み)。その間も発電する */
