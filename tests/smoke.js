@@ -657,6 +657,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    const d=FrontView.dialog,[a,t]=d.querySelectorAll('input[type=range]'), info=d.querySelector(".fv-metrics");
    const initial=info.textContent;
    d.querySelector('select').selectedIndex=3; a.value=22; t.value=30; t.dispatchEvent(new Event("input",{bubbles:true}));
+   for(const i of [4,5,0]){d.querySelector("select").selectedIndex=i; d.oninput();}
    const moved=info.textContent!==initial&&info.textContent.indexOf("NaN")<0;
    d.querySelector(".fv-controls button").click();
    const reset=info.textContent===initial, fits=d.scrollWidth<=d.clientWidth+1;
@@ -664,6 +665,19 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    return {moved,reset,fits,closed:!FrontView.r&&!d.isConnected,unchanged:JSON.stringify(P.susp)===saved};
   });
   check("前輪の拡大表示: スマホ幅・操作・リセット・走行から独立・終了",Object.values(x).every(Boolean),JSON.stringify(x));
+  const detail=await p.evaluate(async()=>{
+   const saved=JSON.stringify(P.susp),on=P.xray,car=View.car;
+   document.querySelector('[onclick="FrontView.open(true)"]').click();
+   const d=FrontView.dialog, sel=d.querySelector("select"), t=d.querySelector('input[type=range]'), info=d.querySelector(".fv-metrics");
+   const initial=info.textContent;
+   t.value=40; d.oninput(); const moved=info.textContent!==initial&&!info.textContent.includes("NaN");
+   for(let i=0;i<sel.options.length;i++){ sel.selectedIndex=i; sel.onchange(); }
+   const bare=t.disabled; sel.selectedIndex=0; sel.onchange(); d.querySelector(".fv-controls button").click();
+   const reset=!t.disabled&&info.textContent===initial, fits=d.scrollWidth<=d.clientWidth+1;
+   await new Promise(done=>{d.addEventListener("close",done,{once:true});d.close();});
+   return {moved,reset,bare,fits,closed:!FrontView.r&&!d.isConnected,unchanged:JSON.stringify(P.susp)===saved&&P.xray===on&&View.car===car};
+  });
+  check("後輪・内部フレームの拡大表示: 視点・伸縮・スマホ幅・終了と設定保持",Object.values(detail).every(Boolean),JSON.stringify(detail));
   await p.context().close(); }
  // ---- サスペンション: 止まってブレーキでは沈まない・走りながらのブレーキで前が沈む・曲がると外へ傾く・車体を透かすとアームが見える ----
  { const b2=await chromium.launch({args:["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"]}), p=await newPage(b2,base);   // 別のブラウザで (ページ内で走行を一気に回すと、後片付けが次のテストの読み込みまで巻き込むことがある)
@@ -674,7 +688,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    es.brakePhys=0; es.v=20; run(1,()=>{ es.throttleSet=0.3; }); run(0.5,()=>{ es.brakePhys=1; }); const brake={g:es.gPitch,th:View.susp.th}; es.brakePhys=0;
    es.v=20; run(1.5,()=>{ es.v=20; Input.steer=0.6; }); const turn={ph:View.susp.ph,gLat:es.gLat}; Input.steer=0;
    const car=View.car,U=car.userData.susp, W=car.userData.wheels;
-   const lazy=!U.front;
+   const lazy=!U.front&&!U.rear;
    P.xray=true; View.update(1/60); const x={vis:!!(U&&U.g.visible),parts:U?U.parts.length:0,tr:(()=>{ let t=false; View.car.userData.body.traverse(o=>{ if(o.isMesh&&o.material&&o.material.transparent&&o.material.opacity<0.2) t=true; }); return t; })()};
    const F=U.front, sw=car.userData.chassis.steer, first=F.disc.instanceMatrix.array.slice();
    const loaded=F.batches.every(m=>m.count>0&&m.count<=m.instanceColor.count&&m.instanceMatrix.array.every(Number.isFinite));
@@ -686,6 +700,49 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    YataHatches.update(car,.1);
    const hatch=car.userData.hatches.some(h=>h.a>0);
    // 前引き。タイロッドは車軸の前、軸の反対端は運転席。左右に切っても支点不動。
+   // 伸縮と操舵を組み合わせ、ロッドの太さを含めて左右の切り欠きを通る。
+   const C=car.userData.chassis, box=C.fbox, gap=box.notch;
+   const skins=C.g.getObjectByName("frame-carbon"), edge=C.g.getObjectByName("frame-core");
+   const ray=new THREE.Raycaster(), up=new THREE.Vector3(0,1,0);
+   C.g.updateWorldMatrix(true,true);
+   const clear=(p,delta)=>{
+    const a=p.clone(); a.z+=delta;
+    ray.set(C.g.localToWorld(a),up.clone().transformDirection(C.g.matrixWorld));
+    return ray.intersectObject(skins).length===0;
+   };
+   // 上側の取付板が天板に載り、4つの支点の上に蓋や壁がないことを実メッシュで確認。
+   x.deck=W.every((w,i)=>{
+    if(!w.front) return true;
+    const g=Susp.params().wh[i].geo;
+    return [-.105,.105].every(dz=>{
+     const mount=new THREE.Vector3(w.x0+Math.sign(w.x0)*g.ui.y,g.ui.z+(w.dy||0),w.z0+dz);
+     if(!clear(mount,0)) return false;
+     ray.set(C.g.localToWorld(mount),up.clone().negate().transformDirection(C.g.matrixWorld));
+     return Math.abs(ray.intersectObject(skins)[0]?.distance-.02)<.0001;
+    });
+   });
+   x.slot=skins.userData.noXray&&edge.userData.noXray;
+   P.xray=false;
+   for(const a of [-28,-14,0,14,28]) for(const c of [-.06,0,.06]){
+    const tp=Tire.params();
+    W.forEach((w,i)=>{ if(w.front) w.g.rotation.y=-Tire.steerOf(tp,tp.wh[i],a*Math.PI/180,Tire.align()); });
+    SuspMesh.pose(car,0,0,0,W.map(w=>w.front?c:0)); ChassisMesh.sync(car);
+    const tip=sw.link.tip;
+    for(const {end} of sw.ties){
+     const v=tip.clone().lerp(end,(Math.sign(end.x)*box.fbx-tip.x)/(end.x-tip.x));
+     x.slot=x.slot&&Math.min(v.z-gap.front,gap.rear-v.z,v.y-gap.bottom)>.012&&clear(v,-.012)&&clear(v,.012);
+    }
+   }
+   P.xray=true;
+   const R=U.rear, pin=R.top.clone(), lengths=[];
+   x.rear=pin.z>C.bulkZ&&pin.z<R.bottom.z&&pin.y>R.bottom.y;
+   for(const c of [-.06,0,.06]){
+    SuspMesh.pose(car,0,0,0,W.map(w=>w.front?0:c));
+    lengths.push(R.bottom.distanceTo(R.top));
+    x.rear=x.rear&&R===U.rear&&pin.distanceTo(R.top)<1e-8&&R.hub.distanceTo(W.find(w=>!w.front).g.position)<1e-8
+     &&R.batches.every(m=>m.count>0&&m.count<=m.instanceColor.count&&m.instanceMatrix.array.every(Number.isFinite));
+   }
+   x.rear=x.rear&&lengths[0]>lengths[1]&&lengths[1]>lengths[2];
    const center=F.steering.pivot.clone(), axle=W.find(w=>w.front).z0;
    x.steering=[0,-.28,.28].every(yaw=>{
     for(const w of W) if(w.front) w.g.rotation.y=yaw;
@@ -706,6 +763,9 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("右へ曲がると車体は外 (左) へ傾く",r.turn.gLat>0.1&&r.turn.ph<-0.002,`${r.turn.gLat.toFixed(2)} G・${(r.turn.ph*57.3).toFixed(2)}°`);
   check("車体を透かすとサスペンションの部品が見える (戻すと隠れる)",r.x.vis&&r.x.parts>=3&&r.x.tr&&r.x.off,JSON.stringify(r.x));
   check("前輪の詳細部品は透過時のみ作成し、操舵・上下動とハッチに追従して元に戻る",r.x.links);
+  check("前輪のアッパーアーム4支点は足回りボックスの天板上に露出する",r.x.deck);
+  check("前輪ボックスの左右の切り欠きと蓋にタイロッドの逃げがある",r.x.slot);
+  check("後輪アーム・コイル: 上端固定、車軸に追従、縮み側で短くなり部品を再利用",r.x.rear);
   check("ステアリング: 車軸前のタイロッドから運転席へ伸びる軸と操舵の向きが通常・透過で一致",r.x.steering);
   await p.context().close(); await b2.close(); }
  // ---- 戦略の先読みと実際の走行 (Engine.step) が一致する・天気番号で同じ天気・空が描画距離の内側 ----
