@@ -5,7 +5,9 @@ const YataHatches={
  outline(body){
   const front=body.wheels.find(w=>w[1]<0);
   if(!front||!body.hatches) return null;
-  const x=2048*(.5+front[1]/body.L), half=2048*front[2]*1.3/body.L;
+  // 実車の外形があるときは、その形のタイヤの前後位置に合わせる
+  const own=typeof YataMesh!=="undefined"&&typeof VEH!=="undefined"&&VEH.active&&body===VEH.spec.body&&YataMesh.wheelFit([front]);
+  const x=2048*(.5+(own?own[0].z:front[1])/body.L), half=2048*front[2]*1.3/body.L;
   return {left:x-half,right:x+half,top:60,radius:14};
  },
  // 上の丸角は 1/4 円を 4 分割。輪郭の内側・外側で交点と塗装、法線を共有する。
@@ -151,6 +153,8 @@ const YataHatches={
     }
    }
    h.samples=new Float32Array(samples);
+   // 直進でも車輪が側面に少し触れる形では、その分を閉じた位置とみなす。
+   h.rest=this.need(h,w);
   }
  },
  // 車輪を板の座標系へ戻し、旋回したタイヤの外側面にめり込む点があるかを調べる。
@@ -171,25 +175,29 @@ const YataHatches={
   }
   return false;
  },
+ // 今の車輪の向きで、板が車輪に当たらない最小の角度
+ need(h,w){
+  this.axle.set(h.sd,0,0).applyQuaternion(w.g.quaternion);
+  this.center.subVectors(w.g.position,h.g.position);
+  // 標本間の隙間と板厚の余裕は切れ角に合わせて連続的に増やす。
+  const pad=.006*Math.min(1,Math.abs(this.axle.z)*5);
+  if(!this.intersects(h,w,0,pad)) return 0;
+  let lo=0, hi=.85;
+  for(let k=0;k<10;k++){
+   const a=(lo+hi)*.5;
+   if(this.intersects(h,w,a,pad)) lo=a; else hi=a;
+  }
+  return hi;
+ },
  update(car,dt){
   const {hatches,wheels}=car.userData;
   if(!hatches||!wheels) return;
   for(const h of hatches){
    const w=wheels[h.index];
    if(!w) continue;
-   this.axle.set(h.sd,0,0).applyQuaternion(w.g.quaternion);
-   this.center.subVectors(w.g.position,h.g.position);
-   let want=0;
-   // 標本間の隙間と板厚の余裕は切れ角に合わせて連続的に増やす。
-   const pad=.006*Math.min(1,Math.abs(this.axle.z)*5);
-   if(this.intersects(h,w,0,pad)){
-    let lo=0, hi=.85;
-    for(let k=0;k<10;k++){
-     const a=(lo+hi)*.5;
-     if(this.intersects(h,w,a,pad)) lo=a; else hi=a;
-    }
-    want=hi;
-   }
+   const need=this.need(h,w), rest=Math.min(h.rest||0,.2);
+   // 切るほど基準のずれを減らし、大きく切ったときは車輪に当たらない角度まで開く。
+   const want=need<=rest?0:Math.min(need,(need-rest)*2);
    // タイヤを突き抜けないよう押される側は即応。離れた時だけ短く減衰させる。
    h.a=want>=h.a?want:want+(h.a-want)*Math.exp(-18*dt);
    if(Math.abs(h.a-want)<.0005) h.a=want;

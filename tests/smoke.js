@@ -703,6 +703,16 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   });
   check("後輪・内部フレームの拡大表示: 視点・伸縮・スマホ幅・終了と設定保持",Object.values(detail).every(Boolean),JSON.stringify(detail));
   await p.context().close(); }
+ // ---- 手元の諸元 (vehicle-private.js) にハッチの指定が無くても前輪のハッチが付き、切ると開く。false なら付かない ----
+ { const body=JSON.parse(fs.readFileSync(path.join(ROOT,"js","data","vehicle-public.js"),"utf8").match(/YATA_PUBLIC_BODY=(\{.*\});/)[1]), out=[];
+  for(const set of [undefined,false]){ delete body.hatches; if(set!==undefined) body.hatches=set;
+   const ctx=await BR.b.newContext({serviceWorkers:"block"}), p=await ctx.newPage();
+   await p.route(u=>u.pathname.endsWith("/vehicle-private.js"),r=>r.fulfill({contentType:"text/javascript",body:`"use strict"; const VEHICLE_PRIVATE=${JSON.stringify({rev:6,body})};`}));
+   await gotoRetry(p,base+"index.html",()=>typeof startGame==="function"&&typeof View!=="undefined");
+   out.push(await p.evaluate(()=>{ THREE.WebGLRenderer.prototype.render=function(){}; P.gfx="mid"; P.coffee=false; P.crewProc=false; P.mode="race"; startGame(); running=false; const {hatches,wheels}=View.buildCarModelImpl().group.userData; if(!hatches) return {active:VEH.active,n:0};
+    const at=d=>{ for(const w of wheels) if(w.front) w.g.rotation.set(0,d,0,"YZX"); YataHatches.update({userData:{hatches,wheels}},1); return hatches.map(h=>h.a); };
+    return {active:VEH.active,n:hatches.length,closed:at(0),open:at(.4)}; })); await ctx.close(); }
+  const [a,b2]=out; check("手元の諸元の車にも前輪のハッチが付き、切ると開く (false で無し)",a.active&&a.n===2&&a.closed.every(v=>v===0)&&a.open.every(v=>v>.1&&v<.7)&&b2.active&&b2.n===0,JSON.stringify(out)); }
  // ---- サスペンション: 止まってブレーキでは沈まない・走りながらのブレーキで前が沈む・曲がると外へ傾く・車体を透かすとアームが見える ----
  { const b2=await chromium.launch({args:["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"]}), p=await newPage(b2,base);   // 別のブラウザで (ページ内で走行を一気に回すと、後片付けが次のテストの読み込みまで巻き込むことがある)
   const r=await p.evaluate(()=>{ P.mode="race"; P.event=false; P.crewProc=false; P.susp={roadK:0}; startGame(); running=false; modalPause=false;   // 路面の凸凹なし (曲がって路肩・土に出ても揺れで値がぶれないように)

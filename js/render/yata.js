@@ -106,7 +106,7 @@ function yataLaminate(){ return yataModuleMap("normal"); }
 /* 左右とも前端からの距離と底面からの高さで同じ塗装を参照する。旧設定の企業名は描かない。 */
 function yataSidePaint(BD){
  const W=2048,H=256, front=BD.wheels.find(w=>w[1]<0);
- const key=JSON.stringify([BD.L,front,BD.hatches]);
+ const key=JSON.stringify([BD.L,front,BD.hatches&&YataHatches.outline(BD)]);
  if(YATA_CACHE.sideKey===key) return YATA_CACHE.side;
  const cv=document.createElement("canvas"); cv.width=W; cv.height=H;
  const c=cv.getContext("2d"), im=c.createImageData(W,H), d=im.data;
