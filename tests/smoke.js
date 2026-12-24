@@ -779,6 +779,13 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     const same=sw.link.tip.distanceTo(a.tip)<1e-7&&sw.col.visible&&sw.col.position.distanceTo(a.pivot)<1e-7;
     return arc&&direction&&same&&sw.ties.every(t=>t.end.z<axle&&(yaw!==0||Math.abs(t.end.z-a.tip.z)<.001));
    });
+   { // 実車の外形に骨組みを収める処理: 途中がくぼんだ胴体 (上は張り出し) でも、角だけでなく辺の途中まで内側に入る
+    const c=View.buildCarModelImpl().group.userData.chassis, S={bot:()=>.15,top:()=>.62,secX:(z,y)=>.44-.12*Math.sin(Math.PI*(y-.15)/.47)+.2*Math.min(1,Math.max(0,(y-.46)/.12))**2}; ChassisMesh.fit(c,S);
+    let over=0; const a=new THREE.Vector3(), b=new THREE.Vector3(), q=new THREE.Vector3();
+    x.fit=["frame-carbon","frame-core"].every((n,k)=>{ const o=c.g.getObjectByName(n), ps=o.geometry.attributes.position, cut=[o.userData.bulkStart,c.fbox.counts[k]];
+     for(let i=0;i<ps.count;i+=3) for(let e=0;e<3;e++){ a.fromBufferAttribute(ps,i+e); b.fromBufferAttribute(ps,i+(e+1)%3); for(let u=0;u<=1;u+=.125){ q.lerpVectors(a,b,u); over=Math.max(over,Math.abs(q.x)-S.secX(q.z,q.y),S.bot()-q.y); } }
+     return ps.count%3===0&&ps.count<120000&&cut.every(v=>v>0&&v%3===0&&v<ps.count)&&cut[1]<cut[0]&&o.geometry.attributes.uv.count===ps.count; });
+    x.over=over; x.fit=x.fit&&over<.0005; }
    P.xray=false; View.update(1/60); x.off=!U.g.visible; P.susp={};
    x.links=!!(lazy&&loaded&&turned&&fixed&&hatch&&sw.arm.visible&&F.disc.count===2);
    return {rest,brake,turn,x}; });
@@ -787,6 +794,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("右へ曲がると車体は外 (左) へ傾く",r.turn.gLat>0.1&&r.turn.ph<-0.002,`${r.turn.gLat.toFixed(2)} G・${(r.turn.ph*57.3).toFixed(2)}°`);
   check("車体を透かすとサスペンションの部品が見える (戻すと隠れる)",r.x.vis&&r.x.parts>=3&&r.x.tr&&r.x.off,JSON.stringify(r.x));
   check("前輪の詳細部品は透過時のみ作成し、操舵・上下動とハッチに追従して元に戻る",r.x.links);
+  check("実車の外形に合わせた骨組みの板が胴体の外へ出ない (辺の途中まで)",r.x.fit,`はみ出し ${(r.x.over*1000).toFixed(1)} mm`);
   check("前輪のアッパーアーム4支点は足回りボックスの天板上に露出する",r.x.deck);
   check("前輪ボックスの左右の切り欠きと蓋にタイロッドの逃げがある",r.x.slot);
   check("後輪アーム・コイル: 上端固定、車軸に追従、縮み側で短くなり部品を再利用",r.x.rear);

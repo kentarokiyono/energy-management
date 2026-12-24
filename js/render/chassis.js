@@ -242,9 +242,30 @@ const ChassisMesh={
    if(p.y>lim){ p.y=lim; p.applyMatrix4(inv); ps.setXYZ(i,p.x,p.y,p.z); n++; } }
   if(n){ ps.needsUpdate=true; rb.geometry.computeVertexNormals(); rb.geometry.computeBoundingSphere(); }
   return n; },
+ /* 胴体の内側 (面から m) に収まらない三角形だけを、辺が 5 cm 以下になるまで長い辺で 2 つに分ける (胴体の曲面に沿って寄せられるように)。
+  cut: 描く範囲の区切り (頂点の番号)。分けた後の番号を返す。分けなかったときは null */
+ split(geo,S,m,cut){ const P=geo.attributes.position.array, U=geo.attributes.uv.array, op=[], ou=[], to=cut.map(()=>0); let any=false;
+  const out=(x,y,z)=>y<S.bot(z)+m||y>S.top(z)-m||Math.abs(x)>S.secX(z,y)-m, len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  const mid=(a,b)=>a.map((q,k)=>(q+b[k])/2), over=(a,b,l)=>{ const k=Math.max(1,Math.ceil(l/.01)); for(let i=0;i<=k;i++){ const u=i/k; if(out(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u)) return true; } return false; };
+  const put=(a,b,c)=>{ const l=[len(a,b),len(b,c),len(c,a)], M=Math.max(...l);
+   if(M>.05&&(over(a,b,l[0])||over(b,c,l[1])||over(c,a,l[2]))){ any=true;
+    if(M===l[0]){ const q=mid(a,b); put(a,q,c); put(q,b,c); } else if(M===l[1]){ const q=mid(b,c); put(a,b,q); put(a,q,c); } else { const q=mid(c,a); put(a,b,q); put(q,b,c); }
+    return; }
+   for(const q of [a,b,c]){ op.push(q[0],q[1],q[2]); ou.push(q[3],q[4]); } };
+  const at=i=>[P[i*3],P[i*3+1],P[i*3+2],U[i*2],U[i*2+1]], n=P.length/3;
+  for(let i=0;i<n;i+=3){ cut.forEach((c,k)=>{ if(c===i) to[k]=op.length/3; }); put(at(i),at(i+1),at(i+2)); }
+  cut.forEach((c,k)=>{ if(c>=n) to[k]=op.length/3; });
+  if(!any) return null;
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(op,3)); geo.setAttribute("uv",new THREE.Float32BufferAttribute(ou,2)); geo.computeVertexNormals(); geo.computeBoundingSphere();
+  return to; },
  /* 実車の外形で車体を作ったとき: 骨組みの頂点のうち胴体の外に出るものを、胴体の内側 (面から m) へ寄せる。
   動く部品 (ステアリング・ペダル) とロールバー (キャノピーの中) は除く。直した部品の数を返す */
  fit(C,S,m=.012){ if(!C||!C.g||!S) return 0; let n=0; const v=new THREE.Vector3(), inv=new THREE.Matrix4();
+  for(const [i,name] of ["frame-carbon","frame-core"].entries()){ const o=C.g.getObjectByName(name); if(!o) continue;
+   o.material=o.material.clone(); Object.assign(o.material,{polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:0});   // 真横から見た板は奥行きの誤差が大きく、外板の手前に 1 画素の線で出る。傾きに応じて奥へずらす
+   // 板: 角の間の辺もはみ出さないよう、外に出る三角形を先に分ける
+   const cut=[o.userData.bulkStart,C.fbox?C.fbox.counts[i]:0], to=this.split(o.geometry,S,m,cut); if(!to) continue;
+   o.userData.bulkStart=to[0]; if(C.fbox) C.fbox.counts[i]=to[1]; }
   const skip=new Set(); if(C.steer){ skip.add(C.steer.arm); skip.add(C.steer.col); for(const t of C.steer.ties) skip.add(t.m); }
   if(C.pedal) C.pedal.traverse(o=>skip.add(o));
   for(const o of C.g.children){ if(!o.isMesh||skip.has(o)||o.name==="rollbar"||!o.geometry||!o.geometry.attributes.position) continue;
