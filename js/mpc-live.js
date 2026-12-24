@@ -13,7 +13,7 @@ const MpcLive={
  YEAR:2025,   /* RealWx (js/data の WEATHER_2025) の年 */
  O:{block:10,k:30,speeds:[50,55,60,65,70,75,80,90,100],extra:[0,15,30],floor:0.03},
  EVERY:250, STEP:25, LATE_STEP:10, LATE_FROM:5*24+12, SOC_DEV:0.03, T_DEV:15,
- BASE:{vcap:100,floor:0.03,fcBias:1,lateBias:0,gradeKmh:5,cloudKmh:4,boostKmh:8,replanH:2,stormLead:20,csExtra:0,fxGustStop:true,socGuard:0.03},   /* 速度は計画でなぞる。stormLead > 0: 突風の警告で止まる (解析と同じ) */
+ BASE:{vcap:100,floor:0.03,fcBias:1,lateBias:0,gradeKmh:5,cloudKmh:4,boostKmh:8,replanH:2,stormLead:20,csExtra:0,fxGustStop:true,fxGustSlow:true,socGuard:0.03},   /* 速度は計画でなぞる。stormLead > 0: 突風の警告では、警告を下回る速度 (25 km/h 以上) まで落として走り、それでも危ないときだけ次の正時まで止まる (解析の --gust-slow 1 と同じ) */
  w:null, ctx:null, ready:null, err:null, job:null, pend:null, plan:null, kmPlan:-1e9, kmChk:0, seq:0, year:null, fcT:null, why0:null,
  fc(){ return typeof FcLive!=="undefined"&&FcLive.on(); },
  on(){ const s=typeof Engine!=="undefined"&&Engine.st; return !!(s&&!s.scenario&&typeof Tele!=="undefined"&&Tele.conns.length&&(RealWx.on()||this.fc())&&!XT()); },
