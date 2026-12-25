@@ -61,6 +61,13 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     for(let k=1495.9;k<1496.3;k+=0.002){ const q=V.roadPoint(V.sOfKm(k)); for(const f of [-0.6,0,0.6]){ const w=(f<0?q.L:q.R)||4; n++; if(Collide.test(q.x+Math.cos(q.h)*w*f,q.z+Math.sin(q.h)*w*f,q.h,1.2,2)) hit.push(+k.toFixed(3)); } }
     return {oval,n,hit:hit.slice(0,6),own:Town.own(1496.095,-20.2)&&!Town.own(1496.115,18.9)}; });
    check("Alice Springs の CS の競技場・柵・建物が路面に掛からない",v.oval===1&&!v.hit.length&&v.own,JSON.stringify(v)); }
+  { // Port Augusta の CS: 競技場 2 面・広場があり、建物・柱が路面に掛からない。Coober Pedy の CS から先は赤みのある舗装
+   await p.evaluate(()=>EventGame.jump(2720.05,10.2)); await p.waitForTimeout(1500);
+   const v=await p.evaluate(()=>{ const V=View; let lawn=0, lot=0, bad=0; V.scene.traverse(o=>{ if(o.name==="paLawn"||o.name==="paLot"){ if(o.name==="paLawn") lawn++; else lot++; for(const a of o.geometry.attributes.position.array) if(!Number.isFinite(a)) bad++; } }); const hit=[];
+    for(let k=2719.95;k<2720.42;k+=0.002){ const q=V.roadPoint(V.sOfKm(k)); for(const f of [-0.6,0,0.6]){ const w=(f<0?q.L:q.R)||4; if(Collide.test(q.x+Math.cos(q.h)*w*f,q.z+Math.sin(q.h)*w*f,q.h,1.2,2)) hit.push(+k.toFixed(3)); } }
+    let over=0; { const ray=new THREE.Raycaster(), D=new THREE.Vector3(0,-1,0); let L=null; V.scene.traverse(o=>{ if(o.name==="paLot") L=o; }); L.updateMatrixWorld(true); for(let k=2720.04;k<2720.2;k+=0.002){ const q=V.roadPoint(V.sOfKm(k)); for(const f of [-.9,-.5,0,.5,.9]){ const w=(f<0?q.L:q.R)||4; ray.set(new THREE.Vector3(q.x+Math.cos(q.h)*w*f,q.y+20,q.z+Math.sin(q.h)*w*f),D); const h=ray.intersectObject(L)[0]; if(h&&h.point.y>q.y-.02) over++; } } }
+    return {lawn,lot,bad,over,hit:hit.slice(0,6),own:Town.own(2720.126,-89.9),seal:ROAD_SEAL.every(r=>r[0]<r[1]&&r[4]>=.7)}; });
+   check("Port Augusta の CS の競技場・広場・建物が路面に掛からない",v.lawn===2&&v.lot===1&&!v.bad&&!v.over&&!v.hit.length&&v.own&&v.seal,JSON.stringify(v)); }
   check("画質「高」: ブルーム・映り込み・塗装",g.post&&g.env&&g.pbr&&noErr(p).length===0,JSON.stringify(g)+" "+noErr(p).slice(0,2).join(" | "));
   const light=await p.evaluate(()=>{
    // 8 bit の白い点の周囲だけが発光すること。サイズ変更後は端数も覆う。

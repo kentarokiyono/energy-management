@@ -7,7 +7,7 @@ const TOWN_LOOK=[
  {name:"Katherine",     a:314.9,  b:317.9,   lawn:.62, soil:0x8a5a3e, dry:0x9d9560, green:0x74843f, kerb:0xa79a8a, ave:["mango",.35],  yard:["mango","street","palm"],     yd:.62, fence:.5,  light:50},
  {name:"Tennant Creek", a:984.7,  b:988.75,  lawn:.42, soil:0x9c5a3a, dry:0x9f8f5c, green:0x76843f, kerb:0x9c7f68, ave:["ghost",.62],  yard:["ghost","redgum","street"],    yd:.5,  fence:.62, light:55},
  {name:"Alice Springs", a:1490.4, b:1497.6,  lawn:.34, soil:0x9a5c3c, dry:0xada068, green:0x7a8746, kerb:0xaca092, bush:.14, ave:["redgum",.42], yard:["redgum","ghost","street"],   yd:.5,  fence:.6,  light:50},
- {name:"Coober Pedy",   a:2179.2, b:2182.2,  lawn:0,   soil:0xa46c48, dry:0xb09a68, green:0x8d8c62, kerb:0,        bush:.62, ave:["redgum",.2], yard:["redgum","woodland"],        yd:.2,  fence:.18, light:70},
+ {name:"Coober Pedy",   a:2179.2, b:2182.2,  lawn:0,   soil:0xa46c48, dry:0xb09a68, green:0x8d8c62, kerb:0,        bush:.72, thick:2, ave:["redgum",.2], yard:["redgum","woodland"],        yd:.2,  fence:.18, light:70},
  {name:"Port Augusta",  a:2715.6, b:2723.0,  lawn:.4,  soil:0xa88a68, dry:0xb2a472, green:0x7d8a4a, kerb:0xb0a89a, bush:.4, ave:["redgum",.42],  yard:["redgum","street","redgum"],    yd:.4,  fence:.55, light:50},
 ];
 /* 給油所: 実際の位置 (Overture の places / 2025 年の映像)。[km, 横 m, 屋根の帯, 柱の看板] */
@@ -17,8 +17,17 @@ const TOWN_SERVO=[
 ];
 /* Alice Springs の CS (Traeger Park): 建物の位置・大きさは実データ、色と形は 2025 年の映像。競技場の芝の範囲は推定。[km, 横 m] は ROUTE_BUILDINGS の値 (ここで描くので dataBuildings では飛ばす) */
 const ALICE_CS={hall:[1495.987,-43.6,74.4,44.1,4.5],club:[1496.095,-20.2,46.1,18.6,3.1],stand:[1496.149,-21.5,31.7,26.6],oval:[1496.012,83,76,60],fence:[1495.93,1496.083,16.6]};
+/* Port Augusta の CS (Central Oval): 競技場・コートの形は OSM (Overture 経由, ODbL)。座標は TOWN_STREETS と同じ平面 (東, 北 m)。体育館の位置は ROUTE_BUILDINGS、舗装の広場の範囲は推定、色は 2025 年の映像 */
+const H01=k=>Math.abs(Math.sin(k*91.7+4.1)*43758.5)%1;
+const PA_CS={km:2720.3, hall:[2720.126,-89.9,84.9,57.1,4.3],
+ lawn:[[[1973,-1958],[1988,-1969],[2000,-1975],[2020,-1976],[2046,-1968],[2062,-1963],[2072,-1955],[2089,-1936],[2094,-1924],[2101,-1904],[2102,-1887],[2098,-1862],[2092,-1847],[2078,-1835],[2066,-1829],[2047,-1825],[2029,-1827],[2008,-1833],[1994,-1843],[1979,-1856],[1967,-1871],[1959,-1887],[1954,-1903],[1954,-1926],[1960,-1944]],[[1877,-1639],[1862,-1651],[1851,-1673],[1848,-1700],[1851,-1734],[1870,-1766],[1891,-1782],[1916,-1783],[1935,-1775],[1953,-1756],[1964,-1731],[1960,-1704],[1949,-1673],[1934,-1652],[1916,-1639],[1896,-1636]]],
+ lot:[[2126,-1738],[2160,-1692],[2186,-1690],[2208,-1722],[2206,-1752],[2182,-1826],[2150,-1838],[2112,-1842],[2098,-1826],[2112,-1784]],
+ court:[[2200,-1730,2.56],[2178,-1805,-2.15],[2184,-1741,2.56],[2181,-1702,2.56],[2140,-1750,2.56],[2134,-1786,2.56],[2153,-1815,2.56],[2156,-1771,-2.15],[2156,-1739,2.56],[2168,-1790,-2.15]],
+ tennis:[[2118,-1604],[2111,-1640],[2103,-1602],[2097,-1639],[2089,-1601],[2083,-1637],[2074,-1599],[2125,-1642],[2139,-1644]], tennisA:-3.01};
+/* CS の前後の林 (2025 年の映像): [始 km, 終 km, 密度]。町の外なので地面は変えず、道の両側の木だけ足す */
+const CS_WOODS=[[319.6,324.2,.42]];
 const Town={
-own(km,off){ return [ALICE_CS.hall,ALICE_CS.club,[1496.149,-11.8]].some(b=>Math.abs(km-b[0])<.0006&&Math.abs(off-b[1])<.2); },
+own(km,off){ return [ALICE_CS.hall,ALICE_CS.club,[1496.149,-11.8],PA_CS.hall].some(b=>Math.abs(km-b[0])<.0006&&Math.abs(off-b[1])<.2); },
 oval(km,off){ const o=ALICE_CS.oval, u=(km-o[0])*1000/o[2], v=(off-o[1])/o[3]; return u*u+v*v; },   // 1 未満 = 競技場の芝の上
 at(km){ for(const t of TOWN_LOOK) if(km>=t.a&&km<=t.b) return Scenery.realBld(km)? t : null; return null; },
 near(km){ for(const t of TOWN_LOOK) if(km>=t.a-1.8&&km<=t.b+1.8) return Scenery.realBld(km)? t : null; return null; },
@@ -41,7 +50,7 @@ kerbAt(t,c,km,SH,mouth,hidden){
  if(k===2){ const a=Scenery.groundAttrs(biomeAt(km),c.off0,km,true,0); return {y:d>=SH-.01?-.05:.09,...a}; }
  C.setHex(t.kerb).convertSRGBToLinear().multiplyScalar(k?1:.62); return {y:k?.12:0,c:C,veg:[C.r,C.g,C.b,0],misc:[0,0,0]}; },
 free(ctx,x,z,s,r=0){ const {view}=ctx, O=ctx.bOcc; if(O) for(const [a,b] of r?[[0,0],[r,0],[-r,0],[0,r],[0,-r]]:[[0,0]]) if(O.cells.has(Math.floor((x+a)/O.CS)+","+Math.floor((z+b)/O.CS))) return false;
- if(this.aliceHit(view,x,z,s)) return false;
+ if(this.siteHit(view,x,z,s)) return false;
  return Scenery.roadClear(view,x,z,s)&&!Scenery.surfHit(ctx,x,z,Math.max(.6,r)); },
 /* 曲がり角の内側: 道に沿った地面の帯は折り重ならないよう途中で切ってあるので、その穴を格子の地面で埋める (帯より少し低く、帯のある所では見えない) */
 infill(ctx){
@@ -54,7 +63,7 @@ infill(ctx){
  const mine=(x,z)=>{ let m=1e9, k=0; for(const q of near){ const d=(q.x-x)**2+(q.z-z)**2; if(d<m&&bend(q.k)){ m=d; k=q.k; } } return k===0&&m<190*190; };
  const pos=[],uv=[],col=[],veg=[],misc=[],idx=[], C=new THREE.Color(), D=new THREE.Color(), E=new THREE.Color();
  for(let j=0;j<=nz;j++) for(let i=0;i<=nx;i++){ const x=X0+i*G, z=Z0+j*G; let w=0,y=0,m=1e9; for(const q of near){ const d2=(q.x-x)**2+(q.z-z)**2+9, k=1/(d2*d2); w+=k; y+=k*q.y; m=Math.min(m,d2); }
-  y=Scenery.capY(near,x,y/w-.3,z,G*1.42)-.02; pos.push(x,m<170*170?y:y-3,z); uv.push(x*.25,z*.25);
+  y=Scenery.capY(near,x,y/w-.16,z,G*1.42)-.02; pos.push(x,m<170*170?y:y-3,z); uv.push(x*.25,z*.25);
   const h=hash2(Math.floor(x/22)*3.1,Math.floor(z/38)*5.7), n=vnoise(x*.05,z*.05), g=t.lawn&&h<t.lawn?clamp(1.1-n*.6-h,.2,1):0;
   C.setHex(t.soil).convertSRGBToLinear(); D.setHex(t.dry).convertSRGBToLinear().lerp(E.setHex(t.green).convertSRGBToLinear(),g); col.push(C.r,C.g,C.b); veg.push(D.r,D.g,D.b,(t.lawn?.16+.3*n+.62*g:.1+.1*n)); misc.push(0,t.lawn?0:.25,0,1);
   if(i<nx&&j<nz&&mine(x+G/2,z+G/2)){ const a=j*(nx+1)+i; idx.push(a,a+nx+1,a+1,a+1,a+nx+1,a+nx+2); } }
@@ -64,6 +73,15 @@ infill(ctx){
 },
 /* 給油所の敷地 (木・塀を置かない) */
 servoAt(km,off,pad=0){ return TOWN_SERVO.some(v=>Math.abs(km-v[0])*1000<26+pad&&Math.sign(off)===Math.sign(v[1])&&Math.abs(off)<Math.abs(v[1])+20); },
+woods(ctx){
+ const W=CS_WOODS.find(w=>ctx.kmB>w[0]&&ctx.kmA<w[1]); if(!W) return;
+ const {view,bs,s0,s1}=ctx, SH=view.SHOULDER, low=GFX.key()==="low", S=Scenery, H=(a,b)=>hash2(a*1.37+W[0],b*2.11);
+ for(const sd of [-1,1]) for(let i=Math.ceil(s0/7);i*7<s1;i++){ const km=view.kmOfS(i*7), m=Math.round(km*1000/7); if(km<W[0]||km>W[1]) continue;
+  for(let j=0;j<(low?2:4);j++){ const e=sd*5+j*17; if(H(m,e)>W[2]*(vnoise(m*.09,sd*7+j)>.35?1.2:.4)) continue;
+   const s=i*7+(H(m,e+1)-.5)*6, off=sd*(SH+11+j*9+8*H(m,e+2)); if(s<s0||s>=s1||S.csZone(km,off)||S.pavedSite(view,s,off)||S.waterSite(view,s,off)||S.brNear(view,s,3,sd)) continue;
+   const q=S.capAt(ctx,S.at(view,s,off)); if(q.blocked||!Number.isFinite(q.y)||!this.free(ctx,q.x,q.z,s,1.6)) continue;
+   if(H(m,e+3)<.25) PR.mulga(bs,q.x,q.y-.05,q.z,.7+.5*H(m,e+4),1); else PR.tree(bs,q.x,q.y-.1,q.z,"woodland",.6+.5*H(m,e+4),j?1:0); } }
+},
 place(ctx){
  const {view,bs,s0,s1}=ctx, tM=this.at((ctx.kmA+ctx.kmB)/2); if(!tM) return;
  PR.watered=true; const SH=view.SHOULDER, low=GFX.key()==="low", H=(a,b)=>hash2(a*1.37+tM.a,b*2.11), S=Scenery;
@@ -86,17 +104,67 @@ place(ctx){
     PR.tree(bs,q.x,q.y-.1,q.z,kd,.62+.42*H(j,m),d>62?1:0); } }
   // 道沿いの低い木の茂み (数十 m 続いて、間が空く)
   for(let i=Math.ceil(s0/4.5);i*4.5<s1;i++){ const km=view.kmOfS(i*4.5), m=Math.round(km*1000/4.5), t=this.at(km); if(!t||!t.bush||low&&(m&1)) continue;
-   const w=vnoise(m*.045,sd*13+t.a); if(w<1-t.bush||H(m,sd+31)>.8) continue;
-   const q=spot(i*4.5+(H(m,sd+33)-.5)*3,sd*(SH+8+17*H(m,sd+37)),1.1); if(!q) continue;
-   if(H(m,sd+41)<.22) PR.tree(bs,q.x,q.y-.1,q.z,"redgum",.42+.2*H(m,sd+43),1); else PR.mulga(bs,q.x,q.y-.05,q.z,.8+.5*H(m,sd+47),H(m,sd+49)<.35?0:1); }
+   const w=vnoise(m*.045,sd*13+t.a); if(w<1-t.bush) continue;
+   for(let j=0;j<(low?1:t.thick||1);j++){ const e=sd+j*61; if(H(m,e+31)>.62+.36*t.bush) continue;   // thick: 奥へ何列も重ねて、向こうが透けない茂みにする
+    const q=spot(i*4.5+(H(m,e+33)-.5)*3,sd*(SH+8+j*6.5+(t.thick?6:17)*H(m,e+37)),1.1); if(!q) continue;
+    if(H(m,e+41)<.22) PR.tree(bs,q.x,q.y-.1,q.z,"redgum",.42+.2*H(m,e+43),1); else PR.mulga(bs,q.x,q.y-.05,q.z,(t.thick?1.15:.8)+.5*H(m,e+47),j||H(m,e+49)>=.35?1:0); } }
   if(!low) this.fences(ctx,sd,H,spot);
   // 街灯 (両側に交互)
   for(let i=Math.ceil(s0/10);i*10<s1;i++){ const km=view.kmOfS(i*10), t=this.at(km); if(!t) continue; const m=Math.round(km*1000/10), n=Math.round(t.light/10); if((m+(sd>0?n>>1:0))%n) continue;
    const q=spot(i*10,sd*(SH+.6),0); if(!q) continue; PR.streetLight(bs,q.x,q.y,q.z,-sd*q.nx,-sd*q.nz); if(typeof Collide!=="undefined"&&Collide.owner!=null&&Collide.circle) Collide.circle(q.x,q.z,.15); }
  }
  for(const v of TOWN_SERVO){ const s=view.sOfKm(v[0]); if(s>=s0&&s<s1&&this.at(v[0])) this.servo(ctx,s,v); }
- this.aliceCS(ctx);
+ this.aliceCS(ctx); this.paCS(ctx);
  PR.watered=false;
+},
+/* 木を置かない所か (世界の座標で見る): Alice Springs の体育館・競技場、Port Augusta の競技場・広場、町の大きな建物。
+   曲がり角の前後では、別の区間に属する建物の上にも木が立っていたので、近くの区間の建物もまとめて見る */
+siteHit(view,x,z,s){
+ if(this.aliceHit(view,x,z,s)) return true; const key=Math.floor(s/200), B=view.road.builtS; let c=this._st;
+ if(!c||c.r!==view.road||c.k!==key||c.b!==B){ c=this._st={r:view.road,k:key,b:B,box:[],poly:[]}; const km=view.kmOfS(s);
+  if(this.near(km)&&typeof ROUTE_BUILDINGS!=="undefined"){ let lo=0, hi=ROUTE_BUILDINGS.length; while(lo<hi){ const m=(lo+hi)>>1; if(ROUTE_BUILDINGS[m][0]<km-.45) lo=m+1; else hi=m; }
+   for(let i=lo;i<ROUTE_BUILDINGS.length&&ROUTE_BUILDINGS[i][0]<km+.45;i++){ const [k,off,l,w,rel]=ROUTE_BUILDINGS[i]; if(l*w<220||Math.abs(off)>260) continue; const sk=view.sOfKm(k); if(sk<0||sk>=B) continue;
+    const q=Scenery.at(view,sk,off), a=Math.PI/2-q.h-rel; c.box.push([q.x,q.z,Math.cos(a),Math.sin(a),l/2+1,w/2+1]); }
+   if(Math.abs(km-2720.1)<.6){ const W=this.paFrame(view); if(W) for(const P of [...PA_CS.lawn,PA_CS.lot]) c.poly.push(P.map(p=>W(...p))); } } }
+ for(const [bx,bz,co,sn,a,b] of c.box){ const dx=x-bx, dz=z-bz; if(Math.abs(dx*co-dz*sn)<a&&Math.abs(dx*sn+dz*co)<b) return true; }
+ for(const P of c.poly){ let t=false; for(let i=0,j=P.length-1;i<P.length;j=i++) if((P[i][1]>z)!==(P[j][1]>z)&&x<(P[j][0]-P[i][0])*(z-P[i][1])/(P[j][1]-P[i][1])+P[i][0]) t=!t; if(t) return true; }
+ return false; },
+/* (東, 北) → 世界の座標。まっすぐな 2720.3 km の道の位置と向きで合わせる */
+paFrame(view){
+ const T=typeof TOWN_STREETS!=="undefined"&&TOWN_STREETS.find(t=>t.name==="Port Augusta"), n=T&&T.node.find(q=>Math.abs(q[0]-PA_CS.km)<.001), s=view.sOfKm(PA_CS.km); if(!n||s>=view.road.builtS-1) return null;
+ const p=view.roadPoint(s), h=p.h-n[3], c=Math.cos(h), k=Math.sin(h); return (e,v)=>{ const x=e-n[1], y=v-n[2]; return [p.x+x*c+y*k,p.z-(y*c-x*k)]; }; },
+paCS(ctx){
+ const {view,bs,s0,s1,kmA,kmB}=ctx, A=PA_CS, S=Scenery, so=bs.get("solid"), low=GFX.key()==="low"; if(kmB<2719.9||kmA>2720.5||!S.realBld(A.km)) return;
+ // 体育館: 黄土色の壁・白い上部・黒いよろい戸・銀色の煙突
+ let s=view.sOfKm(A.hall[0]);
+ if(s>=s0&&s<s1){ const [,off,l,w,h]=A.hall, q=S.capAt(ctx,S.at(view,s,off)), b=ROUTE_BUILDINGS.find(v=>v[0]===A.hall[0]&&v[1]===off), ry=Math.PI/2-q.h-(b?b[4]:0), c=Math.cos(ry), n=Math.sin(ry), L=(u,v)=>[q.x+u*c+v*n,q.z-u*n+v*c];
+  bs.get("renderWall").add(boxMetric(l,3.4,w,2,2),M4(q.x,q.y-.6,q.z,1,1,1,ry),linCol(0xc9a780,.02)); bs.get("renderWall").add(boxMetric(l+.05,1.9,w+.05,2,2),M4(q.x,q.y+2.8,q.z,1,1,1,ry),linCol(0xece6d8,.02));
+  bs.get("corr").add(tpl("gable"),M4(q.x,q.y+4.7,q.z,w+2,2.4,l+2,ry+Math.PI/2),linCol(0xc9cbc6,.02),6);
+  for(const sd of [-1,1]) for(let u=-l/2+5;u<l/2-3;u+=7){ const [x,z]=L(u,sd*(w/2+.05)); so.add(tpl("box"),M4(x,q.y+.3,z,4.6,2.3,.12,ry),linCol(0x3a3634)); }
+  for(const u of [-20,-17.6,-9]){ const [x,z]=L(u,-w/2-1.1); so.add(tpl("cyl8"),M4(x,q.y,z,.42,u===-9?8.2:9.6,.42),linCol(0xc4c8ca)); }
+  if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.box(q.x,q.z,Math.PI/2-ry,l,w); }
+ s=view.sOfKm(A.km); if(!(s>=s0&&s<s1)) return; const W=this.paFrame(view); if(!W) return;   // 競技場・広場は 1 つの区画がまとめて描く
+ const iJ=Math.floor(view.sOfKm(2720.12)/view.SEG), Y=(x,z)=>S.groundAbs(view,x,z,iJ,Math.ceil(520/view.SEG))??view.roadPoint(s).y;
+ const YL=(x,z)=>{ let d=1e9, y=0; for(let i=Math.max(0,iJ-40);i<Math.min(view.road.pts.length,iJ+40);i++){ const p=view.road.pts[i], e=(p.x-x)**2+(p.z-z)**2; if(e<d){ d=e; y=p.y; } } const g=Y(x,z), k=clamp((Math.sqrt(d)-14)/30,0,1); return Math.max(g,(y-.09)*(1-k)+g*k); };   // 広場: 道のそばは路面の高さ、離れるほど地面
+ const mesh=(P,NR,mat,lift,col,name,Y0=Y)=>{ const cx=P.reduce((a,p)=>a+p[0],0)/P.length, cy=P.reduce((a,p)=>a+p[1],0)/P.length, n=P.length, pos=[],uv=[],cl=[],vg=[],ms=[],idx=[];
+  for(let r=0;r<=NR;r++) for(let i=0;i<n;i++){ const f=r/NR, [x,z]=W(cx+(P[i][0]-cx)*f,cy+(P[i][1]-cy)*f); pos.push(x,Y0(x,z)+lift,z); uv.push(x*.25,z*.25); cl.push(col[0].r,col[0].g,col[0].b); vg.push(col[1].r,col[1].g,col[1].b,.55+.3*vnoise(x*.04,z*.04)); ms.push(0,0,0); if(r<NR){ const j=(i+1)%n, a=r*n; idx.push(a+i,a+j,a+n+i,a+j,a+n+j,a+n+i); } }
+  const q=i=>[pos[i*3],pos[i*3+2]], a=q((NR-1)*n), b=q((NR-1)*n+1), c=q(NR*n); if((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])>0) for(let i=0;i<idx.length;i+=3){ const t=idx[i+1]; idx[i+1]=idx[i+2]; idx[i+2]=t; }
+  const g=new THREE.BufferGeometry(); for(const [k,v,m] of [["position",pos,3],["uv",uv,2],["color",cl,3],["aVeg",vg,4],["aMisc",ms,3]]) g.setAttribute(k,new THREE.Float32BufferAttribute(v,m)); g.setIndex(idx); g.computeVertexNormals();
+  const m=new THREE.Mesh(g,mat); m.receiveShadow=true; m.matrixAutoUpdate=false; m.name=name; ctx.grp.add(m); };
+ const LC=h=>new THREE.Color(h).convertSRGBToLinear(), gm=SceneMats.get("ground").mat;
+ for(const P of A.lawn) mesh(P,8,gm,.09,[LC(0x5d7c35),LC(0x7a8f48)],"paLawn");
+ if(!S._padMat) S._padMat=new THREE.MeshLambertMaterial({vertexColors:true,map:detailTex(),polygonOffset:true,polygonOffsetFactor:-1});
+ mesh(A.lot,16,S._padMat,.03,[LC(0x7d706a),LC(0x7d706a)],"paLot",YL);
+ const bar=(e,v,a,len,wid,h,col,y=.05)=>{ const [x,z]=W(e,v), [x2,z2]=W(e+Math.sin(a),v+Math.cos(a)); so.add(tpl("box"),M4(x,Y(x,z)+y,z,wid,h,len,Math.atan2(x2-x,z2-z)),linCol(col)); }, clear=(e,v,r)=>{ const [x,z]=W(e,v); return S.roadClear(view,x,z,s)&&!S.surfHit(ctx,x,z,r)&&!S.mainHit(view,x,z,r); };
+ const rect=(e,v,a,l,w,col)=>{ const c=Math.cos(a), n=Math.sin(a); if(![[0,0],[l/2,0],[-l/2,0],[l/2,w/2],[-l/2,w/2],[l/2,-w/2],[-l/2,-w/2]].every(([p,q])=>clear(e+n*p+c*q,v+c*p-n*q,1))) return; for(const sd of [-1,1]){ bar(e+c*w/2*sd,v-n*w/2*sd,a,l,.12,.02,col); bar(e+n*l/2*sd,v+c*l/2*sd,a+Math.PI/2,w,.12,.02,col); } bar(e,v,a+Math.PI/2,w,.12,.02,col); };
+ for(const [e,v,a] of A.court) rect(e,v,a,29,14,0xe8e6de);
+ for(const [e,v] of A.tennis){ if(!clear(e,v,10)) continue; bar(e,v,A.tennisA,34,16.2,.05,0x3f6b58,.04); bar(e,v,A.tennisA,24,11,.02,0x4b7f9a,.1); bar(e,v,A.tennisA+Math.PI/2,12.4,.06,1,0xe8e8e4,.1); rect(e,v,A.tennisA,24,11,0xf0f0ea); }
+ // 競技場の縁の車止めの柱・白黒のスコアボード・照明塔
+ const O=A.lawn[0]; for(let i=0;i<O.length;i++){ const p=O[i], q=O[(i+1)%O.length], d=Math.hypot(q[0]-p[0],q[1]-p[1]), n=Math.round(d/(low?5:2.5)); for(let k=0;k<n;k++){ const e=p[0]+(q[0]-p[0])*k/n, v=p[1]+(q[1]-p[1])*k/n, ox=e-2028, oy=v+1900, r=1+2.2/Math.hypot(ox,oy); if(clear(2028+ox*r,-1900+oy*r,.3)) bar(2028+ox*r,-1900+oy*r,0,.2,.2,1.05,0x3c4440,-.05); } }
+ { const a=Math.atan2(2110-2028,-1868+1900), e=2107, v=-1869; for(const u of [-3,3]) bar(e+Math.cos(a)*u,v-Math.sin(a)*u,a,.35,.35,4,0x2b2d2f,-.1); for(let k=0;k<7;k++) bar(e+Math.cos(a)*(k-3)*1.55,v-Math.sin(a)*(k-3)*1.55,a,.3,1.56,5.2,k&1?0x23252a:0xf1f1ec,3.4); }
+ for(const [e,v] of [[1962,-1848],[2100,-1830],[2108,-1948],[1950,-1956],[2146,-1836],[2204,-1764]]){ const [x,z]=W(e,v), y=Y(x,z), t=e>2120?14:27; if(!clear(e,v,.6)) continue; so.add(tpl("cyl8"),M4(x,y-.3,z,t>20?.32:.16,t,.32),linCol(0xb9bcbd)); for(let r=0;r<(t>20?2:1);r++) for(let u=-2;u<=2;u++) so.add(tpl("box"),M4(x+u*(t>20?1.1:.5),y+t-1.2+r*1.1,z,t>20?.8:.45,.7,.3),linCol(0xdde1e2)); if(typeof Collide!=="undefined"&&Collide.owner!=null&&Collide.circle) Collide.circle(x,z,.4); }
+ // 広場の駐車
+ for(let k=0;k<11;k++){ const e=2118+k*5.6, v=-1833+k*.9, [x,z]=W(e,v); if(H01(k)<.25||!clear(e,v,3)) continue; const [x2,z2]=W(e+.1,v+1); PR.car(bs,x,Y(x,z)+.04,z,Math.atan2(x2-x,z2-z),k%4===1,[0xeeeae4,0xa5a5a5,0x354555,0xf4f3ed,0x792921][k%5]); }
 },
 /* 体育館・競技場の芝の上か (世界の座標で見る。手前の曲がり角の前の区間からも木を置かないように) */
 aliceHit(view,x,z,s){
