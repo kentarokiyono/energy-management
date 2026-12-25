@@ -343,6 +343,24 @@ const T0=Date.now();
  check("極端な条件: 向かい風 30 m/s は無風より大きく有限・下り 8 % は回生 (負)・登り 8 % は正",ex.gale>R(`Model.cruisePower(25,{m:massTotal()})`)&&ex.steep<0&&ex.steepUp>0,`${ex.gale.toFixed(0)} / ${ex.steep.toFixed(0)} / ${ex.steepUp.toFixed(0)} W`);
 }
 
+/* 突風の警告: テレメトリの MPC (js/mpc-live.js の BASE) は、止まる代わりに警告を下回る速度まで落とす。落としても危ない突風では止まる */
+{
+ const fs=require("fs"), path=require("path"), vm=require("vm"), J=(f)=>fs.readFileSync(path.join(__dirname,"..","js",f),"utf8");
+ const box={self:{postMessage:()=>{}},console}; vm.createContext(box); vm.runInContext(J("trend-worker.js"),box); vm.runInContext(J("mpc-live.js")+";globalThis.BASE=MpcLive.BASE;",box);
+ const H=220, row=(v)=>[Array(H).fill(v),Array(H).fill(v)], N=60, seg=[...Array(N)].map((_,i)=>({k0:i*2,len:2,g:0,lat:-24,lon:134,b:0,vlim:110,vlimAvg:110,elev:300}));
+ /* 平らな 120 km。危険度は 横風 × 速度 の簡単な表 (横風 15 m/s・70 km/h で警告を超え、50 km/h なら下回る)、道に直角の突風 */
+ const roll=new Float32Array(46*41); for(let c=0;c<46;c++) for(let v=0;v<41;v++) roll[c*41+v]=c/15*(0.4+0.045*v);
+ const year=(g)=>({dni:row(700),dhi:row(100),ta:row(25),t:row(25),ws:row(0),wd:row(90),wg:row(g)});
+ const ctx={seg,pTab:new Float32Array(141*3).map((_,i)=>(i%141)*12),vN:141,g0:-0.002,gStep:0.002,gN:3,roll,rollC:46,rollV:41,pvCurve:null,tiltK:1,pvA:1,cellEff:0.24,gamma:-0.003,tilt:40,albedo:0.2,yawTab:Array(46).fill(1),rhoFix:0,
+  Wh:3000,soc0:1,auxW:20,vTop:120,CdA:0.1,total:120,dc:1e9,dcMin:5,cs:[],doy0:236,dayOff:2,hours:H,loc:[[0,-24,134],[120,-24,134]],locW:null,gustCal:1,years:{1:year(5),2:year(15),3:year(40)},cal:null,csFlat:false,phys:2,vocTab:Array(21).fill(100),rInt:0.18,csAuxW:2};
+ box.self.onmessage({data:{t:"ctx",ctx}});
+ box.go=(y,o)=>{ box.a=[{trb:null,year:y,daySd:0,fcLv:0,dayK:Array(7).fill(1),fcDayK:Array(7).fill(1),fcM:Array(7).fill(Array(7).fill(1)),late:0,storm:null,solarK:1,windK:1,tOff:0,effK:1,lossK:1,cdaK:1,batK:1,Wh:3000,auxD:0,auxW:20,gustK:1,grid:1,csWait:0},{...box.BASE,...o,sp:Array(60).fill(70)}]; return vm.runInContext("run(a[0],a[1],true)",box); };
+ const vmax=(r)=>Math.max(...r.trace.map(x=>x[3])), calm=box.go(1,{}), slow=box.go(2,{}), stop=box.go(2,{fxGustSlow:false}), wild=box.go(3,{});
+ check("突風の警告: 弱い突風では計画の速度のまま",calm.ok&&calm.stormStop===0&&vmax(calm)===70,`${vmax(calm)} km/h`);
+ check("突風の警告: 止まらずに減速して走り切る (従来の規則なら止まる)",slow.ok&&slow.stormStop===0&&vmax(slow)<70&&vmax(slow)>=25&&stop.stormStop>0&&!stop.ok,`${vmax(slow)} km/h・従来は ${stop.stormStop.toFixed(1)} 時間停車`);
+ check("突風の警告: 25 km/h でも危ない突風では止まる",wild.stormStop>0&&wild.km===0&&wild.why!=="突風で横転・コースアウト",`停車 ${wild.stormStop.toFixed(1)} 時間`);
+}
+
 console.log(results.join("\n"));
 console.log(`\n${results.length-failed}/${results.length} 件成功 (${((Date.now()-T0)/1000).toFixed(1)} 秒)`);
 process.exit(failed?1:0);

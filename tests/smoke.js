@@ -703,6 +703,16 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   });
   check("後輪・内部フレームの拡大表示: 視点・伸縮・スマホ幅・終了と設定保持",Object.values(detail).every(Boolean),JSON.stringify(detail));
   await p.context().close(); }
+ // ---- 手元の諸元 (vehicle-private.js) にハッチの指定が無くても前輪のハッチが付き、切ると開く。false なら付かない ----
+ { const body=JSON.parse(fs.readFileSync(path.join(ROOT,"js","data","vehicle-public.js"),"utf8").match(/YATA_PUBLIC_BODY=(\{.*\});/)[1]), out=[];
+  for(const set of [undefined,false]){ delete body.hatches; if(set!==undefined) body.hatches=set;
+   const ctx=await BR.b.newContext({serviceWorkers:"block"}), p=await ctx.newPage();
+   await p.route(u=>u.pathname.endsWith("/vehicle-private.js"),r=>r.fulfill({contentType:"text/javascript",body:`"use strict"; const VEHICLE_PRIVATE=${JSON.stringify({rev:6,body})};`}));
+   await gotoRetry(p,base+"index.html",()=>typeof startGame==="function"&&typeof View!=="undefined");
+   out.push(await p.evaluate(()=>{ THREE.WebGLRenderer.prototype.render=function(){}; P.gfx="mid"; P.coffee=false; P.crewProc=false; P.mode="race"; startGame(); running=false; const {hatches,wheels}=View.buildCarModelImpl().group.userData; if(!hatches) return {active:VEH.active,n:0};
+    const at=d=>{ for(const w of wheels) if(w.front) w.g.rotation.set(0,d,0,"YZX"); YataHatches.update({userData:{hatches,wheels}},1); return hatches.map(h=>h.a); };
+    return {active:VEH.active,n:hatches.length,closed:at(0),open:at(.4)}; })); await ctx.close(); }
+  const [a,b2]=out; check("手元の諸元の車にも前輪のハッチが付き、切ると開く (false で無し)",a.active&&a.n===2&&a.closed.every(v=>v===0)&&a.open.every(v=>v>.1&&v<.7)&&b2.active&&b2.n===0,JSON.stringify(out)); }
  // ---- サスペンション: 止まってブレーキでは沈まない・走りながらのブレーキで前が沈む・曲がると外へ傾く・車体を透かすとアームが見える ----
  { const b2=await chromium.launch({args:["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"]}), p=await newPage(b2,base);   // 別のブラウザで (ページ内で走行を一気に回すと、後片付けが次のテストの読み込みまで巻き込むことがある)
   const r=await p.evaluate(()=>{ P.mode="race"; P.event=false; P.crewProc=false; P.susp={roadK:0}; startGame(); running=false; modalPause=false;   // 路面の凸凹なし (曲がって路肩・土に出ても揺れで値がぶれないように)
@@ -779,6 +789,13 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     const same=sw.link.tip.distanceTo(a.tip)<1e-7&&sw.col.visible&&sw.col.position.distanceTo(a.pivot)<1e-7;
     return arc&&direction&&same&&sw.ties.every(t=>t.end.z<axle&&(yaw!==0||Math.abs(t.end.z-a.tip.z)<.001));
    });
+   { // 実車の外形に骨組みを収める処理: 途中がくぼんだ胴体 (上は張り出し) でも、角だけでなく辺の途中まで内側に入る
+    const c=View.buildCarModelImpl().group.userData.chassis, S={bot:()=>.15,top:()=>.62,secX:(z,y)=>.44-.12*Math.sin(Math.PI*(y-.15)/.47)+.2*Math.min(1,Math.max(0,(y-.46)/.12))**2}; ChassisMesh.fit(c,S);
+    let over=0; const a=new THREE.Vector3(), b=new THREE.Vector3(), q=new THREE.Vector3();
+    x.fit=["frame-carbon","frame-core"].every((n,k)=>{ const o=c.g.getObjectByName(n), ps=o.geometry.attributes.position, cut=[o.userData.bulkStart,c.fbox.counts[k]];
+     for(let i=0;i<ps.count;i+=3) for(let e=0;e<3;e++){ a.fromBufferAttribute(ps,i+e); b.fromBufferAttribute(ps,i+(e+1)%3); for(let u=0;u<=1;u+=.125){ q.lerpVectors(a,b,u); over=Math.max(over,Math.abs(q.x)-S.secX(q.z,q.y),S.bot()-q.y); } }
+     return ps.count%3===0&&ps.count<120000&&cut.every(v=>v>0&&v%3===0&&v<ps.count)&&cut[1]<cut[0]&&o.geometry.attributes.uv.count===ps.count; });
+    x.over=over; x.fit=x.fit&&over<.0005; }
    P.xray=false; View.update(1/60); x.off=!U.g.visible; P.susp={};
    x.links=!!(lazy&&loaded&&turned&&fixed&&hatch&&sw.arm.visible&&F.disc.count===2);
    return {rest,brake,turn,x}; });
@@ -787,6 +804,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("右へ曲がると車体は外 (左) へ傾く",r.turn.gLat>0.1&&r.turn.ph<-0.002,`${r.turn.gLat.toFixed(2)} G・${(r.turn.ph*57.3).toFixed(2)}°`);
   check("車体を透かすとサスペンションの部品が見える (戻すと隠れる)",r.x.vis&&r.x.parts>=3&&r.x.tr&&r.x.off,JSON.stringify(r.x));
   check("前輪の詳細部品は透過時のみ作成し、操舵・上下動とハッチに追従して元に戻る",r.x.links);
+  check("実車の外形に合わせた骨組みの板が胴体の外へ出ない (辺の途中まで)",r.x.fit,`はみ出し ${(r.x.over*1000).toFixed(1)} mm`);
   check("前輪のアッパーアーム4支点は足回りボックスの天板上に露出する",r.x.deck);
   check("前輪ボックスの左右の切り欠きと蓋にタイロッドの逃げがある",r.x.slot);
   check("後輪アーム・コイル: 上端固定、車軸に追従、縮み側で短くなり部品を再利用",r.x.rear);

@@ -30,8 +30,11 @@ const YataMesh={
   const p=this.data.G.lower.pos, D=0.02;
   const OF=this.offs(); let z0=9, z1=-9; for(let i=2;i<p.length;i+=3){ const z=p[i]+OF.z; if(z<z0) z0=z; if(z>z1) z1=z; }
   const yOff=OF.y, NZ=Math.ceil((z1-z0)/D)+1, NY=Math.ceil(1.2/D), X=new Float32Array(NZ*NY), T=new Float32Array(NZ).fill(-9), B=new Float32Array(NZ).fill(9);
-  for(let i=0;i<p.length;i+=3){ const y=p[i+1]+yOff, zi=Math.round((p[i+2]+OF.z-z0)/D), yi=Math.round(y/D); if(yi<0||yi>=NY) continue;
-   const k=zi*NY+yi, ax=Math.abs(p[i]); if(ax>X[k]) X[k]=ax; if(y>T[zi]) T[zi]=y; if(y<B[zi]) B[zi]=y; }
+  const put=(x,y0,z)=>{ const y=y0+yOff, zi=Math.round((z+OF.z-z0)/D), yi=Math.round(y/D); if(yi<0||yi>=NY) return;
+   const k=zi*NY+yi, ax=Math.abs(x); if(ax>X[k]) X[k]=ax; if(y>T[zi]) T[zi]=y; if(y<B[zi]) B[zi]=y; };
+  // 平らな所は三角形が大きく頂点がまばらなので、面の上も 1 cm おきに測る
+  const I=this.data.G.lower.idx; for(let t=0;t<I.length;t+=3){ const a=I[t]*3, b=I[t+1]*3, c=I[t+2]*3, len=(q,r)=>Math.hypot(p[q]-p[r],p[q+1]-p[r+1],p[q+2]-p[r+2]), n=Math.max(1,Math.ceil(Math.max(len(a,b),len(b,c),len(c,a))/.01));
+   for(let i=0;i<=n;i++) for(let j=0;j<=n-i;j++){ const u=i/n, v=j/n, w=1-u-v; put(p[a]*u+p[b]*v+p[c]*w,p[a+1]*u+p[b+1]*v+p[c+1]*w,p[a+2]*u+p[b+2]*v+p[c+2]*w); } }
   for(let zi=0;zi<NZ;zi++) if(T[zi]<B[zi]){ let a=zi-1; while(a>=0&&T[a]<B[a]) a--; if(a>=0){ T[zi]=T[a]; B[zi]=B[a]; for(let yi=0;yi<NY;yi++) X[zi*NY+yi]=X[a*NY+yi]; } }
   // 頂点の無い升目: 同じ前後の位置の上下の升目のうち近い方の値 (胴体の上端・下端の間だけ)
   for(let zi=0;zi<NZ;zi++){ const r=zi*NY; let last=0; for(let yi=0;yi<NY;yi++){ if(X[r+yi]>0) last=X[r+yi]; else if(yi*D>B[zi]&&yi*D<T[zi]) X[r+yi]=-last; }

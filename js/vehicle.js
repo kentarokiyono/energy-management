@@ -6,6 +6,7 @@ const VEH_PRIV_REV=6;   // vehicle-private.js の必要な版 (rev)。古い版�
  ファイルが無いときは従来の汎用モデルのまま。値そのものはこのファイルに書かない。 */
 const VEH=(()=>{
  const S=(typeof VEHICLE_PRIVATE!=="undefined"&&VEHICLE_PRIVATE)||null;
+ if(S&&S.body&&S.body.hatches===undefined&&Array.isArray(S.body.wheels)) S.body.hatches=true;   // 前輪のメンテナンスハッチ (指定の無い手元の諸元でも付ける。false で無し)
  const v={active:!!S, spec:S||{}, rev:(S&&S.rev)||0, revNeed:VEH_PRIV_REV};
  if(!S) return v;
  const M=S.mass||{}, T=S.tyre||{}, B=S.brake||{}, A=S.aero||{};
