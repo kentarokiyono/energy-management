@@ -310,11 +310,13 @@ buildChunk(view,s0,s1){
  // 本線が先に通った路面・分岐の上に重なる所は、後から通る側を沈めて下に隠す。頂点ごとに決める (行ごとだと、重なりかけの行が交互に沈んでしまになる)
  const hid=new Map(), hl=(s)=>{ const k=Math.round(s*4); if(!hid.has(k)) hid.set(k,P.mode==="race"? this.hideList(view,s) : null); return hid.get(k); };
  const sink=(s,x,z)=>{ const L=hl(s); return L&&this.hiddenAt(L,x,z)? -0.12 : 0; };
+ // 白の二重線 (追い越し禁止): 途中の町の中と、見通しの悪い曲がり (半径 350 m 未満) を含む 2 車線の区間
+ const dbl=P.mode==="race"&&!view.road.pts.slice(Math.floor(s0/view.SEG),Math.ceil(s1/view.SEG)+1).some(q=>q.dual||q.ow)&&(town||!urban&&Math.max(...view.maxCurv((s0+s1)/2,(s1-s0)/2))>1/350)? 2 : 0;
  const RC=[0,0.1,0.25,0.5,0.75,0.9,1];   // 車道の横の列 (重なりの境目で沈む幅を狭くするため細かめ)
  const lanes=RC.map(k=>({offFn:p=>-p.L*(1-k),k})).concat(
   RC.map(k=>({offFn:p=>p.m1+(p.R-p.m1)*k,k,right:true,breakBefore:k===0})));
  grp.add(this.ribbon(view,rs0,s1,lanes,roadMat,(s,p)=>({at:(c,x,z)=>({
-  y:sink(s,x,z),u:c.right&&p.ow?0.25:uOf(p,c.k,c.right),v:s/12,c:white
+  y:sink(s,x,z),u:(c.right&&p.ow?0.25:uOf(p,c.k,c.right))+dbl,v:s/12,c:white
  })})));
  ctx.sink=sink;
  // 中央分離帯 (縁石 + 芝/コンクリート)

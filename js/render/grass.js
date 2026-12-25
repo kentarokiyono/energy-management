@@ -148,11 +148,11 @@ const Grass={
    const q=Scenery.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)||lots.length&&Scenery.inStation(lots,q.x,q.z,.45)) return;
    if(near&&(Scenery.brNear(view,s,0,sd)||!Scenery.roadClear(view,q.x,q.z,s))) return;
    c.setHex(hex); out.push(q.x,q.y-.04,q.z,rnd()*6.283,sx*big,sy,c.r*v,c.g*v,c.b*v); };
-  for(let j=Math.round(430*bio.verge*k);j>0;j--){
-   const sd=rnd()<.5?-1:1, u=rnd(), off=sd*(W+1.2+20.8*Math.pow(u,1.12)), s=s0+rnd()*this.CELL, r1=rnd(), r2=rnd(), r3=rnd();
+  for(let j=Math.round(560*bio.verge*k);j>0;j--){
+   const sd=rnd()<.5?-1:1, u=rnd(), off=sd*(W+.9+20*Math.pow(u,1.25)), s=s0+rnd()*this.CELL, r1=rnd(), r2=rnd(), r3=rnd();
    // 数十 m のむらで、刈られた所・土の見える所を残す。道に近いほど低い
    const patch=vnoise(s*.021+sd*9.1,off*.09+km); if(r1>.35+1.5*patch) continue;
-   const far=Math.min(1,(Math.abs(off)-W-1.2)/5.5); if(rnd()>.35+1.3*far) continue; const h=(.14+.56*far)*(.65+.7*patch)*(.75+.5*r2);
+   const far=Math.min(1,(Math.abs(off)-W-.9)/3.8); if(rnd()>.35+1.3*far) continue; const h=(.14+.56*far)*(.65+.7*patch)*(.75+.5*r2);
    put(sd,off,s,Math.min(.36+.34*r3,.12+h),h,Look.straw(r2<.6?0xb89d62:r2<.88?0xa78f5c:0x8f8450),(.62+.3*r3)*(.8+.35*patch)); }
   for(let j=Math.round(210*bio.bush*k);j>0;j--){
    const sd=rnd()<.5?-1:1, off=sd*(SH+3+71*Math.pow(rnd(),1.3)), s=s0+rnd()*this.CELL, r1=rnd(), r2=rnd();

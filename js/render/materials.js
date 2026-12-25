@@ -74,7 +74,7 @@ for(let i=0;i<(urban?9000:16000)*F*F;i++){
 // 轍(わだち): 黒く滑らかに磨かれた帯
 for(const u of [0.14,0.36,0.64,0.86]){
  const g=c.createLinearGradient((u-0.06)*W,0,(u+0.06)*W,0);
- g.addColorStop(0,"rgba(20,20,22,0)"); g.addColorStop(0.5,urban?"rgba(15,15,18,0.11)":"rgba(28,26,24,0.13)"); g.addColorStop(1,"rgba(20,20,22,0)");
+ g.addColorStop(0,"rgba(20,20,22,0)"); g.addColorStop(0.5,urban?"rgba(15,15,18,0.11)":"rgba(28,26,24,0.075)"); g.addColorStop(1,"rgba(20,20,22,0)");
  c.fillStyle=g; c.fillRect((u-0.06)*W,0,0.12*W,H);
 }
 // 標準以上では区画ごとに異なる補修マスクを使うので、12 m 周期の跡は薄くする。
@@ -755,6 +755,7 @@ if(pbr&&kind==="rural") mat.userData.uniforms.uChips={value:gravelTex()};
 if(pbr) mat.userData.uniforms.uRepairs={value:repairMask()};
 if(RPH){ const S=PHOTO.set(["asphalt"]); Object.assign(mat.userData.uniforms,{uPhOn:S.on,uPhR:{value:S.t[0]}}); }
 const RURAL=kind==="rural"? 1 : 0, PBR=pbr? 1 : 0;   // 「低」(Lambert) は cameraPosition が来ないので、距離を使う粒と照り返しは入れない
+mat.extensions={derivatives:true};   // 二重線の縁をぼかす (fwidth)
 mat.customProgramCacheKey=()=>"road_"+kind+"_"+PBR+"_"+RPH;
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
@@ -765,6 +766,11 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0., roadCrack=0.;
 #ifdef USE_MAP
 { // 路面の変化 (繰り返しの模様の上に、場所ごとに違うものを重ねる)。vUv.x = 車線の横の位置、vUv.y * 12 = 道に沿った距離 m
  float vv=vUv.y*12.0, uu=vUv.x;
+ // u に 2 を足した区間 (町の中・見通しの悪い曲がり) は、中央の破線を消して白の二重線にする
+ if(vUv.x>1.5){ uu-=2.; float cd=abs(uu-.5);
+  if(cd<.03){ diffuseColor.rgb=diffuse*mapTexelToLinear(texture2D(map,vUv+vec2(.045,0.))).rgb;
+   float aw=max(fwidth(vUv.x),.0008), ln=clamp((.0058-abs(cd-.0135))/aw+.5,0.,1.)*min(1.,.0116/aw);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.79,.72),ln*.92); } }
  float roadDist=length(vWPos-cameraPosition);
  // 区画線の実画素を使う。破線の空白、ミップマップ、上下反転にも追従する。
  roadPaint=smoothstep(.30,.62,diffuseColor.g);
@@ -772,7 +778,7 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0., roadCrack=0.;
  #ifdef RPHOTO
  if(uPhOn>0.5&&roadDist<180.){ vec2 rq=vWPos.xz/2.7; float pl=dot(pow(texture2D(uPhR,rq).rgb,vec3(2.2)),vec3(0.3,0.59,0.11))*0.6+dot(pow(texture2D(uPhR,mat2(0.8,-0.6,0.6,0.8)*rq*0.41+0.2).rgb,vec3(2.2)),vec3(0.3,0.59,0.11))*0.4;
   // チップシールは近距離で粒を残し、白線では骨材の影響を弱くする。
-  roadGrain=mix(1.,clamp(pl/.0576,.28,2.3),(1.-smoothstep(45.,180.,roadDist))*(${RURAL}==1?.6:.87));
+  roadGrain=mix(1.,clamp(pl/.0576,.28,2.3),(1.-smoothstep(45.,180.,roadDist))*(${RURAL}==1?.42:.87));
   diffuseColor.rgb*=mix(roadGrain,1.,.62*roadPaint); }
  #endif
  // 舗装の打ち替えの区間: 数十〜数百 m ごとに色が少し違う
@@ -811,7 +817,7 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0., roadCrack=0.;
  // タイヤの通り道: ゴムの黒い筋 (道に沿って長く伸びる)
  float wp=max(max(1.0-smoothstep(0.012,0.048,abs(uu-0.14)),1.0-smoothstep(0.012,0.048,abs(uu-0.36))),max(1.0-smoothstep(0.012,0.048,abs(uu-0.64)),1.0-smoothstep(0.012,0.048,abs(uu-0.86))));
  float st=gVn(vec2(uu*70.0,vv*0.12))*0.7+gVn(vec2(uu*150.0,vv*0.5))*0.3;
- diffuseColor.rgb*=1.0-0.12*wp*smoothstep(0.35,0.8,st);
+ diffuseColor.rgb*=1.0-(${RURAL}==1?.06:.12)*wp*smoothstep(0.35,0.8,st);
  // 車線の真ん中の油の染み
  float lc=max(1.0-smoothstep(0.02,0.07,abs(uu-0.25)),1.0-smoothstep(0.02,0.07,abs(uu-0.75)));
  diffuseColor.rgb*=1.0-0.07*lc*smoothstep(0.55,0.85,gVn(vec2(uu*20.0,vv*0.3)));
@@ -849,7 +855,7 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0., roadCrack=0.;
   float dx=abs(abs(fract(uu*2.)-.5+drift*.045)-.22);
   float worn=1.-smoothstep(.012,.076,dx);
   roadWear=worn*polish*(1.-roadPaint)*(1.-smoothstep(22.,65.,roadDist));
-  diffuseColor.rgb*=1.-roadWear*(${RURAL}==1?.35:1.)*(.32-.12*clamp(roadGrain,.45,1.55));
+  diffuseColor.rgb*=1.-roadWear*(${RURAL}==1?.18:1.)*(.32-.12*clamp(roadGrain,.45,1.55));
  }
  #endif
  diffuseColor.rgb*=1.0+0.025*(1.0-rut)-0.04*rut*polish;
@@ -957,7 +963,7 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0., roadCrack=0.;
   // 乾きかけはまだら: 場所ごとに乾く順が違い、雨が止んだ後は車輪の通り道 (轍の外の盛り上がりより先) から乾く
   float rw=0.0;
   #ifdef USE_MAP
-  rw=max(max(1.0-smoothstep(0.02,0.07,abs(vUv.x-0.14)),1.0-smoothstep(0.02,0.07,abs(vUv.x-0.36))),max(1.0-smoothstep(0.02,0.07,abs(vUv.x-0.64)),1.0-smoothstep(0.02,0.07,abs(vUv.x-0.86))));
+  float rx=vUv.x-(vUv.x>1.5?2.:0.); rw=max(max(1.0-smoothstep(0.02,0.07,abs(rx-0.14)),1.0-smoothstep(0.02,0.07,abs(rx-0.36))),max(1.0-smoothstep(0.02,0.07,abs(rx-0.64)),1.0-smoothstep(0.02,0.07,abs(rx-0.86))));
   #endif
   float dn=gVn(vWPos.xz*0.05)*0.7+gVn(vWPos.xz*0.31)*0.3+0.3*rw*uDry;
   float wl=smoothstep(dn*0.6,dn*0.6+0.35,uWet);
