@@ -852,7 +852,7 @@ realBld(km){ return typeof ROUTE_BUILDINGS!=="undefined"&&ROUTE_BUILDINGS.length
 dataBuildings(ctx){
  const {view,bs,s0,s1,kmA,kmB}=ctx, B=typeof ROUTE_BUILDINGS!=="undefined"? ROUTE_BUILDINGS : null; if(!B||P.mode!=="race") return;
  let lo=0, hi=B.length; while(lo<hi){ const m=(lo+hi)>>1; if(B[m][0]<kmA) lo=m+1; else hi=m; }
- const MAX=600, cells=new Set(), CS=4, led=this._bld||(this._bld=[]);
+ const MAX=900, cells=new Set(), CS=4, led=this._bld||(this._bld=[]);
  ctx.bOcc={cells,CS};
  // 道の終わり (ゴールの先) の塊: 道より先の建物 (公園の向こうの町) は、道の終わりからまっすぐ延ばした線の上に置く
  const endS=view.road.builtS-1, tail=P.mode==="race"&&typeof RP_FINISH_PARK!=="undefined"&&s1>=endS-0.5&&view.kmOfS(endS)>=TOTAL_KM-0.001;

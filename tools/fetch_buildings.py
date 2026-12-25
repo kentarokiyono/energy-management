@@ -6,7 +6,7 @@
  2. 建物の形を、道 (町の区間は OSM の町の経路: tools/fetch_osm_towns.py --frames で作る始点・方位から) から 600 m 以内のものだけ残し、
     「道の km・道からの横の距離 (左が負)・長さ・幅・道に対する向き・高さ・種類・屋根」にする (向き・長さ・幅は形の点の主軸から)
     L 字・T 字などの四角でない形は、主軸に沿った四角 (最大 5 つ) に分け、それぞれの中心を道の km・横の距離で持つ
- 使い方: python3 tools/fetch_buildings.py [--frames tools/real-cache/town-frames.json] [--adelaide-tail: km 2998 から先だけ作り直す]
+ 使い方: python3 tools/fetch_buildings.py [--frames tools/town-frames.json] [--adelaide-tail: km 2998 から先だけ作り直す]
  (キャッシュ: tools/real-cache/overture/。pip install pyarrow fsspec aiohttp shapely)
 """
 import json, math, os, re, sys, urllib.request
@@ -18,6 +18,7 @@ REL = "2026-11-18.0"
 S3 = "https://overturemaps-us-west-2.s3.amazonaws.com/"
 PFX = f"release/{REL}/theme=buildings/type=building/"
 MAXOFF = 600
+FAROFF, FARH = 900, 12   # 600〜900 m は、高さ 12 m 以上の建物だけ (町の遠景)
 MAXFIN = 150   # ゴールの公園のまわり (km 3025.5 から先) は道の近くだけ。遠くは tools/fetch_skyline.py が緯度・経度で入れる (カーブの近くで横の距離が大きいと位置が崩れる)
 COLS = ["id", "geometry", "bbox", "height", "num_floors", "roof_shape", "class", "is_underground"]
 # ---- 道の位置 (100 m ごと) ----
@@ -64,7 +65,7 @@ print(f"Overture の区切り {len(files)} 個")
 #  tools/town-frames.json の始点・方位から積分)。始点が無い町は建物を出さない (ゲームは今の決まりの家のまま)。それ以外は route-shape ----
 osm = open(os.path.join(ROOT, "js", "data", "route-osm.js"), encoding="utf-8").read()
 TOWNS = json.loads(re.search(r"OSM_TOWNS=(\[.*\]);", osm, re.S).group(1))
-fp = sys.argv[sys.argv.index("--frames") + 1] if "--frames" in sys.argv else os.path.join(ROOT, "tools", "real-cache", "town-frames.json")
+fp = sys.argv[sys.argv.index("--frames") + 1] if "--frames" in sys.argv else os.path.join(ROOT, "tools", "town-frames.json")
 FR = json.load(open(fp, encoding="utf-8")) if os.path.exists(fp) else {}
 pieces, skip = [], []   # pieces: [(lat[], lon[], km[])]
 for t in ([] if TAIL else TOWNS):
@@ -168,7 +169,9 @@ for fpq in files:
             if len(pts) < 3: continue
             ct = poly.centroid; cx, cy = ct.x, ct.y
             pr = project(cy, cx, cand)
-            if pr[0] > (MAXFIN if TAIL and pr[1] >= 3025.5 else MAXOFF): continue
+            if pr[0] > (MAXFIN if TAIL and pr[1] >= 3025.5 else MAXOFF):
+                hh = T["height"][i] or (T["num_floors"][i] or 0) * 3.2
+                if pr[0] > FAROFF or hh < FARH or (TAIL and pr[1] >= 3025.5): continue
             if TAIL and pr[1] >= TAIL[-1][0] - 0.001: continue   # 線の終わりより先 (横に並べると重なる) は tools/fetch_skyline.py が緯度・経度で入れる
             c = math.cos(math.radians(cy)); xy = np.c_[(pts[:, 0] - cx) * 111320 * c, (pts[:, 1] - cy) * 111320]
             wv, v = np.linalg.eigh(np.cov(xy.T)); ang = math.atan2(v[0, 1], v[1, 1])   # 主軸の向き (北から東回り)
@@ -201,14 +204,17 @@ if TAIL:   # 今のファイルの km 2998 より前と、Adelaide 以外の「�
     k0 = TAIL[0][0] + 0.01; out = [r for r in out if r[0] >= k0]
     old = open(dst, encoding="utf-8").read()
     out += [r for r in json.loads(re.search(r"ROUTE_BUILDINGS=(\[.*?\]);", old, re.S).group(1)) if r[0] < k0]
+    sky = re.search(r"/\* ゴールから見える遠くの建物.*?\nconst ROUTE_SKYLINE=.*?;\n", old, re.S)
     skip = [r for r in json.loads(re.search(r"ROUTE_BUILDINGS_SKIP=(\[.*?\]);", old, re.S).group(1)) if r[1] < k0]
 out.sort()
 with open(dst, "w", encoding="utf-8") as fo:
-    fo.write('"use strict";\n/* 道の近く (600 m 以内) の建物 (tools/fetch_buildings.py が作成)\n'
+    fo.write('"use strict";\n/* 道の近く (600 m 以内。高さ 12 m 以上は 900 m 以内) の建物 (tools/fetch_buildings.py が作成)\n'
              ' 出典: Overture Maps Foundation (buildings ' + REL + ': OpenStreetMap contributors・Microsoft ML Building Footprints ほか, ODbL)\n'
              ' [道の km, 道からの横の距離 m (左が負), 長さ m, 幅 m, 道に対する向き rad, 高さ m (-1 = 不明), 種類, 屋根, 部分]\n'
              ' 種類 (無い = 0 不明): 1 家 2 物置・車庫 3 倉庫・工場・農場 4 店・事務所 5 学校・教会など 6 集合住宅 7 屋根だけ\n'
              ' 屋根 (無い = 0 形から): 1 平 2 切妻 3 寄棟 4 片流れ。部分: L 字などを分けた四角 [km の差 m, 横の距離の差 m, 長さ m, 幅 m, ...] */\n')
     fo.write("const ROUTE_BUILDINGS=" + json.dumps(out, separators=(",", ":")) + ";\n")
     fo.write("/* 建物を出していない町の区間 (km): ゲームは今の決まりで家を置く */\nconst ROUTE_BUILDINGS_SKIP=" + json.dumps(skip) + ";\n")
+    if TAIL and sky: fo.write(sky.group(0))   # fetch_skyline.py の分は残す
+    elif not TAIL: print("この後に --adelaide-tail と tools/fetch_skyline.py も実行する")
 print("書き出し:", dst, os.path.getsize(dst) // 1024, "KB・建物", len(out))
