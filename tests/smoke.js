@@ -49,6 +49,12 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    const v=await p.evaluate(()=>{ const V=View, s=V.s, L=[]; for(let i=Math.floor(s/6);i<Math.floor(s/6)+4;i++) L.push(...Grass.cell(V,i)); const pads=[[0,0,1,0,18,14,30]];
     return {fin:L.every(Number.isFinite),on:Grass._onPad(pads,18,0),off:Grass._onPad(pads,2,0)||Grass._onPad(pads,18,31),max:Grass.mesh? Math.max(Grass.mesh.count,Grass.meshFar.count) : 0}; });
    check("道端の草の配置と野営地の床の除外",v.fin&&v.on&&!v.off&&v.max<=18000,JSON.stringify(v)); }
+  { // 途中の町 (Tennant Creek): 裏通り・曲がり角の内側の地面ができ、地面が路面より上に出ない。町の外では働かない
+   await p.evaluate(()=>EventGame.jump(987.7,10.2)); await p.waitForTimeout(1500);
+   const v=await p.evaluate(()=>{ const V=View, R=V.road.pts, M=[], st=[]; V.scene.traverse(o=>{ if(o.name==="townInfill") M.push(o); if(o.name==="cityStreets") st.push(o); });
+    let over=0, n=0, bad=0; for(const m of M){ const a=m.geometry.attributes.position; for(let i=0;i<a.count;i++){ const x=a.getX(i), y=a.getY(i), z=a.getZ(i); n++; if(![x,y,z].every(Number.isFinite)) bad++; for(let k=0;k<R.length;k+=2){ const q=R[k]; if((q.x-x)**2+(q.z-z)**2<(q.R||5)**2&&y>q.y-0.05){ over++; break; } } } }
+    return {town:(Town.at(987.7)||{}).name,out:Town.at(1100),infill:M.length,streets:st.length,n,over,bad}; });
+   check("途中の町 (Tennant Creek) の裏通りと地面",v.town==="Tennant Creek"&&!v.out&&v.infill>0&&v.streets>0&&!v.over&&!v.bad,JSON.stringify(v)); }
   check("画質「高」: ブルーム・映り込み・塗装",g.post&&g.env&&g.pbr&&noErr(p).length===0,JSON.stringify(g)+" "+noErr(p).slice(0,2).join(" | "));
   const light=await p.evaluate(()=>{
    // 8 bit の白い点の周囲だけが発光すること。サイズ変更後は端数も覆う。

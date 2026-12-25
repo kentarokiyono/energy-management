@@ -103,7 +103,7 @@ const Grass={
  cell(view,i){
   const out=[], s0=i*this.CELL; if(s0<0||s0>view.road.builtS-1) return out;
   const km=view.kmOfS(s0+this.CELL/2), zoned=typeof Route!=="undefined"&&Route.zoneFade&&Route.zoneFade(km)<0.99;
-  const bio=biomeAt(km); if(bio.urban||zoned&&(townKind(km)||OsmRoute.townAt(km))) return out;
+  const bio=biomeAt(km); if(bio.urban||typeof Town!=="undefined"&&Town.at(km)||zoned&&(townKind(km)||OsmRoute.townAt(km))) return out;
   const fw=Scenery.floraWeights(km), sp=fw.spinifex||0, gr=fw.grass||0, sb=(fw.saltbush||0)*0.5, tot=sp+gr+sb;
   if(tot<0.05&&bio.verge<.05&&bio.bush<.05) return out;
   const k=typeof GFX!=="undefined"? GFX.cur().density : 1, SH=view.SHOULDER;

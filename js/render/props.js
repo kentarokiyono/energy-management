@@ -227,9 +227,10 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  // 同じ高さでも枝分かれの位置を変える。追加の乱数で後続の景観を動かさない。
  const canopy=gum&&PHOTO.use();
  // ユーカリの群落ごとの乾燥むらと、枯れて枝だけ残る部分。房の大きさを変え、乱数列は保つ。
- const dry=canopy?Math.max(0,(vnoise(x*.029,z*.029)-.43)*1.7+.25*Math.sin(ry*5)):0;
+ const dry=canopy&&!PR.watered?Math.max(0,(vnoise(x*.029,z*.029)-.43)*1.7+.25*Math.sin(ry*5)):0;
  if(dry>.55){ cfg.crown=kind==="ghost"?0xada477:0x948453; cfg.bark=0x998878; }
  else if(canopy&&dry<.12) cfg.crown=kind==="woodland"?0x667954:0x536e60;
+ if(PR.watered&&(kind==="mango"||kind==="street")) cfg.crown=kind==="mango"?0x55693c:0x6c7b50;   // 途中の町の庭木・並木 (js/render/town.js)
  if(kind!=="mango"&&kind!=="street") cfg.crown=Look.leaf(cfg.crown);
  const fork=H*(gum?(.40+(canopy?.17:.12)*Math.sin(3*ry+x)):cfg.top);
  const lean=(rnd()-.5)*(gum ? .25 : .12);
@@ -399,7 +400,7 @@ marbles(bs,x,y,z,sc=1){ // デビルズマーブルズ: 丸く風化した花崗
 },
 mullock(bs,x,y,z,sc=1){ // クーバーペディのオパール採掘ズリ山
  const r=rndr(3,7)*sc, h=rndr(2.5,5.5)*sc;
- bs.get("solid").add(tpl("cone7"),M4(x,y-0.2,z,r,h,r*rndr(0.8,1.2),rnd()*6),linCol(rnd()<0.5?0xd7c7a8:0xc9a47a,0.08));
+ bs.get("solid").add(tpl("heap"),M4(x,y-0.2,z,r*1.15,h*.8,r*rndr(0.85,1.6),rnd()*6),linCol(rnd()<0.5?0xcdb898:0xba916c,0.08));
 },
 /* ---------- 構造物 ---------- */
 // 豪州郊外の煉瓦平屋 (アデレード: 寄棟+テラコッタ/カラーボンド, ベランダ)

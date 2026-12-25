@@ -5,6 +5,8 @@ const DC_PARK={km0:191.585, km1:191.951, shop0:191.69, shop1:191.80};
 /* ============ チャンク単位の地形・道路・景観生成 ============
  視覚空間の距離 s[m] と実距離 km の対応: km = 現在km + (s - View.s) * timeScale / 1000 */
 const TERRAIN_OFFS=[0,3.5,7,12,18,26,38,55,80,115,165,235,330,460,640,900];
+/* 途中の町 (js/render/town.js): 道が曲がって戻る所で、ほかの区間の道より下へ削る範囲 (頂点の間隔で決まる) を狭くするため細かく */
+const TOWN_OFFS=[0,3.5,7,12,18,26,38,52,68,85,102,120,140,160,180,200,220,240,270,310,360,430,520,640,900];
 const SKIRT_OFF=1500;
 const _sc=new THREE.Color(), _sv=new THREE.Color();
 // OSM の実寸区間のうち沿道の建物データが欠けた町。画像から推定した街並みの種類。
@@ -145,6 +147,8 @@ capY(list,x,y,z,sp){
   const d=Math.sqrt(dx*dx+dz*dz), cap=q.y-0.15+Math.max(0,d-q.r-sp)*this.CAP_SLOPE; if(cap<y) y=cap; }
  return y;
 },
+/* 町の中の物の高さを、削った地面 (capMesh) に合わせる */
+capAt(ctx,q){ if(ctx.town&&ctx.capL&&ctx.capL.length&&Number.isFinite(q.y)) q.y=Math.min(q.y,this.capY(ctx.capL,q.x,q.y,q.z,21)); return q; },
 /* 地形の帯 (行 × nc 列の格子) の頂点を list の路面より下へ。変えたら true */
 capMesh(o,list){
  if(!list.length) return false;
@@ -200,8 +204,8 @@ ribbon(view,s0,s1,cols,mat,rowFn,step){
   const [cp,cn]=view.maxCurv(s,DarwinSq.tight(view,s)?6:45), limR=cp>1/700?0.9/cp:1e9, limL=cn>1/700?0.9/cn:1e9;
   for(const c0 of cols){
    let off= c0.offFn? c0.offFn(p) : c0.warp===false? c0.off : this.warpOff(p,c0.off);
-   if(off>limR) off=limR; if(-off>limL) off=-limL;
-   const c=Object.assign({},c0,{off,off0:c0.off!=null?c0.off:off});
+   const cut=off>limR||-off>limL; if(off>limR) off=limR; if(-off>limL) off=-limL;
+   const c=Object.assign({},c0,{off,off0:c0.off!=null?c0.off:off,cut});
    const x=p.x+nx*c.off, z=p.z+nz*c.off;
    const a=rd.at(c,x,z);
    pos.push(x,p.y+a.y,z); uv.push(a.u!=null?a.u:x*0.25, a.v!=null?a.v:z*0.25);
@@ -236,7 +240,8 @@ groundAttrs(bio,off,km,rural,edge=0){
  if(edge>0&&rural){ cov*=edge; misc[1]+=(.15-misc[1])*(1-edge); }
  if(a>1000){ misc[1]*=0.5; }
  _sc.setHex(soil).convertSRGBToLinear(); _sv.setHex(veg).convertSRGBToLinear();
- return { c:_sc, veg:[_sv.r,_sv.g,_sv.b,cov], misc };
+ const out={ c:_sc, veg:[_sv.r,_sv.g,_sv.b,cov], misc }, T=rural&&typeof Town!=="undefined"? Town.near(km) : null;
+ return T? Town.ground(T,km,off,out) : out;
 },
 // 分岐の路面・隅切り・縁石・環道は区画内で材質ごとに結合する。
 // 面をまたいで頂点を共有せず、道路の接続情報や当たり判定は元のまま。
@@ -278,6 +283,7 @@ buildChunk(view,s0,s1){
  const urban=bioM.urban;
  const street=P.mode==="race"&&Route.real(kmM)&&!this.realBld(kmM)?highwayStreet(kmM):null;
  const kerb=street&&street!=="opal";
+ const town=!urban&&typeof Town!=="undefined"? Town.at(kmM) : null, tk=town&&town.kerb? town : null;   // 途中の町 (js/render/town.js)
  const dwn=DarwinSq.sync(view,s0,s1);   // Darwin のスタート地点のまわり (地面・海・建物は js/render/darwin.js)
  const rs0=dwn&&dwn.r0>s0&&dwn.r0<s1? dwn.r0 : s0, nBr=0;   // 広場より後ろに車道は無い
  srand(Math.floor(kmA*1000)+Math.floor(s0)*7+13);
@@ -286,7 +292,7 @@ buildChunk(view,s0,s1){
  const bs=s0>view.s+1000? new StreamBatch() : new BatchSet();
  if(view.streetProbe) bs.reflectors=grp.userData.reflectors=[];
  const signs=[];
- const ctx={view,grp,bs,signs,s0,s1,kmA,kmB,street,branches:[]};
+ const ctx={view,grp,bs,signs,s0,s1,kmA,kmB,street,town,branches:[]};
  if(P.mode==="race"&&urban&&typeof Collide!=="undefined"&&GFX.key()==="high") ctx.parked=[];
  ctx.vegOK=(urban==="adelaide"||urban==="parklands"||(urban==="darwin_cbd"&&kmA>0.55))&&P.mode==="race"&&this.realBld(kmM)&&typeof TreeData!=="undefined"&&TreeData.on()&&TreeData.state(kmA,kmB)==="ok";   // 町の中の木を衛星の 10 m マスで置ける
  if(this._bld&&this._bld.length>400) this._bld=this._bld.filter(b=>b.o&&b.o.parent);   // 捨てたチャンクの建物を台帳から外す
@@ -321,6 +327,7 @@ buildChunk(view,s0,s1){
     if(this.inRab(view,x,z)){ _sc.setHex(0x3b3c40).convertSRGBToLinear(); return {y:-0.06,c:_sc,veg:[0,0,0,0],misc:[0,0,0]}; }   // ラウンドアバウトの中は環道の下へ
     const isEdge=(c.t==="k"&&(c.off<0.01||c.off>p.m1-0.01));
     if(open){ _sc.setHex(0x3b3c40).convertSRGBToLinear(); _sv.setHex(bio.veg).convertSRGBToLinear(); return {y:0.004,c:_sc,veg:[_sv.r,_sv.g,_sv.b,0],misc:[0,0,0]}; }   // 交差点では分離帯を切る
+    if(town&&wide&&c.t==="g"){ const a=Town.ground(town,this.kmOfS(view,s),.8+c.off*.2,{c:_sc.setHex(bio.soil).convertSRGBToLinear(),veg:[0,0,0,.3],misc:[0,0,0]}); return {y:h,...a}; }
     _sc.setHex(c.t==="k"&&hw<.5?0xc9c5ba:(wide?bio.soil:0xb3aea2)).convertSRGBToLinear(); _sv.setHex(bio.veg).convertSRGBToLinear();
     return {y:isEdge?0.005-0.06*hw:h,c:_sc,veg:[_sv.r,_sv.g,_sv.b,c.t==="g"&&wide?Math.min(0.6,bio.cov+0.25):0],misc:[0,0.1,0]}; }};
   }));
@@ -335,17 +342,18 @@ buildChunk(view,s0,s1){
  this.turnLanes(ctx,white,roadMat);
  // ---- 路肩 / 歩道 ----
  const gmat=SceneMats.get("ground").mat;
- const shoulderCols=(sd)=> (urban||kerb)?
+ const shoulderCols=(sd)=> tk? Town.kerbCols(sd,W,SH) : (urban||kerb)?
   [{off:sd*W,t:"gut"},{off:sd*(W+0.45),t:"gut"},{off:sd*(W+0.46),t:"kerb"},{off:sd*(W+0.6),t:"path"},{off:sd*SH,t:"path"}] :
   [{off:sd*W,t:"grav"},{off:sd*(W+1.2),t:"grav"},{off:sd*SH,t:"grav"}];
  const shoulders=shoulderCols(-1).reverse().concat(shoulderCols(1));
  shoulders[shoulders.length/2].breakBefore=true;
  grp.add(this.ribbon(view,rs0,s1,shoulders,(urban||kerb)?SceneMats.get("pavement").mat:gmat,s=>{
   const bio=biomeAt(this.kmOfS(view,s));
-  const left=(bio.urban||kerb)&&this.mouthAt(view,s,-1), right=(bio.urban||kerb)&&this.mouthAt(view,s,1);
+  const left=(bio.urban||kerb||tk)&&this.mouthAt(view,s,-1), right=(bio.urban||kerb||tk)&&this.mouthAt(view,s,1);
   return {at:(c,x,z)=>{
    const sk=ctx.sink(s,x,z), hidden=sk?sk-0.05:dwn&&DarwinSq.open(x,z)?-0.1:this.inRab(view,x,z)?-0.06:null;
    const mouth=c.off0<0?left:right, gutter=c.t==="gut";
+   if(tk) return Town.kerbAt(tk,c,this.kmOfS(view,s),SH,mouth,hidden);
    if(urban||kerb){
     const y=hidden??(mouth?0:gutter?-.02:kerb?(Math.abs(c.off0)===SH?-.05:.095):.15);
     _sc.setHex(hidden!=null||gutter?0x8d8b85:0xb9b4a8).convertSRGBToLinear();
@@ -371,13 +379,13 @@ buildChunk(view,s0,s1){
  // ---- 周辺地形 ----
  const capL=this.capList(view,s0,s1); ctx.capL=capL;   // 近くを通る本線のほかの区間 (木も同じ高さの上限で置く)
  for(const sd of [-1,1]){
-  let cols=TERRAIN_OFFS.map(o=>({off:sd*(SH+o)})).concat([{off:sd*SKIRT_OFF,skirt:true}]);
+  let cols=(town?TOWN_OFFS:TERRAIN_OFFS).map(o=>({off:sd*(SH+o)})).concat([{off:sd*SKIRT_OFF,skirt:true}]);
   if(dwn&&dwn.wide<1e4) cols=cols.filter(c=>!c.skirt&&Math.abs(c.off)<=SH+dwn.wide);
   if(sd<0) cols=cols.slice().reverse();
   const tm=this.ribbon(view,rs0,s1,cols,gmat,(s)=>{
    const km=this.kmOfS(view,s), bio=biomeAt(km);
    return {at:(c,x,z)=>{
-    let y= c.skirt? -38 : (Math.abs(c.off0)<SH+0.1&&!this._rowDeck? Math.min(bio.urban?0.15:-0.05,this.branchCap(x,z)) : this.groundRel(x,z,c.off0,bio,km));
+    let y= c.skirt? (town&&c.cut&&Math.abs(c.off)<200?-.4:-38) : (Math.abs(c.off0)<SH+0.1&&!this._rowDeck? Math.min(bio.urban?0.15:-0.05,this.branchCap(x,z)) : this.groundRel(x,z,c.off0,bio,km));
     const edge=Math.abs(c.off0)===SH ? .25+.62*vnoise(x*.26,z*.26) : 0;
     const a=this.groundAttrs(bio,c.off0,km,!bio.urban,edge);
     // 既存の地形の上で歩道から店先までを舗装。道路形状と分岐の高さは変えない。
@@ -403,6 +411,7 @@ buildChunk(view,s0,s1){
  this.dataBuildings(ctx); this.cityStreets(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
  if(urban&&ctx.vegOK) this.dataTrees(ctx,true);   // 実際の木 (衛星の 10 m マス)
+ if(town){ Town.infill(ctx); Town.place(ctx); }
  this.townOverlay(ctx);
  this.features(ctx);
  this.roadSigns(ctx);
@@ -638,6 +647,7 @@ flora(ctx,mode){
     if((sp==="spinifex"||sp==="grass")&&Math.abs(off)<SH+Grass.OFF1&&typeof Grass!=="undefined") continue;   // 近くの草は js/render/grass.js が細かく置く
     const q=this.at(view,s,off);
     if(q.blocked||this.salt(km,off)) continue;
+    if(Math.abs(off)<260&&typeof Town!=="undefined"&&Town.at(km)) continue;   // 町の中は js/render/town.js
     if(small&&sp!=="rock"&&Math.abs(off)<NEAR&&typeof TreeData!=="undefined"){ const c=TreeData.cls(this.dataKm(view,s),off); if(c===0&&rnd()<0.85) continue; }   // 衛星の 10 m マスで裸地の所は草を減らす
     // 樹木は群生させる(ノイズマスク)
     if(!small && sp!=="woodland" && vnoise(q.x*0.006+3.1,q.z*0.006-7.7)<0.35) continue;
@@ -670,7 +680,7 @@ ruralRest(ctx){
   for(const side of [-1,1]){ const n=Math.round((s1-s0)/2.5);
    for(let i=0;i<n;i++){ const s=s0+R()*(s1-s0), km=this.kmOfS(view,s), b=biomeAt(km), dens=Math.min(1,b.stone*1.2+(this.floraWeights(km).rock||0)*0.8)*(b.urban?0:1);
     const u=R(), off=side*(SH+1.2+Math.pow(R(),2.2)*33.8), big=R(), h=R(); if(u>dens) continue;
-    const q=this.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)||this.salt(km,off)) continue;
+    const q=this.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)||this.salt(km,off)||typeof Town!=="undefined"&&Town.at(km)) continue;
     const r= big<0.12? 0.5+0.6*h : 0.16+0.3*h;   // ほとんどは小石、ときどき 1 m 前後の岩
     PR.stone(bs,q.x,q.y-0.03,q.z,r,Look.rock(b.stone>0.5?0x4a2a1c:0x8b4426),h); } } }
  // 走行障害物とは別に、路肩の外側へ低頻度で置く。位置はチャンクの分け方や乱数に依存しない。
@@ -692,7 +702,7 @@ ruralRest(ctx){
  // ガイドポスト (20m毎・左=赤/右=白 反射板)
  const g0=Math.ceil(s0/20)*20;
  for(let s=g0;s<s1;s+=20) for(const sd of [-1,1]){
-  if(this.brNear(view,s,0,sd)||(sd<0&&(this.bayAt(view,s)||{}).l>0.2)) continue;
+  if(this.brNear(view,s,0,sd)||(sd<0&&(this.bayAt(view,s)||{}).l>0.2)||(typeof Town!=="undefined"&&(Town.at(this.kmOfS(view,s))||{}).kerb)) continue;
   const q=this.at(view,s,sd*(W+2.3)); if(!this.roadClear(view,q.x,q.z,s)||this.inStation(ctx.stations,q.x,q.z)) continue;
   if(typeof Crash!=="undefined"&&typeof Collide!=="undefined"&&Collide.owner!=null){ const r0=bs.get("retroB").p.length/3, pt=Crash.part(bs,"solidB",bn=>PR.guidePost(bs,q.x,q.y,q.z,-q.h,sd<0,bn)), pr={bt:bs.get("retroB"),a:r0,b:bs.get("retroB").p.length/3}; Crash.regPost(ctx.grp,q.x,q.y,q.z,[pt,pr],Collide.circle(q.x,q.z,0.09,"solid")); }   // 当たると折れて飛ぶ (止まらない・罰なし)
   else PR.guidePost(bs,q.x,q.y,q.z,-q.h,sd<0);
@@ -706,7 +716,7 @@ ruralRest(ctx){
  // 牧場の境界フェンス (農地は常時/内陸は時々)
  const w=this.floraWeights(this.kmOfS(view,(s0+s1)/2));
  const fenceP=(w.fence||0)>0.5?1:(biomeAt(this.kmOfS(view,s0)).id==="barkly"||biomeAt(this.kmOfS(view,s0)).id==="sa_north")?0.6:0.25;
- if(rnd()<fenceP){
+ if(rnd()<fenceP&&!(typeof Town!=="undefined"&&Town.at(this.kmOfS(view,(s0+s1)/2)))){
   const pts=[];
   for(const sd of [-1,1]){
    const off=sd*(SH+rndr(14,22));
@@ -836,13 +846,13 @@ dataTrees(ctx,treesOnly=false){   // treesOnly: 木のマスだけ (町の中: �
    if(Math.abs(off)<SH+2.5) continue;
    const s= cmp? s0+(kmi-wA)*1000 : view.sOfKm(kmi); if(!(s>=s0&&s<s1)) continue;
    if(Math.floor(km*10)!==wk){ wk=Math.floor(km*10); w=this.floraWeights(km); }
-   if(this.salt(km,off)) continue;
+   if(this.salt(km,off)||v!==1&&typeof Town!=="undefined"&&Town.at(km)) continue;
    let ofw=off; { const rp=view.roadPoint(s); if(rp.hw>0.5){ if(off>0){ if(off<rp.R+5) continue; ofw=off-(rp.R-5); } else { if(-off<rp.L+5) continue; ofw=off+(rp.L-5); } } }   // 広い道: at() が道の端からの距離に直す分を引いて、実際の位置に置く
    const q=this.at(view,s,ofw); if(q.blocked||!Number.isFinite(q.y)) continue;
    let y=q.y-0.05; const u=H(kmi*3.7,off*1.3);
    if(ctx.capL&&ctx.capL.length){   // 地面はほかの区間の道の下へ削ってある (capMesh): 木も同じ上限で (浮かせない)
-    const d=Math.abs(off)-SH; let j=0; while(j<TERRAIN_OFFS.length-2&&TERRAIN_OFFS[j+1]<d) j++;
-    const sp=Math.max(TERRAIN_OFFS[j+1]-TERRAIN_OFFS[j],j>0?TERRAIN_OFFS[j]-TERRAIN_OFFS[j-1]:0);
+    const d=Math.abs(off)-SH, TO=typeof Town!=="undefined"&&Town.at((kmA+kmB)/2)? TOWN_OFFS : TERRAIN_OFFS; let j=0; while(j<TO.length-2&&TO[j+1]<d) j++;
+    const sp=Math.max(TO[j+1]-TO[j],j>0?TO[j]-TO[j-1]:0);
     y=Math.min(y,this.capY(ctx.capL,q.x,y,q.z,sp)); }
    if(v===1){
     const sp=pick(TREE,w,u,"woodland"), lod=Math.abs(off)>45?1:0;
@@ -887,17 +897,17 @@ trueOff(view,km,off,half=0){
  const p=view.roadPoint(clamp(view.sOfKm(km),0,view.road.builtS-0.01)), SH=view.SHOULDER, L=p.L||5, R=p.R||5, sg=off<0?-1:1, a=Math.abs(off), t=off<0? a+L/2-(L-5) : a-L/2-(R-5);
  return sg*Math.max(t,Math.min(a,SH+4.3+half));
 },
-/* Adelaide の市内の裏通り (js/data/adelaide-streets.js の実際の線): 歩道・縁石の帯の上に車道。路上駐車 (近い所だけ)。木は置かない。
+/* Adelaide の市内と途中の町の裏通り (js/data/adelaide-streets.js・town-streets.js の実際の線): 歩道・縁石の帯の上に車道。路上駐車 (近い所だけ)。木は置かない。
  点は本線の線と同じ平面の座標 → この区画の本線の位置・向きに合わせて回して置く。ゲームの枝道・交差点・本線に重なる所は切り、残った短い切れ端は描かない */
 cityStreets(ctx){
- const D=typeof ADELAIDE_STREETS!=="undefined"? ADELAIDE_STREETS : null, {view,bs,s0,s1,kmA,kmB}=ctx; if(!D||P.mode!=="race"||kmB<D.km0||kmA>D.km1||!this.realBld((kmA+kmB)/2)) return;
+ const {view,bs,s0,s1,kmA,kmB}=ctx, adl=typeof ADELAIDE_STREETS!=="undefined"&&kmB>=ADELAIDE_STREETS.km0, D= adl? ADELAIDE_STREETS : typeof TOWN_STREETS!=="undefined"? TOWN_STREETS.find(t=>kmB>=t.km0&&kmA<=t.km1) : null; if(!D||P.mode!=="race"||kmB<D.km0||kmA>D.km1||!this.realBld((kmA+kmB)/2)) return;
  const low=GFX.key()==="low", MAX=low?160:420, end=view.road.builtS-1, buf={}, SH=view.SHOULDER, cs=ctx.bOcc&&ctx.bOcc.CS;
  const frame=nd=>{ const s=view.sOfKm(nd[0]), p=view.roadPoint(clamp(s,0,end)), a=view.roadPoint(clamp(s-10,0,end)), b=view.roadPoint(clamp(s+10,0,end)), h=Math.atan2(b.x-a.x,-(b.z-a.z))-nd[3]; return {x:p.x,z:p.z,c:Math.cos(h),n:Math.sin(h),nd}; };
  const nk=Math.round(((kmA+kmB)/2-D.node[0][0])/0.05), ok=nd=>{ const s=view.sOfKm(nd[0]); return s>12&&s<end-12; }; let nd=null;
  for(let j=0;j<40&&!nd;j++) for(const q of [nk-j,nk+j]) if(!nd&&D.node[q]&&ok(D.node[q])) nd=D.node[q]; if(!nd) return;
  const F=frame(nd), W=(e,n)=>{ const x=e-F.nd[1], y=n-F.nd[2]; return {x:F.x+x*F.c+y*F.n, z:F.z-(y*F.c-x*F.n)}; };
  for(const l of D.line){ const w=l[0]/20, n=(l.length-1)/4; let k0=1e9,k1=-1e9; for(let i=0;i<n;i++){ const k=D.km0+l[3+i*4]/1000; k0=Math.min(k0,k); k1=Math.max(k1,k); } if(k1<kmA||k0>kmB) continue;
-  const V=[], Q=[]; for(let i=0;i<n;i++){ const k=D.km0+l[3+i*4]/1000, o=l[4+i*4]; V.push([k,o]); if(k<kmA-0.6||k>kmB+0.6||Math.abs(o)>MAX){ Q.push(null); continue; } const q=W(l[1+i*4]/10,l[2+i*4]/10); q.y=this.at(view,Math.min(view.sOfKm(k),end),o).y; Q.push(q); }
+  const V=[], Q=[]; for(let i=0;i<n;i++){ const k=D.km0+l[3+i*4]/1000, o=l[4+i*4]; V.push([k,o]); if(k<kmA-0.6||k>kmB+0.6||Math.abs(o)>MAX){ Q.push(null); continue; } const q=W(l[1+i*4]/10,l[2+i*4]/10); q.y=this.at(view,Math.min(view.sOfKm(k),end),o).y; this.capAt(ctx,q); Q.push(q); }
   const N=Q.map((q,i)=>{ const a=Q[i-1]||q, b=Q[i+1]||q; if(!q) return null; const dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz)||1; return [-dz/d,dx/d]; });
   const L=[], free=[], own=[]; for(let i=0;i+1<n;i++){ const a=Q[i], b=Q[i+1]; L[i]=a&&b? Math.hypot(b.x-a.x,b.z-a.z) : 0;   // 線分ごとに、枝道・本線に重ならないか (両端と中)
    free[i]=0; if(!(a&&b&&L[i]>0.2&&L[i]<40)) continue; const big=l[0]===70, hit=f=>this.surfHit(ctx,a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f,big?w*0.8:0.2); let lo=0, hi=1;   // free: [始, 終] の割合。片方の端だけ重なる線分は、路面の端まで
@@ -907,7 +917,7 @@ cityStreets(ctx){
   let run=0;
   for(let i=0;i+1<n;i++){ if(!free[i]) continue; const A=Q[i], Bq=Q[i+1], cut=f=>f===0?A:f===1?Bq:{x:A.x+(Bq.x-A.x)*f,y:A.y+(Bq.y-A.y)*f,z:A.z+(Bq.z-A.z)*f}, a=cut(free[i][0]), b=cut(free[i][1]), Li=L[i]*(free[i][1]-free[i][0]), m=view.sOfKm(own[i]!=null?own[i]:(V[i][0]+V[i+1][0])/2); run+=Li; if(m<s0||m>=s1) continue;   // 区画の受け持ちは線分の中点 (150 m 未満の道はまとめて 1 つの区画) で
    const mx=(a.x+b.x)/2, mz=(a.z+b.z)/2;
-   for(const [key,h,y] of [["pavement",w+1.7,0.05],["road_urban",w,0.12]]){ const B=buf[key]||(buf[key]={p:[],u:[],i:[]}), j=B.p.length/3;
+   for(const [key,h,y] of adl?[["pavement",w+1.7,0.05],["road_urban",w,0.12]]:[["road_urban",w,0.1]]){ const B=buf[key]||(buf[key]={p:[],u:[],i:[]}), j=B.p.length/3;
     for(const [q,nn,v] of [[a,N[i],run-Li],[b,N[i+1],run]]) for(const e of [-1,1]){ B.p.push(q.x+nn[0]*h*e,q.y+y,q.z+nn[1]*h*e); B.u.push(key==="pavement"?e*h/1.8:0.23+0.04*e,key==="pavement"?v/1.8:v/12); }
     B.i.push(j,j+1,j+2,j+1,j+3,j+2); }
    if(cs) for(let t=0;t<=Li;t+=cs) for(let e=-w-1;e<=w+1;e+=cs/2){ const f=t/Li; ctx.bOcc.cells.add(Math.floor((a.x+(b.x-a.x)*f+N[i][0]*e)/cs)+","+Math.floor((a.z+(b.z-a.z)*f+N[i][1]*e)/cs)); }
@@ -932,7 +942,7 @@ dataBuildings(ctx){
   const cls=B[i][6]||0, roof=B[i][7]||0, parts=B[i][8]; if(Math.abs(off)>MAX||!this.realBld(Math.min(km,TOTAL_KM))) continue;
   const s=view.sOfKm(km), past=tail&&s>=endS; if(s<s0||(!past&&(s>=s1||s>=endS))) continue;
   if(this.pavedSite(view,s,off)||this.waterSite(view,s,off)||this.csZone(km,off)||this.salt(km,off)) continue;
-  const q=past? this.at(view,endS,off) : this.at(view,s,off), sg=Math.sign(off)||1;
+  const q=this.capAt(ctx,past? this.at(view,endS,off) : this.at(view,s,off)), sg=Math.sign(off)||1;
   if(past){ q.x+=fx*(s-endS); q.z+=fz*(s-endS); }
   if(km<DarwinSq.KM&&DarwinSq.owns(q.x,q.z)) continue;   // スタート地点のまわりの建物は輪郭どおりに置いてある
   let ry=Math.PI/2-q.h-rel;   // 長い向き = 道の向きから rel (時計回り)
@@ -956,7 +966,7 @@ dataBuildings(ctx){
   const reg= km>2900? "adl" : km<60? "dwn" : "out", det=Math.abs(off)<220;
   // 部分 (L 字などを分けた四角): それぞれ道の km・横の距離で置く。無ければ全体を 1 つの四角で
   const pc=[]; if(parts&&parts.length>=8) for(let j=0;j+3<parts.length;j+=4){ const sp=view.sOfKm(km+parts[j]/1000), op=off+parts[j+1];
-   const qp=past? this.at(view,endS,op) : this.at(view,Math.max(0,Math.min(sp,endS)),op); if(past){ qp.x+=fx*(sp-endS); qp.z+=fz*(sp-endS); }
+   const qp=this.capAt(ctx,past? this.at(view,endS,op) : this.at(view,Math.max(0,Math.min(sp,endS)),op)); if(past){ qp.x+=fx*(sp-endS); qp.z+=fz*(sp-endS); }
    pc.push({x:qp.x,y:qp.y,z:qp.z,L:parts[j+2],W:parts[j+3],d:Math.abs(op)-parts[j+3]/2}); }
   if(!pc.length) pc.push({x:q.x,y:q.y,z:q.z,L,W,d:Math.abs(off)-W/2});
   const yb=Math.min(...pc.map(p=>p.y)), front=pc.reduce((m,p)=>p.d<m.d?p:m,pc[0]);
@@ -1113,7 +1123,7 @@ features(ctx){
     PR.rock(bs,q.x,q.y,q.z,r,0xa84c27); }
   } else if(f.id==="mullock"){
    for(let i=0;i<60;i++){ const s=rndr(s0,s1); if(this.kmOfS(view,s)<f.km0||this.kmOfS(view,s)>f.km1) continue;
-    const sd=rnd()<0.5?-1:1, q=this.at(view,s,sd*(SH+rndr(20,420))); PR.mullock(bs,q.x,q.y,q.z,rndr(0.6,1.3)); }
+    const sd=rnd()<0.5?-1:1, q=this.at(view,s,sd*(SH+rndr(20,420))); const mk=rndr(0.6,1.3); if(!(Math.hypot(q.x-view.roadPoint(s).x,q.z-view.roadPoint(s).z)<170&&typeof Town!=="undefined"&&Town.at(this.kmOfS(view,s)))) PR.mullock(bs,q.x,q.y,q.z,mk); }   // 町の中の道沿いには無い
   }
  }
 },
@@ -1844,7 +1854,7 @@ sites(ctx){
   if(c.km<kmA-0.2||c.km>=kmB+0.2) continue;
   const sc=sAt(c.km); if(sc<ctx.s0-150||sc>=ctx.s1+150) continue;
   if(c.km<kmA||c.km>=kmB) continue;      // 1チャンクで一度だけ
-  const padCol={weigh:0x8a8780,roadhouse:0x9a8a74,lot:0x8d8b85,park:0x8d8b85,oval:0x8d8b85}[c.site]||0x8d8b85;
+  const padCol=c.n===3? 0x8f5f45 : {weigh:0x8a8780,roadhouse:0x9a8a74,lot:0x8d8b85,park:0x8d8b85,oval:0x8d8b85}[c.site]||0x8d8b85;
   if(OsmRoute.townAt(c.km)) this.padRibbon(ctx,sc-45,sc+45,-14,14,padCol);   // 実形状の町: 敷地の道路そのものを使うので停止位置まわりだけ
   else this.padRibbon(ctx,sc-150,sc+150,-24,24,padCol);
   if(c.site==="park"||c.site==="oval"){ // 芝のオーバル
