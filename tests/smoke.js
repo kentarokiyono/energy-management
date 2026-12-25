@@ -304,7 +304,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     const g=View.mkLandmark(LANDMARKS.find(l=>l.t==="signal"&&Math.abs(l.km-t.km)<0.001)), lit=()=>{ let n=0; g.traverse(m=>{ if(m.geometry===View._lampGeo&&m.material.color.getHex()===0xffb000) n++; }); return n; }; g.userData.setRed(true); const a=lit(); g.userData.setRed(false); o.flash=[a,lit()]; let sg=0; g.traverse(m=>{ if(m.geometry===View._prepGeo) sg++; }); o.prep=sg;
     const p=View.roadPoint(t.s-100); o.bayW=p.m1-at(100).r; }
    EventGame.jump(20,10); o.gone=!D.fr; return o; });
-  check("Darwin のスタート地点 (広場・建物・海) と町の実際の建物",r.fr&&r.origin<0.1&&r.axis<4&&r.sea<-20&&r.top===0&&r.nan===0&&r.col>20&&r.hit===0&&r.port>30&&r.dual&&r.bays>=40&&r.order&&r.step<0.6&&r.bay&&r.prep===2&&r.flash[0]===2&&r.flash[1]===0&&r.bayW>0.8&&r.mitchell&&r.skip===0&&r.sky>500&&r.towns.every(n=>n>100)&&r.gone&&noErr(p).length===0,JSON.stringify(r)+JSON.stringify(noErr(p)));
+  check("Darwin のスタート地点 (広場・建物・海) と町の実際の建物",r.fr&&r.origin<0.1&&r.axis<4&&r.sea<-20&&r.top===0&&r.nan===0&&r.col>20&&r.hit===0&&r.port>30&&r.dual&&r.bays>=40&&r.order&&r.step<0.13&&r.bay&&r.prep===2&&r.flash[0]===2&&r.flash[1]===0&&r.bayW>0.8&&r.mitchell&&r.skip===0&&r.sky>500&&r.towns.every(n=>n>100)&&r.gone&&noErr(p).length===0,JSON.stringify(r)+JSON.stringify(noErr(p)));
   await p.context().close(); }
  // ---- 本線の路面の上に当たる物 (建物・ボタ山・高架の柱) が無い: 前に見つかった 315・988・2181・3012 km ----
  { const p=await newPage(b,base);
