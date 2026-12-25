@@ -69,6 +69,7 @@ GitHub Actions (`.github/workflows/test.yml`) runs on push and pull request.
 |---|---|
 | Road geometry, towns, road attributes, Hidden Valley centreline | © OpenStreetMap contributors (ODbL) |
 | Side streets (Adelaide, Katherine, Tennant Creek, Alice Springs, Coober Pedy, Port Augusta) | Overture Maps Foundation transportation (OpenStreetMap contributors; ODbL) |
+| Port Augusta control stop: ovals, basketball and tennis courts | Overture Maps Foundation base/land_use (OpenStreetMap contributors; ODbL) |
 | Buildings | Overture Maps Foundation buildings (OpenStreetMap contributors, Microsoft ML Building Footprints and others; ODbL). Far Adelaide skyline: Microsoft Global ML Building Footprints (ODbL) |
 | Elevation (route and roadside relief) | Copernicus DEM GLO-30 (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA) |
 | Land cover (incl. roadside vegetation 10 m grid) | ESA WorldCover 10m 2021 v200 (© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0) |

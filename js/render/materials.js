@@ -909,6 +909,10 @@ float roadTar=0., roadPaint=0., roadWear=0., roadStone=0., roadCrack=0.;
 }
 #endif`)
   .replace("#include <normal_fragment_maps>",THREE.ShaderChunk.normal_fragment_maps.replaceAll("texture2D( normalMap, vUv )","roadSample"))
+  .replace("#include <color_fragment>",`#include <color_fragment>
+#ifdef USE_COLOR
+ diffuseColor.rgb*=mix(vec3(1.),1./max(vColor.rgb,vec3(.6)),roadPaint*step(.55,vColor.b));   // 白線には舗装の色みを掛けない
+#endif`)
   .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
 #ifdef USE_NORMALMAP
  vec4 roadSample=texture2D(normalMap,vUv);

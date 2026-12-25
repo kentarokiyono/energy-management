@@ -22,6 +22,8 @@ function highwayStreet(km){
  default: return null;
  }
 }
+/* 骨材の色で赤みのある舗装の区間 (2025 年の映像): [始 km, 終 km, r, g, b] */
+const ROAD_SEAL=[[15,330,.99,.91,.90],[2181.0,2235,1,.80,.76],[2380,2719.7,.95,.80,.75]];
 const Scenery={
 kmOfS(view,s){ return view.kmOfS(s); },
 /* 横オフセットを道路断面に合わせる: ±ROAD_W 以遠は左端 L / 右端 R からの距離として扱う */
@@ -303,7 +305,8 @@ buildChunk(view,s0,s1){
  // ---- 路面 ----
  const hwy=view.road.pts.slice(Math.floor(s0/view.SEG),Math.ceil(s1/view.SEG)+1).some(q=>q.hw>0.05);   // 上下線分離の幹線: 端の崩れの無い舗装・赤みのある骨材の色
  const roadMat=SceneMats.get((urban||kerb||hwy)?"road_urban":"road_rural").mat;
- const white=hwy? new THREE.Color(1,.92,.87) : new THREE.Color(1,1,1);
+ const seal=P.mode==="race"&&!urban? ROAD_SEAL.find(r=>kmM>=r[0]&&kmM<r[1]) : null;
+ const white=seal? new THREE.Color(seal[2],seal[3],seal[4]) : hwy? new THREE.Color(1,.92,.87) : new THREE.Color(1,1,1);
  // 自分側の車道 [-L,0] と対向側 [m1,R]。2車線道路はテクスチャの左右半分 (中央の破線が中央線)、
  // 上下線分離/多車線は各車道に全幅 (両端の実線 + 車線境界の破線)
  const uOf=(p,k,right)=> p.dual? k : (right? 0.5+k*0.5 : k*0.5);
@@ -413,7 +416,7 @@ buildChunk(view,s0,s1){
  this.dataBuildings(ctx); this.cityStreets(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
  if(urban&&ctx.vegOK) this.dataTrees(ctx,true);   // 実際の木 (衛星の 10 m マス)
- if(town){ Town.infill(ctx); Town.place(ctx); }
+ if(town){ Town.infill(ctx); Town.place(ctx); } else if(P.mode==="race"&&!urban) Town.woods(ctx);
  this.townOverlay(ctx);
  this.features(ctx);
  this.roadSigns(ctx);
@@ -525,7 +528,7 @@ guardPR(){
    if(g&&BR[k]){ const rr= k==="shopStrip"? 5+4.5*(r[1]||3) : k==="mullock"||k==="marbles"? BR[k]*(r[0]||1) : BR[k];
     if(Scenery.mainHit(g.view,x,z,((typeof Collide!=="undefined"&&Collide.PR_R[k])||rr*0.75)+0.5)) return;   // 本線の路面に掛かる建物・ボタ山は置かない (曲線の内側など)
     if(!Scenery.bldFree(x,z,rr,g.grp)) return; }   // 建物どうしが重ならない
-   if(decor&&g&&g.kmA>1495.4&&g.kmA<1496.5&&g.town&&Town.aliceHit(g.view,x,z,g.s0)) return;   // Alice Springs の CS の体育館・競技場
+   if(decor&&g&&g.town&&Town.siteHit(g.view,x,z,g.s0)) return;   // 途中の町の大きな建物・CS の競技場
    if(decor&&typeof GFX!=="undefined"&&GFX.skip(x,z)) return;
    const bo=Scenery._bOcc; if(bo&&(decor||BR[k])&&bo.cells.has(Math.floor(x/bo.CS)+","+Math.floor(z/bo.CS))) return;   // 衛星画像の建物の中には置かない   // 画質設定で景観の小物を間引く
    if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.addPR(k,x,z,y,typeof r[0]==="number"?r[0]:typeof r[1]==="number"?r[1]:1);   // 当たり判定に登録
@@ -1843,8 +1846,8 @@ padRibbon(ctx,sa,sb,la,lb,color,y=0.012){
 banner(ctx,s,lat,w,text,bg,fg,hgt=4.8){
  const view=ctx.view, q=this.at(view,s,lat), ry=-q.h;
  for(const sd of [-1,1]){ const px=q.x+q.nx*sd*w/2, pz=q.z+q.nz*sd*w/2; ctx.bs.get("solid").add(tpl("box"),M4(px,q.y,pz,0.35,hgt+1.2,0.35,ry),linCol(0x30343a)); }
- const m=new THREE.Mesh(new THREE.PlaneGeometry(w,1.3),new THREE.MeshLambertMaterial({map:HV.textBoard(text,bg,fg),side:THREE.DoubleSide}));
- m.position.set(q.x,q.y+hgt+0.5,q.z); m.rotation.y=ry; ctx.grp.add(m);
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,1.3),new THREE.MeshLambertMaterial({map:HV.textBoard(text,bg,fg),side:THREE.FrontSide}));
+ m.position.set(q.x,q.y+hgt+0.5,q.z); m.rotation.y=ry; ctx.grp.add(m); const back=new THREE.Mesh(m.geometry,m.material); back.position.copy(m.position); back.rotation.y=ry+Math.PI; ctx.grp.add(back);   // 裏からも読める向きに
 },
 crowd(ctx,s,lat,n,spread,shirts){
  for(let i=0;i<n;i++){ const q=this.at(ctx.view,s+rndr(-spread,spread),lat+rndr(-2,2)); if(this.mainHit(ctx.view,q.x,q.z,0.8)) continue; PR.person(ctx.bs,q.x,q.y,q.z,rnd()*6.28,rndPick(shirts)); }
@@ -1861,7 +1864,7 @@ sites(ctx){
   if(OsmRoute.townAt(c.km)) this.padRibbon(ctx,sc-45,sc+45,-14,14,padCol);   // 実形状の町: 敷地の道路そのものを使うので停止位置まわりだけ
   else this.padRibbon(ctx,sc-150,sc+150,-24,24,padCol);
   const alice=c.n===5&&typeof Town!=="undefined"&&!!Town.at(c.km);   // 競技場の芝・柵・建物は js/render/town.js
-  if(!alice&&(c.site==="park"||c.site==="oval")){ // 芝のオーバル
+  if(!alice&&!(c.n===9&&typeof Town!=="undefined"&&Town.at(c.km))&&(c.site==="park"||c.site==="oval")){ // 芝のオーバル
    const q=this.at(view,sc,40); const m=new THREE.Mesh(new THREE.CircleGeometry(1,48),new THREE.MeshLambertMaterial({color:new THREE.Color(0x7f8a4c).convertSRGBToLinear()}));   // 乾季の芝 (鮮やかすぎない)
    this.bldFree(q.x,q.z,40,grp0);
    m.scale.set(45,30,1); m.rotation.x=-Math.PI/2; m.position.set(q.x,q.y+0.01,q.z); ctx.grp.add(m);
