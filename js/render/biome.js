@@ -4,10 +4,11 @@
  cov: 地表の植生被覆率 / burn: 野焼き跡 / stone: ギバー(礫) / field: 農地区画 / hill: 起伏量
  flora: 種別ごとの出現重み(chunk生成時の密度) */
 const BIOMES=[
-{ id:"darwin_cbd", km0:0,    km1:2.5,  urban:"darwin_cbd",
+{ id:"darwin_cbd", km0:0,    km1:1.4,  urban:"darwin_cbd",
   soil:0x6f7f45, veg:0x55702f, cov:0.6, burn:0, stone:0, field:0, hill:0.2, flora:{palm:0.6,mango:0.3} },
-{ id:"darwin_sub", km0:2.5,  km1:14,   urban:"darwin_sub",
-  soil:0x7d7a45, veg:0x5f7a33, cov:0.55, burn:0, stone:0, field:0, hill:0.3, flora:{palm:0.5,mango:0.5,woodland:0.3} },
+/* 上下線が分かれた Tiger Brennan Drive: 両側は林。town = 風・転がり抵抗は町の中の値のまま */
+{ id:"darwin_hwy", km0:1.4,  km1:14,   town:true,
+  soil:0x7d7a45, veg:0x5f7a33, cov:0.55, burn:0, stone:0, field:0, hill:0.3, flora:{woodland:1.0,mango:0.15,pandanus:0.1} },
 { id:"topend",     km0:14,   km1:330,
   soil:0x6e4a32, veg:0x9c824f, cov:0.66, burn:0.55, stone:0, field:0, hill:1.0, flora:{woodland:1.0,termite:0.9,grass:1.0,pandanus:0.25} },
 { id:"savanna",    km0:330,  km1:700,
@@ -56,7 +57,7 @@ if(i<BIOMES.length-1 && km>b.km1-BL){ nb=BIOMES[i+1]; t=0.5*(km-(b.km1-BL))/BL; 
 else if(i>0 && km<b.km0+BL){ nb=BIOMES[i-1]; t=0.5*((b.km0+BL)-km)/BL; }
 const mix=(k)=>nb? b[k]*(1-t)+nb[k]*t : b[k];
 const col=(k)=>{ _bC1.setHex(b[k]); if(nb){ _bC2.setHex(nb[k]); _bC1.lerp(_bC2,t); } return _bC1.getHex(); };
-return { id:b.id, urban:b.urban||null, b, nb, t,
+return { id:b.id, urban:b.urban||null, town:!!b.town, b, nb, t,
  soil:col("soil"), veg:col("veg"), cov:mix("cov"), burn:mix("burn"), stone:mix("stone"), field:mix("field"), hill:mix("hill") };
 }
 function featureAt(km){ return FEATURES.filter(f=>km>=f.km0&&km<f.km1); }

@@ -170,6 +170,7 @@ console.log("PASS 建物の頂点・法線・実寸 UV と白線の高さ");
 }
 console.log("PASS 自車の映り込みの方位、更新間隔、コース移動、画質低下と解放");
 
+vm.runInContext(fs.readFileSync(require.resolve("../js/render/darwin.js"),"utf8"),ctx);
 vm.runInContext(fs.readFileSync(require.resolve("../js/render/scenery.js"),"utf8"),ctx);
 const scenery=vm.runInContext("Scenery",ctx);
 {

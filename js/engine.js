@@ -146,10 +146,10 @@ trackMinSpeed(s,dKm,dtS,lim){
 /* 路面による転がり抵抗の倍率: 郊外の粗いチップシール (小石を散らした舗装) = 1 (車の転がり抵抗はこの道の走行で合わせてある)・町のなめらかなアスファルト 0.93・
  OSM の路面の種類 (tools/fetch_osm_attrs.py で取ったデータがあるとき) を優先。濡れていると水を押しのける分 最大 +15 % */
 surfCrrK(s){ let k=1; const a=typeof OsmAttrs!=="undefined"&&OsmAttrs.surface? OsmAttrs.surface(s.km) : null;
- if(a) k=a; else if(typeof biomeAt==="function") k=biomeAt(s.km).urban? 0.93 : 1;
+ if(a) k=a; else if(typeof biomeAt==="function") k=(b=>b.urban||b.town)(biomeAt(s.km))? 0.93 : 1;
  return k*(1+0.15*(s.roadWet||0)); },
 /* 突風の強さの倍率: 地形 (開けた所は強く、木の多い所・町は弱く) と時刻 (昼の対流: 9〜17 時で強まり 13 時ころ最大) */
-gustK(s,prof){ let t=1; if(typeof biomeAt==="function"){ const b=biomeAt(s.km); t= b.urban? 0.7 : clamp(1.15-0.5*(b.cov||0),0.7,1.15); }
+gustK(s,prof){ let t=1; if(typeof biomeAt==="function"){ const b=biomeAt(s.km); t= b.urban||b.town? 0.7 : clamp(1.15-0.5*(b.cov||0),0.7,1.15); }
  const c=clamp(Math.sin(Math.PI*(s.hour-8)/10),0,1); return t*(0.75+0.45*c); },
 FLAT_BEFORE_START:5/60,   // [h] Day2 以降、朝の発進の何時間前からパネルを寝かせるか
 /* 発進前はパネルを寝かせる: Day1 はグリッドの発進の 10 分前、Day2 以降は朝の発進 (遅延ペナルティ込み) の 5 分前から */

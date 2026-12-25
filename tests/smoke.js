@@ -235,8 +235,8 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    const T=View.tire; T.r=2.6; T.vy=-3; let back=0, t=0, stop=null;
    for(;t<15;t+=1/60){ es.brakePhys= t>1.2? 1 : 0; step(); back=Math.min(back,T.ub||0); if(t>1.3&&es.v<0.05&&Math.abs(T.vy)<0.05&&!T.ub){ stop=t; break; } }
    const skid=Skid.n;
-   // 道の外: 柔らかい斑 (道の端から 5 m) へ移して、4 m/s から惰性で
-   es.brakePhys=0; let s0=View.s; for(let k=0;k<400&&Tire.softAt(s0,5)<0.9;k++) s0+=1;
+   // 道の外 (町の外で。スタート地点は道の外も舗装): 柔らかい斑 (道の端から 5 m) へ移して、4 m/s から惰性で
+   EventGame.jump(60,10); es.gear="D"; es.brakePhys=0; let s0=View.s; for(let k=0;k<400&&Tire.softAt(s0,5)<0.9;k++) s0+=1;
    const q=View.roadPoint(s0), lat=(q.R||3.5)+5; View.cx=q.x+Math.cos(q.h)*lat; View.cz=q.z+Math.sin(q.h)*lat; View.ch=q.h+Math.PI/2; T.vy=0; T.r=0; T.ub=0;
    es.v=4; let tS=0; for(;tS<8&&es.v>0.01;tS+=1/60) View.update(1/60);   // (Engine は止めて: 止まったあとの停車の扱いに入らないよう、道の外の抵抗だけを見る)
    const chN=[]; View.car.traverse(o=>{ if(o.name) chN.push(o.name); });   // 車内の構造
@@ -283,11 +283,37 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    return o; });
   check("発電の太陽の高さ別・消費の補正・後半の悪化・暴風雨・戦略を少しずつ",r.pvLow<0.6&&Math.abs(r.pvHigh-1)<0.01&&r.loss&&Math.abs(r.lateReal-0.85)<1e-6&&r.latePlan0===1&&Math.abs(r.latePlan1-0.85)<1e-6&&r.storm&&r.stop&&r.tickFrames>3&&r.tickDone&&noErr(p).length===0,JSON.stringify(r)+" "+noErr(p).slice(0,2).join(" | "));
   await p.context().close(); }
+ // ---- Darwin のスタート地点: 実際の建物・広場・海、町の建物データ ----
+ { const p=await newPage(b,base);
+  const r=await p.evaluate(async()=>{ P.mode="race"; P.crewProc=false; P.tts="off"; startGame(); modalPause=true; running=false; await new Promise(r=>setTimeout(r,300)); const D=DarwinSq, V=View, o={fr:!!D.fr};
+   const s0=V.sOfKm(0), q=V.roadPoint(s0), l=D.toL(q.x,q.z); o.origin=Math.hypot(...l);
+   const b0=V.roadPoint(s0-120), a=D.along(...D.toL(b0.x,b0.z)); o.axis=Math.abs(a[1]); o.sea=D.shape(-900,-300); o.top=D.shape(40,60);
+   let nan=0; D.fr.grp.traverse(m=>{ const g=m.geometry; if(g) for(const n of ["position","normal"]) if(g.attributes[n]&&g.attributes[n].array.some(v=>!Number.isFinite(v))) nan++; }); o.nan=nan;
+   // 経路の路面に目印の建物・木が掛からない
+   let hit=0; const own=Collide.owners.get(D.fr.grp)||[]; o.col=own.length; for(let k=0;k<0.6;k+=0.004){ const w=V.roadPoint(V.sOfKm(k)); for(const it of own) if(it.t===2){ const ex=w.x-it.x, ez=w.z-it.z, u=ex*Math.sin(it.h)-ez*Math.cos(it.h), v=ex*Math.cos(it.h)+ez*Math.sin(it.h); if(Math.abs(u)<it.L/2+3&&Math.abs(v)<it.W/2+3) hit++; } } o.hit=hit;
+   o.port=DARWIN_START.port&&DARWIN_START.port.pier.length;
+   { const R=V.renderer, t0=performance.now(); while(!D.farOK&&performance.now()-t0<8000) await new Promise(r=>setTimeout(r,100));   // 海と遠くの地面のシェーダーが動く
+     const c=new THREE.PerspectiveCamera(60,1.6,.3,4000), [x,z]=D.toW(700,300); c.position.set(x,D.fr.y+120,z); c.lookAt(...[D.toW(1400,900)].map(q=>[q[0],D.fr.y-30,q[1]])[0]); c.updateMatrixWorld(); R.render(V.scene,c);
+     o.shader=D.farOK&&!!D.fr.far.geometry.attributes.aPd&&R.info.programs.every(p=>!p.diagnostics||p.diagnostics.runnable); }
+   { const a=OsmRoute.profAt(9), b=OsmRoute.profAt(46.75), c=OsmRoute.profAt(2.383), d=OsmRoute.profAt(2.386); o.dual=a.dual&&a.L===7&&a.m1>10&&a.hw===1&&!b.dual&&b.L===5&&c.dual&&Math.abs(c.m1-d.m1)<1; }
+   o.mitchell=V.branches.some(b=>b.kmJ<0.07&&b.pts.length>20);
+   o.skip=ROUTE_BUILDINGS_SKIP.length; o.sky=ROUTE_SKYLINE.length; o.towns=[[0,2.4],[1495,1502],[2715,2722]].map(([a,b])=>ROUTE_BUILDINGS.filter(q=>q[0]>=a&&q[0]<b).length);
+   // Tivendale Road の交差点: 手前で右折 2 車線・左折車線、PREPARE TO STOP は赤の間だけ灯が交互に点滅
+   { EventGame.jump(14.7,10,200); View.ensureRoad(View.sOfKm(15.2)+60); View.updateLandmarks&&View.updateLandmarks(Engine.st); const T=Scenery.turnBays(View), t=T.find(b=>Math.abs(b.km-14.9)<0.1), at=(d)=>t&&Scenery.bayAt(View,t.s-d);
+    o.bays=T.length;
+    // 右左折車線の表: 前から順・重ならない・上下線分離の区間の端 (2898 km と Adelaide) で道幅が急に変わらない
+    o.order=T.every((b,i)=>!i||b.s-Math.max(b.r&&b.Dr,b.l&&b.Dl)>=T[i-1].s)&&[318,961,2852,2964].every(k=>T.some(b=>Math.abs(b.km-k)<0.5));
+    { let w=0; const S=(k)=>OsmRoute.profAt(k); for(const k of [2898.25,3018.99]){ const v0=Route.vis(k); for(let v=v0-200;v<v0+200;v+=2) w=Math.max(w,Math.abs(S(Route.kmAtVis(v+10)).R-S(Route.kmAtVis(v)).R)/10); } o.step=+w.toFixed(2); } o.bay=!!t&&t.r===2&&at(100).r>6&&at(185).l<1&&at(40).l>3&&!at(300)&&at(-60).o>3;
+    const g=View.mkLandmark(LANDMARKS.find(l=>l.t==="signal"&&Math.abs(l.km-t.km)<0.001)), lit=()=>{ let n=0; g.traverse(m=>{ if(m.geometry===View._lampGeo&&m.material.color.getHex()===0xffb000) n++; }); return n; }; g.userData.setRed(true); const a=lit(); g.userData.setRed(false); o.flash=[a,lit()]; let sg=0; g.traverse(m=>{ if(m.geometry===View._prepGeo) sg++; }); o.prep=sg;
+    const p=View.roadPoint(t.s-100); o.bayW=p.m1-at(100).r; }
+   EventGame.jump(20,10); o.gone=!D.fr; return o; });
+  check("Darwin のスタート地点 (広場・建物・海) と町の実際の建物",r.fr&&r.origin<0.1&&r.axis<4&&r.sea<-20&&r.top===0&&r.nan===0&&r.col>20&&r.hit===0&&r.port>30&&r.shader&&r.dual&&r.bays>=40&&r.order&&r.step<0.13&&r.bay&&r.prep===2&&r.flash[0]===2&&r.flash[1]===0&&r.bayW>0.8&&r.mitchell&&r.skip===0&&r.sky>500&&r.towns.every(n=>n>100)&&r.gone&&noErr(p).length===0,JSON.stringify(r)+JSON.stringify(noErr(p)));
+  await p.context().close(); }
  // ---- 本線の路面の上に当たる物 (建物・ボタ山・高架の柱) が無い: 前に見つかった 315・988・2181・3012 km ----
  { const p=await newPage(b,base);
   await p.evaluate(async()=>{ P.mode="race"; P.crewProc=false; P.tts="off"; startGame(); modalPause=true; running=false; await new Promise(r=>setTimeout(r,300)); });
-  const on=await p.evaluate(()=>{ const hits=[], seen=new Set();
-   for(const k0 of [314.6,987.7,2179.6,3011.5]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
+  const on=await p.evaluate(()=>{ const hits=[], seen=new Set(); let city=null;
+   for(const k0 of [1.45,8.6,11.2,314.6,987.7,2179.6,2926.4,2963.9,2991.8,3006.4,3011.5,3020.3,3024.6]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
     const Rd=View.road, SEG=View.SEG, H=new Map(), G=12;
     Rd.pts.forEach((q,i)=>{ const key=Math.floor(q.x/G)+","+Math.floor(q.z/G); let a=H.get(key); if(!a) H.set(key,a=[]); a.push(i); });
     const onRoad=(x,z)=>{ const gx=Math.floor(x/G), gz=Math.floor(z/G); let best=null, bd=1e9;
@@ -299,7 +325,13 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
      else if(it.t===1){ const n=Math.max(1,Math.ceil(Math.hypot(it.bx-it.ax,it.bz-it.az)/0.8)); for(let j=0;j<=n;j++) pts.push([it.ax+(it.bx-it.ax)*j/n,it.az+(it.bz-it.az)*j/n]); }
      else { const fx=Math.sin(it.h), fz=-Math.cos(it.h), rx=Math.cos(it.h), rz=Math.sin(it.h); for(let a=-it.L/2;a<=it.L/2+1e-6;a+=Math.max(0.5,it.L/Math.ceil(it.L))) for(let c=-it.W/2;c<=it.W/2+1e-6;c+=Math.max(0.5,it.W/Math.ceil(it.W))) pts.push([it.x+fx*a+rx*c,it.z+fz*a+rz*c]); }
      for(const [x,z] of pts){ const h=onRoad(x,z); if(h){ hits.push({km:+View.kmOfS(h.i*SEG).toFixed(2),kind:it.kind,pr:it.pr,t:it.t}); break; } } } }
-   return {hits:hits.slice(0,6),n:seen.size}; });
+   // Adelaide の市内: 道から 70 m 以内の実際の建物がほぼ落ちずに置かれ、裏通りがあり、道の左右とも店・家が道の近くにある
+   { EventGame.jump(3020.8,10,200); View.ensureRoad(View.sOfKm(3022)); let n=0, lost=0, st=0; const side=[0,0];
+    for(const [km,off,L,W,rel] of ROUTE_BUILDINGS){ if(Math.abs(km-3020.8)>0.25||Math.abs(off)>70) continue; n++; side[off<0?0:1]++;
+     const h=Math.abs(Math.sin(rel))*L/2+Math.abs(Math.cos(rel))*W/2, q=Scenery.at(View,View.sOfKm(km),Scenery.trueOff(View,km,off,h)); if(!Scenery._bld.some(b=>b.data&&(b.x-q.x)**2+(b.z-q.z)**2<4)) lost++; }
+    View.scene.traverse(o=>{ if(o.name==="cityStreets") st++; }); city={n,lost,side,st}; }
+   return {hits:hits.slice(0,6),n:seen.size,city}; });
+  { const c=on.city; check("Adelaide の市内: 実際の建物が道の両側にあり、裏通りがある",c.n>=40&&c.lost/c.n<0.2&&Math.min(...c.side)>=12&&c.st>0,JSON.stringify(c)); }
   check("本線の路面の上に当たる物が無い (前に見つかった 315・988・2181・3012 km の付近)",on.hits.length===0&&on.n>100&&noErr(p).length===0,JSON.stringify(on)+" "+noErr(p).slice(0,2).join(" | "));
   await p.evaluate(()=>{ quitToMenu(); }); await p.context().close(); }
  // ---- 分析画面: ヒドゥンバレー (予選の記録 → 周回・3 セクター・電力・ドライバーごと) ----
@@ -497,7 +529,8 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("分析画面: 走行データの編集・保存・削除",dbS.includes("編集テスト|2025-10-20")&&st2.n===2&&!st2.db.includes("編集テスト"),JSON.stringify({dbS,st2}));
   // 戦略の答え合わせ・走りの再生 (デモ走行)
   await p.evaluate(()=>{ try{ localStorage.removeItem("bwsc_ana_nodemo"); }catch(e){} if(!Ana.runs.some(r=>r.demo)) Ana.addDemo(); Ana.cur=Ana.runs.findIndex(r=>r.demo); Ana.xr=null; Ana.render(); });   // 前の確認で消したデモを戻す
-  const rv=await p.evaluate(()=>{ const R=Ana.review(Ana.run()); return {v:R.v,legs:R.legs&&R.legs.length,err:R.err||null,pts:R.pts&&R.pts.length}; });
+  const rv=await p.evaluate(()=>{ { let q=1; const f=Math.random; Math.random=()=>{ q=(q*1103515245+12345)%2147483648; return q/2147483648; }; Engine.init(); Math.random=f; }   // 天気の乱数をそろえる (天気によっては推奨の計算が完走せず、区間が減る)
+   const R=Ana.review(Ana.run()); return {v:R.v,legs:R.legs&&R.legs.length,err:R.err||null,pts:R.pts&&R.pts.length}; });
   check("分析画面: 戦略の答え合わせ",rv.v>=40&&rv.legs>=8&&rv.pts>500&&!rv.err,JSON.stringify(rv));
   await p.click('#ana-lay button[data-v="A"]'); await p.click("#ana-pp"); await p.waitForTimeout(1500);
   const pl=await p.evaluate(()=>{ const R=Ana.playRows(Ana.run()); return {on:Ana.play.on,adv:Ana.play.t-R[0].abs,txt:/km\/h/.test(document.getElementById("ana-pr").textContent)}; });
@@ -734,7 +767,8 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    es.hour=Math.max(es.hour,es.gridStartH+0.01); es.stopTimer=0; es.gear="D";
    es.v=0; run(1.5,()=>{ es.v=0; es.brakePhys=1; es.throttleSet=0; }); const rest={g:es.gPitch,th:View.susp.th};
    es.brakePhys=0; es.v=20; run(1,()=>{ es.throttleSet=0.3; }); run(0.5,()=>{ es.brakePhys=1; }); const brake={g:es.gPitch,th:View.susp.th}; es.brakePhys=0;
-   es.v=20; run(1.5,()=>{ es.v=20; Input.steer=0.6; }); const turn={ph:View.susp.ph,gLat:es.gLat,body:-View.car.rotation.z,tip:es.tipRatio,lift:View.tipA||0}; Input.steer=0;
+   EventGame.jump(60,10); es.brakePhys=0;   // 旋回は町の外の舗装路で、車輪が浮かない舵角 (スタート地点では、道を外れた先の実在の建物に当たる)
+   es.v=20; run(1.2,()=>{ es.v=20; Input.steer=0.12; }); const turn={ph:View.susp.ph,gLat:es.gLat,body:-View.car.rotation.z,tip:es.tipRatio,lift:View.tipA||0}; Input.steer=0;
    const car=View.car,U=car.userData.susp, W=car.userData.wheels;
    const lazy=!U.front&&!U.rear;
    P.xray=true; View.update(1/60); const x={vis:!!(U&&U.g.visible),parts:U?U.parts.length:0,tr:(()=>{ let t=false; View.car.userData.body.traverse(o=>{ if(o.isMesh&&o.material&&o.material.transparent&&o.material.opacity<0.2) t=true; }); return t; })()};

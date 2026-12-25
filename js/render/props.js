@@ -687,9 +687,14 @@ footprint(bs,x,y,z,ry,L,W,H,o){
   if(o.det&&L>3) lobbyFront(bs,Lf,ry,y,L,-W/2-.05,3.6,seed);
   return; }
  if(k==="big"){   // 倉庫・店・学校など (低い大きな建物)
-  bs.get("corr").add(boxMetric(L,H+0.6,W,1,1),M4(x,y0,z,1,1,1,ry),linCol(pick([0xd9d6c8,0x9aa39b,0xb7b9b4,0xe4e2d5,0xc9c4b6,0xd6c7a8]),0.04));
+  const cw=o.city? r() : 1, wall=cw<0.35?"renderWall":cw<0.6?"storeBrick":"corr";   // Adelaide: 塗り壁・コンクリート板・レンガの店や事務所が混ざる
+  if(wall==="corr") bs.get("corr").add(boxMetric(L,H+0.6,W,1,1),M4(x,y0,z,1,1,1,ry),linCol(pick([0xd9d6c8,0x9aa39b,0xb7b9b4,0xe4e2d5,0xc9c4b6,0xd6c7a8]),0.04));
+  else { bs.get(wall).add(boxMetric(L,H+0.6,W,2,2),M4(x,y0,z,1,1,1,ry),linCol(wall==="storeBrick"?pick([0xb6644a,0xa9705a,0xd2b48c,0x8a5a48]):pick([0xefece2,0xd9d2c4,0xb9b6ae,0xcfc3ad,0x8f9698]),0.04));
+   if(!rf||rf===1){ bs.get(wall).add(boxMetric(L+0.1,0.9,W+0.1,2,2),M4(x,y+H-0.3,z,1,1,1,ry),linCol(wall==="storeBrick"?0xc9b79a:0xe4e0d6,0.04)); bs.get("corr").add(tpl("box"),M4(x,y+H+0.55,z,L-0.5,0.1,W-0.5,ry),linCol(0xa9aba6,0.04)); }   // 平らな屋根と低い縁
+   if(o.det&&!o.shop){ const m=Math.min(8,Math.floor(L/4)); for(let i=0;i<m;i++){ const [wx,wz]=Lf(-L/2+L*(i+0.5)/m,-W/2-.05); retailFront(bs,wx,y+.8,wz,ry,2.2,1.5,16+i%3); } } }
   const rc=pick([0xc4c7c6,0xb7b9b4,0xd9d6c8,0x8d3b2a]);
-  if(rf===1){ flat(0xa9aba6,0.1); bs.get("corr").add(boxMetric(L+0.3,0.7,W+0.3,1,1),M4(x,y+H-0.2,z,1,1,1,ry),linCol(0xd9d6c8,0.04)); }   // 平らな屋根 + 低い縁 (パラペット)
+  if(wall!=="corr"&&(!rf||rf===1)){}
+  else if(rf===1){ flat(0xa9aba6,0.1); bs.get("corr").add(boxMetric(L+0.3,0.7,W+0.3,1,1),M4(x,y+H-0.2,z,1,1,1,ry),linCol(0xd9d6c8,0.04)); }   // 平らな屋根 + 低い縁 (パラペット)
   else if(rf===4) skil(rc,0.4);
   else bs.get("corr").add(tpl(rf===3?"hiproof":"gable"),M4(x,y+H,z,W+0.4,Math.min(1.8,W*0.07),L+0.4,ry+Math.PI/2),linCol(rc,0.04),6);
   if(!o.det) return;
@@ -704,10 +709,11 @@ footprint(bs,x,y,z,ry,L,W,H,o){
    const [dx,dz]=Lf(r()*L*0.4-L*0.2,-W/2-0.05); bs.get("solid").add(tpl("box"),M4(dx,y,dz,Math.min(5,L*0.3),Math.min(4.4,H-0.5),0.1,ry),linCol(0x55595c)); }
   return; }
  // 家
- const adl=o.reg==="adl", wc= adl? pick([0xb6644a,0xc98a62,0xd8c3a0,0x9a5640,0xc4b59a]) : pick([0xe6dccb,0xd8cbb2,0xc9d2c8,0xe2d4bd,0xf1eee4,0xdfe8e2]);
- bs.get(adl?"brick":"solid").add(adl?boxMetric(L,H+0.6,W,2,2):tpl("box"),adl?M4(x,y0,z,1,1,1,ry):M4(x,y0,z,L,H+0.6,W,ry),linCol(wc,0.04));
- const tile=adl&&r()<0.5, ov=o.reg==="out"?1.6:0.6;
- const hc=tile? pick([0xa64b2c,0x8f3e24,0xb35a34]) : pick([0xb7b9b4,0xa9aba6,0x8d3b2a,0x55635a,0x4d4f48,0xd9d6c8,0x6c7a83]);
+ const adl=o.reg==="adl", st=o.city? r() : 0;   // Adelaide の市内: レンガのほか、ブルーストーン・砂岩・白い塗り壁の家
+ const stone=st>0.55, wc= stone? pick([0xe9e2d0,0xf0ede4,0xcdb48c,0xb9ab92,0x9a9a98,0xd9cdb6]) : adl? pick([0xb6644a,0xc98a62,0xd8c3a0,0x9a5640,0xc4b59a]) : pick([0xe6dccb,0xd8cbb2,0xc9d2c8,0xe2d4bd,0xf1eee4,0xdfe8e2]);
+ bs.get(stone?"renderWall":adl?"brick":"solid").add(adl?boxMetric(L,H+0.6,W,2,2):tpl("box"),adl?M4(x,y0,z,1,1,1,ry):M4(x,y0,z,L,H+0.6,W,ry),linCol(wc,0.04));
+ const tile=adl&&r()<(o.city?0.42:0.5), ov=o.reg==="out"?1.6:0.6;
+ const hc=tile? pick(o.city?[0xa64b2c,0x9a5a40,0x7d5444,0x6b5f58,0x8f6a52]:[0xa64b2c,0x8f3e24,0xb35a34]) : o.city? pick([0xb7b9b4,0xa9aba6,0xc4c7c6,0x8b9094,0x6c7a83,0x4d5154,0x8a4a3a,0x8f8878]) : pick([0xb7b9b4,0xa9aba6,0x8d3b2a,0x55635a,0x4d4f48,0xd9d6c8,0x6c7a83]);
  if(rf===1) flat(hc,ov*0.5); else if(rf===4) skil(hc,ov);
  else bs.get(tile?"tile":"corr").add(tpl(rf===2?"gable":"hiproof"),M4(x,y+H,z,W+ov,Math.min(2.4,W*(o.reg==="dwn"?0.12:0.22)),L+ov,ry+Math.PI/2),linCol(hc,0.05),4);
  if(!o.det) return;
@@ -946,6 +952,11 @@ woodPole(bs,x,y,z,ry){
  PR._insul(bs,x,y+9.06,z,ry,1.0);
  bs.get("solid").add(tpl("cyl8"),M4(x,y+9.5,z,0.14,0.04,0.14),linCol(0x6b6e70));   // 頭の金属キャップ
  return y+9.1;
+},
+highwayLight(bs,x,y,z,dx,dz,both){ // 幹線道路の背の高い灯柱 (both: 分離帯の両腕)
+ contactPatch(bs,x,y,z,.7,.7); const B=bs.get("solid"), ry=Math.atan2(dx,dz);
+ B.add(tpl("cyl8"),M4(x,y,z,0.11,11.6,0.11),linCol(0xa4a8ab));
+ for(const k of both?[-1,1]:[1]){ B.add(tpl("boxC"),M4(x+dx*k*1.5,y+11.75,z+dz*k*1.5,0.08,0.08,3.1,ry),linCol(0xa4a8ab)); B.add(tpl("boxC"),M4(x+dx*k*3.1,y+11.75,z+dz*k*3.1,0.32,0.12,0.75,ry),linCol(0x5a5d60)); }
 },
 streetLight(bs,x,y,z,dx,dz){ // (dx,dz)=道路方向の単位ベクトル
  contactPatch(bs,x,y,z,.6,.6);

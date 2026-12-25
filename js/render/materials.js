@@ -440,6 +440,15 @@ const SIGN_FONT=(()=>{ if(typeof FontFace==="undefined"||typeof document==="unde
   for(const [k,m] of [...SIGN_META]){ const t=SIGN_CACHE.get(k); if(!t) continue;
    SIGN_CACHE.delete(k); const n=signTex(m[0],m[1],true,m[2]); SIGN_CACHE.set(k,t); t.image=n.image; t.needsUpdate=true; n.dispose(); } }).catch(()=>{});
  return f; })();
+/* 信号の予告 (豪州の PREPARE TO STOP): 黄色の板・信号機の絵のひし形・赤い板の字。上の両角の灯は別の物 (view.js) */
+function prepareTex(){
+ if(TEX.prepare) return TEX.prepare;
+ const [cv,c]=_cv(256,440), Y="#f7b500", B="#161616"; c.fillStyle=Y; _rr(c,0,0,256,440,24); c.fill(); c.strokeStyle=B; c.lineWidth=6; _rr(c,8,8,240,424,18); c.stroke();
+ c.save(); c.translate(128,158); c.rotate(Math.PI/4); _rr(c,-73,-73,146,146,10); c.stroke(); c.restore();
+ c.fillStyle=B; _rr(c,107,86,42,136,8); c.fill(); for(const y of [108,154,200]) for(const s of [-1,1]){ c.beginPath(); c.moveTo(128+s*20,y-17); c.lineTo(128+s*41,y-17); c.lineTo(128+s*20,y+10); c.fill(); }
+ c.fillRect(121,222,14,18); c.fillRect(121,72,14,16); c.fillStyle=Y; for(const y of [108,154,200]){ c.beginPath(); c.arc(128,y,15,0,7); c.fill(); }
+ c.fillStyle="#a3161f"; _rr(c,40,300,176,110,10); c.fill(); c.strokeStyle="#161616"; c.lineWidth=3; c.stroke(); c.fillStyle="#fff"; c.textAlign="center"; c.textBaseline="middle"; c.font="bold 36px 'SignAU',Arial,Helvetica,sans-serif"; c.fillText("PREPARE",128,334,160); c.fillText("TO STOP",128,378,160);
+ const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.anisotropy=8; return (TEX.prepare=t); }
 function signTex(kind,text,wear,aspect){
 const guide=kind==="green"||kind==="blue"||kind==="brown", A=wear&&guide&&aspect? Math.round(Math.min(5,Math.max(1,aspect))*20)/20 : 0;
 const key=kind+"|"+text+(wear?"|w":"")+(A?"|"+A:""); if(SIGN_CACHE.has(key)) return SIGN_CACHE.get(key);
