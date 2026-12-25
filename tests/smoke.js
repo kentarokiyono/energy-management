@@ -734,7 +734,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    es.hour=Math.max(es.hour,es.gridStartH+0.01); es.stopTimer=0; es.gear="D";
    es.v=0; run(1.5,()=>{ es.v=0; es.brakePhys=1; es.throttleSet=0; }); const rest={g:es.gPitch,th:View.susp.th};
    es.brakePhys=0; es.v=20; run(1,()=>{ es.throttleSet=0.3; }); run(0.5,()=>{ es.brakePhys=1; }); const brake={g:es.gPitch,th:View.susp.th}; es.brakePhys=0;
-   es.v=20; run(1.5,()=>{ es.v=20; Input.steer=0.6; }); const turn={ph:View.susp.ph,gLat:es.gLat}; Input.steer=0;
+   es.v=20; run(1.5,()=>{ es.v=20; Input.steer=0.6; }); const turn={ph:View.susp.ph,gLat:es.gLat,body:-View.car.rotation.z,tip:es.tipRatio,lift:View.tipA||0}; Input.steer=0;
    const car=View.car,U=car.userData.susp, W=car.userData.wheels;
    const lazy=!U.front&&!U.rear;
    P.xray=true; View.update(1/60); const x={vis:!!(U&&U.g.visible),parts:U?U.parts.length:0,tr:(()=>{ let t=false; View.car.userData.body.traverse(o=>{ if(o.isMesh&&o.material&&o.material.transparent&&o.material.opacity<0.2) t=true; }); return t; })()};
@@ -816,6 +816,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("止まってブレーキを踏んでも車体は沈まない (加速度 0)",Math.abs(r.rest.g)<1e-6&&Math.abs(r.rest.th)<1e-4,`${r.rest.g.toFixed(4)} G・${(r.rest.th*57.3).toFixed(3)}°`);
   check("走りながらブレーキで前が沈む",r.brake.g<-0.2&&r.brake.th<-0.001,`${r.brake.g.toFixed(2)} G・${(r.brake.th*57.3).toFixed(2)}°`);
   check("右へ曲がると車体は外 (左) へ傾く",r.turn.gLat>0.1&&r.turn.ph<-0.002,`${r.turn.gLat.toFixed(2)} G・${(r.turn.ph*57.3).toFixed(2)}°`);
+  check("車体の見た目のロールは、ばねの計算と同じ (車輪が浮く前に別の傾きを足さない)",r.turn.tip>0.2&&!(r.turn.lift>0)&&Math.abs(r.turn.body-r.turn.ph)<1e-6&&Math.abs(r.turn.body)*57.3/Math.abs(r.turn.gLat)<1.8,`見た目 ${(r.turn.body*57.3).toFixed(2)}°・ばね ${(r.turn.ph*57.3).toFixed(2)}°・横転の危険度 ${r.turn.tip.toFixed(2)}`);
   check("車体を透かすとサスペンションの部品が見える (戻すと隠れる)",r.x.vis&&r.x.parts>=3&&r.x.tr&&r.x.off,JSON.stringify(r.x));
   check("前輪の詳細部品は透過時のみ作成し、操舵・上下動とハッチに追従して元に戻る",r.x.links);
   check("実車の外形に合わせた骨組みの板が胴体の外へ出ない (辺の途中まで)",r.x.fit,`はみ出し ${(r.x.over*1000).toFixed(1)} mm`);
