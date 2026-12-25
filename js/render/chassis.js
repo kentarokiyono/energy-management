@@ -170,10 +170,12 @@ const ChassisMesh={
    }
   }
   // 後部の縦板: バッテリーの両脇からサス受けまで。前端は頭の後ろで高く、後ろへ低くなる。
-  const bat=Tire.battery(), bw=.40, bh=.22, bd=.30, bx=.012;
+  // 頭の後ろの隔壁は必ず目より 20 cm 以上後ろ (諸元の目が後ろ寄り・バッテリーが前寄りでも、運転者とハンドルの間に入らない)
+  const bat=Object.assign({},Tire.battery()), bw=.40, bh=.22, bd=.30, bx=.012;
   const zr0=wheels?.find(w=>!w.front)?.g.position.z??RW[0]?.z??1.34;
   const zs=zr0-(SP? Susp.val("swingL") : .33)-.026;
-  const pz0=Math.min(bat.z-bd/2-.02,sz1), pz1=zs-.012;
+  const pz1=zs-.012, pz0=Math.min(Math.max(Math.min(bat.z-bd/2-.02,sz1),E0[2]+.2),pz1-.2);
+  bat.z=Math.max(bat.z,pz0+bd/2+.02);
   const ry0=Math.max(bot(pz0),bot(pz1))+.025;
   const rail=z=>Math.min(top(z)-.022,.482+.112*Math.pow((pz1-z)/(pz1-pz0),2));
   for(const sg of [-1,1]){

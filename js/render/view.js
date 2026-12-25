@@ -1317,7 +1317,7 @@ if(es.rolledOver&&(es.rollN||1)>1){ const TB=this.tumble||(this.tumble={t:0,f:0,
    Snd.thump(0.6+0.6*k); if(typeof FFB!=="undefined"&&FFB.kick) FFB.kick(0.5+0.5*k,0.8,200);
    if(typeof Crash!=="undefined"){ Crash.shake=Math.max(Crash.shake||0,0.03+0.05*k); Crash.burst("dust",this.cx,gy,this.cz,0,0,0,Math.round(3+5*k)); Crash.burst("sparks",this.cx,gy,this.cz,fx,fz,TB.v0*0.4*k+1,Math.round(10*k)); } }
   if(TB.f>=1){ this.carRoll=TB.dir*1.75; this.rollSlide=99; } } }   // 止まったら横倒し (2π の倍数を戻す)。路肩へ滑る分は転がりで済み
-if(!tumbling){ const want= es.rolledOver? 1.75*(es.tipDir||1) : clamp(Math.min(1,es.tipRatio||0)*0.04,0,0.04)*(es.tipDir||1);   // 片輪が浮いている間の傾きは下 (外側の車輪を結ぶ線のまわり)   // 横転: 風下へ倒れる (旋回・横風の傾きはサスペンションの計算 suspRoll)
+if(!tumbling){ const want= es.rolledOver? 1.75*(es.tipDir||1) : 0;   // 片輪が浮いている間の傾きは下 (外側の車輪を結ぶ線のまわり)   // 横転: 風下へ倒れる (旋回・横風の傾きはサスペンションの計算 suspRoll)
   this.carRoll=lerp(this.carRoll||0,want,clamp(dtR*(es.rolledOver?2.2:6),0,1)); this.car.rotation.z=-(this.carRoll+(this.suspRoll||0)); if(es.rolledOver) this.car.position.y+=Math.sin(Math.abs(this.carRoll))*0.5;
   // 横転したら風下へ転がりながら滑り、路肩で止まる (2025 年の映像のように)
   if(es.rolledOver){ const p0=this.roadPoint(this.s), edge=(es.tipDir||1)>0? p0.R+1.2 : -(p0.L+1.2), dl=edge-this.lateral; this.rollSlide=(this.rollSlide||0)+dtR;
