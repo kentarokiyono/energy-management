@@ -713,6 +713,20 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     const at=d=>{ for(const w of wheels) if(w.front) w.g.rotation.set(0,d,0,"YZX"); YataHatches.update({userData:{hatches,wheels}},1); return hatches.map(h=>h.a); };
     return {active:VEH.active,n:hatches.length,closed:at(0),open:at(.4)}; })); await ctx.close(); }
   const [a,b2]=out; check("手元の諸元の車にも前輪のハッチが付き、切ると開く (false で無し)",a.active&&a.n===2&&a.closed.every(v=>v===0)&&a.open.every(v=>v>.1&&v<.7)&&b2.active&&b2.n===0,JSON.stringify(out)); }
+ // ---- 運転席視点: 諸元の目が後ろ寄り・低め、電池が前寄りでも、骨組みの板が目とハンドルの間に入らない ----
+ { const body=JSON.parse(fs.readFileSync(path.join(ROOT,"js","data","vehicle-public.js"),"utf8").match(/YATA_PUBLIC_BODY=(\{.*\});/)[1]);
+  const ctx=await BR.b.newContext({serviceWorkers:"block"}), p=await ctx.newPage();
+  await p.route(u=>u.pathname.endsWith("/vehicle-private.js"),r=>r.fulfill({contentType:"text/javascript",body:`"use strict"; const VEHICLE_PRIVATE=${JSON.stringify({rev:6,body})};`}));
+  await gotoRetry(p,base+"index.html",()=>typeof startGame==="function"&&typeof View!=="undefined");
+  const r=await p.evaluate(()=>{ THREE.WebGLRenderer.prototype.render=function(){}; P.gfx="mid"; P.coffee=false; P.crewProc=false; P.mode="race"; startGame(); running=false;
+   const out=[]; for(const [eye,bz] of [[[0,.84,-.45],null],[[0,.84,-.2],null],[[0,.76,-.3],null],[[0,.76,-.45],-.35]]){
+    VEH.spec.eye=eye; VEH.spec.chassis=bz==null? undefined : {battery:{kg:20,z:bz}};
+    const g=View.buildCarModelImpl().group, C=g.userData.chassis, yp=View.yokePivot, fr=["frame-carbon","frame-core"].map(n=>C.g.getObjectByName(n)); g.updateMatrixWorld(true);
+    for(const o of fr) o.material.side=THREE.DoubleSide;
+    const e=C.g.localToWorld(new THREE.Vector3(eye[0],eye[1]-View.eyeDrop(),eye[2]+View.eyeBack())), q=new THREE.Vector3(), rc=new THREE.Raycaster(); let n=0, hid=0;
+    yp.traverse(o=>{ if(!o.isMesh) return; const ps=o.geometry.attributes.position; for(let i=0;i<ps.count;i+=Math.max(1,Math.floor(ps.count/12))){ q.fromBufferAttribute(ps,i).applyMatrix4(o.matrixWorld).sub(e); const L=q.length(); rc.set(e,q.normalize()); rc.far=L-.003; n++; if(rc.intersectObjects(fr,false).length) hid++; } });
+    out.push([n,hid]); } return out; });
+  check("運転席視点で骨組みの板がハンドルにかぶらない (目・電池の位置を変えても)",r.length===4&&r.every(([n,h])=>n>100&&h===0),JSON.stringify(r)); await ctx.close(); }
  // ---- サスペンション: 止まってブレーキでは沈まない・走りながらのブレーキで前が沈む・曲がると外へ傾く・車体を透かすとアームが見える ----
  { const b2=await chromium.launch({args:["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"]}), p=await newPage(b2,base);   // 別のブラウザで (ページ内で走行を一気に回すと、後片付けが次のテストの読み込みまで巻き込むことがある)
   const r=await p.evaluate(()=>{ P.mode="race"; P.event=false; P.crewProc=false; P.susp={roadK:0}; startGame(); running=false; modalPause=false;   // 路面の凸凹なし (曲がって路肩・土に出ても揺れで値がぶれないように)
