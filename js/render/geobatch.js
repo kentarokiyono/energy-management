@@ -159,6 +159,9 @@ case "ico1": g=new THREE.IcosahedronGeometry(1,1); break;
 case "dode": g=new THREE.DodecahedronGeometry(1,0); break;
 case "cone5": g=new THREE.ConeGeometry(1,1,5,1); g.translate(0,0.5,0); break;
 case "cone7": g=new THREE.ConeGeometry(1,1,7,1); g.translate(0,0.5,0); break;
+case "heap": { g=new THREE.ConeGeometry(1,1,14,5); g.translate(0,0.5,0); const p=g.attributes.position;   // ズリ山: 頂上は丸く、裾は広がって崩れた形
+ for(let i=0;i<p.count;i++){ const x=p.getX(i), y=p.getY(i), z=p.getZ(i), a=Math.atan2(z,x), k=1+.16*Math.sin(3*a+y*5)+.09*Math.sin(7*a-y*9), r=Math.hypot(x,z); if(y<.001&&r<.01) continue; const q=r>.001?(r*(1-.12*Math.sin(Math.PI*y))+.03)*k/r:1; p.setXYZ(i,x*q,y>.9?.86:y*(1-.06*Math.cos(2*a)),z*q); }
+ g.computeVertexNormals(); break; }
 case "cyl5": g=new THREE.CylinderGeometry(1,1,1,5,1); g.translate(0,0.5,0); break;
 case "cyl8": g=new THREE.CylinderGeometry(1,1,1,8,1); g.translate(0,0.5,0); break;
 case "cyl12": g=new THREE.CylinderGeometry(1,1,1,12,1); g.translate(0,0.5,0); break;

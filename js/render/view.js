@@ -137,13 +137,13 @@ if(GFX.cur().shadow>0){ const f=new THREE.DirectionalLight(0xffffff,0), sz=GFX.k
 this.sun=new THREE.Mesh(new THREE.SphereGeometry(22,16,16),
 new THREE.MeshBasicMaterial({color:0xfff1b0}));
 this.sun.visible=false; this.scene.add(this.sun);
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(9000,9000,1,1),SceneMats.get("ground").mat);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(9000,9000,16,16)   /* 細かく割る: 9 km の三角形 2 枚だと、画面の切り取りで奥行きの誤差が出て、30 cm 上の路面を覆う視点があった */,SceneMats.get("ground").mat);
 { const g=ground.geometry, n=g.attributes.position.count;
  g.setAttribute("color",new THREE.Float32BufferAttribute(new Float32Array(n*3),3));
  g.setAttribute("aVeg",new THREE.Float32BufferAttribute(new Float32Array(n*4),4));
  g.setAttribute("aMisc",new THREE.Float32BufferAttribute(new Float32Array(n*3),3)); }
 ground.rotation.x=-Math.PI/2; ground.position.y=-0.35; ground.receiveShadow=false;
-this.ground=ground; this.scene.add(ground);
+ground.renderOrder=1; this.ground=ground; this.scene.add(ground);   // 予備の地面は後に描く (隠れる所を塗らない)
 this.buildCar();
 Horizon.build(this.scene);
 this.buildEscorts();
@@ -1425,7 +1425,7 @@ const flatTown=P.mode==="race"&&Route.real(es.km)&&OsmRoute.townAt(es.km);
 const nearWater=flatTown&&[-0.3,-0.15,0,0.15,0.3,0.45].some(d=>OsmRoute.waterAt(es.km+d));   // 水面の橋の近くでは川底より下へ
 // 右左折の区間 (平らに作る所: CS の出入りなど) も同じ。折れ目で地形の帯が重なってできる隙間から、深い穴が見えていた
 const flatZone=!flatTown&&P.mode==="race"&&[-0.25,0,0.25,0.5,0.75].some(d=>Route.zoneFade(es.km+d)<=0.02);
-{ const gT= flatTown?(nearWater?7:0.3):flatZone?0.5:60; this.gDrop= flatTown||!Number.isFinite(this.gDrop)||this._gKm==null||Math.abs(es.km-this._gKm)>0.2? gT : lerp(this.gDrop,gT,clamp(dtR*3,0,1)); this._gKm=es.km; }   /* 走行中はなめらかに、開始・移動の直後はすぐに */
+{ const gT= flatTown?(nearWater?7:typeof Town!=="undefined"&&Town.at(es.km)?0.8:0.3):flatZone?0.5:60; this.gDrop= flatTown||!Number.isFinite(this.gDrop)||this._gKm==null||Math.abs(es.km-this._gKm)>0.2? gT : lerp(this.gDrop,gT,clamp(dtR*3,0,1)); this._gKm=es.km; }   /* 走行中はなめらかに、開始・移動の直後はすぐに */
 // 平らな板なので、道が前後で下っていると板が路面より上に出る。見える範囲 (後ろ 200 m〜前 800 m) の路面の一番低い所より下に置く
 let gY=(pHere.y-(pHere.bh||0))-this.gDrop;
 if(this.gDrop<5){ for(let d=-200;d<=800;d+=25){ const q=this.roadPoint(clamp(this.s+d,0,this.road.builtS-this.SEG)); if(Number.isFinite(q.y)) gY=Math.min(gY,q.y-this.gDrop); } }
@@ -1586,8 +1586,11 @@ updateEnvironment(es,pHere,alt,hor){
  // 遠方地面: 現在地の土色
  const g=this.ground.geometry, ca=g.attributes.color.array, va=g.attributes.aVeg.array, ma=g.attributes.aMisc.array;
  const sc=new THREE.Color(bio.soil).convertSRGBToLinear(), vc=new THREE.Color(bio.veg).convertSRGBToLinear();
- for(let i=0;i<4;i++){ ca.set([sc.r,sc.g,sc.b],i*3); va.set([vc.r,vc.g,vc.b,bio.cov],i*4); ma.set([0,bio.stone*0.5,bio.field],i*3); }
- g.attributes.color.needsUpdate=g.attributes.aVeg.needsUpdate=g.attributes.aMisc.needsUpdate=true;
+ const tw=typeof Town!=="undefined"&&P.mode==="race"? Town.at(es.km) : null; let cv=bio.cov, st=bio.stone*0.5;
+ if(tw){ sc.setHex(tw.soil).convertSRGBToLinear(); vc.setHex(tw.dry).convertSRGBToLinear(); cv=tw.lawn?.3:.15; st=tw.lawn?0:.25; }   // 町の中は町の地面の色にそろえる
+ const gk=[sc.r,sc.g,sc.b,vc.r,vc.g,vc.b,cv,st,bio.field].map(v=>v.toFixed(4)).join();
+ if(gk!==this._gcKey){ this._gcKey=gk; for(let i=0;i<g.attributes.position.count;i++){ ca.set([sc.r,sc.g,sc.b],i*3); va.set([vc.r,vc.g,vc.b,cv],i*4); ma.set([0,st,bio.field],i*3); }
+  g.attributes.color.needsUpdate=g.attributes.aVeg.needsUpdate=g.attributes.aMisc.needsUpdate=true; }
  // 半球光の地面色=土の照り返し
  this.hemiLight.groundColor.copy(sc).multiplyScalar(1.05);
  // 逃げ水: 晴天・日中・高温ほど強い

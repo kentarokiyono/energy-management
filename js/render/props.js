@@ -227,19 +227,21 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  // 同じ高さでも枝分かれの位置を変える。追加の乱数で後続の景観を動かさない。
  const canopy=gum&&PHOTO.use();
  // ユーカリの群落ごとの乾燥むらと、枯れて枝だけ残る部分。房の大きさを変え、乱数列は保つ。
- const dry=canopy?Math.max(0,(vnoise(x*.029,z*.029)-.43)*1.7+.25*Math.sin(ry*5)):0;
+ const dry=canopy&&!PR.watered?Math.max(0,(vnoise(x*.029,z*.029)-.43)*1.7+.25*Math.sin(ry*5)):0;
  if(dry>.55){ cfg.crown=kind==="ghost"?0xada477:0x948453; cfg.bark=0x998878; }
  else if(canopy&&dry<.12) cfg.crown=kind==="woodland"?0x667954:0x536e60;
+ if(PR.watered&&(kind==="mango"||kind==="street")) cfg.crown=kind==="mango"?0x55693c:0x6c7b50;   // 途中の町の庭木・並木 (js/render/town.js)
+ if(kind!=="mango"&&kind!=="street") cfg.crown=Look.leaf(cfg.crown);
  const fork=H*(gum?(.40+(canopy?.17:.12)*Math.sin(3*ry+x)):cfg.top);
  const lean=(rnd()-.5)*(gum ? .25 : .12);
  bs.get("bark").add(tpl("trunk"),M4(x,y,z,tr,fork+.6,tr,ry,lean,0),linCol(cfg.bark,.08));
  PR._blob(bs,x,y,z,Math.min(4.5,1.0+H*0.22));
  // 主枝の付け根は傾いた幹の中心。主枝の途中から葉の房まで小枝を伸ばす。
  if(!lod){
-  const nB= cfg.n>=8? 5 : 4, hb=fork*rndr(.8,.95);
+  const nB= cfg.n>=8? 5 : 4, hb=fork*rndr(.8,.95)*(canopy?.78:1);   // ユーカリ: 幹の下の方からも枝が出て、上へ細長く伸びる
   const dx=Math.sin(ry)*Math.sin(lean), dz=Math.cos(ry)*Math.sin(lean);
   for(let b=0;b<nB;b++){
-   const a=ry+b*6.283/nB+rnd()*.7, t=rndr(.3,.62)*(gum?1.33:1);
+   const a=ry+b*6.283/nB+rnd()*.7, t=rndr(.3,.62)*(canopy?.8:gum?1.33:1);
    const len=H*rndr(.2,.3)*(gum ? 1.68 : kind==="mango" ? .7 : 1);
    const base=hb+(fork-hb)*(b/(nB-1)), bx=x+base*dx, by=y+base*Math.cos(lean), bz=z+base*dz;
    bs.get("bark").add(tpl(canopy?"gumLimb":"trunk"),M4(bx,by,bz,tr*.46,len,tr*.46,a,t,0),linCol(cfg.bark,0.08));
@@ -254,14 +256,14 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
     PR._leaf(bs,M4(bx+(tx-bx)*.61+ex*.76,by+(ty-by)*.61+ey*.76,bz+(tz-bz)*.61+ez*.76,r,r*(canopy?1.18:.7),r,rnd()*6,rnd()*0.4,0),linCol(cfg.crown,0.16).clone().multiplyScalar(0.8)); }
    for(let j=0;j<k;j++){
     const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(dieback?.33:kind==="mango" ? .6 : canopy ? .73 : gum ? .52 : .38);
-    const span=canopy?2.58:3.35;
-    const ox=(rnd()-.5)*r*span, oz=(rnd()-.5)*r*span, oy=(rnd()-(canopy?.5:.35))*r*1.8;
+    const span=canopy?2.3:3.35;
+    const ox=(rnd()-.5)*r*span, oz=(rnd()-.5)*r*span, oy=(rnd()-(canopy?.62:.35))*r*(canopy?3.2:1.8);
     const col=linCol(cfg.crown,0.18).clone().multiplyScalar(oy<0? 0.78 : 1.06);
     if(gum&&PHOTO.use()&&j%2===0){
      const m=.64+.055*j,f=(1-m)/.51, ax=bx+(tx-bx)*m+ex*f, ay=by+(ty-by)*m+ey*f, az=bz+(tz-bz)*m+ez*f;
      addTwig(bs,ax,ay,az,tx+ox-ax,ty+oy-ay,tz+oz-az,tr*.21,linCol(cfg.bark));
     }
-    const shape=M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5),r*rndr(0.6,0.9)*(canopy?1.25:1),r*rndr(1.1,1.5),rnd()*6,rnd()*0.6,rnd()*0.6);
+    const wd=canopy?.78:1, shape=M4(tx+ox,ty+oy,tz+oz,r*rndr(1.1,1.5)*wd,r*rndr(0.6,0.9)*(canopy?1.45:1),r*rndr(1.1,1.5)*wd,rnd()*6,rnd()*0.6,rnd()*0.6);
     if(!dieback||j===0) PR._leaf(bs,shape,col,j>0);   // 小さく平たい房を間をあけて散らす (丸い塊に見えない・透ける)
    }
   }
@@ -273,7 +275,7 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  const nC=Math.max(2,Math.ceil(cfg.n/3));
  for(let i=0;i<nC;i++){
   const cy=y+H*rndr(.55,.95);
-  const a=rnd()*6.28, d=rnd()*cfg.spread*cfg.cr[1]*sc*(canopy?1.24:.8);
+  const a=rnd()*6.28, d=rnd()*cfg.spread*cfg.cr[1]*sc*(canopy?.8:.8);
   const r=rndr(cfg.cr[0],cfg.cr[1])*sc*(canopy?1.48:kind==="mango"||gum?1:.75);
   const ax=x+fork*Math.sin(lean)*Math.sin(ry), az=z+fork*Math.sin(lean)*Math.cos(ry);
   const dx=Math.cos(a)*d, dz=Math.sin(a)*d, by=y+fork*Math.cos(lean);
@@ -285,7 +287,7 @@ tree(bs,x,y,z,kind,sc=1,lod=0){
  // 新しい描画バッチも乱数も増やさない。草地の切れ目には空間を残す。
  if(canopy&&kind!=="redgum"&&Math.sin(x*.21+z*.13)+Math.sin(z*.42)>-.62){
   const size=sc*(1.7+.75*Math.sin(ry+z));
-  PR._leaf(bs,M4(x+Math.sin(ry)*.9,y+.54*size,z+Math.cos(ry)*.9,size*1.48,size,size*1.18,ry,.08,.15),linCol(0x777b51),true);
+  PR._leaf(bs,M4(x+Math.sin(ry)*.9,y+.54*size,z+Math.cos(ry)*.9,size*1.48,size,size*1.18,ry,.08,.15),linCol(Look.leaf(0x777b51)),true);
  }
 },
 desertoak(bs,x,y,z,sc=1){   // デザートオーク: 細長い柱のような樹形。灰緑の細い葉が垂れる房を縦に重ねる
@@ -293,7 +295,7 @@ desertoak(bs,x,y,z,sc=1){   // デザートオーク: 細長い柱のような�
  bs.get("bark").add(tpl("trunk"),M4(x,y,z,0.2*sc,H*0.8,0.2*sc,rnd()*6),linCol(0x3d332c,0.1));
  const n=5+Math.floor(rnd()*3);
  for(let i=0;i<n;i++){ const f=i/(n-1), a=rnd()*6.28, d=(0.15+rnd()*0.5)*sc*(1-f*0.5), w=(1.15-0.55*f)*sc*rndr(0.8,1.1);
-  PR._leaf(bs,M4(x+Math.cos(a)*d,y+H*(0.35+0.6*f),z+Math.sin(a)*d,w*1.2,w*rndr(1.4,1.9),w*1.2,rnd()*6,rnd()*0.3,0),linCol(0x56604f,0.12).clone().multiplyScalar(0.85+0.25*f)); }
+  PR._leaf(bs,M4(x+Math.cos(a)*d,y+H*(0.35+0.6*f),z+Math.sin(a)*d,w*1.2,w*rndr(1.4,1.9),w*1.2,rnd()*6,rnd()*0.3,0),linCol(Look.leaf(0x56604f),0.12).clone().multiplyScalar(0.85+0.25*f)); }
 },
 mulga(bs,x,y,z,sc=1,lod=0){   // マルガ: 根元から何本も V 字に分かれる低木。平たい灰緑の房。lod: 遠くは小枝と房を2つまで
  const H=rndr(2.5,5)*sc, n=3+Math.floor(rnd()*3);
@@ -303,23 +305,23 @@ mulga(bs,x,y,z,sc=1,lod=0){   // マルガ: 根元から何本も V 字に分か
   const tx=x+L*Math.sin(t)*Math.sin(a), ty=y+L*Math.cos(t), tz=z+L*Math.sin(t)*Math.cos(a), r=rndr(0.7,1.1)*sc;
   const detail=PHOTO.use();
   if(lod&&detail) addTwig(bs,x,y,z,tx-x,ty-y,tz-z,.058*sc,linCol(0x4a3d2e));
-  PR._leaf(bs,M4(tx,ty,tz,r*1.5,r*(detail?1.26:.7),r*1.5,rnd()*6,detail?.24*Math.sin(a):0),linCol(0x6e7452,0.14).clone().multiplyScalar(rndr(0.85,1.08)),!!lod||i<2);
-  if(!lod&&detail&&i<2) PR._leaf(bs,M4((x+tx)*.5,y+.45*L,(z+tz)*.5,r*1.1,L*.81,r*1.1,a,0,.12),linCol(0x79815a),true);
+  PR._leaf(bs,M4(tx,ty,tz,r*1.5,r*(detail?1.26:.7),r*1.5,rnd()*6,detail?.24*Math.sin(a):0),linCol(Look.leaf(0x6e7452),0.14).clone().multiplyScalar(rndr(0.85,1.08)),!!lod||i<2);
+  if(!lod&&detail&&i<2) PR._leaf(bs,M4((x+tx)*.5,y+.45*L,(z+tz)*.5,r*1.1,L*.81,r*1.1,a,0,.12),linCol(Look.leaf(0x79815a)),true);
  }
 },
 spinifex(bs,x,y,z,sc=1){
  const r=rndr(0.4,0.95)*sc;
- const c=rnd()<0.6?0x9a9160:0x8a8a62;
+ const c=Look.leaf(rnd()<0.6?0x9a9160:0x8a8a62);
  bs.get("veg").add(tpl("ico0"),M4(x,y+0.15*r,z,r,r*rndr(0.55,0.75),r*rndr(0.8,1.2),rnd()*6),linCol(c,0.12));
  for(let i=0;i<3;i++){ const a=rnd()*6.28; bs.get("veg").add(tpl("blade"),M4(x+Math.cos(a)*r*0.5,y,z+Math.sin(a)*r*0.5,0.12*r,r*1.0,0.12*r,a,0.5,0),linCol(0xb0a466,0.1)); }
 },
 grass(bs,x,y,z,sc=1){ // 乾季の枯れ草の株(ソルガム/ミッチェルグラス): 細い葉束を放射状に
- const h=rndr(0.7,1.7)*sc, col=rnd()<0.7?0xb39a62:0x9c8c5c;
+ const h=rndr(0.7,1.7)*sc, col=Look.straw(rnd()<0.7?0xb39a62:0x9c8c5c);
  for(let i=0;i<4;i++){ const a=rnd()*6.28;
   bs.get("veg").add(tpl("blade"),M4(x+Math.cos(a)*0.12,y,z+Math.sin(a)*0.12,0.16*sc,h*rndr(0.7,1),0.16*sc,a,0.25+rnd()*0.3,0),linCol(col,0.12)); }
 },
 saltbush(bs,x,y,z,sc=1){ // ソルトブッシュ/ブルーブッシュ: 低い灰緑の株 (画質「標準」以上は小さな葉の茂み。乱数の使う回数は前と同じ)
- const r=rndr(0.5,1.0)*sc, c=rnd()<0.55?0x7d8a6c:0x8a9590, leafy=PHOTO.use();
+ const r=rndr(0.5,1.0)*sc, c=Look.leaf(rnd()<0.55?0x7d8a6c:0x8a9590), leafy=PHOTO.use();
  const shape=leafy?Math.sin(x*7.4+z*.81):0;
  const bush=(m,col)=>{ if(leafy) bs.get("bushc").add(tpl("leafcard"),m,col); else bs.get("veg").add(tpl("ico0"),m,col); };
  bush(M4(x,y+r*(leafy?.58+.15*shape:.3),z,r*(leafy?1.24-.17*shape:1),r*(leafy?.93+.22*shape:.75),r*rndr(0.8,1.2)*(leafy?1.15:1),rnd()*6,.13*shape,-.08*shape),linCol(c,0.1));
@@ -398,7 +400,7 @@ marbles(bs,x,y,z,sc=1){ // デビルズマーブルズ: 丸く風化した花崗
 },
 mullock(bs,x,y,z,sc=1){ // クーバーペディのオパール採掘ズリ山
  const r=rndr(3,7)*sc, h=rndr(2.5,5.5)*sc;
- bs.get("solid").add(tpl("cone7"),M4(x,y-0.2,z,r,h,r*rndr(0.8,1.2),rnd()*6),linCol(rnd()<0.5?0xd7c7a8:0xc9a47a,0.08));
+ bs.get("solid").add(tpl("heap"),M4(x,y-0.2,z,r*1.15,h*.8,r*rndr(0.85,1.6),rnd()*6),linCol(rnd()<0.5?0xcdb898:0xba916c,0.08));
 },
 /* ---------- 構造物 ---------- */
 // 豪州郊外の煉瓦平屋 (アデレード: 寄棟+テラコッタ/カラーボンド, ベランダ)
@@ -711,7 +713,10 @@ footprint(bs,x,y,z,ry,L,W,H,o){
  // 家
  const adl=o.reg==="adl", st=o.city? r() : 0;   // Adelaide の市内: レンガのほか、ブルーストーン・砂岩・白い塗り壁の家
  const stone=st>0.55, wc= stone? pick([0xe9e2d0,0xf0ede4,0xcdb48c,0xb9ab92,0x9a9a98,0xd9cdb6]) : adl? pick([0xb6644a,0xc98a62,0xd8c3a0,0x9a5640,0xc4b59a]) : pick([0xe6dccb,0xd8cbb2,0xc9d2c8,0xe2d4bd,0xf1eee4,0xdfe8e2]);
- bs.get(stone?"renderWall":adl?"brick":"solid").add(adl?boxMetric(L,H+0.6,W,2,2):tpl("box"),adl?M4(x,y0,z,1,1,1,ry):M4(x,y0,z,L,H+0.6,W,ry),linCol(wc,0.04));
+ const tb=o.town? r() : 1, cp=o.town&&!o.town.lawn, tw=tb<(cp?.2:.42)? "storeBrick" : tb<.75? "renderWall" : null;   // 途中の町: レンガ・塗り壁・板張り。Coober Pedy は砂岩と土の色
+ const twc=tw&&pick(cp?[0xc99a72,0xb98560,0xd8b48c,0xcaa27c,0xe0cdb0]:tw==="storeBrick"?[0xb6644a,0xa9705a,0xc99c74,0xd2b48c,0x9a5a46]:[0xd9b98a,0xcfa883,0xe6d6b4,0xb9c0ae,0xc8866a,0xa9b7bb]);
+ if(tw) bs.get(tw).add(boxMetric(L,H+0.6,W,2,2),M4(x,y0,z,1,1,1,ry),linCol(twc,0.04));
+ else bs.get(stone?"renderWall":adl?"brick":"solid").add(adl?boxMetric(L,H+0.6,W,2,2):tpl("box"),adl?M4(x,y0,z,1,1,1,ry):M4(x,y0,z,L,H+0.6,W,ry),linCol(wc,0.04));
  const tile=adl&&r()<(o.city?0.42:0.5), ov=o.reg==="out"?1.6:0.6;
  const hc=tile? pick(o.city?[0xa64b2c,0x9a5a40,0x7d5444,0x6b5f58,0x8f6a52]:[0xa64b2c,0x8f3e24,0xb35a34]) : o.city? pick([0xb7b9b4,0xa9aba6,0xc4c7c6,0x8b9094,0x6c7a83,0x4d5154,0x8a4a3a,0x8f8878]) : pick([0xb7b9b4,0xa9aba6,0x8d3b2a,0x55635a,0x4d4f48,0xd9d6c8,0x6c7a83]);
  if(rf===1) flat(hc,ov*0.5); else if(rf===4) skil(hc,ov);

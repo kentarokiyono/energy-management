@@ -45,6 +45,22 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
  { const p=await newPage(b,base,{gfx:true,render:true});
   await p.evaluate(()=>{ P.gfx="high"; P.mode="race"; startGame(); }); await p.waitForTimeout(4000);
   const g=await p.evaluate(()=>({post:!!Post.comp&&Post.want(),env:!!EnvLight.rt&&View.scene.environment===EnvLight.rt.texture,pbr:View.car.userData.upperTilt.children[0].children.some(m=>m.material&&m.material.isMeshPhysicalMaterial&&m.material.clearcoat>0.5)}));
+  { // 道端の枯れ草: 置く数・数値・路面の外。野営地の床の上には出さない
+   const v=await p.evaluate(()=>{ const V=View, s=V.s, L=[]; for(let i=Math.floor(s/6);i<Math.floor(s/6)+4;i++) L.push(...Grass.cell(V,i)); const pads=[[0,0,1,0,18,14,30]];
+    return {fin:L.every(Number.isFinite),on:Grass._onPad(pads,18,0),off:Grass._onPad(pads,2,0)||Grass._onPad(pads,18,31),max:Grass.mesh? Math.max(Grass.mesh.count,Grass.meshFar.count) : 0}; });
+   check("道端の草の配置と野営地の床の除外",v.fin&&v.on&&!v.off&&v.max<=18000,JSON.stringify(v)); }
+  { // 途中の町 (Tennant Creek): 裏通り・曲がり角の内側の地面ができ、地面が路面より上に出ない。町の外では働かない
+   await p.evaluate(()=>EventGame.jump(987.7,10.2)); await p.waitForTimeout(1500);
+   const v=await p.evaluate(()=>{ const V=View, R=V.road.pts, M=[], st=[]; V.scene.traverse(o=>{ if(o.name==="townInfill") M.push(o); if(o.name==="cityStreets") st.push(o); });
+    let over=0, n=0, bad=0; for(const m of M){ const a=m.geometry.attributes.position; for(let i=0;i<a.count;i++){ const x=a.getX(i), y=a.getY(i), z=a.getZ(i); n++; if(![x,y,z].every(Number.isFinite)) bad++; for(let k=0;k<R.length;k+=2){ const q=R[k]; if((q.x-x)**2+(q.z-z)**2<(q.R||5)**2&&y>q.y-0.05){ over++; break; } } } }
+    return {town:(Town.at(987.7)||{}).name,out:Town.at(1100),infill:M.length,streets:st.length,n,over,bad,real:[984.9,985.8,986.9].every(k=>Route.real(k))&&!Route.real(983),plane:V.ground.geometry.attributes.position.count>=200&&V.ground.position.y<V.roadPoint(V.s).y-0.5}; });
+   check("途中の町 (Tennant Creek) の裏通りと地面",v.town==="Tennant Creek"&&!v.out&&v.infill>0&&v.streets>0&&!v.over&&!v.bad&&v.real&&v.plane,JSON.stringify(v)); }
+  { // Alice Springs の CS: 競技場の芝があり、柵・建物・木が路面に掛からない (道の上で当たりを調べる)
+   await p.evaluate(()=>EventGame.jump(1495.97,10.2)); await p.waitForTimeout(1500);
+   const v=await p.evaluate(()=>{ const V=View; let oval=0, n=0; V.scene.traverse(o=>{ if(o.name==="aliceOval") oval++; }); const hit=[];
+    for(let k=1495.9;k<1496.3;k+=0.002){ const q=V.roadPoint(V.sOfKm(k)); for(const f of [-0.6,0,0.6]){ const w=(f<0?q.L:q.R)||4; n++; if(Collide.test(q.x+Math.cos(q.h)*w*f,q.z+Math.sin(q.h)*w*f,q.h,1.2,2)) hit.push(+k.toFixed(3)); } }
+    return {oval,n,hit:hit.slice(0,6),own:Town.own(1496.095,-20.2)&&!Town.own(1496.115,18.9)}; });
+   check("Alice Springs の CS の競技場・柵・建物が路面に掛からない",v.oval===1&&!v.hit.length&&v.own,JSON.stringify(v)); }
   check("画質「高」: ブルーム・映り込み・塗装",g.post&&g.env&&g.pbr&&noErr(p).length===0,JSON.stringify(g)+" "+noErr(p).slice(0,2).join(" | "));
   const light=await p.evaluate(()=>{
    // 8 bit の白い点の周囲だけが発光すること。サイズ変更後は端数も覆う。
@@ -466,6 +482,11 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("看板を元に戻す",await p.evaluate(()=>!localStorage.getItem(RoadAds.key)&&RoadAds.map.image===RoadAds.base));
   const kept=await p.evaluate(()=>({d:P.massDriver,pn:P.panel,c:EventGame.course,ts:document.getElementById("time-scale").value,on:document.querySelector('#seg-ts .on').dataset.v,lbl:document.getElementById("settings-state").textContent}));
   check("設定の保存",kept.d===75&&kept.pn==="perov"&&kept.c==="hv"&&kept.ts==="10"&&kept.on==="10",JSON.stringify(kept));
+  // 色味 (写実 / ゲーム): ボタンで選ぶ・保存・土の色と色調が切り替わる・風の計算に使う被覆率は変わらない
+  const look=await p.evaluate(()=>{ const pick=v=>{ document.querySelector('#seg-look button[data-v="'+v+'"]').click(); const r={toneMappingExposure:0}; Look.apply(r);
+    return {ex:r.toneMappingExposure,soil:biomeAt(1200).soil,cov:[100,800,1200,2200,2700].map(k=>biomeAt(k).cov).join(),leaf:Look.leaf(0x667954),saved:(JSON.parse(localStorage.getItem("bwsc_settings")||"{}").P||{}).look}; };
+   const def=P.look, g=pick("game"), r=pick("real"), g2=pick("game"); pick("real"); return {def,g,r,g2}; });
+  check("色味の切り替え (写実 / ゲーム)",look.def==="real"&&look.g.ex>0&&look.r.ex<0&&look.g.soil===0xa25a36&&look.r.soil!==look.g.soil&&look.g2.soil===look.g.soil&&look.g.cov===look.r.cov&&look.g.leaf===0x667954&&look.r.leaf!==look.g.leaf&&look.g.saved==="game"&&look.r.saved===undefined,JSON.stringify(look));
   await p.click('#menu-bar [data-d="set"]'); await p.waitForTimeout(500); p.once("dialog",d=>d.accept()); await p.click("#settings-reset"); await p.waitForFunction(()=>typeof startGame==="function"); await p.waitForTimeout(400);
   const back=await p.evaluate(()=>({d:P.massDriver,pn:P.panel,c:EventGame.course,ts:document.getElementById("time-scale").value,stored:localStorage.getItem("bwsc_settings")}));
   check("広告設定のリセット",await p.evaluate(()=>!P.roadAds&&!document.getElementById("road-ads-on").checked));
