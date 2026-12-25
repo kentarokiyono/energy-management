@@ -309,8 +309,8 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
  // ---- 本線の路面の上に当たる物 (建物・ボタ山・高架の柱) が無い: 前に見つかった 315・988・2181・3012 km ----
  { const p=await newPage(b,base);
   await p.evaluate(async()=>{ P.mode="race"; P.crewProc=false; P.tts="off"; startGame(); modalPause=true; running=false; await new Promise(r=>setTimeout(r,300)); });
-  const on=await p.evaluate(()=>{ const hits=[], seen=new Set();
-   for(const k0 of [1.45,8.6,11.2,314.6,987.7,2179.6,2926.4,2963.9,2991.8,3006.4,3011.5]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
+  const on=await p.evaluate(()=>{ const hits=[], seen=new Set(); let city=null;
+   for(const k0 of [1.45,8.6,11.2,314.6,987.7,2179.6,2926.4,2963.9,2991.8,3006.4,3011.5,3020.3,3024.6]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
     const Rd=View.road, SEG=View.SEG, H=new Map(), G=12;
     Rd.pts.forEach((q,i)=>{ const key=Math.floor(q.x/G)+","+Math.floor(q.z/G); let a=H.get(key); if(!a) H.set(key,a=[]); a.push(i); });
     const onRoad=(x,z)=>{ const gx=Math.floor(x/G), gz=Math.floor(z/G); let best=null, bd=1e9;
@@ -322,7 +322,13 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
      else if(it.t===1){ const n=Math.max(1,Math.ceil(Math.hypot(it.bx-it.ax,it.bz-it.az)/0.8)); for(let j=0;j<=n;j++) pts.push([it.ax+(it.bx-it.ax)*j/n,it.az+(it.bz-it.az)*j/n]); }
      else { const fx=Math.sin(it.h), fz=-Math.cos(it.h), rx=Math.cos(it.h), rz=Math.sin(it.h); for(let a=-it.L/2;a<=it.L/2+1e-6;a+=Math.max(0.5,it.L/Math.ceil(it.L))) for(let c=-it.W/2;c<=it.W/2+1e-6;c+=Math.max(0.5,it.W/Math.ceil(it.W))) pts.push([it.x+fx*a+rx*c,it.z+fz*a+rz*c]); }
      for(const [x,z] of pts){ const h=onRoad(x,z); if(h){ hits.push({km:+View.kmOfS(h.i*SEG).toFixed(2),kind:it.kind,pr:it.pr,t:it.t}); break; } } } }
-   return {hits:hits.slice(0,6),n:seen.size}; });
+   // Adelaide の市内: 道から 70 m 以内の実際の建物がほぼ落ちずに置かれ、裏通りがあり、道の左右とも店・家が道の近くにある
+   { EventGame.jump(3020.8,10,200); View.ensureRoad(View.sOfKm(3022)); let n=0, lost=0, st=0; const side=[0,0];
+    for(const [km,off,L,W,rel] of ROUTE_BUILDINGS){ if(Math.abs(km-3020.8)>0.25||Math.abs(off)>70) continue; n++; side[off<0?0:1]++;
+     const h=Math.abs(Math.sin(rel))*L/2+Math.abs(Math.cos(rel))*W/2, q=Scenery.at(View,View.sOfKm(km),Scenery.trueOff(View,km,off,h)); if(!Scenery._bld.some(b=>b.data&&(b.x-q.x)**2+(b.z-q.z)**2<4)) lost++; }
+    View.scene.traverse(o=>{ if(o.name==="cityStreets") st++; }); city={n,lost,side,st}; }
+   return {hits:hits.slice(0,6),n:seen.size,city}; });
+  { const c=on.city; check("Adelaide の市内: 実際の建物が道の両側にあり、裏通りがある",c.n>=40&&c.lost/c.n<0.2&&Math.min(...c.side)>=12&&c.st>0,JSON.stringify(c)); }
   check("本線の路面の上に当たる物が無い (前に見つかった 315・988・2181・3012 km の付近)",on.hits.length===0&&on.n>100&&noErr(p).length===0,JSON.stringify(on)+" "+noErr(p).slice(0,2).join(" | "));
   await p.evaluate(()=>{ quitToMenu(); }); await p.context().close(); }
  // ---- 分析画面: ヒドゥンバレー (予選の記録 → 周回・3 セクター・電力・ドライバーごと) ----

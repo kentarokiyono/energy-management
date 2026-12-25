@@ -5,7 +5,7 @@
    0 = 裸地・建物・水など / 1 = 木 / 2 = 低木 / 3 = 草地・畑
  ファイルの形: "VEG1", u32 始めの km, u32 行の数 R, u8 マスの数 C, u8 マスの幅 m, u8 行の間隔 m, u8 0
    続けて R 行 × 8 バイト (2 ビット × 31 マス、左 (-150 m) から。下位ビットから詰める)
- 使い方: pip install rasterio numpy && python3 tools/fetch_veg10.py
+ 使い方: pip install rasterio numpy && python3 tools/fetch_veg10.py [--adelaide: km 3018.95〜3026.7 だけ、tools/snap_adelaide_line.py の線で取り直す]
 """
 import math, os, re, struct, sys
 import numpy as np
@@ -35,6 +35,14 @@ plat, plon = np.interp(rk, kms, la), np.interp(rk, kms, lo)
 a_la, a_lo = np.interp(rk - 0.05, kms, la), np.interp(rk - 0.05, kms, lo)
 b_la, b_lo = np.interp(rk + 0.05, kms, la), np.interp(rk + 0.05, kms, lo)
 c = np.cos(np.radians(plat)); fy, fx = (b_la - a_la), (b_lo - a_lo) * c; L = np.hypot(fx, fy); L[L == 0] = 1; fy, fx = fy / L, fx / L
+AD = None
+if "--adelaide" in sys.argv:
+    import json
+    T = np.array(json.load(open(os.path.join(ROOT, "tools", "real-cache", "adelaide-tail", "line.json"))))
+    AD = np.nonzero((rk >= 3018.95) & (rk <= 3026.7))[0]; ak = rk[AD]
+    f = lambda k: (np.interp(k, T[:, 0], T[:, 1]), np.interp(k, T[:, 0], T[:, 2]))
+    plat, plon = f(ak); a_la, a_lo = f(ak - 0.03); b_la, b_lo = f(ak + 0.03)
+    c = np.cos(np.radians(plat)); fy, fx = (b_la - a_la), (b_lo - a_lo) * c; L = np.hypot(fx, fy); fy, fx = fy / L, fx / L
 offs = (np.arange(NC) - NC // 2) * CELL                      # 左が負
 ry, rx = -fx, fy                                             # 右 (北, 東)
 LAT = plat[:, None] + ry[:, None] * offs[None, :] / 111320
@@ -64,6 +72,12 @@ for name in sorted(set(names.ravel())):
             sub = cls[ri]; sub[mm] = v; cls[ri] = sub
     print(f"  {name}: {m.sum()} マス", flush=True)
 
+if AD is not None:   # 今のファイルの、その行だけ書き換える
+    w = np.zeros(len(AD), np.uint64)
+    for j in range(NC): w |= cls[:, j].astype(np.uint64) << np.uint64(2 * j)
+    p = os.path.join(OUT, "v030.bin"); b = bytearray(open(p, "rb").read()); i0 = int(AD[0]) - 30 * int(FILE_KM * 1000 / ROW)
+    old = np.frombuffer(bytes(b[16 + i0 * 8:16 + (i0 + len(AD)) * 8]), "<u8"); print("変わった行", int((old != w).sum()), "/", len(AD))
+    b[16 + i0 * 8:16 + (i0 + len(AD)) * 8] = w.astype("<u8").tobytes(); open(p, "wb").write(b); sys.exit(0)
 os.makedirs(OUT, exist_ok=True)
 per = int(FILE_KM * 1000 / ROW)
 packed = np.zeros(R, np.uint64)

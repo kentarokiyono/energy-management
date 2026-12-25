@@ -149,7 +149,7 @@ _profRaw(t,km){
   const g=S[i]; if(km<g.a||km>g.b) continue;
   const prev=i>0&&Math.abs(S[i-1].b-g.a)<1e-6? val(S[i-1]) : i===0? D0 : D, next=i<S.length-1&&Math.abs(S[i+1].a-g.b)<1e-6? val(S[i+1]) : D, v=val(g);
   // 区間の始まり/終わりの TP で前後の断面からなめらかに変化 (隣接区間との境界は中点で 0.5)
-  const da=(km-g.a)/TP, db=(g.b-km)/TP;
+  const TQ=Math.min(TP*2,(g.b-g.a)*0.45), da=(km-g.a)/TQ, db=(g.b-km)/TQ;   // 80 m かけて (短い区間はその半分まで)
   if(da<1) return mix(prev,v,prev===D? da : 0.5+0.5*da);
   if(db<1) return mix(next,v,next===D? db : 0.5+0.5*db);
   return mix(v,v,1);
