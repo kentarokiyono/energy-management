@@ -525,6 +525,7 @@ guardPR(){
    if(g&&BR[k]){ const rr= k==="shopStrip"? 5+4.5*(r[1]||3) : k==="mullock"||k==="marbles"? BR[k]*(r[0]||1) : BR[k];
     if(Scenery.mainHit(g.view,x,z,((typeof Collide!=="undefined"&&Collide.PR_R[k])||rr*0.75)+0.5)) return;   // 本線の路面に掛かる建物・ボタ山は置かない (曲線の内側など)
     if(!Scenery.bldFree(x,z,rr,g.grp)) return; }   // 建物どうしが重ならない
+   if(decor&&g&&g.kmA>1495.4&&g.kmA<1496.5&&g.town&&Town.aliceHit(g.view,x,z,g.s0)) return;   // Alice Springs の CS の体育館・競技場
    if(decor&&typeof GFX!=="undefined"&&GFX.skip(x,z)) return;
    const bo=Scenery._bOcc; if(bo&&(decor||BR[k])&&bo.cells.has(Math.floor(x/bo.CS)+","+Math.floor(z/bo.CS))) return;   // 衛星画像の建物の中には置かない   // 画質設定で景観の小物を間引く
    if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.addPR(k,x,z,y,typeof r[0]==="number"?r[0]:typeof r[1]==="number"?r[1]:1);   // 当たり判定に登録
@@ -943,7 +944,7 @@ dataBuildings(ctx){
   let [km,off,L,W,rel,hd]=B[i]; if(km>3018.9&&Math.abs(off)<=MAX) off=this.trueOff(view,km,off,Math.abs(Math.sin(rel))*L/2+Math.abs(Math.cos(rel))*W/2);
   const cls=B[i][6]||0, roof=B[i][7]||0, parts=B[i][8]; if(Math.abs(off)>MAX||!this.realBld(Math.min(km,TOTAL_KM))) continue;
   const s=view.sOfKm(km), past=tail&&s>=endS; if(s<s0||(!past&&(s>=s1||s>=endS))) continue;
-  if(this.pavedSite(view,s,off)||this.waterSite(view,s,off)||this.csZone(km,off)||this.salt(km,off)) continue;
+  if(typeof Town!=="undefined"&&Town.own(km,off)||this.pavedSite(view,s,off)||this.waterSite(view,s,off)||this.csZone(km,off)||this.salt(km,off)) continue;
   const q=this.capAt(ctx,past? this.at(view,endS,off) : this.at(view,s,off)), sg=Math.sign(off)||1;
   if(past){ q.x+=fx*(s-endS); q.z+=fz*(s-endS); }
   if(km<DarwinSq.KM&&DarwinSq.owns(q.x,q.z)) continue;   // スタート地点のまわりの建物は輪郭どおりに置いてある
@@ -978,7 +979,7 @@ dataBuildings(ctx){
   const her= reg==="adl"&&!past&&(km<3022||cls===4)&&gap>1.6&&gap<20&&A<1800&&(cls===4&&A>=40||cls===0&&A>=120)&&(kind==="house"||kind==="big")&&Math.abs(Math.sin(rel))<0.5? Math.min(3,gap-0.6) : 0;
   for(const p of pc){
    const one=p===front;
-   PR.footprint(bs,p.x,yb-0.05,p.z,ry,p.L,p.W,her?7:H,{kind,reg,det:det&&one,shop:shop&&one,roof,part:pc.length>1,city:km>2998,far:Math.abs(off)>320,heritage:her&&one?her:her?0.0001:0});
+   PR.footprint(bs,p.x,yb-0.05,p.z,ry,p.L,p.W,her?7:H,{kind,reg,det:det&&one,shop:shop&&one,roof,part:pc.length>1,city:km>2998,town:typeof Town!=="undefined"?Town.at(km):null,far:Math.abs(off)>320,heritage:her&&one?her:her?0.0001:0});
    if(typeof Collide!=="undefined"&&Collide.owner!=null&&kind!=="small"&&kind!=="canopy") Collide.box(p.x,p.z,Math.PI/2-ry,p.L,p.W);
    const P3=(lx,lz)=>[p.x+lx*c+lz*sn, p.z-lx*sn+lz*c];
    for(let a=-p.L/2;a<=p.L/2+0.01;a+=Math.min(CS,p.L/2)) for(let b=-p.W/2;b<=p.W/2+0.01;b+=Math.min(CS,p.W/2)){ const [px,pz]=P3(a,b); cells.add(Math.floor(px/CS)+","+Math.floor(pz/CS)); }   // 木・草を建物の中に置かない
@@ -1856,10 +1857,11 @@ sites(ctx){
   if(c.km<kmA-0.2||c.km>=kmB+0.2) continue;
   const sc=sAt(c.km); if(sc<ctx.s0-150||sc>=ctx.s1+150) continue;
   if(c.km<kmA||c.km>=kmB) continue;      // 1チャンクで一度だけ
-  const padCol=c.n===3? 0x8f5f45 : {weigh:0x8a8780,roadhouse:0x9a8a74,lot:0x8d8b85,park:0x8d8b85,oval:0x8d8b85}[c.site]||0x8d8b85;
+  const padCol=c.n===3? 0x8f5f45 : c.n===7? 0xb98a6a : {weigh:0x8a8780,roadhouse:0x9a8a74,lot:0x8d8b85,park:0x8d8b85,oval:0x8d8b85}[c.site]||0x8d8b85;
   if(OsmRoute.townAt(c.km)) this.padRibbon(ctx,sc-45,sc+45,-14,14,padCol);   // 実形状の町: 敷地の道路そのものを使うので停止位置まわりだけ
   else this.padRibbon(ctx,sc-150,sc+150,-24,24,padCol);
-  if(c.site==="park"||c.site==="oval"){ // 芝のオーバル
+  const alice=c.n===5&&typeof Town!=="undefined"&&!!Town.at(c.km);   // 競技場の芝・柵・建物は js/render/town.js
+  if(!alice&&(c.site==="park"||c.site==="oval")){ // 芝のオーバル
    const q=this.at(view,sc,40); const m=new THREE.Mesh(new THREE.CircleGeometry(1,48),new THREE.MeshLambertMaterial({color:new THREE.Color(0x7f8a4c).convertSRGBToLinear()}));   // 乾季の芝 (鮮やかすぎない)
    this.bldFree(q.x,q.z,40,grp0);
    m.scale.set(45,30,1); m.rotation.x=-Math.PI/2; m.position.set(q.x,q.y+0.01,q.z); ctx.grp.add(m);
@@ -1870,12 +1872,12 @@ sites(ctx){
   bs.get("solid").add(tpl("box"),M4(q.x,q.y+0.015,q.z,0.25,0.01,5.2,-q.h),linCol(0xffffff));
   for(const d of [-2.6,2.6]){ const r=this.at(view,sc+d,-2.4); bs.get("solid").add(tpl("box"),M4(r.x,r.y+0.015,r.z,4.2,0.01,0.25,-r.h),linCol(0xffffff)); }
   const sq=this.at(view,sc+4,-2.4); this.signMesh(ctx,{...sq,y:sq.y-1.6},"banner","STOP",1.6,0.6,0.02);
-  for(const [ds,dl] of [[-10,-12],[10,-12],[25,14]]){ const t=this.at(view,sc+ds,dl);
+  for(const [ds,dl] of [[-10,-12],[10,-12],[25,alice?11.5:14]]){ const t=this.at(view,sc+ds,dl);
    for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]) bs.get("solid").add(tpl("cyl5"),M4(t.x+u*2.9,t.y,t.z+v*2.9,0.05,2.6,0.05),linCol(0x8a8d90));
-   bs.get("solidDS").add(tpl("hiproof"),M4(t.x,t.y+2.6,t.z,6,0.9,6,-t.h),linCol(0xffffff)); }
+   bs.get("solidDS").add(tpl("hiproof"),M4(t.x,t.y+2.6,t.z,6,0.9,6,-t.h),linCol(alice?0x2450a8:0xffffff)); }
   this.crowd(ctx,sc,-11,8,10,[0xf6c400,0xf97316]);
-  this.crowd(ctx,sc+20,14,6,12,[0x2a5aa0,0xffffff,0xc0392b]);
-  for(let k=0;k<5;k++){ const t=this.at(view,sc-60+k*28,18); PR.car(bs,t.x,t.y,t.z,-t.h+Math.PI/2*0,rnd()<0.5); }
+  this.crowd(ctx,sc+20,alice?12:14,6,12,[0x2a5aa0,0xffffff,0xc0392b]);
+  for(let k=0;k<5;k++){ const t=this.at(view,alice?sc-34+k*(k>1?21:15):sc-60+k*28,alice?13.4:18); PR.car(bs,t.x,t.y,t.z,-t.h+Math.PI/2*0,rnd()<0.5); }
   if(c.site==="roadhouse"){ const t=this.at(view,sc+40,-36); PR.roadhouse(bs,t.x,t.y,t.z,t.face); }
   if(c.site==="weigh"){ const t=this.at(view,sc+30,-30); PR.shed(bs,t.x,t.y,t.z,t.face); }
   for(let k=0;k<16;k++){ const t=this.at(view,sc-80+k*10,(k%2?1:-1)*(W+1.2)); bs.get("solid").add(tpl("cone7"),M4(t.x,t.y,t.z,0.2,0.7,0.2),linCol(0xff6a00)); }

@@ -143,7 +143,7 @@ const ground=new THREE.Mesh(new THREE.PlaneGeometry(9000,9000,16,16)   /* 細か
  g.setAttribute("aVeg",new THREE.Float32BufferAttribute(new Float32Array(n*4),4));
  g.setAttribute("aMisc",new THREE.Float32BufferAttribute(new Float32Array(n*3),3)); }
 ground.rotation.x=-Math.PI/2; ground.position.y=-0.35; ground.receiveShadow=false;
-this.ground=ground; this.scene.add(ground);
+ground.renderOrder=1; this.ground=ground; this.scene.add(ground);   // 予備の地面は後に描く (隠れる所を塗らない)
 this.buildCar();
 Horizon.build(this.scene);
 this.buildEscorts();

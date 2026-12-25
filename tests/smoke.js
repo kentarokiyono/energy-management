@@ -55,6 +55,12 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     let over=0, n=0, bad=0; for(const m of M){ const a=m.geometry.attributes.position; for(let i=0;i<a.count;i++){ const x=a.getX(i), y=a.getY(i), z=a.getZ(i); n++; if(![x,y,z].every(Number.isFinite)) bad++; for(let k=0;k<R.length;k+=2){ const q=R[k]; if((q.x-x)**2+(q.z-z)**2<(q.R||5)**2&&y>q.y-0.05){ over++; break; } } } }
     return {town:(Town.at(987.7)||{}).name,out:Town.at(1100),infill:M.length,streets:st.length,n,over,bad,real:[984.9,985.8,986.9].every(k=>Route.real(k))&&!Route.real(983),plane:V.ground.geometry.attributes.position.count>=200&&V.ground.position.y<V.roadPoint(V.s).y-0.5}; });
    check("途中の町 (Tennant Creek) の裏通りと地面",v.town==="Tennant Creek"&&!v.out&&v.infill>0&&v.streets>0&&!v.over&&!v.bad&&v.real&&v.plane,JSON.stringify(v)); }
+  { // Alice Springs の CS: 競技場の芝があり、柵・建物・木が路面に掛からない (道の上で当たりを調べる)
+   await p.evaluate(()=>EventGame.jump(1495.97,10.2)); await p.waitForTimeout(1500);
+   const v=await p.evaluate(()=>{ const V=View; let oval=0, n=0; V.scene.traverse(o=>{ if(o.name==="aliceOval") oval++; }); const hit=[];
+    for(let k=1495.9;k<1496.3;k+=0.002){ const q=V.roadPoint(V.sOfKm(k)); for(const f of [-0.6,0,0.6]){ const w=(f<0?q.L:q.R)||4; n++; if(Collide.test(q.x+Math.cos(q.h)*w*f,q.z+Math.sin(q.h)*w*f,q.h,1.2,2)) hit.push(+k.toFixed(3)); } }
+    return {oval,n,hit:hit.slice(0,6),own:Town.own(1496.095,-20.2)&&!Town.own(1496.115,18.9)}; });
+   check("Alice Springs の CS の競技場・柵・建物が路面に掛からない",v.oval===1&&!v.hit.length&&v.own,JSON.stringify(v)); }
   check("画質「高」: ブルーム・映り込み・塗装",g.post&&g.env&&g.pbr&&noErr(p).length===0,JSON.stringify(g)+" "+noErr(p).slice(0,2).join(" | "));
   const light=await p.evaluate(()=>{
    // 8 bit の白い点の周囲だけが発光すること。サイズ変更後は端数も覆う。

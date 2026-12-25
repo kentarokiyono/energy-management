@@ -713,7 +713,10 @@ footprint(bs,x,y,z,ry,L,W,H,o){
  // 家
  const adl=o.reg==="adl", st=o.city? r() : 0;   // Adelaide の市内: レンガのほか、ブルーストーン・砂岩・白い塗り壁の家
  const stone=st>0.55, wc= stone? pick([0xe9e2d0,0xf0ede4,0xcdb48c,0xb9ab92,0x9a9a98,0xd9cdb6]) : adl? pick([0xb6644a,0xc98a62,0xd8c3a0,0x9a5640,0xc4b59a]) : pick([0xe6dccb,0xd8cbb2,0xc9d2c8,0xe2d4bd,0xf1eee4,0xdfe8e2]);
- bs.get(stone?"renderWall":adl?"brick":"solid").add(adl?boxMetric(L,H+0.6,W,2,2):tpl("box"),adl?M4(x,y0,z,1,1,1,ry):M4(x,y0,z,L,H+0.6,W,ry),linCol(wc,0.04));
+ const tb=o.town? r() : 1, cp=o.town&&!o.town.lawn, tw=tb<(cp?.2:.42)? "storeBrick" : tb<.75? "renderWall" : null;   // 途中の町: レンガ・塗り壁・板張り。Coober Pedy は砂岩と土の色
+ const twc=tw&&pick(cp?[0xc99a72,0xb98560,0xd8b48c,0xcaa27c,0xe0cdb0]:tw==="storeBrick"?[0xb6644a,0xa9705a,0xc99c74,0xd2b48c,0x9a5a46]:[0xd9b98a,0xcfa883,0xe6d6b4,0xb9c0ae,0xc8866a,0xa9b7bb]);
+ if(tw) bs.get(tw).add(boxMetric(L,H+0.6,W,2,2),M4(x,y0,z,1,1,1,ry),linCol(twc,0.04));
+ else bs.get(stone?"renderWall":adl?"brick":"solid").add(adl?boxMetric(L,H+0.6,W,2,2):tpl("box"),adl?M4(x,y0,z,1,1,1,ry):M4(x,y0,z,L,H+0.6,W,ry),linCol(wc,0.04));
  const tile=adl&&r()<(o.city?0.42:0.5), ov=o.reg==="out"?1.6:0.6;
  const hc=tile? pick(o.city?[0xa64b2c,0x9a5a40,0x7d5444,0x6b5f58,0x8f6a52]:[0xa64b2c,0x8f3e24,0xb35a34]) : o.city? pick([0xb7b9b4,0xa9aba6,0xc4c7c6,0x8b9094,0x6c7a83,0x4d5154,0x8a4a3a,0x8f8878]) : pick([0xb7b9b4,0xa9aba6,0x8d3b2a,0x55635a,0x4d4f48,0xd9d6c8,0x6c7a83]);
  if(rf===1) flat(hc,ov*0.5); else if(rf===4) skil(hc,ov);
