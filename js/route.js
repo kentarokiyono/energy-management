@@ -126,12 +126,13 @@ profAt(km){
  if(wT<1){ const v=this._profRaw(t,km), D=this.DEF_PROF; if(wT<=0) return D; return {L:D.L+(v.L-D.L)*wT, m1:v.m1*wT, R:D.R+(v.R-D.R)*wT, ow:v.ow&&wT>0.5, dual:v.dual, hw:(v.hw||0)*wT}; }
  return this._profRaw(t,km);
 },
-/* 上下線が分かれた幹線 (js/data/route-dual.js: Darwin の Tiger Brennan Drive 〜 Stuart Highway の 46 km 付近)。片側 2 車線・外側と分離帯側に舗装の路肩 (hw)。
+/* 上下線が分かれた幹線 (js/data/route-dual.js: Darwin の Tiger Brennan Drive 〜 Stuart Highway の 46 km 付近、Port Wakefield の手前 2898 km 〜 Adelaide)。片側 2 車線・外側と分離帯側に舗装の路肩 (hw)。
  分離帯の幅は実際の車道の間隔から。時間を縮めた区間は数 m で幅が何倍にも変わるので、中くらいの幅でそろえる */
 dualAt(km){
- const D=typeof ROUTE_DUAL!=="undefined"? ROUTE_DUAL : null; if(!D||!D.length||km<D[0][0]||km>D[D.length-1][0]||P.event) return null;
+ const D=typeof ROUTE_DUAL!=="undefined"&&!P.event? ROUTE_DUAL.find(d=>km>=d[0][0]&&km<=d[d.length-1][0]+0.06) : null; if(!D||(km>D[D.length-1][0]&&!this.townAt(D[D.length-1][0]+0.06))) return null; km=Math.min(km,D[D.length-1][0]);   // 町の道幅が始まるまでのすき間 (50 m 未満) は最後の値
  let lo=0, hi=D.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(D[m][0]<=km) lo=m; else hi=m; }
- const a=D[lo], b=D[hi], sep=a[1]+(b[1]-a[1])*(km-a[0])/((b[0]-a[0])||1), v=Route.vis(km), end=clamp((Route.vis(D[D.length-1][0])-v)/150,0,1);
+ const a=D[lo], b=D[hi], sep=a[1]+(b[1]-a[1])*(km-a[0])/((b[0]-a[0])||1), v=Route.vis(km), kE=D[D.length-1][0], town=(k)=>!!this.townAt(k),   // 端は 150 m で 2 車線道路に (町の道幅につながる端はそのまま)
+  end=Math.min(town(kE+0.06)?1:clamp((Route.vis(kE)-v)/150,0,1), town(D[0][0])?1:clamp((v-Route.vis(D[0][0]))/150,0,1));
  let k=1; if(Route.base>1){ k=0; if(this._dzZ!==Route.zones){ this._dzZ=Route.zones; this._dz=[];
    for(const [x,y] of Route.zones){ const q=this._dz[this._dz.length-1]; if(q&&x<=q[1]+1e-6) q[1]=Math.max(q[1],y); else this._dz.push([x,y]); } }
   for(const [x,y] of this._dz) if(km>=x&&km<=y) k=clamp(Math.min(x<=0?1e9:v-Route.vis(x),Route.vis(y)-v)/120,0,1); }
@@ -140,12 +141,12 @@ dualAt(km){
 },
 _profRaw(t,km){
  { const d=t.km0===0? this.dualAt(km) : null; if(d) return d; }
- const S=this._profSegs(t), TP=0.04, D=this.DEF_PROF;
+ const S=this._profSegs(t), TP=0.04, D=this.DEF_PROF, D0=(t.km0>0&&this.dualAt(t.km0-0.05))||D;   // D0: 町に入る前の道幅
  const val=(g)=>{ const L=Math.max(4.6,g.n*3.5), ow=g.med<0, m1=ow?0:g.med; return {L,m1,R:ow?0.8:m1+L,ow}; };
- const mix=(a,b,w)=>({L:a.L+(b.L-a.L)*w, m1:a.m1+(b.m1-a.m1)*w, R:a.R+(b.R-a.R)*w, ow:(w<0.5?a.ow:b.ow), dual:true});
+ const mix=(a,b,w)=>({L:a.L+(b.L-a.L)*w, m1:a.m1+(b.m1-a.m1)*w, R:a.R+(b.R-a.R)*w, ow:(w<0.5?a.ow:b.ow), dual:true, hw:(a.hw||0)+((b.hw||0)-(a.hw||0))*w});
  for(let i=0;i<S.length;i++){
   const g=S[i]; if(km<g.a||km>g.b) continue;
-  const prev=i>0&&Math.abs(S[i-1].b-g.a)<1e-6? val(S[i-1]) : D, next=i<S.length-1&&Math.abs(S[i+1].a-g.b)<1e-6? val(S[i+1]) : D, v=val(g);
+  const prev=i>0&&Math.abs(S[i-1].b-g.a)<1e-6? val(S[i-1]) : i===0? D0 : D, next=i<S.length-1&&Math.abs(S[i+1].a-g.b)<1e-6? val(S[i+1]) : D, v=val(g);
   // 区間の始まり/終わりの TP で前後の断面からなめらかに変化 (隣接区間との境界は中点で 0.5)
   const da=(km-g.a)/TP, db=(g.b-km)/TP;
   if(da<1) return mix(prev,v,prev===D? da : 0.5+0.5*da);

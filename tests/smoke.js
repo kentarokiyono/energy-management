@@ -297,17 +297,20 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    o.skip=ROUTE_BUILDINGS_SKIP.length; o.sky=ROUTE_SKYLINE.length; o.towns=[[0,2.4],[1495,1502],[2715,2722]].map(([a,b])=>ROUTE_BUILDINGS.filter(q=>q[0]>=a&&q[0]<b).length);
    // Tivendale Road の交差点: 手前で右折 2 車線・左折車線、PREPARE TO STOP は赤の間だけ灯が交互に点滅
    { EventGame.jump(14.7,10,200); View.ensureRoad(View.sOfKm(15.2)+60); View.updateLandmarks&&View.updateLandmarks(Engine.st); const T=Scenery.turnBays(View), t=T.find(b=>Math.abs(b.km-14.9)<0.1), at=(d)=>t&&Scenery.bayAt(View,t.s-d);
-    o.bays=T.length; o.bay=!!t&&t.n===2&&at(100).r>6&&at(100).l<at(40).l&&at(40).l>3&&!at(300)&&at(-60).o>3;
+    o.bays=T.length;
+    // 右左折車線の表: 前から順・重ならない・上下線分離の区間の端 (2898 km と Adelaide) で道幅が急に変わらない
+    o.order=T.every((b,i)=>!i||b.s-Math.max(b.r&&b.Dr,b.l&&b.Dl)>=T[i-1].s)&&[318,961,2852,2964].every(k=>T.some(b=>Math.abs(b.km-k)<0.5));
+    { let w=0; const S=(k)=>OsmRoute.profAt(k); for(const k of [2898.25,3018.99]){ const v0=Route.vis(k); for(let v=v0-200;v<v0+200;v+=2) w=Math.max(w,Math.abs(S(Route.kmAtVis(v+10)).R-S(Route.kmAtVis(v)).R)/10); } o.step=+w.toFixed(2); } o.bay=!!t&&t.r===2&&at(100).r>6&&at(185).l<1&&at(40).l>3&&!at(300)&&at(-60).o>3;
     const g=View.mkLandmark(LANDMARKS.find(l=>l.t==="signal"&&Math.abs(l.km-t.km)<0.001)), lit=()=>{ let n=0; g.traverse(m=>{ if(m.geometry===View._lampGeo&&m.material.color.getHex()===0xffb000) n++; }); return n; }; g.userData.setRed(true); const a=lit(); g.userData.setRed(false); o.flash=[a,lit()]; let sg=0; g.traverse(m=>{ if(m.geometry===View._prepGeo) sg++; }); o.prep=sg;
     const p=View.roadPoint(t.s-100); o.bayW=p.m1-at(100).r; }
    EventGame.jump(20,10); o.gone=!D.fr; return o; });
-  check("Darwin のスタート地点 (広場・建物・海) と町の実際の建物",r.fr&&r.origin<0.1&&r.axis<4&&r.sea<-20&&r.top===0&&r.nan===0&&r.col>20&&r.hit===0&&r.port>30&&r.dual&&r.bays>=6&&r.bay&&r.prep===2&&r.flash[0]===2&&r.flash[1]===0&&r.bayW>0.8&&r.mitchell&&r.skip===0&&r.sky>500&&r.towns.every(n=>n>100)&&r.gone&&noErr(p).length===0,JSON.stringify(r)+JSON.stringify(noErr(p)));
+  check("Darwin のスタート地点 (広場・建物・海) と町の実際の建物",r.fr&&r.origin<0.1&&r.axis<4&&r.sea<-20&&r.top===0&&r.nan===0&&r.col>20&&r.hit===0&&r.port>30&&r.dual&&r.bays>=40&&r.order&&r.step<0.6&&r.bay&&r.prep===2&&r.flash[0]===2&&r.flash[1]===0&&r.bayW>0.8&&r.mitchell&&r.skip===0&&r.sky>500&&r.towns.every(n=>n>100)&&r.gone&&noErr(p).length===0,JSON.stringify(r)+JSON.stringify(noErr(p)));
   await p.context().close(); }
  // ---- 本線の路面の上に当たる物 (建物・ボタ山・高架の柱) が無い: 前に見つかった 315・988・2181・3012 km ----
  { const p=await newPage(b,base);
   await p.evaluate(async()=>{ P.mode="race"; P.crewProc=false; P.tts="off"; startGame(); modalPause=true; running=false; await new Promise(r=>setTimeout(r,300)); });
   const on=await p.evaluate(()=>{ const hits=[], seen=new Set();
-   for(const k0 of [1.45,8.6,11.2,314.6,987.7,2179.6,3011.5]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
+   for(const k0 of [1.45,8.6,11.2,314.6,987.7,2179.6,2926.4,2963.9,2991.8,3006.4,3011.5]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
     const Rd=View.road, SEG=View.SEG, H=new Map(), G=12;
     Rd.pts.forEach((q,i)=>{ const key=Math.floor(q.x/G)+","+Math.floor(q.z/G); let a=H.get(key); if(!a) H.set(key,a=[]); a.push(i); });
     const onRoad=(x,z)=>{ const gx=Math.floor(x/G), gz=Math.floor(z/G); let best=null, bd=1e9;

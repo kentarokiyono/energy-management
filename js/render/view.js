@@ -630,7 +630,7 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
    m.position.set(x,y+0.38-i*0.38,z+0.19); g.add(m); lamps.push({m,c,i});
   });
  };
- const bl=(rp0.hw||0)>0.9? 4.2 : 0;   // 左折車線の分、左の柱を外へ
+ const bay0=P.event?null:Scenery.turnBays(this).find(b=>b.sig&&Math.abs(b.km-lm.km)<0.001), bl=bay0&&bay0.l? 4.2 : 0;   // 左折車線の分、左の柱を外へ
  for(const sd of [-1,1]){
   const px=(sd<0?-(Lw+1.4+bl):(Rw+1.4+2.2*(rp0.hw||0)));
   bs.get("solid").add(tpl("cyl8"),M4(px,0,0,0.11,sd<0?6.2:3.6,0.11),linCol(0x3a3d40));
@@ -643,7 +643,7 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  bs.get("solid").add(tpl("box"),M4(-Lw/2,0.005,3.5,Lw,0.012,0.4),linCol(0xf2f0e6));
  for(let x=-Lw+0.5;x<Rw-0.4;x+=1.1){ if(M1>0.3&&x>-0.3&&x<M1+0.3) continue; bs.get("solid").add(tpl("box"),M4(x,0.006,1.2,0.55,0.012,2.6),linCol(0xf2f0e6)); }
  // 上下線分離の幹線: 230 m 手前の両側に PREPARE TO STOP。赤の間、上の両角の黄色い灯が交互に点滅
- const flash=[]; { const bay=P.event?null:Scenery.turnBays(this).find(b=>Math.abs(b.km-lm.km)<0.001);
+ const flash=[]; { const bay=lm.km<50&&bay0;   // (Tiger Brennan Drive・Stuart Highway の Darwin 側だけ)
   if(bay){ const s=bay.s-230, p=this.roadPoint(clamp(s,0,this.road.builtS-0.02)), sn=Math.sin(rp0.h), cs=Math.cos(rp0.h);
    if(s>2&&s<this.road.builtS&&p.hw>0.9){ if(!this._prepMat){ this._prepMat=addRetro(new THREE.MeshLambertMaterial({map:prepareTex(),transparent:true,alphaTest:.5}),3.5); this._prepGeo=new THREE.PlaneGeometry(1.6,2.75); this._lampGeo=new THREE.CircleGeometry(.13,14); }
     for(const off of [-(p.L+3.1),Math.min(p.m1/2,((Scenery.bayAt(this,s+30)||{}).r||0)+1.6)]){ const dx=p.x+Math.cos(p.h)*off-rp0.x, dz=p.z+Math.sin(p.h)*off-rp0.z, ry=rp0.h-p.h, y=p.y-rp0.y-0.15, x=cs*dx+sn*dz, z=cs*dz-sn*dx;
@@ -1259,7 +1259,7 @@ this.ensureRoad(this.s+GFX.cur().ahead,true);
 StreamBatch.advance(this.road,this.s);
 const pHere=this.roadPoint(this.s), pHere0=pHere;
 // 分岐道路 (脇道・曲がり損ね)
-const onMain=this.lateral>=-(pHere0.L+0.4+2*(pHere0.hw||0)+(pHere0.hw>0.9?(Scenery.bayAt(this,this.s)||{}).l||0:0))&&this.lateral<=pHere0.R+0.4;
+const onMain=this.lateral>=-(pHere0.L+0.4+2*(pHere0.hw||0)+((Scenery.bayAt(this,this.s)||{}).l||0))&&this.lateral<=pHere0.R+0.4;
 const br=onMain? null : this.branchAt(this.cx,this.cz);
 if(br&&!this.onBranch&&!br.b.ring){ this.onBranch=br.b; this.branchWarned=false; }
 if((!br||br.b.ring)&&this.onBranch&&onMain) { if(this.branchWarned) Radio.push("ルートに復帰しました。","前方誘導車"); this.onBranch=null; }

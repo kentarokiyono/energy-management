@@ -320,7 +320,7 @@ buildChunk(view,s0,s1){
   grp.add(this.ribbon(view,rs0,s1,cols,roadMat,(s,p)=>{ const open=this.mouthAt(view,s,0);
    return {at:(c,x,z)=>({y:(c.off>-0.01&&c.off<p.m1+0.01&&open?-0.05:0)+(p.hw<0.02?-0.05:c.e?0:-0.02)+sink(s,x,z),u:c.e?0.2:0.27,v:s/12,c:white})}; }));
  }
- if(hwy) this.turnLanes(ctx,white);
+ this.turnLanes(ctx,white,roadMat);
  // ---- 路肩 / 歩道 ----
  const gmat=SceneMats.get("ground").mat;
  const shoulderCols=(sd)=> (urban||kerb)?
@@ -678,9 +678,9 @@ ruralRest(ctx){
   }
  }
  // ガイドポスト (20m毎・左=赤/右=白 反射板)
- const g0=Math.ceil(s0/20)*20, hw0=view.roadPoint(s0).hw>0.5||view.roadPoint(Math.min(s1,view.road.builtS-0.02)).hw>0.5;
+ const g0=Math.ceil(s0/20)*20;
  for(let s=g0;s<s1;s+=20) for(const sd of [-1,1]){
-  if(this.brNear(view,s,0,sd)||(sd<0&&hw0&&(this.bayAt(view,s)||{}).l>0.2)) continue;
+  if(this.brNear(view,s,0,sd)||(sd<0&&(this.bayAt(view,s)||{}).l>0.2)) continue;
   const q=this.at(view,s,sd*(W+2.3)); if(!this.roadClear(view,q.x,q.z,s)||this.inStation(ctx.stations,q.x,q.z)) continue;
   if(typeof Crash!=="undefined"&&typeof Collide!=="undefined"&&Collide.owner!=null){ const r0=bs.get("retroB").p.length/3, pt=Crash.part(bs,"solidB",bn=>PR.guidePost(bs,q.x,q.y,q.z,-q.h,sd<0,bn)), pr={bt:bs.get("retroB"),a:r0,b:bs.get("retroB").p.length/3}; Crash.regPost(ctx.grp,q.x,q.y,q.z,[pt,pr],Collide.circle(q.x,q.z,0.09,"solid")); }   // 当たると折れて飛ぶ (止まらない・罰なし)
   else PR.guidePost(bs,q.x,q.y,q.z,-q.h,sd<0);
@@ -1344,29 +1344,36 @@ gradeSeps(ctx){
   }
  }
 },
-/* 上下線分離の幹線の信号交差点: 手前で増える右折車線 (中央分離帯を削る)・左折車線 (路肩の外へ広がる)。[{s, km, n: 右折車線の数, D: 右折車線の長さ m}]
- Tivendale Road (14.9 km) の右折は 2 車線・230 m (現地の写真)。ほかは本数のデータが無いので 1 車線・150 m とする */
+/* 手前で増える右折車線 (中央分離帯を削る)・左折車線 (路肩の外へ広がる)・立体交差などの出口 (ex)。[{s, km, r, l: 車線の数, Dr, Dl: 長さ m, ex, sig: 信号か}]
+ 場所と長さは js/data/route-turns.js (OSM。一覧は tools/turn-lanes.md)。上下線分離の幹線の信号で右折のデータが無い所は 1 車線・150 m とする。縁石のある町の道には左折車線を描かない */
 turnBays(view){
  const c=this._tb; if(c&&c.road===view.road&&c.z===Route.zones) return c.list;
- const list=[]; if(P.mode==="race"&&!P.event) for(const e of RN_EVENTS){ if(e.k!=="signal"||(OsmRoute.profAt(e.km).hw||0)<0.95) continue;
-  const near=RN_EVENTS.find(o=>o.k==="signal"&&o.km>e.km&&o.km-e.km<0.3&&(OsmRoute.profAt(o.km).hw||0)>=0.95); if(near) continue;   // 続けて並ぶ信号は最後の 1 つだけ
-  const tv=/Tivendale/.test(e.t||""); list.push({s:view.sOfKm(e.km),km:e.km,n:tv?2:1,D:tv?230:150}); }
+ const list=[]; if(P.mode==="race"&&!P.event&&typeof ROUTE_TURNS!=="undefined"){
+  const SG=RN_EVENTS.filter(e=>e.k==="signal").map(e=>e.km), T=ROUTE_TURNS.map(([km,r,l,Dr,Dl,ex])=>{ const g=ex?null:SG.find(k=>Math.abs(k-km)<0.07); return {km:g!=null?g:km,r,l,Dr,Dl,ex:!!ex,sig:g!=null}; });
+  for(const k of SG){ const p=OsmRoute.profAt(k); if((p.hw||0)<0.95||T.some(t=>Math.abs(t.km-k)<0.03)||SG.some(q=>q>k&&q-k<0.3&&(OsmRoute.profAt(q).hw||0)>=0.95)) continue; T.push({km:k,r:1,l:0,Dr:150,Dl:0,ex:false,sig:true}); }   // 続けて並ぶ信号は最後の 1 つだけ
+  for(const t of T.sort((a,b)=>a.km-b.km)){ const p=OsmRoute.profAt(Math.max(0,t.km-0.05)); let {r,l}=t;
+   if(!(p.m1>=4.4)||p.ow) r=0; if(!(p.hw>0.95)&&(p.dual||p.ow||biomeAt(t.km).urban)) l=0; if(!r&&!l) continue; Object.assign(t,{r,l,s:view.sOfKm(t.km)});
+   if(Route.base>1){ const a=q=>q.s-Math.max(q.r&&q.Dr,q.l&&q.Dl), z=q=>q.s+(q.sig&&q.r?60:5); let ok=true;   // 時間を縮めた区間は道のりも縮む: 隣と重なったら、信号・等倍の方を残す
+    while(list.length&&a(t)<z(list[list.length-1])){ const o=list[list.length-1], w=q=>(q.sig?2:0)+(Route.inZone(q.km)?1:0); if(w(o)>=w(t)){ ok=false; break; } list.pop(); }
+    if(!ok) continue; }
+   list.push(t); } }
  this._tb={road:view.road,z:Route.zones,list}; return list;
 },
-TB:{W:3.4, L:110, T0:50, T1:35, END:5},
-/* s での広がり [m] {r: 自車線側の右折車線, l: 左折車線, o: 対向車線側の右折車線, b: 交差点} (無い所は null) */
+TB:{W:3.4, T0:50, T1:35, END:5},
+/* s での広がり [m] {r: 自車線側の右折車線, l: 左折車線, o: 対向車線側の右折車線 (信号だけ), b: 交差点} (無い所は null) */
 bayAt(view,s){
- const T=this.TB, sm=t=>{ t=clamp(t,0,1); return t*t*(3-2*t); };
- for(const b of this.turnBays(view)){ const d=b.s-s; if(d>b.D||d<-150||Math.abs(d)<T.END) continue; const p=view.roadPoint(clamp(s,0,view.road.builtS-0.01)); if(p.hw<0.95) return null;
-  const n=p.m1<T.W*b.n+1? 1 : b.n, lim=Math.max(0,p.m1-1);
-  return d>0? {r:Math.min(lim,T.W*n*sm((b.D-d)/T.T0)),l:d<T.L?T.W*sm((T.L-d)/T.T1):0,o:0,b,d,n} : {r:0,l:0,o:Math.min(lim,T.W*sm((150+d)/T.T0)),b,d,n:1}; }
- return null;
+ const T=this.TB, sm=t=>{ t=clamp(t,0,1); return t*t*(3-2*t); }; let out=null;
+ for(const b of this.turnBays(view)){ const d=b.s-s; if(d>Math.max(b.r&&b.Dr,b.l&&b.Dl)||d<(b.sig&&b.r?-150:0)||Math.abs(d)<T.END) continue; const p=view.roadPoint(clamp(s,0,view.road.builtS-0.01));
+  const n=p.m1<T.W*b.r+1? Math.min(1,b.r) : b.r, lim=Math.max(0,p.m1-1);
+  const q= d>0? {r:n?Math.min(lim,T.W*n*sm((b.Dr-d)/T.T0)):0,l:b.l?T.W*sm((b.Dl-d)/T.T1)*(b.ex?sm((d-T.END)/30):1):0,o:0,b,d,n} : {r:0,l:0,o:Math.min(lim,T.W*sm((150+d)/T.T0)),b,d,n:1};
+  if(!out) out=q; else { for(const k of ["r","l","o"]) if(q[k]>out[k]) out[k]=q[k]; } }
+ return out;
 },
-turnLanes(ctx,tint){
- const view=ctx.view, T=this.TB, {s0,s1}=ctx, solid=ctx.bs.get("solid"), wh=linCol(0xf2f0e6), mat=SceneMats.get("road_urban").mat;
+turnLanes(ctx,tint,mat){
+ const view=ctx.view, T=this.TB, {s0,s1}=ctx, solid=ctx.bs.get("solid"), wh=linCol(0xf2f0e6);
  for(const b of this.turnBays(view)){
   const strip=(a,z,key)=>{ a=Math.max(a,s0); z=Math.min(z,s1,view.road.builtS-0.02); if(z-a<0.5) return; let w=0;
-   const v=(s)=>{ const q=this.bayAt(view,clamp(s,b.s-b.D+0.01,b.s+149.9)); return q&&q.b===b? q[key] : 0; };
+   const v=(s)=>{ const q=this.bayAt(view,s); return q? q[key] : 0; };
    // 舗装: 車道の端の白線 (0.6 m) まで重ねて、広がった所を車線にする
    const E={r:(p,k)=>-0.55+(w+0.55)*k, l:(p,k)=>-p.L-w+(w+0.55)*k, o:(p,k)=>p.m1-w+(w+0.55)*k}[key];
    grpAdd(this.ribbon(view,a,z,[0,0.5,1].map(k=>({offFn:p=>w>0.05?E(p,k):E(p,key==="r"?0:1),k})),mat,(s)=>{ w=v(s); return {at:(c)=>({y:w>0.05?0.014:-0.03,u:0.2+0.08*c.k,v:s/12,c:tint})}; }));
@@ -1379,18 +1386,20 @@ turnLanes(ctx,tint){
    if(key==="l") grpAdd(this.ribbon(view,a,z,[0,1].map(k=>({offFn:p=>-p.L-w-1.6*(1-k)*(w>0.05?1:0),k})),mat,(s)=>{ w=v(s); return {at:(c)=>({y:w>0.05?(c.k?0.004:-0.03):-0.04,u:c.k?0.27:0.2,v:s/12,c:tint})}; }));
    // 線: 直進車線との境 = 幅の広い短い破線 (停止線の手前 30 m は実線)、右折車線どうしの境 = 細い破線
    const line=(lat,s,len,wd)=>{ if(s<s0||s>=s1) return; const p=view.roadPoint(s), o=lat(p); solid.add(tpl("box"),M4(p.x+Math.cos(p.h)*o,p.y+0.022,p.z+Math.sin(p.h)*o,wd,0.01,len,-p.h),wh); };
-   const base= key==="r"? ()=>-0.1 : key==="l"? p=>-p.L+0.1 : p=>p.m1+0.1, dir=key==="o"?-1:1, D=key==="l"?T.L:key==="o"?150:b.D;
+   const base= key==="r"? ()=>-0.1 : key==="l"? p=>-p.L+0.1 : p=>p.m1+0.1, dir=key==="o"?-1:1, D=key==="l"?b.Dl:key==="o"?150:b.Dr;
    for(let d=8;d<D-4;d+= d<30?3:4){ const s=b.s-dir*d; if(v(s)>1.2) line(base,s,d<30?3.05:1.1,d<30?0.14:0.22); }
-   const n=key==="r"?b.n:1;
+   const n=key==="r"?b.r:1;
    if(n>1) for(let d=9;d<D-55;d+=d<30?3:9){ const s=b.s-dir*d; if(v(s)>T.W*1.9) line(()=>T.W,s,d<30?3.05:3,0.12); }
    // 停止線・矢印
    const c=(p,i)=> key==="r"? T.W*(i+0.5) : key==="l"? -p.L-T.W/2 : p.m1-T.W/2;
    for(let i=0;i<n;i++){ for(const d of key==="l"?[18,55]:[18,55,95]){ const s=b.s-dir*d; if(s<s0||s>=s1||v(s)<T.W*(i+1)*0.97) continue; const p=view.roadPoint(s); this.laneArrow(ctx,s,c(p,i),key==="l"?-1:1,key==="o",0.012); }
-    if(key!=="o"){ const s=b.s-T.END-0.6; if(s>=s0&&s<s1){ const p=view.roadPoint(s), o=c(p,i); solid.add(tpl("box"),M4(p.x+Math.cos(p.h)*o,p.y+0.022,p.z+Math.sin(p.h)*o,T.W-0.3,0.01,0.4,-p.h),wh); } } }
+    if(key!=="o"&&b.sig){ const s=b.s-T.END-0.6; if(s>=s0&&s<s1){ const p=view.roadPoint(s), o=c(p,i); solid.add(tpl("box"),M4(p.x+Math.cos(p.h)*o,p.y+0.022,p.z+Math.sin(p.h)*o,T.W-0.3,0.01,0.4,-p.h),wh); } } }
   };
   const grpAdd=m=>ctx.grp.add(m);
-  if(b.s-b.D>=s1||b.s+150<=s0) continue;
-  strip(b.s-b.D,b.s-T.END,"r"); strip(b.s-T.L,b.s-T.END,"l"); strip(b.s+T.END,b.s+150,"o");
+  if(b.s-Math.max(b.Dr,b.Dl)>=s1||b.s+150<=s0) continue;
+  if(b.r) strip(b.s-b.Dr,b.s-T.END,"r"); if(b.l) strip(b.s-b.Dl,b.s-T.END,"l"); if(b.sig&&b.r) strip(b.s+T.END,b.s+150,"o");
+  if(b.r&&!b.sig&&!this.mouthAt(view,b.s,0)){ const a=Math.max(s0,b.s-T.END-0.5), z=Math.min(s1,b.s+9,view.road.builtS-0.02);   // 分離帯の切れ目 (舗装)
+   if(z-a>0.5) grpAdd(this.ribbon(view,a,z,[0,0.5,1].map(k=>({offFn:p=>-0.55+(p.m1+1.1)*k,k})),mat,(s)=>({at:(c)=>({y:0.016,u:0.2+0.08*c.k,v:s/12,c:tint})}))); }
  }
 },
 /* 路面の矢印 (dir: -1=左折 / 1=右折 / 0=直進)。白い箱を路面に並べて描く */
