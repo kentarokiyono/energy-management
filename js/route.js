@@ -120,13 +120,26 @@ _profSegs(t){
  return (t._ps=S);
 },
 profAt(km){
- const t=this.townAt(km); if(!t||!t.prof||!t.prof.length) return this.DEF_PROF;
+ const t=this.townAt(km); if(!t) return this.dualAt(km)||this.DEF_PROF; if(!t.prof||!t.prof.length) return this.DEF_PROF;
  // ルートが曲がる交差点の前後 (±12 m で既定断面, 42 m で元に戻る) は 2 車線道路にする: 上下線が角で一緒に曲がらないように
  let wT=1; for(const m of RP_MANEUVERS){ if(m.osm!==t||!/^(L|R|veerL|veerR|uturn|rab)$/.test(m.turn)) continue; const d=Math.abs(km-m.km); if(d<0.042) wT=Math.min(wT,clamp((d-0.012)/0.03,0,1)); }
- if(wT<1){ const v=this._profRaw(t,km), D=this.DEF_PROF; if(wT<=0) return D; return {L:D.L+(v.L-D.L)*wT, m1:v.m1*wT, R:D.R+(v.R-D.R)*wT, ow:v.ow&&wT>0.5, dual:v.dual}; }
+ if(wT<1){ const v=this._profRaw(t,km), D=this.DEF_PROF; if(wT<=0) return D; return {L:D.L+(v.L-D.L)*wT, m1:v.m1*wT, R:D.R+(v.R-D.R)*wT, ow:v.ow&&wT>0.5, dual:v.dual, hw:(v.hw||0)*wT}; }
  return this._profRaw(t,km);
 },
+/* 上下線が分かれた幹線 (js/data/route-dual.js: Darwin の Tiger Brennan Drive 〜 Stuart Highway の 46 km 付近)。片側 2 車線・外側と分離帯側に舗装の路肩 (hw)。
+ 分離帯の幅は実際の車道の間隔から。時間を縮めた区間は数 m で幅が何倍にも変わるので、中くらいの幅でそろえる */
+dualAt(km){
+ const D=typeof ROUTE_DUAL!=="undefined"? ROUTE_DUAL : null; if(!D||!D.length||km<D[0][0]||km>D[D.length-1][0]||P.event) return null;
+ let lo=0, hi=D.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(D[m][0]<=km) lo=m; else hi=m; }
+ const a=D[lo], b=D[hi], sep=a[1]+(b[1]-a[1])*(km-a[0])/((b[0]-a[0])||1), v=Route.vis(km), end=clamp((Route.vis(D[D.length-1][0])-v)/150,0,1);
+ let k=1; if(Route.base>1){ k=0; if(this._dzZ!==Route.zones){ this._dzZ=Route.zones; this._dz=[];
+   for(const [x,y] of Route.zones){ const q=this._dz[this._dz.length-1]; if(q&&x<=q[1]+1e-6) q[1]=Math.max(q[1],y); else this._dz.push([x,y]); } }
+  for(const [x,y] of this._dz) if(km>=x&&km<=y) k=clamp(Math.min(x<=0?1e9:v-Route.vis(x),Route.vis(y)-v)/120,0,1); }
+ const W=7, m=clamp(sep-W,5,28), m1=(14+(m-14)*k)*end, L=5+(W-5)*end;
+ return {L,m1,R:m1+L,ow:false,dual:true,hw:end};
+},
 _profRaw(t,km){
+ { const d=t.km0===0? this.dualAt(km) : null; if(d) return d; }
  const S=this._profSegs(t), TP=0.04, D=this.DEF_PROF;
  const val=(g)=>{ const L=Math.max(4.6,g.n*3.5), ow=g.med<0, m1=ow?0:g.med; return {L,m1,R:ow?0.8:m1+L,ow}; };
  const mix=(a,b,w)=>({L:a.L+(b.L-a.L)*w, m1:a.m1+(b.m1-a.m1)*w, R:a.R+(b.R-a.R)*w, ow:(w<0.5?a.ow:b.ow), dual:true});

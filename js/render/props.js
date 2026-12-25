@@ -947,6 +947,11 @@ woodPole(bs,x,y,z,ry){
  bs.get("solid").add(tpl("cyl8"),M4(x,y+9.5,z,0.14,0.04,0.14),linCol(0x6b6e70));   // 頭の金属キャップ
  return y+9.1;
 },
+highwayLight(bs,x,y,z,dx,dz,both){ // 幹線道路の背の高い灯柱 (both: 分離帯の両腕)
+ contactPatch(bs,x,y,z,.7,.7); const B=bs.get("solid"), ry=Math.atan2(dx,dz);
+ B.add(tpl("cyl8"),M4(x,y,z,0.11,11.6,0.11),linCol(0xa4a8ab));
+ for(const k of both?[-1,1]:[1]){ B.add(tpl("boxC"),M4(x+dx*k*1.5,y+11.75,z+dz*k*1.5,0.08,0.08,3.1,ry),linCol(0xa4a8ab)); B.add(tpl("boxC"),M4(x+dx*k*3.1,y+11.75,z+dz*k*3.1,0.32,0.12,0.75,ry),linCol(0x5a5d60)); }
+},
 streetLight(bs,x,y,z,dx,dz){ // (dx,dz)=道路方向の単位ベクトル
  contactPatch(bs,x,y,z,.6,.6);
  bs.get("solid").add(tpl("cyl5"),M4(x,y,z,0.09,9,0.09),linCol(0x8a8d90));

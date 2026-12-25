@@ -283,11 +283,26 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    return o; });
   check("発電の太陽の高さ別・消費の補正・後半の悪化・暴風雨・戦略を少しずつ",r.pvLow<0.6&&Math.abs(r.pvHigh-1)<0.01&&r.loss&&Math.abs(r.lateReal-0.85)<1e-6&&r.latePlan0===1&&Math.abs(r.latePlan1-0.85)<1e-6&&r.storm&&r.stop&&r.tickFrames>3&&r.tickDone&&noErr(p).length===0,JSON.stringify(r)+" "+noErr(p).slice(0,2).join(" | "));
   await p.context().close(); }
+ // ---- Darwin のスタート地点: 実際の建物・広場・海、町の建物データ ----
+ { const p=await newPage(b,base);
+  const r=await p.evaluate(async()=>{ P.mode="race"; P.crewProc=false; P.tts="off"; startGame(); modalPause=true; running=false; await new Promise(r=>setTimeout(r,300)); const D=DarwinSq, V=View, o={fr:!!D.fr};
+   const s0=V.sOfKm(0), q=V.roadPoint(s0), l=D.toL(q.x,q.z); o.origin=Math.hypot(...l);
+   const b0=V.roadPoint(s0-120), a=D.along(...D.toL(b0.x,b0.z)); o.axis=Math.abs(a[1]); o.sea=D.shape(-900,-300); o.top=D.shape(40,60);
+   let nan=0; D.fr.grp.traverse(m=>{ const g=m.geometry; if(g) for(const n of ["position","normal"]) if(g.attributes[n]&&g.attributes[n].array.some(v=>!Number.isFinite(v))) nan++; }); o.nan=nan;
+   // 経路の路面に目印の建物・木が掛からない
+   let hit=0; const own=Collide.owners.get(D.fr.grp)||[]; o.col=own.length; for(let k=0;k<0.6;k+=0.004){ const w=V.roadPoint(V.sOfKm(k)); for(const it of own) if(it.t===2){ const ex=w.x-it.x, ez=w.z-it.z, u=ex*Math.sin(it.h)-ez*Math.cos(it.h), v=ex*Math.cos(it.h)+ez*Math.sin(it.h); if(Math.abs(u)<it.L/2+3&&Math.abs(v)<it.W/2+3) hit++; } } o.hit=hit;
+   o.port=DARWIN_START.port&&DARWIN_START.port.pier.length;
+   { const a=OsmRoute.profAt(9), b=OsmRoute.profAt(46.75), c=OsmRoute.profAt(2.383), d=OsmRoute.profAt(2.386); o.dual=a.dual&&a.L===7&&a.m1>10&&a.hw===1&&!b.dual&&b.L===5&&c.dual&&Math.abs(c.m1-d.m1)<1; }
+   o.mitchell=V.branches.some(b=>b.kmJ<0.07&&b.pts.length>20);
+   o.skip=ROUTE_BUILDINGS_SKIP.length; o.sky=ROUTE_SKYLINE.length; o.towns=[[0,2.4],[1495,1502],[2715,2722]].map(([a,b])=>ROUTE_BUILDINGS.filter(q=>q[0]>=a&&q[0]<b).length);
+   EventGame.jump(20,10); o.gone=!D.fr; return o; });
+  check("Darwin のスタート地点 (広場・建物・海) と町の実際の建物",r.fr&&r.origin<0.1&&r.axis<4&&r.sea<-20&&r.top===0&&r.nan===0&&r.col>20&&r.hit===0&&r.port>30&&r.dual&&r.mitchell&&r.skip===0&&r.sky>500&&r.towns.every(n=>n>100)&&r.gone&&noErr(p).length===0,JSON.stringify(r)+JSON.stringify(noErr(p)));
+  await p.context().close(); }
  // ---- 本線の路面の上に当たる物 (建物・ボタ山・高架の柱) が無い: 前に見つかった 315・988・2181・3012 km ----
  { const p=await newPage(b,base);
   await p.evaluate(async()=>{ P.mode="race"; P.crewProc=false; P.tts="off"; startGame(); modalPause=true; running=false; await new Promise(r=>setTimeout(r,300)); });
   const on=await p.evaluate(()=>{ const hits=[], seen=new Set();
-   for(const k0 of [314.6,987.7,2179.6,3011.5]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
+   for(const k0 of [1.45,8.6,11.2,314.6,987.7,2179.6,3011.5]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
     const Rd=View.road, SEG=View.SEG, H=new Map(), G=12;
     Rd.pts.forEach((q,i)=>{ const key=Math.floor(q.x/G)+","+Math.floor(q.z/G); let a=H.get(key); if(!a) H.set(key,a=[]); a.push(i); });
     const onRoad=(x,z)=>{ const gx=Math.floor(x/G), gz=Math.floor(z/G); let best=null, bd=1e9;

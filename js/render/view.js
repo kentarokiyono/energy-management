@@ -668,10 +668,11 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  bs.get("solid").add(tpl("cyl8"),M4(x-.062*Math.sin(ry),y-.09,z-.062*Math.cos(ry),.038,2.68,.038,ry),linCol(0x969b9c));
 } else if(lm.t==="bridge"||lm.t==="river"){
  const wet=/Katherine River|Elizabeth River|Gawler River|Broughton River|Adelaide River/.test(lm.n);
+ const gr=2.2*(rp0.hw||0);   // 舗装の路肩がある道はその外
  for(const sd of [-1,1]){ // W-ビーム ガードレール
-  for(let z=-22;z<=22;z+=2) bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+0.9):(Rw+0.9)),0,z,0.12,0.75,0.12),linCol(0xa8aaa8));
-  bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+0.85):(Rw+0.85)),0.5,0,0.06,0.3,46),linCol(0xc9cbc9));
-  bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+0.8):(Rw+0.8)),-1.2,0,0.6,1.2,40),linCol(0xb8b6ae));
+  for(let z=-22;z<=22;z+=2) bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+gr+0.9):(Rw+gr+0.9)),0,z,0.12,0.75,0.12),linCol(0xa8aaa8));
+  bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+gr+0.85):(Rw+gr+0.85)),0.5,0,0.06,0.3,46),linCol(0xc9cbc9));
+  bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+gr+0.8):(Rw+gr+0.8)),-1.2,0,0.6,1.2,40),linCol(0xb8b6ae));
  }
  if(lm.t==="river"){
   const bed=new THREE.Mesh(new THREE.PlaneGeometry(420,22),lam(wet?0x8a7a5a:0xd8bb8c));
@@ -916,6 +917,7 @@ if(this.prog&&this.prog.length){
  const p=this.prog[0]; p.len-=this.SEG; const k=p.k; if(p.len<=0) this.prog.shift(); if(!this.prog.length){ this.prog=null; this.geoHold=km+0.6; }   // 曲がったあとしばらくは実際の方位に合わせない (同じ曲がりを二重にしない)
  return {grade:g.grade,curv:k};
 }
+if(town&&km<=0){ const c=DarwinSq.approach(this.sOfKm(0)-sNext); if(c!=null){ osmCurv=c; this.osmOff=lastH+c*this.SEG; } }   // スタートの後ろは広場の向き (Mitchell Street の延長)
 if(osmCurv!==null){ g.curv=0; g.targetCurv=0; g.curvRemain=60; this.geoOff=null; return {grade:g.grade,curv:osmCurv}; }
 // 町の外: 画面の道の向きを実際の道の方位 (なめらかにしたもの) に少しずつ合わせる。
 // 圧縮区間 (画面 1 m = 実際の数十 m) では実際の曲がりをそのまま描くと急になりすぎるので、曲がりの強さに上限を付ける
@@ -965,7 +967,7 @@ const x=last.x+Math.sin(h)*this.SEG;
 const z=last.z-Math.cos(h)*this.SEG;
 const pr= P.mode==="race"? OsmRoute.profAt(km) : OsmRoute.DEF_PROF;
 const wt= P.mode==="race"&&Route.real(km)? OsmRoute.waterAt(km) : null;
-r.pts.push({x,z,y,h,g:grade,c:gen.curv,L:pr.L,m1:pr.m1,R:pr.R,ow:pr.ow,dual:pr.dual,yb,bh,deck:!!(bm&&bm.deck)||!!wt,wd:wt?wt.depth*wt.edge:0});
+r.pts.push({x,z,y,h,g:grade,c:gen.curv,L:pr.L,m1:pr.m1,R:pr.R,ow:pr.ow,dual:pr.dual,hw:pr.hw||0,yb,bh,deck:!!(bm&&bm.deck)||!!wt,wd:wt?wt.depth*wt.edge:0});
 r.builtS=sN;
 }
 if(r.pts.length>nOld&&typeof Scenery!=="undefined"&&Scenery.capOldGround) Scenery.capOldGround(this,nOld);   // 新しくできた本線の上に、前に作った地面がかぶらないように
@@ -995,7 +997,7 @@ const t=clamp((s-i*this.SEG)/this.SEG,0,1);
 const a=r.pts[i], b=r.pts[i+1];
 let dh=b.h-a.h;
 return { x:lerp(a.x,b.x,t), y:lerp(a.y,b.y,t), z:lerp(a.z,b.z,t), h:a.h+dh*t, g:lerp(a.g,b.g,t), c:lerp(a.c||0,b.c||0,t),
- L:lerp(a.L||5,b.L||5,t), m1:lerp(a.m1||0,b.m1||0,t), R:lerp(a.R||5,b.R||5,t), ow:t<0.5?!!a.ow:!!b.ow, dual:t<0.5?!!a.dual:!!b.dual,
+ L:lerp(a.L||5,b.L||5,t), m1:lerp(a.m1||0,b.m1||0,t), R:lerp(a.R||5,b.R||5,t), ow:t<0.5?!!a.ow:!!b.ow, dual:t<0.5?!!a.dual:!!b.dual, hw:lerp(a.hw||0,b.hw||0,t),
  bh:lerp(a.bh||0,b.bh||0,t), deck:t<0.5?!!a.deck:!!b.deck, wd:lerp(a.wd||0,b.wd||0,t) };
 },
 /* 区間 [s-w, s+w] の最大曲率 (地形帯の内側クランプ用) */
@@ -1417,7 +1419,7 @@ const flatZone=!flatTown&&P.mode==="race"&&[-0.25,0,0.25,0.5,0.75].some(d=>Route
 // 平らな板なので、道が前後で下っていると板が路面より上に出る。見える範囲 (後ろ 200 m〜前 800 m) の路面の一番低い所より下に置く
 let gY=(pHere.y-(pHere.bh||0))-this.gDrop;
 if(this.gDrop<5){ for(let d=-200;d<=800;d+=25){ const q=this.roadPoint(clamp(this.s+d,0,this.road.builtS-this.SEG)); if(Number.isFinite(q.y)) gY=Math.min(gY,q.y-this.gDrop); } }
-this.ground.position.set(pHere.x,gY,pHere.z);
+this.ground.position.set(pHere.x,DarwinSq.fr? DarwinSq.fr.y-34 : gY,pHere.z);   // Darwin 中心部では海の底より下
 // 発電モデルは日没後の高度を 0 に丸める。描画だけは薄明と夜を区別する。
 const profile=profileAt(es.km);
 const alt=es.sunAlt||Math.min(0,Phys.sunPos(profile.lat,profile.lon,es.dayOfYear,es.hour).alt), az=es.sunAz||0;
