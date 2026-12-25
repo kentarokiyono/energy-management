@@ -138,7 +138,8 @@ dualAt(km){
   for(const [x,y] of this._dz) if(km>=x&&km<=y) k=clamp(Math.min(x<=0?1e9:v-Route.vis(x),Route.vis(y)-v)/120,0,1); }
  const W=7, m=clamp(sep-W,5,28), tE=this.townAt(kE+0.06), g=tE&&tE.prof&&tE.prof[0], w=g?clamp((Route.vis(kE)-v)/150,0,1):1, u=w*w*(3-2*w);   // 町につながる端: 150 m かけて町の道幅へ
  let m1=(14+(m-14)*k)*end, L=5+(W-5)*end; if(g&&g[3]>=0){ m1=g[3]+(m1-g[3])*u; L=g[2]*3.5+(L-g[2]*3.5)*u; }
- return {L,m1,R:m1+L,ow:false,dual:true,hw:end*u*(1-Math.min(clamp((km-314.3)/.03,0,1),clamp((318.8-km)/.1,0,1)))};   // Katherine の町の中は縁石のある道
+ const kerb=Math.min(clamp((km-314.3)/.03,0,1),clamp((317.95-km)/.05,0,1));
+ return {L,m1,R:m1+L,ow:false,dual:true,taper:end<1&&!kerb,hw:end*u*(1-kerb)};   // Katherine の町の中は縁石のある道
 },
 _profRaw(t,km){
  { const d=t.km0===0? this.dualAt(km) : null; if(d) return d; }

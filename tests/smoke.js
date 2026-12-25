@@ -352,7 +352,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     const onRoad=(x,z)=>{ const gx=Math.floor(x/G), gz=Math.floor(z/G); let best=null, bd=1e9;
      for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){ const a=H.get((gx+dx)+","+(gz+dz)); if(!a) continue; for(const i of a){ const q=Rd.pts[i], d=(q.x-x)**2+(q.z-z)**2; if(d<bd){ bd=d; best=i; } } }
      if(best==null) return null; const q=Rd.pts[best], ex=x-q.x, ez=z-q.z, lat=ex*Math.cos(q.h)+ez*Math.sin(q.h), lon=ex*Math.sin(q.h)-ez*Math.cos(q.h);
-     return Math.abs(lon)<=SEG&&lat>-((q.L||5)-0.6)&&lat<(q.R||5)-0.6? {i:best,lat} : null; };
+     return Math.abs(lon)<=SEG&&lat>-((q.L||5)-0.6)&&lat<(q.R||5)-0.6&&!(q.dual&&!q.ow&&(q.m1||0)>4&&lat>0.4&&lat<q.m1-0.4)? {i:best,lat} : null; };   // 上下線が分かれた所の分離帯は路面ではない
     for(const arr of Collide.grid.values()) for(const it of arr){ if(seen.has(it)||it.soft||it.w!==Collide.world||it.kind==="vehicle") continue; seen.add(it);
      const pts=[]; if(it.t===0){ pts.push([it.x,it.z]); for(let a=0;a<6.28;a+=0.8) pts.push([it.x+Math.cos(a)*it.r,it.z+Math.sin(a)*it.r]); }
      else if(it.t===1){ const n=Math.max(1,Math.ceil(Math.hypot(it.bx-it.ax,it.bz-it.az)/0.8)); for(let j=0;j<=n;j++) pts.push([it.ax+(it.bx-it.ax)*j/n,it.az+(it.bz-it.az)*j/n]); }

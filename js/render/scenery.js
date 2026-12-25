@@ -1420,7 +1420,7 @@ turnBays(view){
   const SG=RN_EVENTS.filter(e=>e.k==="signal").map(e=>e.km), T=ROUTE_TURNS.map(([km,r,l,Dr,Dl,ex])=>{ const g=ex?null:SG.find(k=>Math.abs(k-km)<0.07); return {km:g!=null?g:km,r,l,Dr,Dl,ex:!!ex,sig:g!=null}; });
   for(const k of SG){ const p=OsmRoute.profAt(k); if((p.hw||0)<0.95||T.some(t=>Math.abs(t.km-k)<0.03)||SG.some(q=>q>k&&q-k<0.3&&(OsmRoute.profAt(q).hw||0)>=0.95)) continue; T.push({km:k,r:1,l:0,Dr:150,Dl:0,ex:false,sig:true}); }   // 続けて並ぶ信号は最後の 1 つだけ
   for(const t of T.sort((a,b)=>a.km-b.km)){ const p=OsmRoute.profAt(Math.max(0,t.km-0.05)); let {r,l}=t;
-   if(!(p.m1>=4.4)||p.ow) r=0; if(!(p.hw>0.95)&&(p.dual||p.ow||biomeAt(t.km).urban)) l=0; if(!r&&!l) continue; Object.assign(t,{r,l,s:view.sOfKm(t.km)});
+   if(!(p.m1>=4.4)||p.ow) r=0; if(!(p.hw>0.95)&&(p.dual&&!p.taper||p.ow||biomeAt(t.km).urban)) l=0; if(!r&&!l) continue; Object.assign(t,{r,l,s:view.sOfKm(t.km)});
    if(Route.base>1){ const a=q=>q.s-Math.max(q.r&&q.Dr,q.l&&q.Dl), z=q=>q.s+(q.sig&&q.r?60:5); let ok=true;   // 時間を縮めた区間は道のりも縮む: 隣と重なったら、信号・等倍の方を残す
     while(list.length&&a(t)<z(list[list.length-1])){ const o=list[list.length-1], w=q=>(q.sig?2:0)+(Route.inZone(q.km)?1:0); if(w(o)>=w(t)){ ok=false; break; } list.pop(); }
     if(!ok) continue; }
