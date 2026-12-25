@@ -226,10 +226,12 @@ ribbon(view,s0,s1,cols,mat,rowFn,step){
  return m;
 },
 groundAttrs(bio,off,km,rural,edge=0){
- let soil=bio.soil, veg=bio.veg, cov=bio.cov, misc=[bio.burn,bio.stone,bio.field];
+ let soil=bio.soil, veg=bio.veg, cov=bio.vis, misc=[bio.burn,bio.stone,bio.field];
  const a=Math.abs(off);
  if(this.salt(km,off)){ soil=0xe8e4da; cov=0.04; veg=0xd9cfc0; misc=[0,0,0]; }
- else if(a<14){ cov*=rural?0.85:1; misc=[misc[0]*0.2,misc[1],0]; }      // 刈り払い帯
+ else {
+  if(a<14) misc=[misc[0]*0.2,misc[1],0];      // 刈り払い帯
+  if(rural&&a<45){ const k=bio.verge*(1-Math.max(0,a-18)/27); cov=Math.max(cov,.95*k); misc[1]*=1-.8*k; } }   // 道端の枯れ草 (js/render/grass.js) の下地
  // 路肩と草地が接する頂点は双方に同じ色と被覆率を渡す。
  if(edge>0&&rural){ cov*=edge; misc[1]+=(.15-misc[1])*(1-edge); }
  if(a>1000){ misc[1]*=0.5; }
@@ -356,7 +358,7 @@ buildChunk(view,s0,s1){
     return {y:hidden??0,c:_sc,veg:[_sv.r,_sv.g,_sv.b,0],misc:[0,0,0]};
    }
    if(Math.abs(c.off0)===SH&&!bio.urban){
-    const a=this.groundAttrs(bio,c.off0,this.kmOfS(view,s),true,.25+.62*vnoise(x*.26,z*.26));
+    const a=this.groundAttrs(bio,c.off0,this.kmOfS(view,s),true,Math.max(.25+.62*vnoise(x*.26,z*.26),bio.verge*(.62+.36*vnoise(x*.09,z*.09))));
     return {y:-.05,...a};
    }
    _sc.setHex(bio.urban?0x8f8a7a:0x8a6a50).lerp(_sv.setHex(bio.soil),0.35);
@@ -652,7 +654,7 @@ flora(ctx,mode){
      case "grass": PR.grass(bs,q.x,y,q.z); break;
      case "saltbush": PR.saltbush(bs,q.x,y,q.z); break;
      case "termite": PR.termite(bs,q.x,y,q.z); break;
-     case "rock": PR.rock(bs,q.x,y,q.z,1,biomeAt(km).stone>0.5?0x4a2a1c:0x8b4426); break;
+     case "rock": PR.rock(bs,q.x,y,q.z,1,Look.rock(biomeAt(km).stone>0.5?0x4a2a1c:0x8b4426)); break;
      case "pandanus": PR.pandanus(bs,q.x,y,q.z); break;
      case "palm": PR.palm(bs,q.x,y,q.z,0.8); break;
     }
@@ -670,7 +672,7 @@ ruralRest(ctx){
     const u=R(), off=side*(SH+1.2+Math.pow(R(),2.2)*33.8), big=R(), h=R(); if(u>dens) continue;
     const q=this.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)||this.salt(km,off)) continue;
     const r= big<0.12? 0.5+0.6*h : 0.16+0.3*h;   // ほとんどは小石、ときどき 1 m 前後の岩
-    PR.stone(bs,q.x,q.y-0.03,q.z,r,b.stone>0.5?0x4a2a1c:0x8b4426,h); } } }
+    PR.stone(bs,q.x,q.y-0.03,q.z,r,Look.rock(b.stone>0.5?0x4a2a1c:0x8b4426),h); } } }
  // 走行障害物とは別に、路肩の外側へ低頻度で置く。位置はチャンクの分け方や乱数に依存しない。
  if(GFX.key()==="high"&&P.mode==="race"&&!P.event){
   for(let k=Math.floor(s0/480);k*480<s1;k++){
@@ -2062,7 +2064,7 @@ update(view,es){
  // 毎コマ頂点色を書き換えず、日射と霧の色だけを渡す。
  const u=m.material.uniforms;
  if(view.scene.fog) u.uFog.value.copy(view.scene.fog.color);
- u.uRock.value.setHex(bio.id==="pt_augusta"||bio.id==="farm"?0x626971:bio.soil).convertSRGBToLinear();
+ u.uRock.value.setHex(bio.id==="pt_augusta"||bio.id==="farm"?0x626971:Look.hill(bio.soil)).convertSRGBToLinear();
  u.uSun.value.copy(view.sun.position).sub(view.car.position).normalize();
  u.uLight.value.copy(view.sunLight.color).multiplyScalar(view.sunLight.intensity);
  // 強い雨では視程外の山を消す。暗い雨雲の下に明るい帯を残さない。

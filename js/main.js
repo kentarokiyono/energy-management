@@ -58,7 +58,7 @@ if(typeof Coffee!=="undefined"){ if(!resumed) Coffee.reset(); if(!resumed&&!scnI
 if(!resumed&&typeof Storm!=="undefined") Storm.plan(Engine.st);
 if(resumed&&(Engine.st.scenario==="long"||Engine.st.scenario==="extreme")) Scenario.restoreLong(Engine.st);   // 長時間の練習を続きから   // レース中の暴風雨の予定 (シナリオでは入れない)
 RunLog.start(); Orders.start(); if(resumed) Save.applyRest(); DrvRec.start();
-View.init(); View.buildCar(); View.buildEscorts();
+View.init(); Look.apply(View.renderer); View.buildCar(); View.buildEscorts();
 if(!MapUI.built) MapUI.build(); MapUI.reset(); MapUI.toggle(false);
 initChart(); lastChartPush=0;
 running=true; paused=false; lastT=performance.now();
@@ -152,7 +152,7 @@ refreshUIModeBtns(); Settings.badge();
 setEventLevel(EventGame.level); setEventCourse(EventGame.course); setEventPractice(EventGame.practice);
 segFromSelect("time-scale","seg-ts");
 segFromSelect("log-step","seg-log");
-segFromSelect("gfx","seg-gfx");
+segFromSelect("gfx","seg-gfx"); segFromSelect("look","seg-look");
 Entry.init();   // 入口 (練習する・戦略・振り返る・チームで見る・イベント)
 segFromSelect("scn-level","seg-scnlv");
 segFromSelect("tts","seg-tts");

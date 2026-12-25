@@ -1,40 +1,40 @@
 "use strict";
 /* ============ 植生帯・地表パレット(8月=乾季) ============
  色はsRGB 16進。描画側で linear に変換して使う。
- cov: 地表の植生被覆率 / burn: 野焼き跡 / stone: ギバー(礫) / field: 農地区画 / hill: 起伏量
+ cov: 植生被覆率 (風・突風の計算にも使う。見た目の調整では変えない) / vis: 見た目の被覆率 / verge: 道端の枯れ草の濃さ / bush: 低木 (ソルトブッシュ) の濃さ / burn: 野焼き跡 / stone: ギバー(礫) / field: 農地区画 / hill: 起伏量
  flora: 種別ごとの出現重み(chunk生成時の密度) */
 const BIOMES=[
 { id:"darwin_cbd", km0:0,    km1:1.4,  urban:"darwin_cbd",
-  soil:0x6f7f45, veg:0x55702f, cov:0.6, burn:0, stone:0, field:0, hill:0.2, flora:{palm:0.6,mango:0.3} },
+  soil:0x6f7f45, veg:0x55702f, cov:0.6, vis:0.6, verge:0, bush:0, burn:0, stone:0, field:0, hill:0.2, flora:{palm:0.6,mango:0.3} },
 /* 上下線が分かれた Tiger Brennan Drive: 両側は林。town = 風・転がり抵抗は町の中の値のまま */
 { id:"darwin_hwy", km0:1.4,  km1:14,   town:true,
-  soil:0x7d7a45, veg:0x5f7a33, cov:0.55, burn:0, stone:0, field:0, hill:0.3, flora:{woodland:1.0,mango:0.15,pandanus:0.1} },
+  soil:0x7d7a45, veg:0x5f7a33, cov:0.55, vis:0.55, verge:0, bush:0, burn:0, stone:0, field:0, hill:0.3, flora:{woodland:1.0,mango:0.15,pandanus:0.1} },
 { id:"topend",     km0:14,   km1:330,
-  soil:0x6e4a32, veg:0x9c824f, cov:0.66, burn:0.55, stone:0, field:0, hill:1.0, flora:{woodland:1.0,termite:0.9,grass:1.0,pandanus:0.25} },
+  soil:0x6e4a32, veg:0x9c824f, cov:0.66, vis:0.72, verge:0.5, bush:0, burn:0.55, stone:0, field:0, hill:1.0, flora:{woodland:1.0,termite:0.9,grass:1.0,pandanus:0.25} },
 { id:"savanna",    km0:330,  km1:700,
-  soil:0x7a5038, veg:0xad9762, cov:0.62, burn:0.35, stone:0, field:0, hill:0.7, flora:{woodland:0.55,termite:0.5,grass:0.9} },
+  soil:0x7a5038, veg:0xad9762, cov:0.62, vis:0.74, verge:0.75, bush:0, burn:0.35, stone:0, field:0, hill:0.7, flora:{woodland:0.55,termite:0.5,grass:0.9} },
 { id:"barkly",     km0:700,  km1:960,
-  soil:0x93603d, veg:0xcdbb8c, cov:0.85, burn:0.1, stone:0.05, field:0, hill:0.4, flora:{grass:1.0,woodland:0.12,mulga:0.15,spinifex:0.2} },
+  soil:0x93603d, veg:0xcdbb8c, cov:0.85, vis:0.92, verge:1, bush:0, burn:0.1, stone:0.05, field:0, hill:0.4, flora:{grass:1.0,woodland:0.12,mulga:0.15,spinifex:0.2} },
 { id:"central",    km0:960,  km1:1400,
-  soil:0xa25a36, veg:0x9f9660, cov:0.36, burn:0.05, stone:0.2, field:0, hill:1.4, flora:{spinifex:1.0,mulga:0.55,rock:0.35,ghost:0.12,desertoak:0.08} },
+  soil:0xa25a36, veg:0x9f9660, cov:0.36, vis:0.72, verge:0.95, bush:0, burn:0.05, stone:0.2, field:0, hill:1.4, flora:{spinifex:1.0,mulga:0.55,rock:0.35,ghost:0.12,desertoak:0.08} },
 { id:"alice",      km0:1400, km1:1600,
-  soil:0x9e5636, veg:0x9a915c, cov:0.32, burn:0, stone:0.3, field:0, hill:3.0, flora:{spinifex:0.9,mulga:0.4,rock:0.7,ghost:0.35,redgum:0.25} },
+  soil:0x9e5636, veg:0x9a915c, cov:0.32, vis:0.68, verge:0.95, bush:0, burn:0, stone:0.3, field:0, hill:3.0, flora:{spinifex:0.9,mulga:0.4,rock:0.7,ghost:0.35,redgum:0.25} },
 { id:"south_nt",   km0:1600, km1:1800,
-  soil:0xaa6038, veg:0xa0985f, cov:0.3, burn:0, stone:0.05, field:0, hill:2.4, flora:{spinifex:1.0,desertoak:0.55,mulga:0.4} },
+  soil:0xaa6038, veg:0xa0985f, cov:0.3, vis:0.52, verge:0.7, bush:0.05, burn:0, stone:0.05, field:0, hill:2.4, flora:{spinifex:1.0,desertoak:0.55,mulga:0.4} },
 { id:"sa_north",   km0:1800, km1:2100,
-  soil:0x925c3e, veg:0x8f8e68, cov:0.3, burn:0, stone:0.45, field:0, hill:1.0, flora:{mulga:0.6,saltbush:0.7,spinifex:0.3,rock:0.2} },
+  soil:0x925c3e, veg:0x8f8e68, cov:0.3, vis:0.5, verge:0.6, bush:0.25, burn:0, stone:0.45, field:0, hill:1.0, flora:{mulga:0.6,saltbush:0.7,spinifex:0.3,rock:0.2} },
 { id:"gibber",     km0:2100, km1:2300,
-  soil:0x9a6242, veg:0x8f8d6a, cov:0.1, burn:0, stone:0.8, field:0, hill:0.6, flora:{saltbush:0.35,rock:0.3} },
+  soil:0x9a6242, veg:0x8f8d6a, cov:0.1, vis:0.26, verge:0.4, bush:0.15, burn:0, stone:0.8, field:0, hill:0.6, flora:{saltbush:0.35,rock:0.3} },
 { id:"saltbush",   km0:2300, km1:2650,
-  soil:0xa06e4c, veg:0x8e9c86, cov:0.45, burn:0, stone:0.3, field:0, hill:0.5, flora:{saltbush:1.0,mulga:0.15} },
+  soil:0xa06e4c, veg:0x8e9c86, cov:0.45, vis:0.72, verge:0.42, bush:0.95, burn:0, stone:0.3, field:0, hill:0.5, flora:{saltbush:1.0,mulga:0.15} },
 { id:"pt_augusta", km0:2650, km1:2760,
-  soil:0xa57a54, veg:0x8f9a7c, cov:0.4, burn:0, stone:0.15, field:0, hill:0.8, flora:{saltbush:0.8,redgum:0.1} },
+  soil:0xa57a54, veg:0x8f9a7c, cov:0.4, vis:0.8, verge:0.25, bush:1, burn:0, stone:0.15, field:0, hill:0.8, flora:{saltbush:0.8,redgum:0.1} },
 { id:"farm",       km0:2760, km1:2991,
-  soil:0x8a6a45, veg:0x7b9645, cov:0.5, burn:0, stone:0, field:0.92, hill:1.0, flora:{redgum:0.25,windbreak:0.5,fence:1} },
+  soil:0x8a6a45, veg:0x7b9645, cov:0.5, vis:0.6, verge:0.85, bush:0.1, burn:0, stone:0, field:0.92, hill:1.0, flora:{redgum:0.25,windbreak:0.5,fence:1} },
 { id:"adelaide",   km0:2991, km1:3021, urban:"adelaide",
-  soil:0x8c9157, veg:0x6f8a3d, cov:0.5, burn:0, stone:0, field:0, hill:0.4, flora:{redgum:0.2,jacaranda:0.2} },
+  soil:0x8c9157, veg:0x6f8a3d, cov:0.5, vis:0.5, verge:0, bush:0, burn:0, stone:0, field:0, hill:0.4, flora:{redgum:0.2,jacaranda:0.2} },
 { id:"parklands",  km0:3021, km1:3030, urban:"parklands",
-  soil:0x7f9348, veg:0x5f7f34, cov:0.55, burn:0, stone:0, field:0, hill:0.2, flora:{redgum:0.9} },
+  soil:0x7f9348, veg:0x5f7f34, cov:0.55, vis:0.55, verge:0, bush:0, burn:0, stone:0, field:0, hill:0.2, flora:{redgum:0.9} },
 ];
 /* 特定地点の地物 */
 const FEATURES=[
@@ -58,7 +58,7 @@ else if(i>0 && km<b.km0+BL){ nb=BIOMES[i-1]; t=0.5*((b.km0+BL)-km)/BL; }
 const mix=(k)=>nb? b[k]*(1-t)+nb[k]*t : b[k];
 const col=(k)=>{ _bC1.setHex(b[k]); if(nb){ _bC2.setHex(nb[k]); _bC1.lerp(_bC2,t); } return _bC1.getHex(); };
 return { id:b.id, urban:b.urban||null, town:!!b.town, b, nb, t,
- soil:col("soil"), veg:col("veg"), cov:mix("cov"), burn:mix("burn"), stone:mix("stone"), field:mix("field"), hill:mix("hill") };
+ soil:col("soil"), veg:col("veg"), cov:mix("cov"), vis:mix("vis"), verge:mix("verge"), bush:mix("bush"), burn:mix("burn"), stone:mix("stone"), field:mix("field"), hill:mix("hill") };
 }
 function featureAt(km){ return FEATURES.filter(f=>km>=f.km0&&km<f.km1); }
 function townKind(km){

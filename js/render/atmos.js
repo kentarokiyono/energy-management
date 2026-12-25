@@ -97,7 +97,7 @@ const Atmos={
  lv(){ const L=this.base(); return L? Math.max(1,L-(this.cut||0)) : 0; },
  skyUniforms(){ return {uNoise:{value:this.noise||(this.noise=makeSkyNoise())},sunPosition:{value:new THREE.Vector3(0,1,0)},uHw:{value:Array.from({length:9},()=>new THREE.Vector3())},uHwR:{value:new THREE.Vector3(1,1,1)},uSunDisk:{value:new THREE.Vector3()},
   uSkyK:{value:0.02},uOvc:{value:0},uRain:{value:0},uAlpha:{value:1},uFog:{value:new THREE.Color(0.6,0.65,0.7)},
-  uRay:{value:0},uRayCol:{value:new THREE.Color()},atmA:{value:ATM_U.atmA},atmB:{value:ATM_U.atmB},atmC:{value:ATM_U.atmC}}; },
+  uLook:typeof Look!=="undefined"?Look.u:{value:0},uRay:{value:0},uRayCol:{value:new THREE.Color()},atmA:{value:ATM_U.atmA},atmB:{value:ATM_U.atmB},atmC:{value:ATM_U.atmC}}; },
  /* 空の濁度 (場所・月で変わる。AERONET の気候値があれば使う) */
  turb(view,es){
   if(typeof AERONET_AOD==="undefined"||!es||typeof profileAt!=="function") return this.T;
@@ -131,7 +131,7 @@ const Atmos={
    係数 (9 個 × RGB) と明るさの基準 uHwR は、太陽高度・濁度・地面の反射率から JS (hwCook) で作る */
  SKY_F:`varying vec3 vDir;
  uniform vec3 sunPosition; uniform vec3 uHw[9]; uniform vec3 uHwR; uniform vec3 uSunDisk;
- uniform float uSkyK; uniform float uOvc; uniform float uRain; uniform float uAlpha; uniform vec3 uFog; uniform float uRay; uniform vec3 uRayCol;
+ uniform float uSkyK; uniform float uLook; uniform float uOvc; uniform float uRain; uniform float uAlpha; uniform vec3 uFog; uniform float uRay; uniform vec3 uRayCol;
  ${ATM_CIRRUS}
  const float sunAngularDiameterCos=0.9999566769464484;
  void main(){ vec3 direction=normalize(vDir), vSunDirection=normalize(sunPosition);
@@ -149,6 +149,13 @@ const Atmos={
   vec3 light=mix(vec3(1.0,.97,.90),vec3(1.0,.49,.21),lowSun);
   rc*=mix(vec3(1.0),vec3(.83,1.02,1.23),clearAir*smoothstep(.01,.29,ct));
   rc+=light*clearAir*(.034+.11*lowSun)*glow;
+  if(uLook>.5){   /* 写実: 昼の空を明るく、地平線へ向かって白く (js/render/look.js) */
+   float day=smoothstep(.05,.45,vSunDirection.y)*clearAir;
+   rc*=1.0+(LOOK_SKY-1.0)*day;
+   float sl=dot(rc,vec3(.3,.59,.11)), over=max(0.,sl-.56)*day;   // 太陽のまわりは白く飛ばしすぎない
+   rc*=(sl-over+over/(1.+1.6*over))/max(sl,1e-3);
+   rc=mix(rc,dot(rc,vec3(.3,.59,.11))*mix(vec3(.93,1.0,1.06),vec3(.40,1.17,1.62),smoothstep(-.02,.42,ct)*(1.-smoothstep(.5,1.1,sl))),.82*day);
+  }
   /* 高い筋雲。視線を上空の平面に投影し、風向に沿って細い繊維を引き伸ばす。 */
   float highCloud=clearAir*(1.-smoothstep(.45,.72,atmA.x));
   if(ct>.008 && highCloud>.005){
@@ -170,7 +177,7 @@ const Atmos={
     float gg=g/3.0; rc*=1.0-0.6*uRay*hid*exp(-th/0.3);   /* 太陽が雲に隠れると周りのまぶしさが減る (筋が見える) */
     rc+=uRayCol*(uRay*(0.35+0.65*hid)*gg*gg*exp(-th/0.22)*smoothstep(0.02,0.08,th)*(0.6+0.4*sin(atan(u.y,u.x)*23.0))); } }
   gl_FragColor=vec4(min(rc,vec3(6.0)),uAlpha*smoothstep(-0.03,0.0,direction.y)); }`,   /* 太陽の円盤は値が非常に大きい。映り込みの作成 (半精度) であふれて黒くならないよう上限を付ける */
- CLOUD_F:`uniform sampler2D uNoise; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uCover; uniform float uRain; uniform vec3 uFog; varying vec3 vD;
+ CLOUD_F:`uniform sampler2D uNoise; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uCover; uniform float uLook; uniform float uRain; uniform vec3 uFog; varying vec3 vD;
  void main(){ vec3 d=normalize(vD); if(d.y<0.004&&uCover<0.5) discard; d.y=max(d.y,0.004);
   vec2 p=d.xz/(d.y+0.03)*2.7+atmB.xy;   /* 2.7 = 高さ 1500 m × 0.0018 (雲の模様の 1 = 約 560 m) */
   float b=atmBase(p,OCT), dt=atmF(p*1.3+b*1.5,OCT);
@@ -191,11 +198,12 @@ const Atmos={
   float rim=pow(mu,8.)*(1.-thick);
   vec3 col=uAmb*vec3(.67,.72,.83)+uSunCol*(.25+.58*slope+.82*rim);
   col*=mix(1.0,.55,thick)*mix(1.0,.77,uCover*uCover);
+  if(uLook>.5) col=mix(col,vec3(dot(col,vec3(.3,.59,.11))),.35)*mix(1.9,1.25,uRain);   /* 写実: 空の明るさに合わせて雲も明るく */
   float hz=smoothstep(.004,.10,d.y);
   col=mix(uFog,col*(1.-.48*uRain),smoothstep(.002,.155,d.y));
   float a=mix(c*hz,max(c,smoothstep(0.55,0.9,uCover)),smoothstep(0.5,0.9,uCover))*mix(0.95,1.0,uCover);
   gl_FragColor=vec4(col,a); }`,
- skyMat(u){ return new THREE.ShaderMaterial({uniforms:u,vertexShader:this.SKY_V,fragmentShader:ATM_GLSL+this.SKY_F,side:THREE.BackSide,transparent:true,depthWrite:false,fog:false}); },
+ skyMat(u){ return new THREE.ShaderMaterial({uniforms:u,vertexShader:this.SKY_V,fragmentShader:"#define LOOK_SKY "+Look.SKY.toFixed(2)+"\n"+ATM_GLSL+this.SKY_F,side:THREE.BackSide,transparent:true,depthWrite:false,fog:false}); },
  cloudMat(u,oct,shs){ return new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,side:THREE.BackSide,fog:false,defines:{OCT:oct,SHS:shs},
   vertexShader:"varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
   fragmentShader:ATM_GLSL+this.CLOUD_F}); },
@@ -208,7 +216,7 @@ const Atmos={
   const R=Math.min(GFX.cur().far,view.camera&&view.camera.far||1e9);   // カメラの描画距離の内側に (画質を自動で下げ戻したときに空の球が外に出ると、中央が円く欠ける)
   this.su=this.skyUniforms(); this.sky=new THREE.Mesh(new THREE.SphereGeometry(R*0.93,24,12),this.skyMat(this.su));
   this.sky.frustumCulled=false; this.sky.renderOrder=-3; view.scene.add(this.sky);
-  this.cu={uNoise:this.su.uNoise,uSun:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color()},uAmb:{value:new THREE.Color()},uCover:{value:0},uRain:{value:0},uFog:this.su.uFog,
+  this.cu={uNoise:this.su.uNoise,uSun:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color()},uAmb:{value:new THREE.Color()},uCover:{value:0},uLook:Look.u,uRain:{value:0},uFog:this.su.uFog,
    atmA:{value:ATM_U.atmA},atmB:{value:ATM_U.atmB},atmC:{value:ATM_U.atmC}};
   const oct=[0,3,4,5][L], shs=L>=2?2:1;
   this.clouds=new THREE.Mesh(new THREE.SphereGeometry(R*0.91,24,12),this.cloudMat(this.cu,oct,shs)); this.clouds.frustumCulled=false; this.clouds.renderOrder=-2; view.scene.add(this.clouds);
@@ -259,7 +267,7 @@ const Atmos={
   if(dayA>0){ const k=Math.pow(su.uSkyK.value,1/2.2), c=new THREE.Color(), d=new THREE.Vector3(), H=new THREE.Color(0,0,0);
    this.skyRGB(d.set(0,1,0),s,c); const T=c.clone().multiplyScalar(k);
    for(let i=0;i<8;i++){ const a=i*Math.PI/4; this.skyRGB(d.set(Math.cos(a),0.04,Math.sin(a)).normalize(),s,c); H.r+=c.r/8; H.g+=c.g/8; H.b+=c.b/8; }
-   H.multiplyScalar(k); const cl=c=>{ c.r=Math.min(1,c.r); c.g=Math.min(1,c.g); c.b=Math.min(1,c.b); return c; }; const m=dayA*0.85; top.lerp(cl(T),m); hor.lerp(cl(H),m); }
+   H.multiplyScalar(k); const cl=c=>{ c.r=Math.min(1,c.r); c.g=Math.min(1,c.g); c.b=Math.min(1,c.b); return c; }; const m=dayA*0.85; top.lerp(cl(T),m); hor.lerp(cl(H),m); { const d=Math.max(0,Math.min(1,(s.y-.05)/.4)); Look.sky(top,hor,d*d*(3-2*d)*dayA); } }
  },
  /* 雲の量の目安 (0〜1): ゲームの空の雲量 (天気・雨・嵐の前ぶれ) と、実際の天気の雲量 (使うとき) */
  coverRaw(view,es){

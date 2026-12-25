@@ -3,8 +3,8 @@
 const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("node:vm");
 const THREE=require("../js/lib/three.min.js"), mat=new THREE.MeshStandardMaterial();
 const ctx=vm.createContext({THREE, SceneMats:{get:()=>({mat,cast:true})},
- PHOTO:{use:()=>true}, GFX:{key:()=>"high"}, VR:{on:()=>false}});
-for(const name of ["biome","geobatch","road-vehicles","road-train","props","crash","grass"]){
+ P:{look:"real"}, PHOTO:{use:()=>true}, GFX:{key:()=>"high"}, VR:{on:()=>false}});
+for(const name of ["biome","look","geobatch","road-vehicles","road-train","props","crash","grass"]){
  vm.runInContext(fs.readFileSync(require.resolve("../js/render/"+name+".js"),"utf8"),ctx,{filename:name});
 }
 const {PR,BatchSet,MoundBatch,Crash,Grass,srand}=vm.runInContext("({PR,BatchSet,MoundBatch,Crash,Grass,srand})",ctx);

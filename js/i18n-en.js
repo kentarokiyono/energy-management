@@ -30,7 +30,7 @@ I18N.add({
 "予選ベストをリセット":"Reset qualifying best","走行ログの記録間隔":"Run-log interval",
 "×1 は実時間、×60 は 1 秒 = 1 分。信号での停止判定は ×1 / ×2 のときのみ有効。":"×1 is real time; ×60 means 1 s = 1 min. Red-light checks only apply at ×1 / ×2.",
 "モバイル":"Mobile","予報 正確":"Forecast exact","ずれ 小":"Error small","中":"Medium","大":"Large","2025 後半の悪化":"2025 late-race decline","天気番号":"Weather seed",
-"読み上げ 指示":"Speech: orders","すべて":"All","振動 OFF":"Vibration OFF","弱":"Weak","強":"Strong","画質 自動":"Quality auto","最高":"Ultra","高":"High","低":"Low",
+"読み上げ 指示":"Speech: orders","すべて":"All","振動 OFF":"Vibration OFF","弱":"Weak","強":"Strong","画質 自動":"Quality auto","色味 写実":"Colours real","ゲーム":"Game","色味: 写実は 2025 年の車載映像に寄せた色、ゲームは鮮やかで明暗の強い色 (次の走行から)":"Colours: Real follows our 2025 on-board footage, Game is vivid with strong contrast (from the next run)","最高":"Ultra","高":"High","低":"Low",
 "乗降手順を実践":"Practise entry/exit procedure","2025 年の実際の天気":"Actual 2025 weather","無線の速度指示":"Radio speed orders","後半の悪化を見込む":"Expect late-race decline","レース中の暴風雨":"Storms during the race","速度指示に傾向の目標を使う":"Use trend targets for orders",
 "全部の天気":"All weather","晴れ多め":"Mostly sunny","ふつう":"Normal","曇りがち":"Mostly cloudy","後半の悪化":"Late-race decline",
 "fps を表示":"Show fps","デモ映像を 60 fps で":"Demo at 60 fps","実車のゴーストを表示":"Show real-car ghost","運転席視点でバックビューを画面の上に":"Rear view at top in cockpit view","朝の打ち合わせ・夕方の話し合い":"Morning briefing · evening debrief","バッテリー無限":"Infinite battery","設定を既定値に戻す":"Reset settings to defaults",
