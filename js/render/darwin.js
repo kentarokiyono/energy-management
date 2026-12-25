@@ -36,8 +36,10 @@ const DarwinSq={
  toW(e,n){ const f=this.fr; return [f.x+e*f.c+n*f.sn, f.z+e*f.sn-n*f.c]; },
  toL(x,z){ const f=this.fr, a=x-f.x, b=z-f.z; return [a*f.c+b*f.sn, a*f.sn-b*f.c]; },
  owns(x,z){ if(!this.fr) return false; const [e,n]=this.toL(x,z), h=DARWIN_START.half; return Math.abs(e)<h&&Math.abs(n)<h; },
- elev(e,n){ const D=DARWIN_START, w=D.n, u=clamp((e+D.farHalf)/D.step,0,w-1.001), v=clamp((D.farHalf-n)/D.step,0,w-1.001), i=Math.floor(u), j=Math.floor(v), a=u-i, b=v-j, g=this.dem, k=j*w+i;
-  return ((g[k]*(1-a)+g[k+1]*a)*(1-b)+(g[k+w]*(1-a)+g[k+w+1]*a)*b)/2; },
+ /* 40 m 格子の標高をなめらかに (3 次 B スプライン。直線でつなぐと崖・岸が角ばる) */
+ elev(e,n){ const D=DARWIN_START, w=D.n, u=clamp((e+D.farHalf)/D.step,0,w-1.001), v=clamp((D.farHalf-n)/D.step,0,w-1.001), i=Math.floor(u), j=Math.floor(v), a=u-i, b=v-j, g=this.dem;
+  const B=(t)=>[(1-t)**3/6,(3*t*t*t-6*t*t+4)/6,(-3*t*t*t+3*t*t+3*t+1)/6,t*t*t/6], bu=B(a), bv=B(b), cl=x=>x<0?0:x>w-1?w-1:x; let y=0;
+  for(let q=0;q<4;q++){ const k=cl(j+q-1)*w; let c=0; for(let m=0;m<4;m++) c+=g[k+cl(i+m-1)]*bu[m]; y+=c*bv[q]; } return y/2; },
  TOP:25, SEA:-23.5,                   // 台地の縁とみなす高さ [m]・海面 (道の高さから)
  /* 地面の形 (道の高さから): 台地は平ら、縁から下だけ実際の高さ。経路の近くは平ら */
  shape(e,n){
@@ -115,37 +117,72 @@ float dwN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(d
   const nm=grain(new THREE.MeshPhongMaterial({map:nt,shininess:4,specular:0x080808}),"near"); f.mats.push(nm); f.near=mesh(H,low?20:10,0,this.GAP,nm,H);
   const ft=this.farTex||(this.farTex=new THREE.TextureLoader().load("assets/darwin-far.jpg",()=>{ this.farOK=true; const g=this.fr; if(g&&g.fm){ g.fm.map=this.farTex; g.fm.color.setHex(0xb9b9b9); g.fm.needsUpdate=true; } }));   // 遠くの色は 1 度だけ読み、道を作り直しても使い回す。読めるまでは単色
   ft.encoding=nt.encoding; ft.anisotropy=an;
-  const fm=f.fm=grain(new THREE.MeshPhongMaterial({map:this.farOK?ft:null,shininess:4,specular:0x080808,color:this.farOK?0xb9b9b9:0x4b4a3a}),"far"+(this.farOK?1:0)); f.mats.push(fm); f.far=mesh(D.farHalf,40,H-1,-0.55,fm,D.farHalf);
+  const fm=f.fm=this.land(new THREE.MeshPhongMaterial({map:this.farOK?ft:null,shininess:4,specular:0x080808,color:this.farOK?0xb9b9b9:0x4b4a3a}),!hi); f.mats.push(fm); f.far=mesh(D.farHalf,low?40:20,H-1,-0.55,fm,D.farHalf);
+  { const p=f.far.geometry.attributes.position, d=new Float32Array(p.count); for(let i=0;i<p.count;i++){ const [e,n]=this.toL(p.getX(i),p.getZ(i)); let m=1e9; for(const q of f.path){ const v=(q[0]-e)**2+(q[1]-n)**2; if(v<m) m=v; } d[i]=Math.min(200,Math.sqrt(m)); } f.far.geometry.setAttribute("aPd",new THREE.BufferAttribute(d,1)); }   // 経路までの距離
   this.sea(grp,ft); this.square(view,bs); this.buildings(view,bs,grp); this.port(bs); this.trees(view,bs,hi,low);
   bs.toGroup(grp);
  },
+ /* 遠くの地面: 衛星写真 (1 画素 6 m) は草・林・土・舗装・砂の見分けと大まかな明るさだけに使い、質感は繰り返しの細かい絵と模様で出す */
+ land(mat,low){
+  const L=this._landTex||(this._landTex=["ground-dry","ground-laterite","concrete_pavement"].map(n=>{ const t=new THREE.TextureLoader().load("assets/tex/"+n+".jpg"); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.encoding=THREE.sRGBEncoding; t.anisotropy=4; return t; }));
+  mat.customProgramCacheKey=()=>"darwin_land"+(mat.map?1:0)+(low?"l":"");
+  mat.onBeforeCompile=sh=>{ L.forEach((t,i)=>{ sh.uniforms["uL"+i]={value:t}; });
+   sh.vertexShader="varying vec3 vDw; attribute float aPd; varying float vPd;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvDw=position; vPd=aPd;");
+   sh.fragmentShader=`varying vec3 vDw; varying float vPd; uniform sampler2D uL0,uL1,uL2;
+float dwH(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
+float dwN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(dwH(i),dwH(i+vec2(1,0)),f.x),mix(dwH(i+vec2(0,1)),dwH(i+vec2(1,1)),f.x),f.y); }
+vec3 dwL(vec3 c){ return c*c*(c*.305306+.682171)+c*.012523; }
+`+sh.fragmentShader.replace("#include <map_fragment>",mat.map?`
+ { vec2 w=vDw.xz; float n1=dwN(w*.09), n2=dwN(w*.33+7.), n3=${low?"n2":"dwN(w*1.1+3.)"};
+   vec2 jit=${low?"(vec2(n1,n2)-.5)*14.":"(vec2(n1,dwN(w*.09+41.))-.5)*14.+(vec2(n2,dwN(w*.33+19.))-.5)*7."};   // 境目を不規則に (画素の四角・にじみを隠す)
+   vec3 s=texture2D(map,vUv+jit/${(2*DARWIN_START.farHalf).toFixed(1)}).rgb;
+   float lum=dot(s,vec3(.3,.59,.11)), sat=max(s.r,max(s.g,s.b))-min(s.r,min(s.g,s.b)), e=(n2-.5)*.1+(n3-.5)*.05;
+   float pave=smoothstep(.5,.6,lum+e)*(1.-smoothstep(.1,.2,sat)), sand=smoothstep(.16,.26,s.r-s.b+e)*smoothstep(.42,.52,lum), wood=1.-smoothstep(.27,.37,lum+e), soil=smoothstep(.055,.12,s.r-s.g+e)*(1.-wood);
+   ${low?"float g0=dot(dwL(texture2D(uL0,w*.17).rgb),vec3(.333)), g1=g0*.4, g2=g0;":`vec3 d0=mix(texture2D(uL0,w*.17).rgb,texture2D(uL0,w.yx*.041+.3).rgb,.45), d1=mix(texture2D(uL1,w*.15).rgb,texture2D(uL1,w.yx*.037).rgb,.45), d2=texture2D(uL2,w*.12).rgb;
+   float g0=dot(dwL(d0),vec3(.333)), g1=dot(dwL(d1),vec3(.333)), g2=dot(dwL(d2),vec3(.333));`}   // 軽量画質は絵を 1 枚だけ読む
+   vec3 grass=mix(dwL(vec3(.38,.45,.21)),dwL(vec3(.45,.48,.23)),smoothstep(.3,.75,n1*.6+n2*.4))*(.45+g0*uM.x);
+   vec3 trees=mix(dwL(vec3(.20,.27,.13)),dwL(vec3(.33,.40,.19)),smoothstep(.25,.8,n2*.55+n3*.45))*(.6+g0*uM.x*.7);
+   vec3 earth=dwL(vec3(.55,.42,.32))*(.45+g1*uM.y), road=dwL(vec3(.55,.54,.52))*(.5+g2*uM.z), beach=dwL(vec3(.74,.63,.46))*(.6+g1*uM.y*.6);
+   vec3 c=mix(grass,trees,wood); c=mix(c,earth,soil*.75); c=mix(c,road,pave); c=mix(c,beach,sand); c=mix(grass*.95,c,smoothstep(24.,75.,vPd+(n2-.5)*26.));   // 道沿いの草地の帯になじませる
+   diffuseColor.rgb=c*(.82+.36*clamp(lum*1.6,0.,1.))*uM.w; }`:"#include <map_fragment>");
+   sh.uniforms.uM={value:new THREE.Vector4(3,7.5,3,1)};   // 絵の平均の明るさで割る
+   sh.fragmentShader="uniform vec4 uM;\n"+sh.fragmentShader; };
+  return mat; },
  sea(grp,ft){
-  const f=this.fr, F=DARWIN_START.farHalf, g=new THREE.PlaneGeometry(9000,9000,1,1);
-  const mat=new THREE.ShaderMaterial({fog:true,uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uMap:{value:null},uT:WindU.uTime||{value:0},uO:{value:new THREE.Vector4(f.x,f.z,f.c,f.sn)},uSun:{value:new THREE.Vector3(0,1,0)},uL:{value:new THREE.Color(1,1,1)},uSky:{value:new THREE.Color(.5,.65,.8)}}]),
+  const f=this.fr, F=DARWIN_START.farHalf, low=GFX.key()==="low", g=new THREE.PlaneGeometry(9000,9000,1,1);
+  const BN=low?129:257, bd=new Uint8Array(BN*BN*4); for(let j=0;j<BN;j++) for(let i=0;i<BN;i++){ const y=this.shape(-F+2*F*(i+.5)/BN,-F+2*F*(j+.5)/BN)-0.6, k=(j*BN+i)*4; bd[k]=bd[k+1]=bd[k+2]=clamp(255+(y-this.SEA)*255/25,0,255); bd[k+3]=255; }   // 海の底の高さ (海面から。25 m 下まで)
+  const bt=new THREE.DataTexture(bd,BN,BN,THREE.RGBAFormat); bt.magFilter=bt.minFilter=THREE.LinearFilter; bt.needsUpdate=true; f.tex.push(bt);
+  const mat=new THREE.ShaderMaterial({fog:true,uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uMap:{value:null},uBed:{value:null},uT:WindU.uTime||{value:0},uO:{value:new THREE.Vector4(f.x,f.z,f.c,f.sn)},uSun:{value:new THREE.Vector3(0,1,0)},uL:{value:new THREE.Color(1,1,1)},uSky:{value:new THREE.Color(.5,.65,.8)}}]),
    vertexShader:`varying vec3 vP; #include <fog_pars_vertex>
    void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;
    #include <fog_vertex>
    }`.replace("vP; #include","vP;\n#include"),
-   fragmentShader:`uniform sampler2D uMap; uniform float uT; uniform vec4 uO; uniform vec3 uSun,uL,uSky; varying vec3 vP;
+   fragmentShader:`uniform sampler2D uMap,uBed; uniform float uT; uniform vec4 uO; uniform vec3 uSun,uL,uSky; varying vec3 vP;
    #include <fog_pars_fragment>
-   vec2 rip(vec2 p,float t){ return vec2(cos(p.x*.55+p.y*.21+t*1.1)+.7*cos(p.x*1.31-p.y*.9+t*1.7)+.5*cos(p.y*2.3+p.x*1.9-t*2.3),
-     sin(p.y*.61-p.x*.17+t*.9)+.7*sin(p.y*1.47+p.x*.8-t*1.5)+.5*sin(p.x*2.1-p.y*2.6+t*2.1)); }
+   float hs(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
+   vec3 ns(vec2 p){ vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),d=6.*f*(1.-f); float a=hs(i),b=hs(i+vec2(1,0)),c=hs(i+vec2(0,1)),e=hs(i+vec2(1,1)),k=a-b-c+e;   // 値と傾き
+     return vec3(a+(b-a)*u.x+(c-a)*u.y+k*u.x*u.y, d*(vec2(b-a,c-a)+k*u.yx)); }
+   vec2 wave(vec2 p,float t,float d){ vec2 g=vec2(0.); mat2 m=mat2(.8,.6,-.6,.8); float f=.16,a=.5; vec2 q=p+vec2(p.y*.35,0.);   // 向きの違う不規則な波を重ねる。遠い所の細かい波は消す (ちらつき・縞の防止)
+     for(int i=0;i<${low?2:5};i++){ float w=exp(-d*f*.012); g+=ns(q*f+t*vec2(.35,.22)*(1.+float(i)*.35)).yz*a*w; q=m*q; t=-t; f*=2.03; a*=.72; } return g; }
    void main(){
     vec2 q=vP.xz-uO.xy; vec2 l=vec2(q.x*uO.z+q.y*uO.w,q.x*uO.w-q.y*uO.z);
-    vec2 uv=clamp(l/${(2*F).toFixed(1)}+.5,.004,.996); vec3 s=texture2D(uMap,uv).rgb; s=s*s;
-    float sand=smoothstep(.02,.16,s.r-s.b);
+    float d=length(cameraPosition-vP); vec2 g=wave(vP.xz,uT,d); float big=ns(vP.xz*.011).x;
+    vec2 uv=clamp(l/${(2*F).toFixed(1)}+.5+${low?"(big-.5)*.005":"(vec2(big,ns(vP.zx*.023).x)-.5)*.006"},.004,.996); vec3 s=${low?"texture2D(uMap,uv).rgb":"(texture2D(uMap,uv).rgb*2.+texture2D(uMap,uv+vec2(.004,.002)).rgb+texture2D(uMap,uv-vec2(.003,.004)).rgb)*.25"}; s=s*s;
+    float dep=(1.-texture2D(uBed,l/${(2*F).toFixed(1)}+.5).r)*${"25."};   // 水の深さの目安 [m] (岸 0)
+    float sand=smoothstep(.02,.16,s.r-s.b)*smoothstep(9.,1.,dep);
     vec3 deep=vec3(.0,.085,.078), mid=vec3(.012,.21,.165), shoal=vec3(.36,.29,.17);
-    float lum=clamp((s.g-.06)*5.,0.,1.); vec3 c=mix(mix(deep,mid,lum),shoal,sand*.55);
-    vec3 v=normalize(cameraPosition-vP); float d=length(cameraPosition-vP);
-    vec2 r=rip(vP.xz,uT)*.045*exp(-d*.0016); vec3 n=normalize(vec3(r.x,1.,r.y));
-    float fr=.02+.55*pow(1.-max(dot(n,v),0.),5.);
-    float sp=pow(max(dot(n,normalize(v+uSun)),0.),220.);
+    float lum=clamp((s.g-.06)*5.,0.,1.); vec3 c=mix(mix(deep,mid,lum),shoal,sand*.55); c=mix(vec3(.10,.30,.23),c,smoothstep(0.,3.2,dep)); c*=.92+.16*big;
+    vec3 v=normalize(cameraPosition-vP), n=normalize(vec3(-g.x*.16,1.,-g.y*.16));
+    float fr=.02+.6*pow(1.-max(dot(n,v),0.),5.);
+    float sp=pow(max(dot(n,normalize(v+uSun)),0.),180.);
+    ${low?"":`float edge=dep+ns(vP.xz*.35+uT*.2).x*.9-.45, foam=smoothstep(.75,.15,edge)*.7+smoothstep(.16,.0,abs(edge-1.1-.5*sin(uT*.5+big*20.)))*.35;   // 波打ち際
+    foam*=smoothstep(.35,.7,ns(vP.xz*1.7+uT*.3).x*.6+ns(vP.xz*4.1-uT*.4).x*.4+.12)*exp(-d*.0012); c=mix(c,vec3(.75,.78,.74),clamp(foam,0.,1.)*.8);`}
     gl_FragColor=vec4(mix(c*(.25*uSky+uL),uSky,fr)+uL*sp*.35,1.);
     #include <tonemapping_fragment>
     #include <encodings_fragment>
     #include <fog_fragment>
    }`});
-  mat.uniforms.uMap.value=ft; if(WindU.uTime) mat.uniforms.uT=WindU.uTime;
+  mat.uniforms.uMap.value=ft; mat.uniforms.uBed.value=bt; if(WindU.uTime) mat.uniforms.uT=WindU.uTime;
   g.rotateX(-Math.PI/2); const m=new THREE.Mesh(g,mat); m.position.set(f.x,f.y+this.SEA,f.z); f.mats.push(mat); f.sea=m; grp.add(m);
   m.onBeforeRender=()=>{ const V=View, u=mat.uniforms, L=V.sunLight; if(L){ u.uSun.value.copy(L.position).sub(L.target.position).normalize(); u.uL.value.copy(L.color).multiplyScalar(L.intensity*0.55); }
    const h=V.scene.fog; if(h) u.uSky.value.copy(h.color); };

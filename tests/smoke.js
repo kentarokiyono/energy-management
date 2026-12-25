@@ -292,6 +292,9 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    // 経路の路面に目印の建物・木が掛からない
    let hit=0; const own=Collide.owners.get(D.fr.grp)||[]; o.col=own.length; for(let k=0;k<0.6;k+=0.004){ const w=V.roadPoint(V.sOfKm(k)); for(const it of own) if(it.t===2){ const ex=w.x-it.x, ez=w.z-it.z, u=ex*Math.sin(it.h)-ez*Math.cos(it.h), v=ex*Math.cos(it.h)+ez*Math.sin(it.h); if(Math.abs(u)<it.L/2+3&&Math.abs(v)<it.W/2+3) hit++; } } o.hit=hit;
    o.port=DARWIN_START.port&&DARWIN_START.port.pier.length;
+   { const R=V.renderer, t0=performance.now(); while(!D.farOK&&performance.now()-t0<8000) await new Promise(r=>setTimeout(r,100));   // 海と遠くの地面のシェーダーが動く
+     const c=new THREE.PerspectiveCamera(60,1.6,.3,4000), [x,z]=D.toW(700,300); c.position.set(x,D.fr.y+120,z); c.lookAt(...[D.toW(1400,900)].map(q=>[q[0],D.fr.y-30,q[1]])[0]); c.updateMatrixWorld(); R.render(V.scene,c);
+     o.shader=D.farOK&&!!D.fr.far.geometry.attributes.aPd&&R.info.programs.every(p=>!p.diagnostics||p.diagnostics.runnable); }
    { const a=OsmRoute.profAt(9), b=OsmRoute.profAt(46.75), c=OsmRoute.profAt(2.383), d=OsmRoute.profAt(2.386); o.dual=a.dual&&a.L===7&&a.m1>10&&a.hw===1&&!b.dual&&b.L===5&&c.dual&&Math.abs(c.m1-d.m1)<1; }
    o.mitchell=V.branches.some(b=>b.kmJ<0.07&&b.pts.length>20);
    o.skip=ROUTE_BUILDINGS_SKIP.length; o.sky=ROUTE_SKYLINE.length; o.towns=[[0,2.4],[1495,1502],[2715,2722]].map(([a,b])=>ROUTE_BUILDINGS.filter(q=>q[0]>=a&&q[0]<b).length);
@@ -304,7 +307,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     const g=View.mkLandmark(LANDMARKS.find(l=>l.t==="signal"&&Math.abs(l.km-t.km)<0.001)), lit=()=>{ let n=0; g.traverse(m=>{ if(m.geometry===View._lampGeo&&m.material.color.getHex()===0xffb000) n++; }); return n; }; g.userData.setRed(true); const a=lit(); g.userData.setRed(false); o.flash=[a,lit()]; let sg=0; g.traverse(m=>{ if(m.geometry===View._prepGeo) sg++; }); o.prep=sg;
     const p=View.roadPoint(t.s-100); o.bayW=p.m1-at(100).r; }
    EventGame.jump(20,10); o.gone=!D.fr; return o; });
-  check("Darwin のスタート地点 (広場・建物・海) と町の実際の建物",r.fr&&r.origin<0.1&&r.axis<4&&r.sea<-20&&r.top===0&&r.nan===0&&r.col>20&&r.hit===0&&r.port>30&&r.dual&&r.bays>=40&&r.order&&r.step<0.13&&r.bay&&r.prep===2&&r.flash[0]===2&&r.flash[1]===0&&r.bayW>0.8&&r.mitchell&&r.skip===0&&r.sky>500&&r.towns.every(n=>n>100)&&r.gone&&noErr(p).length===0,JSON.stringify(r)+JSON.stringify(noErr(p)));
+  check("Darwin のスタート地点 (広場・建物・海) と町の実際の建物",r.fr&&r.origin<0.1&&r.axis<4&&r.sea<-20&&r.top===0&&r.nan===0&&r.col>20&&r.hit===0&&r.port>30&&r.shader&&r.dual&&r.bays>=40&&r.order&&r.step<0.13&&r.bay&&r.prep===2&&r.flash[0]===2&&r.flash[1]===0&&r.bayW>0.8&&r.mitchell&&r.skip===0&&r.sky>500&&r.towns.every(n=>n>100)&&r.gone&&noErr(p).length===0,JSON.stringify(r)+JSON.stringify(noErr(p)));
   await p.context().close(); }
  // ---- 本線の路面の上に当たる物 (建物・ボタ山・高架の柱) が無い: 前に見つかった 315・988・2181・3012 km ----
  { const p=await newPage(b,base);

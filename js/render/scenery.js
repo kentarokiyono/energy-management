@@ -595,10 +595,10 @@ buildOcc(ctx){
 at(view,s,off){
  const p=view.roadPoint(clamp(s,0,view.road.builtS-0.01)), nx=Math.cos(p.h), nz=Math.sin(p.h);
  const wo=this.warpOff(p,off), x=p.x+nx*wo, z=p.z+nz*wo;
- const occ=this._ctxOcc;
- return { x, z, y:this.groundY(view,s,off), h:p.h, nx, nz, fx:Math.sin(p.h), fz:-Math.cos(p.h),
+ const occ=this._ctxOcc, gy=this.groundY(view,s,off), wet=!!DarwinSq.fr&&P.mode==="race"&&gy<DarwinSq.fr.y+DarwinSq.SEA+0.8&&this.kmOfS(view,s)<DarwinSq.KM;   // Darwin の海の中
+ return { x, z, y:gy, h:p.h, nx, nz, fx:Math.sin(p.h), fz:-Math.cos(p.h),
   face: off<0? -p.h-Math.PI/2 : -p.h+Math.PI/2,
-  blocked: occ? occ.hit(x,z,"near",s,wo,Math.max(p.L||5,p.R||5)) : false, blockedFar: occ? occ.hit(x,z,"far",s,wo,Math.max(p.L||5,p.R||5)) : false };
+  blocked: wet||(occ? occ.hit(x,z,"near",s,wo,Math.max(p.L||5,p.R||5)) : false), blockedFar: wet||(occ? occ.hit(x,z,"far",s,wo,Math.max(p.L||5,p.R||5)) : false) };
 },
 floraWeights(km){
  const b=biomeAt(km), w={};
