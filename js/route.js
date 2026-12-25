@@ -138,7 +138,7 @@ dualAt(km){
   for(const [x,y] of this._dz) if(km>=x&&km<=y) k=clamp(Math.min(x<=0?1e9:v-Route.vis(x),Route.vis(y)-v)/120,0,1); }
  const W=7, m=clamp(sep-W,5,28), tE=this.townAt(kE+0.06), g=tE&&tE.prof&&tE.prof[0], w=g?clamp((Route.vis(kE)-v)/150,0,1):1, u=w*w*(3-2*w);   // 町につながる端: 150 m かけて町の道幅へ
  let m1=(14+(m-14)*k)*end, L=5+(W-5)*end; if(g&&g[3]>=0){ m1=g[3]+(m1-g[3])*u; L=g[2]*3.5+(L-g[2]*3.5)*u; }
- return {L,m1,R:m1+L,ow:false,dual:true,hw:end*u};
+ return {L,m1,R:m1+L,ow:false,dual:true,hw:end*u*(1-Math.min(clamp((km-314.3)/.03,0,1),clamp((318.8-km)/.1,0,1)))};   // Katherine の町の中は縁石のある道
 },
 _profRaw(t,km){
  { const d=t.km0===0? this.dualAt(km) : null; if(d) return d; }
@@ -211,7 +211,11 @@ gsepBump(km){
 },
 gsepNear(km,w){ for(const g of this.gseps()) if(km>=g.k0-w&&km<=g.k1+w) return g; return null; },
 /* 水面 (川・海) の上の橋の区間か → {depth: 水面下の深さ m, edge: 0..1 岸からの近さ, k0, k1} */
+/* 町の外の、川を渡る長い橋 (位置は Overture Maps Foundation の transportation: © OpenStreetMap contributors, ODbL。深さは推定)。bank: 岸の斜面の長さ m, w: 水のある範囲 km, trees: 岸の林 */
+RIVERS:[{k0:314.053,k1:314.304,depth:11,bank:60,w:[314.158,314.196],name:"Katherine River"}],
+riverAt(km,pad=0){ if(P.event) return null; for(const r of this.RIVERS) if(km>=r.k0-pad&&km<=r.k1+pad) return r; return null; },
 waterAt(km){
+ const rv=this.riverAt(km); if(rv) return {depth:rv.depth,edge:clamp(Math.min(km-rv.k0,rv.k1-km)*1000/rv.bank,0,1),k0:rv.k0,k1:rv.k1,river:rv};
  const t=this.townAt(km); if(!t||!t.bridges) return null;
  for(const [k0,k1,under,wr] of t.bridges){
   if(!Array.isArray(wr)) continue;

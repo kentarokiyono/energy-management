@@ -23,7 +23,7 @@ function highwayStreet(km){
  }
 }
 /* 骨材の色で赤みのある舗装の区間 (2025 年の映像): [始 km, 終 km, r, g, b] */
-const ROAD_SEAL=[[15,330,.99,.91,.90],[2181.0,2235,1,.80,.76],[2380,2719.7,.95,.80,.75]];
+const ROAD_SEAL=[[314.32,315.6,.98,.85,.77],[15,330,.99,.91,.90],[2181.0,2235,1,.80,.76],[2380,2719.7,.95,.80,.75]];
 const Scenery={
 kmOfS(view,s){ return view.kmOfS(s); },
 /* 横オフセットを道路断面に合わせる: ±ROAD_W 以遠は左端 L / 右端 R からの距離として扱う */
@@ -32,7 +32,8 @@ warpOff(p,off){ const W=5; if(off<=-W+0.01) return off-((p.L||W)-W); if(off>=W-0
 /* 橋の下の川・海 (建物・電柱を置かない範囲) */
 waterSite(view,s,lat){ const km=view.kmOfS(s); return Math.abs(lat)<190&&Route.real(km)&&[-0.015,0,0.015].some(d=>OsmRoute.waterAt(km+d)); },
 /* CS の会場のまわり (テント・駐車・ロードハウスを置く所) には町の家を建てない */
-csZone(km,lat){ if(typeof RP_FINISH_PARK!=="undefined"&&km>RP_FINISH_PARK.turnNote+0.01&&Math.abs(lat)<30) return true;   /* 公園 (ゴール) の構内路のまわり。外側は実際の建物 (ピット・スタンド・町) */
+csZone(km,lat){ { const c=RP_CS[0]; if(Math.abs(km-c.km)<.125&&lat<0&&lat>-98&&Route.real(km)) return true; }   /* Katherine: 計量所の舗装の広場 */
+ if(typeof RP_FINISH_PARK!=="undefined"&&km>RP_FINISH_PARK.turnNote+0.01&&Math.abs(lat)<30) return true;   /* 公園 (ゴール) の構内路のまわり。外側は実際の建物 (ピット・スタンド・町) */
  for(const c of RP_CS){ const osm=OsmRoute.townAt(c.km); if(Math.abs(km-c.km)<(osm?0.07:0.2)&&Math.abs(lat)<(osm?32:62)) return true;
   if((c.site==="park"||c.site==="oval")&&Math.abs(km-c.km)<0.1&&lat>0&&lat<92) return true; }   /* 芝のオーバルの上にも建てない */
  return false; },
@@ -1278,7 +1279,7 @@ makeBranchMats(){
 /* ---- OSM の橋: 欄干 (全区間) と、下を道路がくぐる立体交差 (橋桁・橋台・下の道路) ---- */
 bridges(ctx){
  const {view,kmA,kmB,bs}=ctx, B=bs.get("solid");
- for(const t of OsmRoute.towns){
+ for(const t of OsmRoute.towns.concat(P.event?[]:{bridges:OsmRoute.RIVERS.map(r=>[r.k0,r.k1,[]])})){
   for(const [k0,k1,under] of t.bridges||[]){
    if(k1<kmA||k0>=kmB||!Route.real((k0+k1)/2)) continue;
    // 欄干: 橋の区間を 5 m ごとの箱で (左右とも路端の外)
@@ -1289,8 +1290,9 @@ bridges(ctx){
      B.add(tpl("box"),M4(x,ps.y-0.05,z,0.35,1.05,e+0.05,-ps.h),linCol(c));
      B.add(tpl("box"),M4(x,ps.y+0.98,z,0.45,0.12,e+0.05,-ps.h),linCol(0xdedcd4)); } }
    // 水面の橋: 水面・川底へ下りる岸・橋脚 (35 m ごと)・路面下の床版
-   const wt=OsmRoute.waterAt((k0+k1)/2);
-   if(wt){
+   const wt=OsmRoute.waterAt((k0+k1)/2), rv=wt&&wt.river;
+   if(rv&&typeof Town!=="undefined") Town.river(ctx,rv);
+   if(wt&&!rv){
     const sa2=Math.max(view.sOfKm(wt.k0),ctx.s0), sb2=Math.min(view.sOfKm(wt.k1),ctx.s1);
     if(sb2>sa2){
      if(!this._waterMat) this._waterMat=new THREE.MeshLambertMaterial({color:new THREE.Color(0x3f6f7a).convertSRGBToLinear(),transparent:true,opacity:0.92});
@@ -1882,7 +1884,7 @@ sites(ctx){
   this.crowd(ctx,sc+20,alice?12:14,6,12,[0x2a5aa0,0xffffff,0xc0392b]);
   for(let k=0;k<5;k++){ const t=this.at(view,alice?sc-34+k*(k>1?21:15):sc-60+k*28,alice?13.4:18); PR.car(bs,t.x,t.y,t.z,-t.h+Math.PI/2*0,rnd()<0.5); }
   if(c.site==="roadhouse"){ const t=this.at(view,sc+40,-36); PR.roadhouse(bs,t.x,t.y,t.z,t.face); }
-  if(c.site==="weigh"){ const t=this.at(view,sc+30,-30); PR.shed(bs,t.x,t.y,t.z,t.face); }
+  if(c.site==="weigh"&&typeof Town!=="undefined"&&Route.real(c.km)) Town.weigh(ctx,sc); else if(c.site==="weigh"){ const t=this.at(view,sc+30,-30); PR.shed(bs,t.x,t.y,t.z,t.face); }
   for(let k=0;k<16;k++){ const t=this.at(view,sc-80+k*10,(k%2?1:-1)*(W+1.2)); bs.get("solid").add(tpl("cone7"),M4(t.x,t.y,t.z,0.2,0.7,0.2),linCol(0xff6a00)); }
   const lim=this.at(view,sc-140,-(W+3.2)); this.signMesh(ctx,lim,"speed","25",0.9,1.12,1.9);
  }

@@ -1422,13 +1422,14 @@ this.camera.lookAt(lookAt); }
 if(typeof Demo!=="undefined"&&Demo.on&&Demo.roll&&this.cam===4) this.camera.rotateZ(Demo.roll);   // デモ映像: 傾けたカット
 // 予備の地面: OSM の町区間 (平坦) では路面のすぐ下に置き、急な右左折の内側で地形の帯が縮んでできる隙間を塞ぐ
 const flatTown=P.mode==="race"&&Route.real(es.km)&&OsmRoute.townAt(es.km);
+const nearRiver=P.mode==="race"&&Route.real(es.km)&&OsmRoute.riverAt(es.km,.9);
 const nearWater=flatTown&&[-0.3,-0.15,0,0.15,0.3,0.45].some(d=>OsmRoute.waterAt(es.km+d));   // 水面の橋の近くでは川底より下へ
 // 右左折の区間 (平らに作る所: CS の出入りなど) も同じ。折れ目で地形の帯が重なってできる隙間から、深い穴が見えていた
 const flatZone=!flatTown&&P.mode==="race"&&[-0.25,0,0.25,0.5,0.75].some(d=>Route.zoneFade(es.km+d)<=0.02);
-{ const gT= flatTown?(nearWater?7:typeof Town!=="undefined"&&Town.at(es.km)?0.8:0.3):flatZone?0.5:60; this.gDrop= flatTown||!Number.isFinite(this.gDrop)||this._gKm==null||Math.abs(es.km-this._gKm)>0.2? gT : lerp(this.gDrop,gT,clamp(dtR*3,0,1)); this._gKm=es.km; }   /* 走行中はなめらかに、開始・移動の直後はすぐに */
+{ const gT= nearRiver?nearRiver.depth+3:flatTown?(nearWater?7:typeof Town!=="undefined"&&Town.at(es.km)?0.8:0.3):flatZone?0.5:60; this.gDrop= flatTown||!Number.isFinite(this.gDrop)||this._gKm==null||Math.abs(es.km-this._gKm)>0.2? gT : lerp(this.gDrop,gT,clamp(dtR*3,0,1)); if(nearRiver) this.gDrop=gT; this._gKm=es.km; }   /* 走行中はなめらかに、開始・移動の直後はすぐに */
 // 平らな板なので、道が前後で下っていると板が路面より上に出る。見える範囲 (後ろ 200 m〜前 800 m) の路面の一番低い所より下に置く
 let gY=(pHere.y-(pHere.bh||0))-this.gDrop;
-if(this.gDrop<5){ for(let d=-200;d<=800;d+=25){ const q=this.roadPoint(clamp(this.s+d,0,this.road.builtS-this.SEG)); if(Number.isFinite(q.y)) gY=Math.min(gY,q.y-this.gDrop); } }
+if(this.gDrop<5||nearRiver){ for(let d=-200;d<=800;d+=25){ const q=this.roadPoint(clamp(this.s+d,0,this.road.builtS-this.SEG)); if(Number.isFinite(q.y)) gY=Math.min(gY,q.y-this.gDrop); } }
 this.ground.position.set(pHere.x,DarwinSq.fr? DarwinSq.fr.y-34 : gY,pHere.z);   // Darwin 中心部では海の底より下
 // 発電モデルは日没後の高度を 0 に丸める。描画だけは薄明と夜を区別する。
 const profile=profileAt(es.km);
@@ -1616,6 +1617,7 @@ updateLandmarks(es){
 const range=1000;
 const visNow=Route.vis(es.km);
 for(const lm of LANDMARKS){
+if(lm.t==="river"&&P.mode==="race"&&OsmRoute.riverAt(lm.km,0.35)&&Route.real(lm.km)) continue;   // 実寸の橋と川がある
 if((lm.t==="bridge"||lm.t==="rail")&&P.mode==="race"&&OsmRoute.gsepNear(lm.km,0.35)) continue;   // 町の外の立体交差はチャンク側 (Scenery.gradeSeps) で描く
 if(lm.t==="hwmarker"||lm.t==="distsign"||lm.t==="warn"||lm.t==="otl"||lm.t==="works"||lm.t==="gravel"||lm.t==="tower"||lm.t==="solarfarm") continue; // チャンク側で生成
 const distVis=Route.vis(lm.km)-visNow;

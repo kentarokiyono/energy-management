@@ -11,7 +11,7 @@ import numpy as np, shapely, pyarrow.parquet as pq
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 CACHE = os.path.join(HERE, "real-cache", "overture"); REL = "2026-11-18.0"; S3 = "https://overturemaps-us-west-2.s3.amazonaws.com/"
-TOWN = {"Katherine": (315.0, 322.68), "Tennant Creek": (984.2, 988.9), "Alice Springs": (1490.5, 1498.6), "Coober Pedy": (2178.4, 2182.22),
+TOWN = {"Katherine": (313.6, 322.68), "Tennant Creek": (984.2, 988.9), "Alice Springs": (1490.5, 1498.6), "Coober Pedy": (2178.4, 2182.22),
         "Glendambo": (2432.49, 2435.28), "Port Augusta": (2715.5, 2724.6)}   # 作る範囲 (km)。町の経路の外は js/data/route-shape.js の線
 W = {"motorway": 7, "trunk": 7, "primary": 7, "secondary": 9, "tertiary": 9, "unclassified": 7.4, "residential": 7.4, "living_street": 6, "service": 5}
 OFF = 420

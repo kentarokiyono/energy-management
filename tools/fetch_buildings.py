@@ -6,7 +6,7 @@
  2. 建物の形を、道 (町の区間は OSM の町の経路: tools/fetch_osm_towns.py --frames で作る始点・方位から) から 600 m 以内のものだけ残し、
     「道の km・道からの横の距離 (左が負)・長さ・幅・道に対する向き・高さ・種類・屋根」にする (向き・長さ・幅は形の点の主軸から)
     L 字・T 字などの四角でない形は、主軸に沿った四角 (最大 5 つ) に分け、それぞれの中心を道の km・横の距離で持つ
- 使い方: python3 tools/fetch_buildings.py [--frames tools/town-frames.json] [--adelaide-tail: km 2998 から先だけ作り直す]
+ 使い方: python3 tools/fetch_buildings.py [--frames tools/town-frames.json] [--adelaide-tail: km 2998 から先だけ作り直す] [--range A B: A〜B km だけ作り直す]
  (キャッシュ: tools/real-cache/overture/。pip install pyarrow fsspec aiohttp shapely)
 """
 import json, math, os, re, sys, urllib.request
@@ -34,6 +34,8 @@ TAIL = None
 if "--adelaide-tail" in sys.argv:
     TAIL = json.load(open(os.path.join(ROOT, "tools", "real-cache", "adelaide-tail", "line.json")))
     LA, LO = np.array([r[1] for r in TAIL]), np.array([r[2] for r in TAIL])
+# --range A B: その範囲だけ作り直し、ほかの行と遠景は今のファイルのまま
+RANGE = [float(x) for x in sys.argv[sys.argv.index("--range") + 1:][:2]] if "--range" in sys.argv else None
 def overture_parts():
     """道に掛かる区切りを落として (キャッシュ) そのファイル名の一覧を返す"""
     import fsspec, pyarrow.parquet as pq, concurrent.futures as cf
@@ -49,10 +51,11 @@ def overture_parts():
                        for g in range(m.num_row_groups)]
         with cf.ThreadPoolExecutor(16) as ex: st = dict(ex.map(stats, keys))
         json.dump(st, open(sp, "w"))
+    LA_, LO_ = (LA, LO) if not RANGE else (a[int((RANGE[0] - 1) / STEP):int((RANGE[1] + 1) / STEP)] for a in (LA, LO))
     out = []
     for k, v in st.items():
         for g, x0, x1, y0, y1 in v:
-            if ((LO > x0 - 0.008) & (LO < x1 + 0.008) & (LA > y0 - 0.008) & (LA < y1 + 0.008)).any():
+            if ((LO_ > x0 - 0.008) & (LO_ < x1 + 0.008) & (LA_ > y0 - 0.008) & (LA_ < y1 + 0.008)).any():
                 p = os.path.join(CACHE, f"{os.path.basename(k)[:10]}_{g}.parquet")
                 if not os.path.exists(p):
                     pq.write_table(pq.ParquetFile(fs.open(S3 + k, block_size=8 << 20)).read_row_group(g, columns=COLS), p); print("  落とした:", p, flush=True)
@@ -206,6 +209,11 @@ if TAIL:   # 今のファイルの km 2998 より前と、Adelaide 以外の「�
     out += [r for r in json.loads(re.search(r"ROUTE_BUILDINGS=(\[.*?\]);", old, re.S).group(1)) if r[0] < k0]
     sky = re.search(r"/\* ゴールから見える遠くの建物.*?\nconst ROUTE_SKYLINE=.*?;\n", old, re.S)
     skip = [r for r in json.loads(re.search(r"ROUTE_BUILDINGS_SKIP=(\[.*?\]);", old, re.S).group(1)) if r[1] < k0]
+if RANGE:
+    old = open(dst, encoding="utf-8").read(); A, B = RANGE
+    out = [r for r in out if A <= r[0] < B] + [r for r in json.loads(re.search(r"ROUTE_BUILDINGS=(\[.*?\]);", old, re.S).group(1)) if not A <= r[0] < B]
+    sky = re.search(r"/\* ゴールから見える遠くの建物.*?\nconst ROUTE_SKYLINE=.*?;\n", old, re.S)
+    skip = json.loads(re.search(r"ROUTE_BUILDINGS_SKIP=(\[.*?\]);", old, re.S).group(1))
 out.sort()
 with open(dst, "w", encoding="utf-8") as fo:
     fo.write('"use strict";\n/* 道の近く (600 m 以内。高さ 12 m 以上は 900 m 以内) の建物 (tools/fetch_buildings.py が作成)\n'
@@ -215,6 +223,6 @@ with open(dst, "w", encoding="utf-8") as fo:
              ' 屋根 (無い = 0 形から): 1 平 2 切妻 3 寄棟 4 片流れ。部分: L 字などを分けた四角 [km の差 m, 横の距離の差 m, 長さ m, 幅 m, ...] */\n')
     fo.write("const ROUTE_BUILDINGS=" + json.dumps(out, separators=(",", ":")) + ";\n")
     fo.write("/* 建物を出していない町の区間 (km): ゲームは今の決まりで家を置く */\nconst ROUTE_BUILDINGS_SKIP=" + json.dumps(skip) + ";\n")
-    if TAIL and sky: fo.write(sky.group(0))   # fetch_skyline.py の分は残す
+    if (TAIL or RANGE) and sky: fo.write(sky.group(0))   # fetch_skyline.py の分は残す
     elif not TAIL: print("この後に --adelaide-tail と tools/fetch_skyline.py も実行する")
 print("書き出し:", dst, os.path.getsize(dst) // 1024, "KB・建物", len(out))
