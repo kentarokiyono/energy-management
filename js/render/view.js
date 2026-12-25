@@ -630,18 +630,28 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
    m.position.set(x,y+0.38-i*0.38,z+0.19); g.add(m); lamps.push({m,c,i});
   });
  };
+ const bl=(rp0.hw||0)>0.9? 4.2 : 0;   // 左折車線の分、左の柱を外へ
  for(const sd of [-1,1]){
-  const px=(sd<0?-(Lw+1.4):(Rw+1.4));
+  const px=(sd<0?-(Lw+1.4+bl):(Rw+1.4+2.2*(rp0.hw||0)));
   bs.get("solid").add(tpl("cyl8"),M4(px,0,0,0.11,sd<0?6.2:3.6,0.11),linCol(0x3a3d40));
   head(px,sd<0?2.9:2.9,0.15);
  }
- bs.get("solid").add(tpl("boxC"),M4(-Lw*0.6-0.7,6.0,0,Lw*0.9+1.4,0.14,0.14),linCol(0x3a3d40));
+ bs.get("solid").add(tpl("boxC"),M4(-Lw*0.6-0.7-bl/2,6.0,0,Lw*0.9+1.4+bl,0.14,0.14),linCol(0x3a3d40));
  head(-Lw*0.45,5.3,0.15); if(Lw>6) head(-Lw*0.8,5.3,0.15);
  if(M1>0.8){ bs.get("solid").add(tpl("cyl8"),M4(M1/2,0,0,0.11,3.6,0.11),linCol(0x3a3d40)); head(M1/2,2.9,0.15); }   // 中央分離帯の信号
  // 停止線 + 横断歩道 (停止線の先, 分離帯は除く)
  bs.get("solid").add(tpl("box"),M4(-Lw/2,0.005,3.5,Lw,0.012,0.4),linCol(0xf2f0e6));
  for(let x=-Lw+0.5;x<Rw-0.4;x+=1.1){ if(M1>0.3&&x>-0.3&&x<M1+0.3) continue; bs.get("solid").add(tpl("box"),M4(x,0.006,1.2,0.55,0.012,2.6),linCol(0xf2f0e6)); }
- g.userData.setRed=(red)=>{ for(const L of lamps){ const on= red? L.i===0 : L.i===2; L.m.material.color.setHex(on?L.c:0x161616); } };
+ // 上下線分離の幹線: 230 m 手前の両側に PREPARE TO STOP。赤の間、上の両角の黄色い灯が交互に点滅
+ const flash=[]; { const bay=P.event?null:Scenery.turnBays(this).find(b=>Math.abs(b.km-lm.km)<0.001);
+  if(bay){ const s=bay.s-230, p=this.roadPoint(clamp(s,0,this.road.builtS-0.02)), sn=Math.sin(rp0.h), cs=Math.cos(rp0.h);
+   if(s>2&&s<this.road.builtS&&p.hw>0.9){ if(!this._prepMat){ this._prepMat=addRetro(new THREE.MeshLambertMaterial({map:prepareTex(),transparent:true,alphaTest:.5}),3.5); this._prepGeo=new THREE.PlaneGeometry(1.6,2.75); this._lampGeo=new THREE.CircleGeometry(.13,14); }
+    for(const off of [-(p.L+3.1),Math.min(p.m1/2,((Scenery.bayAt(this,s+30)||{}).r||0)+1.6)]){ const dx=p.x+Math.cos(p.h)*off-rp0.x, dz=p.z+Math.sin(p.h)*off-rp0.z, ry=rp0.h-p.h, y=p.y-rp0.y-0.15, x=cs*dx+sn*dz, z=cs*dz-sn*dx;
+     const q=(a,h,f)=>[x+Math.cos(ry)*a+Math.sin(ry)*f,y+h,z-Math.sin(ry)*a+Math.cos(ry)*f], sg=new THREE.Mesh(this._prepGeo,this._prepMat); sg.position.set(...q(0,3.55,0.03)); sg.rotation.y=ry; g.add(sg);
+     bs.get("solid").add(tpl("boxC"),M4(...q(0,3.55,-0.02),1.6,2.75,.03,ry),linCol(0x9a9d9f));
+     for(const a of [-.42,.42]) bs.get("solid").add(tpl("cyl8"),M4(...q(a,-.1,-.08),.045,4.9,.045,ry),linCol(0xa4a8ab));
+     [-.6,.6].forEach((a,i)=>{ bs.get("solid").add(tpl("boxC"),M4(...q(a,4.72,.1),.34,.34,.18,ry),linCol(0x161616)); const m=new THREE.Mesh(this._lampGeo,new THREE.MeshBasicMaterial({color:0x2a2010})); m.position.set(...q(a,4.72,.2)); m.rotation.y=ry; g.add(m); flash.push({m,i}); }); } } } }
+ g.userData.setRed=(red)=>{ const ph=Math.floor(performance.now()/500)%2; for(const f of flash) f.m.material.color.setHex(red&&f.i===ph?0xffb000:0x2a2010); for(const L of lamps){ const on= red? L.i===0 : L.i===2; L.m.material.color.setHex(on?L.c:0x161616); } };
  g.userData.setRed(false);
 } else if(lm.t==="grid"){
  const s=this.sOfKm(lm.km), pts=[];
@@ -1249,7 +1259,7 @@ this.ensureRoad(this.s+GFX.cur().ahead,true);
 StreamBatch.advance(this.road,this.s);
 const pHere=this.roadPoint(this.s), pHere0=pHere;
 // 分岐道路 (脇道・曲がり損ね)
-const onMain=this.lateral>=-(pHere0.L+0.4)&&this.lateral<=pHere0.R+0.4;
+const onMain=this.lateral>=-(pHere0.L+0.4+2*(pHere0.hw||0)+(pHere0.hw>0.9?(Scenery.bayAt(this,this.s)||{}).l||0:0))&&this.lateral<=pHere0.R+0.4;
 const br=onMain? null : this.branchAt(this.cx,this.cz);
 if(br&&!this.onBranch&&!br.b.ring){ this.onBranch=br.b; this.branchWarned=false; }
 if((!br||br.b.ring)&&this.onBranch&&onMain) { if(this.branchWarned) Radio.push("ルートに復帰しました。","前方誘導車"); this.onBranch=null; }

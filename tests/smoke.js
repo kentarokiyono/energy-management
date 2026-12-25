@@ -295,8 +295,13 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    { const a=OsmRoute.profAt(9), b=OsmRoute.profAt(46.75), c=OsmRoute.profAt(2.383), d=OsmRoute.profAt(2.386); o.dual=a.dual&&a.L===7&&a.m1>10&&a.hw===1&&!b.dual&&b.L===5&&c.dual&&Math.abs(c.m1-d.m1)<1; }
    o.mitchell=V.branches.some(b=>b.kmJ<0.07&&b.pts.length>20);
    o.skip=ROUTE_BUILDINGS_SKIP.length; o.sky=ROUTE_SKYLINE.length; o.towns=[[0,2.4],[1495,1502],[2715,2722]].map(([a,b])=>ROUTE_BUILDINGS.filter(q=>q[0]>=a&&q[0]<b).length);
+   // Tivendale Road の交差点: 手前で右折 2 車線・左折車線、PREPARE TO STOP は赤の間だけ灯が交互に点滅
+   { EventGame.jump(14.7,10,200); View.ensureRoad(View.sOfKm(15.2)+60); View.updateLandmarks&&View.updateLandmarks(Engine.st); const T=Scenery.turnBays(View), t=T.find(b=>Math.abs(b.km-14.9)<0.1), at=(d)=>t&&Scenery.bayAt(View,t.s-d);
+    o.bays=T.length; o.bay=!!t&&t.n===2&&at(100).r>6&&at(100).l<at(40).l&&at(40).l>3&&!at(300)&&at(-60).o>3;
+    const g=View.mkLandmark(LANDMARKS.find(l=>l.t==="signal"&&Math.abs(l.km-t.km)<0.001)), lit=()=>{ let n=0; g.traverse(m=>{ if(m.geometry===View._lampGeo&&m.material.color.getHex()===0xffb000) n++; }); return n; }; g.userData.setRed(true); const a=lit(); g.userData.setRed(false); o.flash=[a,lit()]; let sg=0; g.traverse(m=>{ if(m.geometry===View._prepGeo) sg++; }); o.prep=sg;
+    const p=View.roadPoint(t.s-100); o.bayW=p.m1-at(100).r; }
    EventGame.jump(20,10); o.gone=!D.fr; return o; });
-  check("Darwin のスタート地点 (広場・建物・海) と町の実際の建物",r.fr&&r.origin<0.1&&r.axis<4&&r.sea<-20&&r.top===0&&r.nan===0&&r.col>20&&r.hit===0&&r.port>30&&r.dual&&r.mitchell&&r.skip===0&&r.sky>500&&r.towns.every(n=>n>100)&&r.gone&&noErr(p).length===0,JSON.stringify(r)+JSON.stringify(noErr(p)));
+  check("Darwin のスタート地点 (広場・建物・海) と町の実際の建物",r.fr&&r.origin<0.1&&r.axis<4&&r.sea<-20&&r.top===0&&r.nan===0&&r.col>20&&r.hit===0&&r.port>30&&r.dual&&r.bays>=6&&r.bay&&r.prep===2&&r.flash[0]===2&&r.flash[1]===0&&r.bayW>0.8&&r.mitchell&&r.skip===0&&r.sky>500&&r.towns.every(n=>n>100)&&r.gone&&noErr(p).length===0,JSON.stringify(r)+JSON.stringify(noErr(p)));
   await p.context().close(); }
  // ---- 本線の路面の上に当たる物 (建物・ボタ山・高架の柱) が無い: 前に見つかった 315・988・2181・3012 km ----
  { const p=await newPage(b,base);
