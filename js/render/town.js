@@ -145,7 +145,7 @@ paCS(ctx){
   if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.box(q.x,q.z,Math.PI/2-ry,l,w); }
  s=view.sOfKm(A.km); if(!(s>=s0&&s<s1)) return; const W=this.paFrame(view); if(!W) return;   // 競技場・広場は 1 つの区画がまとめて描く
  const iJ=Math.floor(view.sOfKm(2720.12)/view.SEG), Y=(x,z)=>S.groundAbs(view,x,z,iJ,Math.ceil(520/view.SEG))??view.roadPoint(s).y;
- const YL=(x,z)=>{ let d=1e9, y=0; for(let i=Math.max(0,iJ-40);i<Math.min(view.road.pts.length,iJ+40);i++){ const p=view.road.pts[i], e=(p.x-x)**2+(p.z-z)**2; if(e<d){ d=e; y=p.y; } } const g=Y(x,z), k=clamp((Math.sqrt(d)-14)/30,0,1); return Math.max(g,(y-.01)*(1-k)+g*k); };   // 広場: 道のそばは路面の高さ、離れるほど地面
+ const YL=(x,z)=>{ let d=1e9, y=0; for(let i=Math.max(0,iJ-40);i<Math.min(view.road.pts.length,iJ+40);i++){ const p=view.road.pts[i], e=(p.x-x)**2+(p.z-z)**2; if(e<d){ d=e; y=p.y; } } const g=Y(x,z), k=clamp((Math.sqrt(d)-14)/30,0,1); return Math.max(g,(y-.09)*(1-k)+g*k); };   // 広場: 道のそばは路面の高さ、離れるほど地面
  const mesh=(P,NR,mat,lift,col,name,Y0=Y)=>{ const cx=P.reduce((a,p)=>a+p[0],0)/P.length, cy=P.reduce((a,p)=>a+p[1],0)/P.length, n=P.length, pos=[],uv=[],cl=[],vg=[],ms=[],idx=[];
   for(let r=0;r<=NR;r++) for(let i=0;i<n;i++){ const f=r/NR, [x,z]=W(cx+(P[i][0]-cx)*f,cy+(P[i][1]-cy)*f); pos.push(x,Y0(x,z)+lift,z); uv.push(x*.25,z*.25); cl.push(col[0].r,col[0].g,col[0].b); vg.push(col[1].r,col[1].g,col[1].b,.55+.3*vnoise(x*.04,z*.04)); ms.push(0,0,0); if(r<NR){ const j=(i+1)%n, a=r*n; idx.push(a+i,a+j,a+n+i,a+j,a+n+j,a+n+i); } }
   const q=i=>[pos[i*3],pos[i*3+2]], a=q((NR-1)*n), b=q((NR-1)*n+1), c=q(NR*n); if((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])>0) for(let i=0;i<idx.length;i+=3){ const t=idx[i+1]; idx[i+1]=idx[i+2]; idx[i+2]=t; }
