@@ -235,8 +235,8 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    const T=View.tire; T.r=2.6; T.vy=-3; let back=0, t=0, stop=null;
    for(;t<15;t+=1/60){ es.brakePhys= t>1.2? 1 : 0; step(); back=Math.min(back,T.ub||0); if(t>1.3&&es.v<0.05&&Math.abs(T.vy)<0.05&&!T.ub){ stop=t; break; } }
    const skid=Skid.n;
-   // 道の外: 柔らかい斑 (道の端から 5 m) へ移して、4 m/s から惰性で
-   es.brakePhys=0; let s0=View.s; for(let k=0;k<400&&Tire.softAt(s0,5)<0.9;k++) s0+=1;
+   // 道の外 (町の外で。スタート地点は道の外も舗装): 柔らかい斑 (道の端から 5 m) へ移して、4 m/s から惰性で
+   EventGame.jump(60,10); es.gear="D"; es.brakePhys=0; let s0=View.s; for(let k=0;k<400&&Tire.softAt(s0,5)<0.9;k++) s0+=1;
    const q=View.roadPoint(s0), lat=(q.R||3.5)+5; View.cx=q.x+Math.cos(q.h)*lat; View.cz=q.z+Math.sin(q.h)*lat; View.ch=q.h+Math.PI/2; T.vy=0; T.r=0; T.ub=0;
    es.v=4; let tS=0; for(;tS<8&&es.v>0.01;tS+=1/60) View.update(1/60);   // (Engine は止めて: 止まったあとの停車の扱いに入らないよう、道の外の抵抗だけを見る)
    const chN=[]; View.car.traverse(o=>{ if(o.name) chN.push(o.name); });   // 車内の構造
@@ -517,7 +517,8 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("分析画面: 走行データの編集・保存・削除",dbS.includes("編集テスト|2025-10-20")&&st2.n===2&&!st2.db.includes("編集テスト"),JSON.stringify({dbS,st2}));
   // 戦略の答え合わせ・走りの再生 (デモ走行)
   await p.evaluate(()=>{ try{ localStorage.removeItem("bwsc_ana_nodemo"); }catch(e){} if(!Ana.runs.some(r=>r.demo)) Ana.addDemo(); Ana.cur=Ana.runs.findIndex(r=>r.demo); Ana.xr=null; Ana.render(); });   // 前の確認で消したデモを戻す
-  const rv=await p.evaluate(()=>{ const R=Ana.review(Ana.run()); return {v:R.v,legs:R.legs&&R.legs.length,err:R.err||null,pts:R.pts&&R.pts.length}; });
+  const rv=await p.evaluate(()=>{ { let q=1; const f=Math.random; Math.random=()=>{ q=(q*1103515245+12345)%2147483648; return q/2147483648; }; Engine.init(); Math.random=f; }   // 天気の乱数をそろえる (天気によっては推奨の計算が完走せず、区間が減る)
+   const R=Ana.review(Ana.run()); return {v:R.v,legs:R.legs&&R.legs.length,err:R.err||null,pts:R.pts&&R.pts.length}; });
   check("分析画面: 戦略の答え合わせ",rv.v>=40&&rv.legs>=8&&rv.pts>500&&!rv.err,JSON.stringify(rv));
   await p.click('#ana-lay button[data-v="A"]'); await p.click("#ana-pp"); await p.waitForTimeout(1500);
   const pl=await p.evaluate(()=>{ const R=Ana.playRows(Ana.run()); return {on:Ana.play.on,adv:Ana.play.t-R[0].abs,txt:/km\/h/.test(document.getElementById("ana-pr").textContent)}; });
@@ -754,7 +755,8 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    es.hour=Math.max(es.hour,es.gridStartH+0.01); es.stopTimer=0; es.gear="D";
    es.v=0; run(1.5,()=>{ es.v=0; es.brakePhys=1; es.throttleSet=0; }); const rest={g:es.gPitch,th:View.susp.th};
    es.brakePhys=0; es.v=20; run(1,()=>{ es.throttleSet=0.3; }); run(0.5,()=>{ es.brakePhys=1; }); const brake={g:es.gPitch,th:View.susp.th}; es.brakePhys=0;
-   es.v=20; run(1.5,()=>{ es.v=20; Input.steer=0.6; }); const turn={ph:View.susp.ph,gLat:es.gLat,body:-View.car.rotation.z,tip:es.tipRatio,lift:View.tipA||0}; Input.steer=0;
+   EventGame.jump(60,10); es.brakePhys=0;   // 旋回は町の外の舗装路で、車輪が浮かない舵角 (スタート地点では、道を外れた先の実在の建物に当たる)
+   es.v=20; run(1.2,()=>{ es.v=20; Input.steer=0.12; }); const turn={ph:View.susp.ph,gLat:es.gLat,body:-View.car.rotation.z,tip:es.tipRatio,lift:View.tipA||0}; Input.steer=0;
    const car=View.car,U=car.userData.susp, W=car.userData.wheels;
    const lazy=!U.front&&!U.rear;
    P.xray=true; View.update(1/60); const x={vis:!!(U&&U.g.visible),parts:U?U.parts.length:0,tr:(()=>{ let t=false; View.car.userData.body.traverse(o=>{ if(o.isMesh&&o.material&&o.material.transparent&&o.material.opacity<0.2) t=true; }); return t; })()};
