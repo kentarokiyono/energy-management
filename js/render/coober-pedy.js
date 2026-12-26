@@ -32,29 +32,10 @@ const CooberPedy=(()=>{
   return labels[key]=new THREE.MeshLambertMaterial({map});
  }
  function site(ctx,q,yaw,monument){
-  const sin=Math.sin(yaw), cos=Math.cos(yaw), fine=GFX.key()!=="low";
-  const point=(x,y,z)=>new THREE.Vector3(q.x+x*cos+z*sin,q.y+y,q.z+z*cos-x*sin);
-  const solid=ctx.bs.get("solid");
-  function part(type,x,y,z,w,h,d,col,turn=0){
-   const p=point(x,y,z);
-   (type==="heap"?ctx.bs.get("rock"):solid).add(tpl(type),M4(p.x,p.y,p.z,w,h,d,yaw+turn),linCol(col));
-  }
-  const box=(...a)=>part("box",...a);
-  function rod(a,b,r,col,type="cyl8"){
-   const p=point(...a), v=point(...b).sub(p), len=v.length();
-   const rot=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());
-   solid.add(tpl(type),new THREE.Matrix4().compose(p,rot,new THREE.Vector3(r,len,r)),linCol(col));
-  }
-  function post(x,z,h,r,color){
-   rod([x,-.45,z],[x,h,z],r,color);
-   const p=point(x,0,z);
-   if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.circle(p.x,p.z,r,"solid");
-   PR._blob(ctx.bs,p.x,p.y,p.z,.42);
-  }
+  const {point,part,box,rod,post,face,fine}=landmarkKit(ctx,q,yaw);
   function board(x,y,z,w,h,danger){
    box(x,y,z,w,h,.08,danger?rust:dark);
-   const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),label(danger));
-   m.position.copy(point(x,y+h/2,z+.045)); m.rotation.y=yaw; ctx.signs.push(m);
+   face(x,y,z+.045,w,h,label(danger));
   }
   // 保存展示は架台の上、採掘中の車は地面に置く。
   const floor=monument?4.55:0, paint=monument?0x262832:0xb04d24, pipe=monument?0x509094:0x83776a;
@@ -168,7 +149,7 @@ const CooberPedy=(()=>{
    for(const d of [0,5,10]){
     const q=sc.at(view,s,off+Math.sign(off)*d), r=monument?6:10;
     if(q.blocked||!Number.isFinite(q.y)||sc.mainHit(view,q.x,q.z,r)||sc.surfHit(ctx,q.x,q.z,r)||!sc.bldFree(q.x,q.z,r,ctx.grp)) continue;
-    ctx.opalLot={x:q.x,z:q.z,r:monument?9:10};
+    (ctx.clearLots||(ctx.clearLots=[])).push({x:q.x,z:q.z,r:monument?9:10});
     site(ctx,q,angle-q.h,monument);
     break;
    }

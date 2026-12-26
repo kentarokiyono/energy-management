@@ -346,7 +346,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
  { const p=await newPage(b,base);
   await p.evaluate(async()=>{ P.mode="race"; P.crewProc=false; P.tts="off"; startGame(); modalPause=true; running=false; await new Promise(r=>setTimeout(r,300)); });
   const on=await p.evaluate(()=>{ const hits=[], seen=new Set(); let city=null;
-   for(const k0 of [1.45,8.6,11.2,314.6,987.7,2179.6,2926.4,2963.9,2991.8,3006.4,3011.5,3020.3,3024.6]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
+   for(const k0 of [1.45,8.6,11.2,314.6,987.7,1073,1463,1788,2179.6,2926.4,2963.9,2991.8,3004.8,3006.4,3011.5,3019.38,3020.3,3024.6]){ EventGame.jump(k0,10,200); View.ensureRoad(View.sOfKm(Math.min(TOTAL_KM,k0+2.5))+60);
     const Rd=View.road, SEG=View.SEG, H=new Map(), G=12;
     Rd.pts.forEach((q,i)=>{ const key=Math.floor(q.x/G)+","+Math.floor(q.z/G); let a=H.get(key); if(!a) H.set(key,a=[]); a.push(i); });
     const onRoad=(x,z)=>{ const gx=Math.floor(x/G), gz=Math.floor(z/G); let best=null, bd=1e9;

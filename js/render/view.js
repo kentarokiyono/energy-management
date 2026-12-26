@@ -706,6 +706,7 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  const s=this.sOfKm(lm.km), lots=Scenery.stationLots(this,s-40,s+40), sn=Math.sin(rp0.h), cs=Math.cos(rp0.h);
  for(let i=0;i<6;i++){
   const x=Rw+rndr(8,40), z=rndr(-28,28), sp=rnd()<.5?"redgum":"ghost";
+  if(x<28&&(lm.km===1788&&Math.abs(z+this.sOfKm(1789)-s)<9||lm.km===1464&&Math.abs(z)<7)) continue;   // 州境碑・南回帰線の台座
   if(!Scenery.inStation(lots,rp0.x+x*cs-z*sn,rp0.z+x*sn+z*cs,2)) PR.tree(bs,x,0,z,sp,.8);
  }
  if(rnd()<0.6){ const tn=new THREE.Mesh(new THREE.ConeGeometry(1.8,1.5,4),lam(0x2f6b3a)); tn.position.set(Rw+22,0.75,14); g.add(tn); }
@@ -1020,6 +1021,7 @@ buildRoadChunk(s0,s1){ return Scenery.buildChunk(this,s0,s1); },
 /* 現在kmで道路と景観を作り直す (スタート/ワープ/デバッグ用) */
 resetRoad(ahead=1500){   // ahead: すぐ作る先の距離 [m] (イベントの地点移動は暗転中に少しずつ作るので短く)
  if(typeof Relief!=="undefined") Relief.begin();
+ if(this.road&&this.road.cbd) Adelaide.release(this);
  if(this.road) for(const c of this.road.chunks){ this.scene.remove(c.mesh); c.mesh.traverse(ch=>{ if(ch.geometry) ch.geometry.dispose(); }); }
  if(typeof Collide!=="undefined") Collide.clear();
  const es=Engine.st, km=es?es.km:0;

@@ -4,7 +4,7 @@ const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("n
 const THREE=require("../js/lib/three.min.js"), mat=new THREE.MeshStandardMaterial();
 const ctx=vm.createContext({THREE, SceneMats:{get:()=>({mat,cast:true})},
  P:{look:"real"}, PHOTO:{use:()=>true}, GFX:{key:()=>"high"}, VR:{on:()=>false}});
-for(const name of ["biome","look","geobatch","road-vehicles","road-train","props","crash","grass"]){
+for(const name of ["biome","look","geobatch","landmarks","adelaide","road-vehicles","road-train","props","crash","grass"]){
  vm.runInContext(fs.readFileSync(require.resolve("../js/render/"+name+".js"),"utf8"),ctx,{filename:name});
 }
 const {PR,BatchSet,MoundBatch,Crash,Grass,srand}=vm.runInContext("({PR,BatchSet,MoundBatch,Crash,Grass,srand})",ctx);
@@ -1449,3 +1449,63 @@ console.log("PASS 急カーブの外側でも路面の判定にすき間がな�
  delete ctx.document;
 }
 console.log("PASS Coober Pedy の記念碑と採掘場、描画量・道路との重なり・乱数保持");
+
+{ // Route Notes の記念碑と Adelaide。地物・画質・チャンク境界・ワープ後の破棄を検証。
+ const env=vm.createContext({THREE,SceneMats:ctx.SceneMats,PHOTO:{use:()=>false},GFX:{key:()=>"high"},
+  clamp:ctx.clamp,document:{createElement:()=>({getContext:()=>new Proxy({},{get:()=>()=>{}})})}});
+ for(const name of ["biome","geobatch","props","landmarks","adelaide"]){
+  vm.runInContext(fs.readFileSync(require.resolve("../js/render/"+name+".js"),"utf8"),env);
+ }
+ const {RouteLandmarks:icons,Adelaide:adl,BatchSet:B}=vm.runInContext("({RouteLandmarks,Adelaide,BatchSet})",env);
+ const clean=bs=>{
+  let n=0;
+  for(const b of Object.values(bs.b)){
+   for(const a of [b.p,b.c,b.n])assert.ok(a.every(Number.isFinite));
+   n+=b.p.length/9;
+  }
+  return n;
+ };
+ const sc={at:(v,s,off)=>({x:off,y:0,z:-s,h:0}),surfHit:()=>false,mainHit:()=>false,
+  pavedSite:()=>false,waterSite:()=>false,inStation:()=>false,realBld:()=>false,bldFree:()=>true};
+ const world=km=>({view:{sOfKm:k=>(k-km)*1000,kmOfS:s=>km+s/1000},bs:new B(),grp:new THREE.Group(),
+  signs:[],kmA:km,kmB:km+.1,s0:0,s1:100,bOcc:{cells:new Set(),CS:4}});
+ const before=vm.runInContext("_rngState",env);
+ for(const [km,side] of [[1074,1],[1464,1],[1474,-1],[1489,-1],[1789,1],[1794,-1],[2994,-1],[3019.4,-1]]){
+  const c=world(km);
+  icons.place(sc,{...c,s0:-100,s1:0,kmA:km-.1,kmB:km});
+  icons.place({...sc,surfHit:()=>true},c);
+  assert.equal(c.signs.length,0);
+  icons.place(sc,c);
+  assert.equal(c.clearLots.length,1);
+  const lot=c.clearLots[0];
+  assert.ok(scenery.reservedLot(c,lot.x,lot.z));
+  assert.ok(!scenery.reservedLot(c,lot.x+lot.r+1,lot.z));
+  assert.equal(Math.sign(c.signs[0].position.x),side);
+  assert.ok(clean(c.bs)>0);
+ }
+ const distant=new B();
+ adl.distant(distant,0,0,0,1,12,8,4);
+ assert.equal(clean(distant),10);
+ const row=[3000.04,35,14,11,1.5,4,1];
+ env.ROUTE_BUILDINGS=[row,row.slice(),[3000.05,-40,10,8,0,5,3]];
+ const c=world(3000);
+ env.Route={base:1}; adl.suburbs(sc,c);assert.equal(clean(c.bs),0);
+ env.Route.base=60;adl.suburbs({...sc,mainHit:()=>true},c);assert.equal(clean(c.bs),0);
+ let built=0;adl.suburbs({...sc,bldFree:()=>++built},c);
+ assert.equal(built,2);assert.ok(c.bOcc.cells.size>0&&clean(c.bs)>0);
+ for(const b of [[3025.206,203.3,81.1,38.2],[3025.266,111.3,83.1,35],[3025.309,81.9,42.9,25.5],[3025.514,90.8,84.3,49.9]]){
+  const m=world(b[0]);assert.ok(adl.special(m,b,{x:0,y:0,z:0},.31));assert.ok(clean(m.bs)>0);
+  for(const bt of Object.values(m.bs.b))assert.ok(bt.p.every(t=>Math.abs(t)<55));
+ }
+ env.Geo={shape:true,f:()=>0,sBearing:()=>0};
+ env.ROUTE_SKYLINE=[[0,0,54,26,0,138],[0,0,12,8,0,5]];
+ const v={...c.view,road:{builtS:800},scene:new THREE.Scene(),roadPoint:s=>({x:0,y:0,z:-s})};
+ adl.skyline(v,3023);assert.equal(v.scene.children.length,0);
+ adl.skyline(v,3025);adl.skyline(v,3026);
+ assert.equal(v.scene.children.length,1);assert.equal(new THREE.Box3().setFromObject(v.road.cbd).max.y,138);
+ let disposed=0;const n=v.road.cbd.children.length;
+ for(const m of v.road.cbd.children)m.geometry.addEventListener("dispose",()=>disposed++);
+ adl.release(v);assert.equal(disposed,n);assert.equal(v.scene.children.length,0);
+ assert.equal(vm.runInContext("_rngState",env),before);
+}
+console.log("PASS Stuart Highway の記念碑、Adelaide の区画・植物園・高層ビル・再生成");
