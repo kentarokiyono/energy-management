@@ -15,6 +15,7 @@ TOWN = {"Katherine": (313.6, 322.68), "Tennant Creek": (984.2, 988.9), "Alice Sp
         "Glendambo": (2432.49, 2435.28), "Port Augusta": (2715.5, 2724.6)}   # 作る範囲 (km)。町の経路の外は js/data/route-shape.js の線
 W = {"motorway": 7, "trunk": 7, "primary": 7, "secondary": 9, "tertiary": 9, "unclassified": 7.4, "residential": 7.4, "living_street": 6, "service": 5}
 OFF = 420
+APART = {"Alice Springs": (1498.03, 1498.45)}   # 反対車線が本線から大きく (最大 60 m) 離れて走る所: 本線に近い部分も残して、合流までつなぐ (km)
 osm = open(os.path.join(ROOT, "js", "data", "route-osm.js"), encoding="utf-8").read()
 TOWNS = {t["name"]: t for t in json.loads(re.search(r"OSM_TOWNS=(\[.*\]);", osm, re.S).group(1))}
 FR = json.load(open(os.path.join(HERE, "town-frames.json"), encoding="utf-8"))
@@ -58,7 +59,7 @@ for name in TOWN:
     for key in need[name]:
         for r in pq.read_table(files[key], columns=["geometry", "subtype", "class", "subclass_rules", "level_rules"]).to_pylist():
             c = r["class"]
-            if r["subtype"] != "road" or c not in W or any((l.get("value") or 0) for l in r["level_rules"] or []): continue
+            if r["subtype"] != "road" or c not in W or any((l.get("value") or 0) and not (name in APART and W[c] == 7 and l.get("between")) for l in r["level_rules"] or []): continue   # 高架は除く (APART の町の幹線は、一部だけが橋なら残す)
             if c == "service" and any((s.get("value") or "") in ("parking_aisle", "driveway") for s in r["subclass_rules"] or []): continue
             q = np.array(shapely.from_wkb(r["geometry"]).coords)[:, :2]; q = np.c_[(q[:, 0] - f["lon"]) * kx, (q[:, 1] - f["lat"]) * ky]
             if (q.max(0) < G[:, 1:3].min(0) - OFF).any() or (q.min(0) > G[:, 1:3].max(0) + OFF).any(): continue
@@ -73,7 +74,7 @@ for name in TOWN:
                 d = np.hypot(G[:, 1] - p[0], G[:, 2] - p[1]); j = int(d.argmin()); th = G[j, 3]; v = p - G[j, 1:3]
                 o = float(v[0] * math.cos(th) - v[1] * math.sin(th)); e = q[min(i + 1, len(q) - 1)] - q[max(0, i - 1)]; e = e / (np.hypot(*e) or 1)
                 along = abs(e[0] * math.sin(th) + e[1] * math.cos(th))
-                if j in (0, len(G) - 1) or d[j] > OFF or d[j] < 4 or (d[j] < 32 and along > 0.93 and W[c] == 7): flush(); continue   # 町の外・本線そのもの・対向車線
+                if j in (0, len(G) - 1) or d[j] > OFF or d[j] < 4 or (d[j] < 32 and along > 0.93 and W[c] == 7 and not (name in APART and APART[name][0] < G[j, 0] < APART[name][1])): flush(); continue   # 町の外・本線そのもの・対向車線
                 cur.append((p[0] * 10, p[1] * 10, (G[j, 0] - A) * 1000, math.copysign(d[j], o)))
             flush()
     lines.sort(key=lambda a: a[3]); ks = np.arange(A, B, 0.05)

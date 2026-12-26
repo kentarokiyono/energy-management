@@ -54,14 +54,21 @@ salt(km,off){ const a=Math.abs(off); if(a<110) return false;
   const edge=110+18*(1+Math.sin(km*1.9))+10*(1+Math.sin(km*6.1+1.3))+R*1.2*(1-Math.sqrt(1-q*q));
   return a>edge; }
  return false; },
+/* ラウンドアバウトの中心と環道の内外の半径。画面の本線は曲がりをなめらかにした線なので、環道を進む区間の本線が環道の中央 (半径 R) に乗るよう中心を 3 m まで動かす。外側は、本線の中央から 2.4 m 左を走る車が収まる幅 */
+rabGeo(view,t,r){
+ const k0=r.ks[0][0], k1=r.ks[0][1], sE=view.sOfKm(k1)+5; if(sE>=view.road.builtS-1) view.ensureRoad(sE+5);
+ const P0=view.roadPoint(view.sOfKm(k0)), off=P0.h-OsmRoute.H(t,k0), a0=r.b+off, x0=P0.x+Math.sin(a0)*r.d, z0=P0.z-Math.cos(a0)*r.d, q=[]; let x=x0, z=z0;
+ for(let i=1;i<12;i++) q.push(view.roadPoint(view.sOfKm(k0+(k1-k0)*i/12)));
+ for(let it=0;it<8;it++){ let a=.5,b=0,c=.5,u=(x0-x)*.5,v=(z0-z)*.5; for(const p of q){ const dx=x-p.x, dz=z-p.z, d=Math.hypot(dx,dz)||1, e=r.R-d, gx=dx/d, gz=dz/d; a+=gx*gx; b+=gx*gz; c+=gz*gz; u+=gx*e; v+=gz*e; } const D=a*c-b*b; x+=(u*c-v*b)/D; z+=(a*v-b*u)/D; }
+ const m=Math.hypot(x-x0,z-z0); if(m>3){ x=x0+(x-x0)*3/m; z=z0+(z-z0)*3/m; }
+ return {P0,off,C:{x,z},rIn:r.R-r.hw,rOut:r.R+Math.max(r.hw,3.8)}; },
 /* ラウンドアバウトの円 (世界座標の中心・外半径)。本線の縁石・歩道・分離帯をその中で下げる */
 rabDiscs(view){
  const br=view.branches; if(br._rabD&&br._rabD.n===view.road.pts.length) return br._rabD.list;
  const list=[];
  if(P.mode==="race") for(const t of OsmRoute.towns) for(const r of t.rabs||[]){ const k0=r.ks[0][0]; if(!Route.real(k0)) continue;
   const s=view.sOfKm(k0); if(s>=view.road.builtS-1||s<0) continue;
-  const P0=view.roadPoint(s), off=P0.h-OsmRoute.H(t,k0), a0=r.b+off;
-  list.push({x:P0.x+Math.sin(a0)*r.d, z:P0.z-Math.cos(a0)*r.d, r:r.R+r.hw+2.2}); }
+  const g=this.rabGeo(view,t,r); list.push({x:g.C.x, z:g.C.z, r:g.rOut+2.2}); }
  br._rabD={n:view.road.pts.length,list}; return list;
 },
 inRab(view,x,z){ if(x==null) return false; for(const d of this.rabDiscs(view)){ const dx=x-d.x, dz=z-d.z; if(dx*dx+dz*dz<d.r*d.r) return true; } return false; },
@@ -324,7 +331,7 @@ buildChunk(view,s0,s1){
  const lanes=RC.map(k=>({offFn:p=>-p.L*(1-k),k})).concat(
   RC.map(k=>({offFn:p=>p.m1+(p.R-p.m1)*k,k,right:true,breakBefore:k===0})));
  grp.add(this.ribbon(view,rs0,s1,lanes,roadMat,(s,p)=>({at:(c,x,z)=>({
-  y:sink(s,x,z),u:(c.right&&p.ow?0.25:uOf(p,c.k,c.right))+dbl,v:s/12,c:white
+  y:sink(s,x,z),u:(c.right&&p.ow?0.12+Math.min(0.32,c.k*p.R/12):uOf(p,c.k,c.right))+dbl,v:s/12,c:white
  })})));
  ctx.sink=sink;
  // 中央分離帯 (縁石 + 芝/コンクリート)
@@ -453,7 +460,7 @@ buildSurf(ctx){
  if(P.mode==="race"){
   const sA=ctx.s1, sB=Math.min(view.road.builtS-1,ctx.s1+1000), kA=view.kmOfS(sA), kB=view.kmOfS(sB);
   for(const t of OsmRoute.towns){ if(t.km1<kA||t.km0>=kB) continue;
-   for(const [k,hb,name,half,shape] of t.arms){ if(k<kA||k>=kB||!Route.real(k)) continue; const Hk=OsmRoute.H(t,k), ang=Math.atan2(Math.sin(hb-Hk),Math.cos(hb-Hk));
+   for(const [k,hb,name,half,shape] of t.arms){ if(k<kA||k>=kB||!Route.real(k)) continue; const Hk=OsmRoute.H(t,k), ang=Math.atan2(Math.sin(hb-Hk),Math.cos(hb-Hk)); if(Math.abs(ang)<0.2||Math.abs(ang)>2.9) continue;   // 本線とほぼ平行な合流・分岐は branches() でも作らない
     const atMan=RP_MANEUVERS.some(m=>m.osm===t&&Math.abs(m.km-k)<0.015); seg(view.sOfKm(k),ang,atMan?200:150,(half||3.5)+0.4,shape,Hk); }
    // ラウンドアバウト: 環・中央島・流入路
    for(const r of t.rabs||[]){ const k0=r.ks[0][0]; if(k0<kA-0.3||k0>=kB+0.25||!Route.real(k0)) continue; const s0r=view.sOfKm(k0); if(s0r>=view.road.builtS-1) continue;
@@ -912,13 +919,19 @@ trueOff(view,km,off,half=0){
 },
 /* Adelaide の市内と途中の町の裏通り (js/data/adelaide-streets.js・town-streets.js の実際の線): 歩道・縁石の帯の上に車道。路上駐車 (近い所だけ)。木は置かない。
  点は本線の線と同じ平面の座標 → この区画の本線の位置・向きに合わせて回して置く。ゲームの枝道・交差点・本線に重なる所は切り、残った短い切れ端は描かない */
+// ラウンドアバウトの中心 (js/data/town-streets.js の座標: 東・北 m) と、route-osm.js の方位の基準 (tools/town-frames.json の b0)。流入路の線と町の道が重なる位置
+RAB_EN:{"Alice Springs":[-962.1,-3387.6,2.528742], "Port Augusta":[2361.7,-1916.5,2.39849]},
 cityStreets(ctx){
  const {view,bs,s0,s1,kmA,kmB}=ctx, adl=typeof ADELAIDE_STREETS!=="undefined"&&kmB>=ADELAIDE_STREETS.km0, D= adl? ADELAIDE_STREETS : typeof TOWN_STREETS!=="undefined"? TOWN_STREETS.find(t=>kmB>=t.km0&&kmA<=t.km1) : null; if(!D||P.mode!=="race"||kmB<D.km0||kmA>D.km1||!this.realBld((kmA+kmB)/2)) return;
  const low=GFX.key()==="low", MAX=low?160:420, end=view.road.builtS-1, buf={}, SH=view.SHOULDER, cs=ctx.bOcc&&ctx.bOcc.CS;
  const frame=nd=>{ const s=view.sOfKm(nd[0]), p=view.roadPoint(clamp(s,0,end)), a=view.roadPoint(clamp(s-10,0,end)), b=view.roadPoint(clamp(s+10,0,end)), h=Math.atan2(b.x-a.x,-(b.z-a.z))-nd[3]; return {x:p.x,z:p.z,c:Math.cos(h),n:Math.sin(h),nd}; };
  const nk=Math.round(((kmA+kmB)/2-D.node[0][0])/0.05), ok=nd=>{ const s=view.sOfKm(nd[0]); return s>12&&s<end-12; }; let nd=null;
  for(let j=0;j<40&&!nd;j++) for(const q of [nk-j,nk+j]) if(!nd&&D.node[q]&&ok(D.node[q])) nd=D.node[q]; if(!nd) return;
- const F=frame(nd), W=(e,n)=>{ const x=e-F.nd[1], y=n-F.nd[2]; return {x:F.x+x*F.c+y*F.n, z:F.z-(y*F.c-x*F.n)}; };
+ const F=frame(nd), W0=(e,n)=>{ const x=e-F.nd[1], y=n-F.nd[2]; return {x:F.x+x*F.c+y*F.n, z:F.z-(y*F.c-x*F.n)}; }, rb=[];
+ // ラウンドアバウトの周り: 流入路 (roundabouts()) とつながるよう、円の中心が合うように寄せる (130 m まで全部、330 m で 0)
+ if(!adl) for(const t of OsmRoute.towns) for(const r of t.rabs||[]){ const k0=r.ks[0][0], s=view.sOfKm(k0); if(k0<D.km0||k0>D.km1||!Route.real(k0)||s<12||s>end-12) continue;
+  const m=this.RAB_EN[D.name]; if(!m) continue; const g=this.rabGeo(view,t,r), h=g.off-m[2]; rb.push([m[0],m[1],g.C.x,g.C.z,Math.cos(h),Math.sin(h)]); }
+ const W=(e,n)=>{ const q=W0(e,n); for(const [ce,cn,x,z,co,si] of rb){ const u=clamp((330-Math.hypot(e-ce,n-cn))/200,0,1), w=u*u*(3-2*u); if(w<=0) continue; const a=e-ce, b=n-cn; return {x:q.x+(x+a*co+b*si-q.x)*w,z:q.z+(z-b*co+a*si-q.z)*w}; } return q; };
  for(const l of D.line){ const w=l[0]/20; let n=(l.length-1)/4; let k0=1e9,k1=-1e9; for(let i=0;i<n;i++){ const k=D.km0+l[3+i*4]/1000; k0=Math.min(k0,k); k1=Math.max(k1,k); } if(k1<kmA||k0>kmB) continue;
   const V=[], Q=[]; for(let i=0;i<n;i++){ const k=D.km0+l[3+i*4]/1000, o=l[4+i*4]; V.push([k,o]); if(k<kmA-0.6||k>kmB+0.6||Math.abs(o)>MAX){ Q.push(null); continue; } const q=W(l[1+i*4]/10,l[2+i*4]/10); q.y=this.at(view,Math.min(view.sOfKm(k),end),o).y; this.capAt(ctx,q); Q.push(q); }
   // 本線の手前 (点の間隔 14 m の分) で終わる道は、路端まで延ばしてつなぐ
@@ -926,15 +939,20 @@ cityStreets(ctx){
    const p=view.roadPoint(clamp(view.sOfKm(a[0]),0,end)), ed=(a[1]<0?p.L:p.R)-.3, da=Math.abs(a[1]), db=Math.abs(b[1]), gain=db-da; if(da<=ed||gain<2.5) continue;
    const t=(da-ed)/gain, len=Math.hypot(qa.x-qb.x,qa.z-qb.z); if(t*len>20||len<1) continue; const k=a[0]+(a[0]-b[0])*t, q={x:qa.x+(qa.x-qb.x)*t,z:qa.z+(qa.z-qb.z)*t}, v=[k,Math.sign(a[1])*ed];
    q.y=this.at(view,Math.min(view.sOfKm(k),end),v[1]).y; if(!Number.isFinite(q.y)) continue; if(e){ V.push(v); Q.push(q); } else { V.unshift(v); Q.unshift(q); } n++; }
+  // 本線から離れて走る反対車線 (幅 7 m の幹線) が小川を渡る所: 谷に下ろさず、両岸を結ぶ橋にする
+  const span=[]; if(rb.length&&l[0]===70) for(let i=1;i<n;i++){ if(!Q[i]||!Q[i-1]||Q[i].y>Q[i-1].y-.8) continue; let j=i; while(j<n&&Q[j]&&Q[j].y<Q[i-1].y-.8) j++; if(j>=n||!Q[j]||j-i>8) break; const a=Q[i-1], b=Q[j]; for(let m=i;m<j;m++) Q[m].y=a.y+(b.y-a.y)*(m-i+1)/(j-i+1); for(let m=i-1;m<j;m++) span[m]=1; i=j; }
   const N=Q.map((q,i)=>{ const a=Q[i-1]||q, b=Q[i+1]||q; if(!q) return null; const dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz)||1; return [-dz/d,dx/d]; });
   const L=[], free=[], own=[]; for(let i=0;i+1<n;i++){ const a=Q[i], b=Q[i+1]; L[i]=a&&b? Math.hypot(b.x-a.x,b.z-a.z) : 0;   // 線分ごとに、枝道・本線に重ならないか (両端と中)
    free[i]=0; if(!(a&&b&&L[i]>0.2&&L[i]<40)) continue; const big=l[0]===70, hit=f=>this.surfHit(ctx,a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f,big?w*0.8:0.2); let lo=0, hi=1;   // free: [始, 終] の割合。片方の端だけ重なる線分は、路面の端まで
    const ha=hit(0), hb=hit(1); if(ha&&hb) continue; if(ha!==hb){ let u=ha?1:0, v=ha?0:1; for(let q=0;q<6;q++){ const c=(u+v)/2; if(hit(c)) v=c; else u=c; } if(ha) lo=u; else hi=u; }
    if([0.25,0.5,0.75].some(f=>hit(lo+(hi-lo)*f))||(hi-lo)*L[i]<0.6) continue; free[i]=[lo,hi]; }
   for(let i=0;i+1<n;i++) if(free[i]){ let j=i, t=0; while(j+1<n&&free[j]&&(j===i||free[j][0]===0&&free[j-1][1]===1)){ t+=L[j]*(free[j][1]-free[j][0]); j++; } if(t<30&&(l[0]===70||i>0||j<n-1||free[i][0]>0||free[j-1][1]<1)) for(let m=i;m<j;m++) free[m]=0; else if(t<150){ const c=(i+j-1)>>1; for(let m=i;m<j;m++) own[m]=(V[c][0]+V[c+1][0])/2; } i=j-1; }   // 切れ端
+  // 円の流入路の端とのすき間 (重なりを調べる余白の分) を埋める
+  for(let i=0;i+1<n;i++) if(free[i]&&rb.length){ const f=free[i], near=u=>rb.some(q=>{ const d=Math.hypot(Q[i].x+(Q[i+1].x-Q[i].x)*u-q[2],Q[i].z+(Q[i+1].z-Q[i].z)*u-q[3]); return (d>75&&d<200)||(l[0]===70&&d>330); }), g=(l[0]===70&&V[i][0]>k1-.03?9:5)/L[i]; if((f[0]>0||(i>0&&!free[i-1]))&&near(f[0])) f[0]-=g; if((f[1]<1||(i+2<n&&!free[i+1]))&&near(f[1])) f[1]+=g; }
   let run=0;
   for(let i=0;i+1<n;i++){ if(!free[i]) continue; const A=Q[i], Bq=Q[i+1], cut=f=>f===0?A:f===1?Bq:{x:A.x+(Bq.x-A.x)*f,y:A.y+(Bq.y-A.y)*f,z:A.z+(Bq.z-A.z)*f}, a=cut(free[i][0]), b=cut(free[i][1]), Li=L[i]*(free[i][1]-free[i][0]), m=view.sOfKm(own[i]!=null?own[i]:(V[i][0]+V[i+1][0])/2); run+=Li; if(m<s0||m>=s1) continue;   // 区画の受け持ちは線分の中点 (150 m 未満の道はまとめて 1 つの区画) で
    const mx=(a.x+b.x)/2, mz=(a.z+b.z)/2;
+   if(span[i]) bs.get("solid").add(tpl("boxC"),M4(mx,(a.y+b.y)/2-0.4,mz,w*2+1.6,0.9,Li+0.3,-Math.atan2(b.x-a.x,-(b.z-a.z))),linCol(0xbab7ae));
    for(const [key,h,y] of adl?[["pavement",w+1.7,0.05],["road_urban",w,0.12]]:[["road_urban",w,0.1]]){ const B=buf[key]||(buf[key]={p:[],u:[],i:[]}), j=B.p.length/3;
     for(const [q,nn,v] of [[a,N[i],run-Li],[b,N[i+1],run]]) for(const e of [-1,1]){ B.p.push(q.x+nn[0]*h*e,q.y+y,q.z+nn[1]*h*e); B.u.push(key==="pavement"?e*h/1.8:0.23+0.04*e,key==="pavement"?v/1.8:v/12); }
     B.i.push(j,j+1,j+2,j+1,j+3,j+2); }
@@ -1307,15 +1325,17 @@ bridges(ctx){
     const sa2=Math.max(view.sOfKm(wt.k0),ctx.s0), sb2=Math.min(view.sOfKm(wt.k1),ctx.s1);
     if(sb2>sa2){
      if(!this._waterMat) this._waterMat=new THREE.MeshLambertMaterial({color:new THREE.Color(0x3f6f7a).convertSRGBToLinear(),transparent:true,opacity:0.92});
+     const dry=wt.k0>1490&&wt.k1<1500;   // Alice Springs の小川 (Chinamans Creek): 普段は水がない砂の川床
+     if(dry&&!this._dryMat) this._dryMat=new THREE.MeshLambertMaterial({color:new THREE.Color(0xc9a878).convertSRGBToLinear()});
      const pos=[],idx=[]; let n=0;
      for(let s=sa2;s<=sb2+0.01;s+=5){ const q=view.roadPoint(Math.min(s,sb2)), nx=Math.cos(q.h), nz=Math.sin(q.h), y=q.y-(q.bh||0)-3.2;
       pos.push(q.x-nx*180,y,q.z-nz*180, q.x+nx*180,y,q.z+nz*180); if(n>0){ const v=(n-1)*2; idx.push(v,v+1,v+2, v+1,v+3,v+2); } n++; }
      this.upWind(pos,idx); const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals();
-     const m=new THREE.Mesh(g,this._waterMat); m.matrixAutoUpdate=false; ctx.grp.add(m);
+     const m=new THREE.Mesh(g,dry?this._dryMat:this._waterMat); m.matrixAutoUpdate=false; ctx.grp.add(m);
      for(let s=Math.ceil(sa2/35)*35;s<sb2;s+=35){ const q=view.roadPoint(s), c=(q.R-q.L)/2, x=q.x+Math.cos(q.h)*c, z=q.z+Math.sin(q.h)*c, top=q.y-0.9, bot=q.y-(q.wd||4)-1.2;
       B.add(tpl("box"),M4(x,bot,z,(q.L+q.R)*0.7,top-bot,2.2,-q.h),linCol(0xb2afa6)); }
      for(let s=sa2;s<sb2;s+=5){ const e=Math.min(5,sb2-s), q=view.roadPoint(s+e/2), c=(q.R-q.L)/2;   // 床版
-      B.add(tpl("boxC"),M4(q.x+Math.cos(q.h)*c,q.y-0.5,q.z+Math.sin(q.h)*c,q.L+q.R+3.4,0.9,e+0.1,-q.h),linCol(0xbab7ae)); }
+      B.add(tpl("boxC"),M4(q.x+Math.cos(q.h)*c,q.y-0.6,q.z+Math.sin(q.h)*c,q.L+q.R+3.4,0.9,e+0.1,-q.h),linCol(0xbab7ae)); }
     }
    }
    // 立体交差 (道路・鉄道)
@@ -1669,10 +1689,9 @@ roundabouts(ctx){
  const mesh=(pos,idx,mat,uv)=>this.branchSurface(ctx,mat,pos,idx,uv);
  for(const t of OsmRoute.towns) for(const r of t.rabs||[]){
   const k0=r.ks[0][0]; if(k0<kmA||k0>=kmB||!Route.real(k0)) continue;
-  const P0=view.roadPoint(view.sOfKm(k0)), off=P0.h-OsmRoute.H(t,k0), y=P0.y;
-  const a0=r.b+off, C={x:P0.x+Math.sin(a0)*r.d, z:P0.z-Math.cos(a0)*r.d};
+  const {P0,off,C,rIn,rOut}=this.rabGeo(view,t,r), y=P0.y;
   const W=(b,rr)=>({x:C.x+Math.sin(b+off)*rr, z:C.z-Math.cos(b+off)*rr});
-  const urban=!!biomeAt(k0).urban, ROV=SceneMats.get(urban?"road_urban_ov":"road_rural_ov").mat, R=r.R, hw=r.hw, rOut=R+hw, rIn=R-hw, apron=Math.min(2.0,Math.max(0,rIn-2.5)), rIs=rIn-apron;
+  const urban=!!biomeAt(k0).urban, ROV=SceneMats.get(urban?"road_urban_ov":"road_rural_ov").mat, R=(rIn+rOut)/2, hw=(rOut-rIn)/2, apron=Math.min(2.0,Math.max(0,rIn-2.5)), rIs=rIn-apron;
   const N=Math.max(48,Math.round(R*3));
   // 環道 (アスファルト): 2 車線なら車線境界の破線 (テクスチャの中央線) が出る
   { const pos=[],uv=[],idx=[];
@@ -1698,6 +1717,7 @@ roundabouts(ctx){
    const nT=Math.min(9,Math.floor(rIs*rIs/40));
    for(let i=0;i<nT;i++){ const b=rnd()*Math.PI*2, rr=Math.sqrt(rnd())*(rIs-3); if(rIs<4) break;
     PR.tree(bs,C.x+Math.sin(b)*rr,y+0.22,C.z-Math.cos(b)*rr,"street",0.8); }
+   if(!urban&&rIs>20) for(let i=0,n=GFX.key()==="low"?30:90;i<n;i++){ const b=rnd()*Math.PI*2, rr=Math.sqrt(rnd())*(rIs-1.5), x=C.x+Math.sin(b)*rr, z=C.z-Math.cos(b)*rr; if(i%9===0) PR.rock(bs,x,y+0.2,z,0.6); else PR.spinifex(bs,x,y+0.2,z,0.9); }   // 広い中央島: 草の株と岩
   }
   // 環そのものを走行可能な道として登録 (中心線の円。本線から外れても路外扱いにしない)
   { const pts=[]; for(let i=0;i<=N;i++){ const b=i/N*Math.PI*2; pts.push({x:C.x+Math.sin(b)*R,z:C.z-Math.cos(b)*R,y:y+0.02}); }
@@ -1750,23 +1770,28 @@ roundabouts(ctx){
   });
   // 分離島: 上下線 (一方通行の組) の間 / 対面通行の流入路の中央の涙形
   const island=(eA,eB)=>{ // eA, eB: 島の両側の縁 [{x,z}] (同じ数)
-   if(eA.length<2) return; const top=[],ti=[],wall=[],wi=[];
-   for(let i=0;i<eA.length;i++){ top.push(eA[i].x,y+0.17,eA[i].z, eB[i].x,y+0.17,eB[i].z); if(i>0){ const q=(i-1)*2; ti.push(q,q+1,q+2, q+1,q+3,q+2); } }
+   if(eA.length<2) return; const top=[],ti=[],wall=[],wi=[], NC=Math.max(1,Math.ceil(Math.hypot(eA[0].x-eB[0].x,eA[0].z-eB[0].z)/3));
+   // 環側の縁は環道の外周に沿う円弧 (直線で結ぶと環道の上にかぶる)
+   const outR=q=>{ const d=Math.hypot(q.x-C.x,q.z-C.z), f=d<rOut+0.4?(rOut+0.4)/(d||1):1; return {x:C.x+(q.x-C.x)*f,z:C.z+(q.z-C.z)*f}; };
+   const G=eA.map((p,i)=>Array.from({length:NC+1},(_,j)=>outR({x:p.x+(eB[i].x-p.x)*j/NC,z:p.z+(eB[i].z-p.z)*j/NC})));
+   G.forEach((g,i)=>{ for(const q of g) top.push(q.x,y+0.17,q.z); if(i>0) for(let j=0;j<NC;j++){ const q=(i-1)*(NC+1)+j, w=q+NC+1; ti.push(q,q+1,w, q+1,w+1,w); } });
    mesh(top,ti,urban?M.grassU:M.soil);
-   const rim=eA.concat(eB.slice().reverse(),[eA[0]]);
+   const rim=G[0].slice().reverse().concat(G.slice(1).map(g=>g[0]),G.slice(1).reverse().map(g=>g[NC]),[G[0][NC]]);
    for(let i=0;i<rim.length;i++){ wall.push(rim[i].x,y,rim[i].z, rim[i].x,y+0.19,rim[i].z); if(i>0){ const q=(i-1)*2; wi.push(q,q+1,q+2, q+1,q+3,q+2); } }
    mesh(wall,wi,M.kerb);
    // 島を物の配置よけとして登録
-   const mid=eA.map((p,i)=>({x:(p.x+eB[i].x)/2,z:(p.z+eB[i].z)/2,y:y+0.17}));
+   const mid=eA.map((p,i)=>{ const q=outR({x:(p.x+eB[i].x)/2,z:(p.z+eB[i].z)/2}); return {x:q.x,z:q.z,y:y+0.17}; });
    const wmax=Math.max(...eA.map((p,i)=>Math.hypot(p.x-eB[i].x,p.z-eB[i].z)))/2;
    const ib={pts:mid,sJ:view.sOfKm(k0),kmJ:k0,len:mid.length*2,half:wmax+0.3,step:2,name:"",ring:true,island:true,surface:"asph",y0:y+0.17,side:0,dir:null,cx:mid[0].x,cz:mid[0].z,R:mid.length*2+wmax+10,fillets:[]};
    ctx.branches.push(ib); view.branches.push(ib);
   };
   r.arms.forEach((a,ia)=>{ const ib=a[4];
    if(ib>ia){ const A=lines[ia], Bl=lines[ib]; if(A.length<3||Bl.length<3) return;
-    const hA=a[1], hB=r.arms[ib][1], eA=[], eB=[];
-    for(let d=0.6;d<46;d+=2){ const pa=pointAt(A,d), pb=pointAt(Bl,d), dx=pb.x-pa.x, dz=pb.z-pa.z, g=Math.hypot(dx,dz);
-     if(g<hA+hB+1.0) break; if(d>(A.length-1)*2.5||d>(Bl.length-1)*2.5) break;
+    const hA=a[2]?Math.max(a[1],5.4):a[1], hB=r.arms[ib][2]?Math.max(r.arms[ib][1],5.4):r.arms[ib][1], eA=[], eB=[];
+    // 環を斜めに離れる道は、道の縁が環の外へ出た所から島を始める (それより手前は道と環が重なっている)
+    let dA=0.6, dB=0.6; for(let q=0;q<120;q++){ const pa=pointAt(A,dA), pb=pointAt(Bl,dB), dx=pb.x-pa.x, dz=pb.z-pa.z, g=Math.hypot(dx,dz)||1, rr=(p,h)=>Math.hypot(p.x+dx/g*h-C.x,p.z+dz/g*h-C.z)<rOut+0.4, a1=rr(pa,hA+0.3)&&dA<40, b1=rr(pb,-hB-0.3)&&dB<40; if(!a1&&!b1) break; if(a1) dA+=0.5; if(b1) dB+=0.5; }
+    for(let d=0;d<46;d+=2){ const pa=pointAt(A,d+dA), pb=pointAt(Bl,d+dB), dx=pb.x-pa.x, dz=pb.z-pa.z, g=Math.hypot(dx,dz);
+     if(g<hA+hB+1.0) break; if(d+dA>(A.length-1)*2.5||d+dB>(Bl.length-1)*2.5) break;
      const ux=dx/g, uz=dz/g; eA.push({x:pa.x+ux*(hA+0.3),z:pa.z+uz*(hA+0.3)}); eB.push({x:pb.x-ux*(hB+0.3),z:pb.z-uz*(hB+0.3)}); }
     if(eA.length>=2){ const g=Math.hypot(eA[eA.length-1].x-eB[eB.length-1].x,eA[eA.length-1].z-eB[eB.length-1].z);   // 先端をとがらせる
      const tip={x:(eA[eA.length-1].x+eB[eB.length-1].x)/2,z:(eA[eA.length-1].z+eB[eB.length-1].z)/2}; if(g>0.4){ eA.push(tip); eB.push(tip); } }
