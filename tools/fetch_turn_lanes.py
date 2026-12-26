@@ -120,6 +120,8 @@ for o in out:
 out = M
 for o in out:   # 現地の写真 (2026 年の Look Around) で右折 2 車線
     if "Tivendale" in o["name"]: o.update(r=2, Dr=230, why=o["why"] + "・写真 (右折 2 車線)")
+# Katherine の計量所 (CS) の手前: 現地の写真 (Look Around) で左折車線。長さは推定
+if not any(abs(o["km"] - 321.8) < 0.1 for o in out): out.append(dict(km=321.8, r=0, l=1, Dr=0, Dl=110, ex=0, name="計量所 (Katherine Weighbridge)", why="写真 (左折車線)・推定 (長さ)"))
 # 上下線分離の幹線の信号で右折車線のデータが無い所は 1 車線 150 m と推定する
 dual = json.loads(open(os.path.join(ROOT, "js", "data", "route-dual.js"), encoding="utf-8").read().split("ROUTE_DUAL=")[1].strip().rstrip(";"))
 for z in sig:

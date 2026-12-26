@@ -109,13 +109,13 @@ const Grass={
   const k=typeof GFX!=="undefined"? GFX.cur().density : 1, SH=view.SHOULDER;
   let seed=(i*2654435761)>>>0; const rnd=()=>{ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; };
   const n=Math.round(Math.min(1.4,tot)*(0.45+0.6*bio.cov)*200*k*1.6);   // (衛星の草地の多さで間引く分を見込む)
-  const c=new THREE.Color(), lots=Scenery.stationLots(view,s0,s0+this.CELL);
+  const c=new THREE.Color(), lots=Scenery.stationLots(view,s0,s0+this.CELL), RS=typeof Roadside!=="undefined"?Roadside.at(km):null, tint=RS&&new THREE.Color(RS.tint);   // 道端の景色の表 (js/render/roadside.js)
   this.verge(view,s0,km,bio,k,lots,rnd,out,zoned);
   if(zoned) return out;   // 右左折の区間・CS の構内は道端の草だけ (舗装・分岐をよける)
   const near=this.nearBr(view,s0), kindSkip=(d,u)=>d<16&&u<.8*bio.verge;
   for(let j=0;j<n;j++){
    const sd=rnd()<0.5?-1:1, off=sd*(SH+this.OFF0+Math.pow(rnd(),1.45)*(this.OFF1-this.OFF0)), s=s0+rnd()*this.CELL;
-   if(Scenery.salt(km,off)) continue;
+   if(Scenery.salt(km,off)||RS&&Math.abs(off)<SH+RS.gap) continue;
    // 衛星の 10 m マス (WorldCover) があればその分類で: 0 裸地・建物・水 1 木 2 低木 3 草地。無ければ 300 m の草地の多さ
    const vc= typeof TreeData!=="undefined"? TreeData.cls(Scenery.dataKm(view,s),off) : -1, u0=rnd();
    if(vc>=0){ if(u0>[0.08,0.45,0.55,1][vc]) continue; }
@@ -124,7 +124,7 @@ const Grass={
    // まばらにまとまる (広い濃淡)
    if(vc!==3&&vnoise(q.x*0.045+1.3,q.z*0.045-2.1)<0.18+0.3*(1-bio.cov)) continue;
    if(kindSkip(Math.abs(off)-SH,rnd())) continue;   // 道端は枯れ草 (verge) が主
-   const r=rnd()*tot; let kind= r<sp? 0 : r<sp+gr? 1 : 2;
+   const r=rnd()*tot; let kind= r<sp? 0 : r<sp+gr? 1 : 2; if(RS&&kind!==1&&hash2(q.x*3.1,q.z*1.7)<RS.st) kind=1;
    const big=(0.75+rnd()*0.6)*(vc===3?1.25:1);
    let sx,sy;
    if(kind===0){ sx=(0.6+rnd()*0.5)*big; sy=(0.5+rnd()*0.25)*big; c.setHex(Look.leaf(rnd()<0.6?0x8c8a48:0x7c8550)); }        // スピニフェックス: 低く丸い、くすんだ黄緑
@@ -133,6 +133,7 @@ const Grass={
    // 同じ群落は色・高さが揃い、隣の群落とは枯れ具合が違う。
    const patch=vnoise(q.x*.19,q.z*.19), dry=kind===1;
    sx*=dry?1.88:1.18; sy*=dry ? .35+.54*patch : .83+.33*patch;
+   if(RS){ const f=clamp((Math.abs(off)-SH-18)/40,0,1), g=RS.gh+(1-RS.gh)*f*.6; sy*=g; sx*=.55+.45*g; c.lerp(tint,RS.gm*(1-f*.5)*(dry?1:.6)); }   // 道に近いほど、映像の高さ・色へ
    const v=(.72+rnd()*.28)*(.75+.52*patch);
    c.r*=v*.70; c.g*=v*(.76-.06*patch); c.b*=v*(dry?1.01-.15*patch:.72);
    out.push(q.x,q.y-0.03,q.z,rnd()*6.283,sx,sy,c.r,c.g,c.b); }
@@ -142,18 +143,20 @@ const Grass={
  /* 道端の枯れ草 (舗装の端から 1.2〜22 m) と、南部の低木 (〜75 m)。衛星の 10 m マスは道端の細い草の帯を拾えないので、
     車載映像で見た濃さ (biome の verge・bush) で置く。数は画質で減らし、減らした分は株を大きくする */
  verge(view,s0,km,bio,k,lots,rnd,out,zoned){
+  const RS=typeof Roadside!=="undefined"?Roadside.at(km):null, tint=RS&&new THREE.Color(RS.tint), gap=RS?RS.gap:0, gh=RS?RS.gh:1;
   const c=new THREE.Color(), SH=view.SHOULDER, W=view.ROAD_W, near=this.nearBr(view,s0), big=1/Math.sqrt(Math.max(.3,k)); if(k<.5) k*=.6;   // 画質「低」はさらに減らす
   const put=(sd,off,s,sx,sy,hex,v)=>{
    if(Scenery.salt(km,off)||zoned&&(Scenery.csZone(km,off)||Scenery.pavedSite(view,s,off))) return;
    const q=Scenery.at(view,s,off); if(q.blocked||!Number.isFinite(q.y)||lots.length&&Scenery.inStation(lots,q.x,q.z,.45)) return;
    if(near&&(Scenery.brNear(view,s,0,sd)||!Scenery.roadClear(view,q.x,q.z,s))) return;
    c.setHex(hex); out.push(q.x,q.y-.04,q.z,rnd()*6.283,sx*big,sy,c.r*v,c.g*v,c.b*v); };
-  for(let j=Math.round(560*bio.verge*k);j>0;j--){
-   const sd=rnd()<.5?-1:1, u=rnd(), off=sd*(W+.9+20*Math.pow(u,1.25)), s=s0+rnd()*this.CELL, r1=rnd(), r2=rnd(), r3=rnd();
+  const straw=(hex)=> tint? c.setHex(Look.straw(hex)).lerp(tint,RS.gm).getHex() : Look.straw(hex);
+  for(let j=Math.round(560*bio.verge*k*(RS?RS.gk:1));j>0;j--){
+   const sd=rnd()<.5?-1:1, u=rnd(), off=sd*(W+.9+gap+20*Math.pow(u,1.25)), s=s0+rnd()*this.CELL, r1=rnd(), r2=rnd(), r3=rnd();
    // 数十 m のむらで、刈られた所・土の見える所を残す。道に近いほど低い
    const patch=vnoise(s*.021+sd*9.1,off*.09+km); if(r1>.35+1.5*patch) continue;
-   const far=Math.min(1,(Math.abs(off)-W-.9)/3.8); if(rnd()>.35+1.3*far) continue; const h=(.14+.56*far)*(.65+.7*patch)*(.75+.5*r2);
-   put(sd,off,s,Math.min(.36+.34*r3,.12+h),h,Look.straw(r2<.6?0xb89d62:r2<.88?0xa78f5c:0x8f8450),(.62+.3*r3)*(.8+.35*patch)); }
+   const far=Math.min(1,(Math.abs(off)-W-.9-gap)/3.8); if(rnd()>.35+1.3*far) continue; const h=(.14+.56*far)*(.65+.7*patch)*(.75+.5*r2)*gh;
+   put(sd,off,s,Math.min(.36+.34*r3,.12+h),h,straw(r2<.6?0xb89d62:r2<.88?0xa78f5c:0x8f8450),(.62+.3*r3)*(.8+.35*patch)); }
   for(let j=Math.round(210*bio.bush*k);j>0;j--){
    const sd=rnd()<.5?-1:1, off=sd*(SH+3+71*Math.pow(rnd(),1.3)), s=s0+rnd()*this.CELL, r1=rnd(), r2=rnd();
    if(r1>.3+1.4*vnoise(s*.03-4.2,off*.05+sd*3.3)) continue;

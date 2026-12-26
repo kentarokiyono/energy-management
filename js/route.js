@@ -128,6 +128,11 @@ profAt(km){
 },
 /* 上下線が分かれた幹線 (js/data/route-dual.js: Darwin の Tiger Brennan Drive 〜 Stuart Highway の 46 km 付近、Port Wakefield の手前 2898 km 〜 Adelaide)。片側 2 車線・外側と分離帯側に舗装の路肩 (hw)。
  分離帯の幅は実際の車道の間隔から。時間を縮めた区間は数 m で幅が何倍にも変わるので、中くらいの幅でそろえる */
+/* 片側 3 車線以上の区間 [[km, km, 車線数], ...] (js/data/route-osm-attrs.js の lanes。Port Wakefield Road 〜 Northern Connector 〜 Adelaide)。300 m 未満の切れ目と、車線数の記録が無いだけの切れ目 (2 車線の記録がない所) はつなぎ、合流・分岐だけの短い所 (400 m 未満) は 2 車線のまま */
+wideSegs(){
+ if(this._wide) return this._wide; const o=[]; if(typeof OSM_ATTRS!=="undefined"&&OSM_ATTRS.seg) for(const [a,b,t] of OSM_ATTRS.seg){ if(a<2990||a>3019||parseInt(t.lanes)<3) continue; const q=o[o.length-1]; if(q&&(a-q[1]<.3||!OSM_ATTRS.seg.some(s=>s[1]>q[1]+.01&&s[0]<a-.01&&parseInt(s[2].lanes)<3))) q[1]=Math.max(q[1],b); else o.push([a,b,3]); }
+ return (this._wide=o.filter(q=>q[1]-q[0]>=.4)); },
+wideAt(km){ let w=0; const v=Route.vis(km); for(const [a,b] of this.wideSegs()){ if(km<a-6||km>b+6) continue; w=Math.max(w,clamp(Math.min(v-Route.vis(a),Route.vis(b)-v)/60+.5,0,1)); } return w*w*(3-2*w); },
 dualAt(km){
  const D=typeof ROUTE_DUAL!=="undefined"&&!P.event? ROUTE_DUAL.find(d=>km>=d[0][0]&&km<=d[d.length-1][0]+0.06) : null; if(!D||(km>D[D.length-1][0]&&!this.townAt(D[D.length-1][0]+0.06))) return null; km=Math.min(km,D[D.length-1][0]);   // 町の道幅が始まるまでのすき間 (50 m 未満) は最後の値
  let lo=0, hi=D.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(D[m][0]<=km) lo=m; else hi=m; }
@@ -136,7 +141,7 @@ dualAt(km){
  let k=1; if(Route.base>1){ k=0; if(this._dzZ!==Route.zones){ this._dzZ=Route.zones; this._dz=[];
    for(const [x,y] of Route.zones){ const q=this._dz[this._dz.length-1]; if(q&&x<=q[1]+1e-6) q[1]=Math.max(q[1],y); else this._dz.push([x,y]); } }
   for(const [x,y] of this._dz) if(km>=x&&km<=y) k=clamp(Math.min(x<=0?1e9:v-Route.vis(x),Route.vis(y)-v)/120,0,1); }
- const W=7, m=clamp(sep-W,5,28), tE=this.townAt(kE+0.06), g=tE&&tE.prof&&tE.prof[0], w=g?clamp((Route.vis(kE)-v)/150,0,1):1, u=w*w*(3-2*w);   // 町につながる端: 150 m かけて町の道幅へ
+ const W=7+3.5*this.wideAt(km), m=clamp(sep-W,5,28), tE=this.townAt(kE+0.06), g=tE&&tE.prof&&tE.prof[0], w=g?clamp((Route.vis(kE)-v)/150,0,1):1, u=w*w*(3-2*w);   // 町につながる端: 150 m かけて町の道幅へ
  let m1=(14+(m-14)*k)*end, L=5+(W-5)*end; if(g&&g[3]>=0){ m1=g[3]+(m1-g[3])*u; L=g[2]*3.5+(L-g[2]*3.5)*u; }
  const kerb=Math.min(clamp((km-314.3)/.03,0,1),clamp((317.95-km)/.05,0,1));
  return {L,m1,R:m1+L,ow:false,dual:true,taper:end<1&&!kerb,hw:end*u*(1-kerb)};   // Katherine の町の中は縁石のある道
@@ -215,6 +220,7 @@ gsepNear(km,w){ for(const g of this.gseps()) if(km>=g.k0-w&&km<=g.k1+w) return g
 /* 町の外の、川を渡る長い橋 (位置は Overture Maps Foundation の transportation: © OpenStreetMap contributors, ODbL。深さは推定)。bank: 岸の斜面の長さ m, w: 水のある範囲 km, trees: 岸の林 */
 RIVERS:[{k0:314.053,k1:314.304,depth:11,bank:60,w:[314.158,314.196],name:"Katherine River"}],
 riverAt(km,pad=0){ if(P.event) return null; for(const r of this.RIVERS) if(km>=r.k0-pad&&km<=r.k1+pad) return r; return null; },
+wetAt(km){ const r=this.riverAt(km); return !!r&&km>r.w[0]-.008&&km<r.w[1]+.008; },   // 川の水面の上 (木を置かない)
 waterAt(km){
  const rv=this.riverAt(km); if(rv) return {depth:rv.depth,edge:clamp(Math.min(km-rv.k0,rv.k1-km)*1000/rv.bank,0,1),k0:rv.k0,k1:rv.k1,river:rv};
  const t=this.townAt(km); if(!t||!t.bridges) return null;

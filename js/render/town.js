@@ -4,7 +4,7 @@
  実際の建物を出す区間 (Scenery.realBld) だけ。見た目だけで、道の形・制限速度・風には使わない */
 const TOWN_LOOK=[
  // lawn: 芝の敷地の割合 / soil・dry・green: 赤土・枯れた芝・緑の芝 / kerb: 縁石の色 (0 = 縁石なし) / ave: 並木の種類と割合 / yard: 庭木の種類と割合 / fence: 塀の割合 / bush: 道沿いの低い木の茂みの濃さ / light: 街灯の間隔 m
- {name:"Katherine",     a:314.31, b:317.9, garden:[314.42,315.42],   lawn:.62, soil:0x8a5a3e, dry:0x9d9560, green:0x74843f, kerb:0xa79a8a, ave:["mango",.35],  yard:["mango","street","palm"],     yd:.62, fence:.5,  light:50},
+ {name:"Katherine",     a:314.31, b:317.9, garden:[314.42,315.42], mix:1,   lawn:.62, soil:0x8a5a3e, dry:0x9d9560, green:0x74843f, kerb:0xa79a8a, ave:["mango",.35],  yard:["mango","street","palm"],     yd:.62, fence:.5,  light:50},
  {name:"Tennant Creek", a:984.7,  b:988.75,  lawn:.42, soil:0x9c5a3a, dry:0x9f8f5c, green:0x76843f, kerb:0x9c7f68, ave:["ghost",.62],  yard:["ghost","redgum","street"],    yd:.5,  fence:.62, light:55},
  {name:"Alice Springs", a:1490.4, b:1497.6,  lawn:.34, soil:0x9a5c3c, dry:0xada068, green:0x7a8746, kerb:0xaca092, bush:.14, ave:["redgum",.42], yard:["redgum","ghost","street"],   yd:.5,  fence:.6,  light:50},
  {name:"Coober Pedy",   a:2179.2, b:2182.2,  lawn:0,   soil:0xa46c48, dry:0xb09a68, green:0x8d8c62, kerb:0,        bush:.72, thick:2, ave:["redgum",.2], yard:["redgum","woodland"],        yd:.2,  fence:.18, light:70},
@@ -100,12 +100,31 @@ verandas(ctx,t){
   { const [x,z]=P(front-.06,0); so.add(tpl("box"),M4(x,q.y-.1,z,.16,3.1,wide-.5,ry),linCol([0xe9e2d2,0xd6c4a4,0xf0ede4,0xb8c2c6][Math.floor(h*37)%4]));   // 店の正面: 塗り壁・窓・扉
    const nw=Math.max(2,Math.round(wide/3.6)); for(let j=0;j<nw;j++){ const u=((j+.5)/nw-.5)*(wide-1.2), door=j===(nw>>1), [a,b]=P(front-.18,u); so.add(tpl("box"),M4(a,q.y+(door?0:.55),b,.12,door?2.4:1.75,door?1.7:Math.min(2.7,wide/nw-.7),ry),linCol(door?0x3b4a52:0x26343d)); } }
   if(h>.45){ const [x,z]=P(front-.12,0); so.add(tpl("boxC"),M4(x,q.y+4.1,z,.12,1,Math.min(8,wide*.6),ry),linCol(col)); } } },
+/* 川の水面: 濁った緑に、浅い角度ほど空と岸の木が映る。さざ波は 2 方向の細かい波とゆっくりした風のむら */
+waterMat(){
+ const m=new THREE.MeshPhongMaterial({color:new THREE.Color(0x3a4229).convertSRGBToLinear(),specular:0x8c98a0,shininess:140});
+ m.onBeforeCompile=sh=>{ sh.uniforms.uTime=WindU.uTime;
+  sh.vertexShader="varying vec3 vRw;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\n vRw=(modelMatrix*vec4(position,1.)).xyz;");
+  sh.fragmentShader="varying vec3 vRw;\nuniform float uTime;\nfloat rvH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\nfloat rvN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(rvH(i),rvH(i+vec2(1,0)),f.x),mix(rvH(i+vec2(0,1)),rvH(i+vec2(1,1)),f.x),f.y); }\n"+sh.fragmentShader
+   .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+   vec3 rvV=normalize(cameraPosition-vRw); float rvD=length(cameraPosition-vRw), rvA=clamp(60./rvD,.12,1.);
+   vec2 rvP=mod(vRw.xz,2048.); float e=.18;
+   #define RV(q) (rvN((q)*1.7+vec2(uTime*.5,uTime*.21))*.5+rvN((q)*.63-vec2(uTime*.22,uTime*.34)))
+   float r0=RV(rvP); vec3 rvW=normalize(vec3((r0-RV(rvP+vec2(e,0.)))*.5*rvA/e,1.,(r0-RV(rvP+vec2(0.,e)))*.5*rvA/e));
+   normal=normalize((viewMatrix*vec4(rvW,0.)).xyz);
+   float rvF=.04+.96*pow(1.-clamp(dot(rvV,rvW),0.,1.),5.); vec3 rvR=reflect(-rvV,rvW);`)
+   .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );",`float rvT=smoothstep(.10,.30,rvR.y+.09*(rvN(rvP*.11)-.5));   // 低い角度は岸の林、上は空
+   vec3 rvS=mix(vec3(.045,.06,.028),mix(vec3(.55,.68,.80),vec3(.16,.34,.66),clamp(rvR.y*1.3,0.,1.)),rvT)*clamp(length(outgoingLight)*9.,.05,1.);
+   outgoingLight=mix(outgoingLight*(.8+.4*rvN(rvP*.045+uTime*.01)),rvS,clamp(rvF*1.35,0.,.9));
+   gl_FragColor=vec4(outgoingLight,diffuseColor.a);`); };
+ return m; },
 /* 川の橋: 岸の林・水面・コンクリートの橋脚・左側の歩道と街灯。地面は OsmRoute.waterAt の深さで下げてある */
 river(ctx,r){
  const {view,bs}=ctx, S=Scenery, B=bs.get("solid"), low=GFX.key()==="low", sa=Math.max(view.sOfKm(r.k0),ctx.s0), sb=Math.min(view.sOfKm(r.k1),ctx.s1); if(sb-sa<1) return;
  const wa=Math.max(view.sOfKm(r.w[0]),ctx.s0), wb=Math.min(view.sOfKm(r.w[1]),ctx.s1), H=(a,b)=>hash2(a*1.71+3,b*2.37);
- if(wb-wa>1){ const pos=[], idx=[]; let n=0; for(let s=wa;;s=Math.min(wb,s+5)){ const q=view.roadPoint(s), nx=Math.cos(q.h), nz=Math.sin(q.h), y=q.y-r.depth+.35; pos.push(q.x-nx*300,y,q.z-nz*300,q.x+nx*300,y,q.z+nz*300); if(n++){ const v=(n-2)*2; idx.push(v,v+1,v+2,v+1,v+3,v+2); } if(s>=wb) break; }
-  S.upWind(pos,idx); const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals(); if(!this._rvMat) this._rvMat=new THREE.MeshPhongMaterial({color:new THREE.Color(0x2e3626).convertSRGBToLinear(),specular:0x334455,shininess:60}); const m=new THREE.Mesh(g,this._rvMat); m.matrixAutoUpdate=false; m.name="riverWater"; ctx.grp.add(m); }
+ if(wb-wa>1){ const pos=[], idx=[], A=view.sOfKm(r.w[0]), Bk=view.sOfKm(r.w[1]), NX=48, NS=4;   // 岸の線は場所ごとに ±7 m ゆらす。チャンクの境では切る
+  for(let i=0;i<=NX;i++){ const o=-300+600*i/NX, e0=A+14*(vnoise(o*.031,3.7)-.5), e1=Bk+14*(vnoise(o*.027,9.1)-.5), f0=ctx.s0>A?wa:e0, f1=ctx.s1<Bk?wb:e1; for(let j=0;j<=NS;j++){ const q=view.roadPoint(clamp(f0+(f1-f0)*j/NS,0,view.road.builtS-1)); pos.push(q.x+Math.cos(q.h)*o,q.y-r.depth+.35,q.z+Math.sin(q.h)*o); if(i<NX&&j<NS){ const v=i*(NS+1)+j; idx.push(v,v+1,v+NS+1,v+1,v+NS+2,v+NS+1); } } }
+  S.upWind(pos,idx); const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals(); if(!this._rvMat) this._rvMat=this.waterMat(); const m=new THREE.Mesh(g,this._rvMat); m.matrixAutoUpdate=false; m.name="riverWater"; ctx.grp.add(m); }
  for(let s=Math.ceil(sa/28)*28;s<sb;s+=28){ const q=view.roadPoint(s), c=(q.R-q.L)/2, wd=q.wd||0; if(wd<2.5) continue; const bot=q.y-wd-1.4, top=q.y-1.5;
   for(const o of [-3,3]) B.add(tpl("box"),M4(q.x+Math.cos(q.h)*(c+o),bot,q.z+Math.sin(q.h)*(c+o),1.5,top-bot,1.1,-q.h),linCol(0xa39a8c)); B.add(tpl("box"),M4(q.x+Math.cos(q.h)*(c-1),top-.7,q.z+Math.sin(q.h)*(c-1),13,.8,1.4,-q.h),linCol(0xa39a8c)); }
  for(let s=sa;s<sb;s+=5){ const e=Math.min(5,sb-s), q=view.roadPoint(s+e/2), c=(q.R-q.L)/2, nx=Math.cos(q.h), nz=Math.sin(q.h), at=o=>[q.x+nx*o,q.z+nz*o], add=(o,y,w,h,c2)=>{ const [x,z]=at(o); B.add(tpl("boxC"),M4(x,q.y+y,z,w,h,e+.1,-q.h),linCol(c2)); };

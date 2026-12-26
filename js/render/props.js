@@ -689,7 +689,7 @@ footprint(bs,x,y,z,ry,L,W,H,o){
   if(o.det&&L>3) lobbyFront(bs,Lf,ry,y,L,-W/2-.05,3.6,seed);
   return; }
  if(k==="big"){   // 倉庫・店・学校など (低い大きな建物)
-  const cw=o.city? r() : 1, wall=cw<0.35?"renderWall":cw<0.6?"storeBrick":"corr";   // Adelaide: 塗り壁・コンクリート板・レンガの店や事務所が混ざる
+  const cw=o.city||o.town&&o.town.mix? r() : 1, wall=cw<0.35?"renderWall":cw<0.6?"storeBrick":"corr";   // Adelaide: 塗り壁・コンクリート板・レンガの店や事務所が混ざる
   if(wall==="corr") bs.get("corr").add(boxMetric(L,H+0.6,W,1,1),M4(x,y0,z,1,1,1,ry),linCol(pick([0xd9d6c8,0x9aa39b,0xb7b9b4,0xe4e2d5,0xc9c4b6,0xd6c7a8]),0.04));
   else { bs.get(wall).add(boxMetric(L,H+0.6,W,2,2),M4(x,y0,z,1,1,1,ry),linCol(wall==="storeBrick"?pick([0xb6644a,0xa9705a,0xd2b48c,0x8a5a48]):pick([0xefece2,0xd9d2c4,0xb9b6ae,0xcfc3ad,0x8f9698]),0.04));
    if(!rf||rf===1){ bs.get(wall).add(boxMetric(L+0.1,0.9,W+0.1,2,2),M4(x,y+H-0.3,z,1,1,1,ry),linCol(wall==="storeBrick"?0xc9b79a:0xe4e0d6,0.04)); bs.get("corr").add(tpl("box"),M4(x,y+H+0.55,z,L-0.5,0.1,W-0.5,ry),linCol(0xa9aba6,0.04)); }   // 平らな屋根と低い縁

@@ -364,6 +364,22 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
      const h=Math.abs(Math.sin(rel))*L/2+Math.abs(Math.cos(rel))*W/2, q=Scenery.at(View,View.sOfKm(km),Scenery.trueOff(View,km,off,h)); if(!Scenery._bld.some(b=>b.data&&(b.x-q.x)**2+(b.z-q.z)**2<4)) lost++; }
     View.scene.traverse(o=>{ if(o.name==="cityStreets") st++; }); city={n,lost,side,st}; }
    return {hits:hits.slice(0,6),n:seen.size,city}; });
+  const sc=await p.evaluate(()=>{ const o={};
+   // 道端の帯 (Roadside): 表が km 順で重ならず、帯の植物が路面の上に出ない
+   o.rows=Roadside.ROWS.every((r,i,a)=>r.km1>r.km0&&(!i||r.km0>=a[i-1].km1)&&Math.abs(r.w[0]+r.w[1]+r.w[2]-1)<1e-6); o.town=Roadside.at(2720)===null; o.n=[]; o.over=0;
+   const keep={}; for(const k of ["gum","mulga","shrub"]){ keep[k]=Roadside[k]; Roadside[k]=function(ctx,q,...a){ o.n[o.n.length-1]++; let bd=1e9, best=null; for(const v of View.road.pts){ const d=(v.x-q.x)**2+(v.z-q.z)**2; if(d<bd){ bd=d; best=v; } }
+     const lat=(q.x-best.x)*Math.cos(best.h)+(q.z-best.z)*Math.sin(best.h); if(lat>-(best.L||5)-1&&lat<(best.R||5)+1) o.over++; return keep[k].call(this,ctx,q,...a); }; }
+   try{ for(const k of [240,1560,2050,2700]){ o.n.push(0); EventGame.jump(k,10,200); } } finally{ Object.assign(Roadside,keep); }
+   // 片側 3 車線 (Port Wakefield Road・Northern Connector) と、2 車線の所
+   o.L=[2990.5,2998.85,3003.9,3010].map(k=>+OsmRoute.dualAt(k).L.toFixed(2)); o.step=0; for(let k=2998;k<3019;k+=.01){ const a=OsmRoute.dualAt(k), b=OsmRoute.dualAt(k+.001); if(a&&b) o.step=Math.max(o.step,Math.abs(a.L-b.L)); }
+   // 計量所の手前の左折車線・川の水面
+   EventGame.jump(321.72,10,200); View.ensureRoad(View.sOfKm(321.9)); o.bay=(Scenery.bayAt(View,View.sOfKm(321.78))||{}).l||0; o.wet=[314.17,314.3].map(k=>OsmRoute.wetAt(k));
+   // Alice Springs の南: 線路・川床・岩山 (道の上に無く、道の両側に高い岩がある)
+   EventGame.jump(1498.2,10,200); View.ensureRoad(View.sOfKm(1499)+20); o.gap={}; const bb={}; View.scene.traverse(m=>{ if(["railway","dryRiver","heavitreeGap"].includes(m.name)){ o.gap[m.name]=(o.gap[m.name]||0)+1; (bb[m.name]=bb[m.name]||[]).push(m.geometry.attributes.position.array); } });
+   const near=(x,z)=>{ let b=null, d=1e9; for(const v of View.road.pts){ const e=(v.x-x)**2+(v.z-z)**2; if(e<d){ d=e; b=v; } } return [Math.sqrt(d),(x-b.x)*Math.cos(b.h)+(z-b.z)*Math.sin(b.h),b.y]; }; o.clear={}; o.top=[0,0];
+   for(const k in bb){ let c=1e9; for(const A of bb[k]) for(let i=0;i<A.length;i+=k==="heavitreeGap"?21:6){ const i3=i-i%3, [d,lat,y]=near(A[i3],A[i3+2]); if(k!=="heavitreeGap"||A[i3+1]>y-.3) c=Math.min(c,d); if(k==="heavitreeGap"&&d<330) o.top[lat<0?0:1]=Math.max(o.top[lat<0?0:1],A[i3+1]-y); } o.clear[k]=Math.round(c*10)/10; } o.top=o.top.map(Math.round);
+   return o; });
+  check("道端の林の帯・片側 3 車線・計量所の左折車線・ヒービツリー・ギャップ",sc.rows&&sc.town&&sc.over===0&&sc.n[0]>40&&sc.n[1]>40&&sc.n[3]>40&&sc.n[2]<sc.n[1]/4&&sc.L[0]===7&&sc.L[1]>10.4&&sc.L[2]===10.5&&sc.L[3]===10.5&&sc.step<.5&&sc.bay>2.5&&sc.wet[0]&&!sc.wet[1]&&sc.gap.railway>0&&sc.gap.dryRiver>0&&sc.gap.heavitreeGap===1&&sc.clear.railway>7&&sc.clear.dryRiver>15&&sc.clear.heavitreeGap>15&&Math.min(...sc.top)>60&&noErr(p).length===0,JSON.stringify(sc)+" "+noErr(p).slice(0,2).join(" | "));
   { const c=on.city; check("Adelaide の市内: 実際の建物が道の両側にあり、裏通りがある",c.n>=40&&c.lost/c.n<0.2&&Math.min(...c.side)>=12&&c.st>0,JSON.stringify(c)); }
   check("本線の路面の上に当たる物が無い (前に見つかった 315・988・2181・3012 km の付近)",on.hits.length===0&&on.n>100&&noErr(p).length===0,JSON.stringify(on)+" "+noErr(p).slice(0,2).join(" | "));
   await p.evaluate(()=>{ quitToMenu(); }); await p.context().close(); }
