@@ -1509,3 +1509,50 @@ console.log("PASS Coober Pedy の記念碑と採掘場、描画量・道路と�
  assert.equal(vm.runInContext("_rngState",env),before);
 }
 console.log("PASS Stuart Highway の記念碑、Adelaide の区画・植物園・高層ビル・再生成");
+
+{ // Adelaide の街区。交差点・車庫は空け、等倍区間の裏通りでのみ縦列駐車。
+ let quality="high", blocked=false;
+ const env=vm.createContext({THREE,SceneMats:ctx.SceneMats,PHOTO:{use:()=>true},GFX:{key:()=>quality},
+  Collide:{test:()=>blocked},clamp:ctx.clamp});
+ for(const name of ["biome","geobatch","props","landmarks","adelaide-streets"])
+  vm.runInContext(fs.readFileSync(require.resolve("../js/render/"+name+".js"),"utf8"),env);
+ const {AdelaideStreets:streets,PR:props,BatchSet:B}=vm.runInContext("({AdelaideStreets,PR,BatchSet})",env);
+ const seed=vm.runInContext("_rngState",env), cars=[];
+ props.car=(bs,x,y,z,ry)=>cars.push([x,y,z,ry]);
+ const c={bs:new B(),view:{SHOULDER:8.5,road:{builtS:400},roadPoint:s=>({x:0,z:-s})},
+  stations:[],bOcc:{CS:4,cells:new Set()}};
+ const sc={at:(view,s,x)=>({x,y:0,z:-s,h:0,face:Math.sign(x)*Math.PI/2}),capAt:(_,q)=>q,
+  groundY:()=>0,surfHit:()=>false,inStation:()=>false,waterSite:()=>false,inRab:()=>false,reservedLot:()=>false};
+ const line={a:{x:30,y:0,z:-10},b:{x:30,y:0,z:-24},w:3.7,seed:7,line:1};
+ const cross={a:{x:20,y:0,z:-16},b:{x:44,y:0,z:-16},w:3.7,seed:7,line:2};
+ streets.sideStreets(sc,c,[line,cross]);
+ streets.sideStreets(sc,c,[{...line,edge:true}]);
+ streets.sideStreets(sc,c,[{...line,w:3.5}]);
+ blocked=true; streets.sideStreets(sc,c,[line]); blocked=false;
+ quality="low"; streets.sideStreets(sc,c,[line]); quality="high";
+ assert.equal(cars.length,0);
+ streets.sideStreets(sc,c,[line]);
+ assert.equal(cars.length,1);
+ assert.ok(Math.abs(cars[0][0]-32.57)<.001&&cars[0][1]===.12&&cars[0][2]===-17);
+ const before=c.bs.b.pavement;
+ streets.lot({...sc,surfHit:()=>true},c,120,30,13,15,true,1);
+ assert.equal(c.bs.b.pavement,before);
+ assert.equal(streets.lot(sc,c,120,30,13,15,true,1),true);
+ assert.ok(c.bs.b.pavement.p.every((v,i)=>i%3!==0||v>=8.49));
+ assert.ok(cars.length>1&&cars.slice(1).every(([x])=>x>15));
+ streets.corner(c,{x:23,y:0,z:0,L:18,W:12},Math.PI/2,7,0,2,0,-20);
+ assert.ok(c.bs.b.retail.p.length>0&&c.bs.b.retail.p.every((v,i)=>i%3!==2||v>9));
+ const driveway={...c,access:[],bs:new B()};
+ streets.access({...sc,brNear:()=>false},driveway,100,-29,{w:13,d:11});
+ assert.deepEqual([...driveway.access].map(a=>a.u),[100,91.7]);
+ assert.equal(driveway.access[1].sd,-1);
+ const garden=new B();
+ streets.garden(garden,0,0,0,0,13,11,0xbb9977);
+ assert.ok(garden.b.brick.p.every((v,i)=>i%3!==0||Math.abs(v)>.76&&Math.abs(v)<=6.51));
+ for(const bs of [garden,c.bs])for(const batch of Object.values(bs.b)){
+  assert.ok(batch.p.every(Number.isFinite)&&batch.n.every(Number.isFinite));
+  assert.equal(batch.p.length,batch.n.length);
+ }
+ assert.equal(seed,vm.runInContext("_rngState",env));
+}
+console.log("PASS Adelaide の庭と門・歩道・角店・裏通りの駐車位置・交差点の除外・乱数保持");
