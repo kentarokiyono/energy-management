@@ -1617,7 +1617,7 @@ updateLandmarks(es){
 const range=1000;
 const visNow=Route.vis(es.km);
 for(const lm of LANDMARKS){
-if(lm.t==="river"&&P.mode==="race"&&OsmRoute.riverAt(lm.km,0.35)&&Route.real(lm.km)) continue;   // 実寸の橋と川がある
+if((lm.t==="river"||lm.t==="bridge")&&P.mode==="race"&&Route.real(lm.km)&&(lm.t==="river"&&OsmRoute.riverAt(lm.km,0.35)||typeof Gulf!=="undefined"&&lm.km>2718.3&&lm.km<2718.95)) continue;   // 実寸の橋と川がある
 if((lm.t==="bridge"||lm.t==="rail")&&P.mode==="race"&&OsmRoute.gsepNear(lm.km,0.35)) continue;   // 町の外の立体交差はチャンク側 (Scenery.gradeSeps) で描く
 if(lm.t==="hwmarker"||lm.t==="distsign"||lm.t==="warn"||lm.t==="otl"||lm.t==="works"||lm.t==="gravel"||lm.t==="tower"||lm.t==="solarfarm") continue; // チャンク側で生成
 const distVis=Route.vis(lm.km)-visNow;
