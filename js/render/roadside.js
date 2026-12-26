@@ -52,6 +52,7 @@ const Roadside={
     const s=c+(H(i,e+1)-.5)*ST, off=sd*(SH+R.near+j*6.5+5*H(i,e+2)); if(s<s0||s>=s1) continue;
     const p=view.roadPoint(clamp(s,0,view.road.builtS-1)); if(Cutting.blocks(km,off)||p.deck||p.wd||(p.bh||0)>.5||S.csZone(km,off)||S.pavedSite(view,s,off)||S.waterSite(view,s,off)||S.salt(km,off)||S.brNear(view,s,5+j*3,sd)) continue;
     const q=S.capAt(ctx,S.at(view,s,off)); if(q.blocked||!Number.isFinite(q.y)||!S.roadClear(view,q.x,q.z,s)||S.surfHit(ctx,q.x,q.z,2.6)) continue;
+    if(S.reservedLot(ctx,q.x,q.z)) continue;   // 記念碑と案内板の周囲を空ける
     const u=H(i,e+3), z=R.z*(.72+.5*H(i,e+4));
     if(u<R.w[0]) this.gum(ctx,q,z,H(i,e+5),H(i,e+6));
     else if(u<R.w[0]+R.w[1]) this.mulga(ctx,q,z,R.leaf,H(i,e+5),j<2);
