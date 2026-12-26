@@ -46,7 +46,8 @@ function speedLimitAt(km){ return Route.limitAt(km); }
 const _LM_KIND={signal:"signal",pedlight:"pedlight",bridge:"bridge",river:"river",grid:"grid",bay:"camp",services:"roadhouse",
  floodway:"floodway",rail:"rail",tower:"tower",solarfarm:"solarfarm",hwmarker:"hwmarker",distsign:"distsign",warn:"warn",
  otl_start:"otl",works:"works",gravel:"gravel"};
-const LANDMARKS=RN_EVENTS.filter(e=>_LM_KIND[e.k]).map(e=>({km:e.km,t:_LM_KIND[e.k],n:e.t,v:e.v}));
+const LANDMARKS=RN_EVENTS.filter(e=>_LM_KIND[e.k]&&!(e.k==="services"&&e.km===314))   /* 橋の先 (314.4 km) の給油所は js/render/town.js の TOWN_SERVO */
+ .map(e=>({km:e.km,t:_LM_KIND[e.k],n:e.t,v:e.v}));
 const GRID_KMS=RN_EVENTS.filter(e=>e.k==="grid").map(e=>e.km);
 const BODY_SHAPES = {
 wadai:     { name:"和大型モノハル(YATA 61)", Cd:0.12, frontal:1.00, desc:"和歌山大学ソーラーカー「YATA」をプロシージャル再現。モノハル+中央キャノピー+ソーラーアレイ。" },

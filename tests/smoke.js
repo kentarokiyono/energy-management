@@ -68,6 +68,16 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     let over=0; { const ray=new THREE.Raycaster(), D=new THREE.Vector3(0,-1,0); let L=null; V.scene.traverse(o=>{ if(o.name==="paLot") L=o; }); L.updateMatrixWorld(true); for(let k=2720.04;k<2720.2;k+=0.002){ const q=V.roadPoint(V.sOfKm(k)); for(const f of [-.9,-.5,0,.5,.9]){ const w=(f<0?q.L:q.R)||4; ray.set(new THREE.Vector3(q.x+Math.cos(q.h)*w*f,q.y+20,q.z+Math.sin(q.h)*w*f),D); const h=ray.intersectObject(L)[0]; if(h&&h.point.y>q.y-.02) over++; } } }
     return {lawn,lot,bad,over,hit:hit.slice(0,6),own:Town.own(2720.126,-89.9),seal:ROAD_SEAL.every(r=>r[0]<r[1]&&r[4]>=.7)}; });
    check("Port Augusta の CS の競技場・広場・建物が路面に掛からない",v.lawn===2&&v.lot===1&&!v.bad&&!v.over&&!v.hit.length&&v.own&&v.seal,JSON.stringify(v)); }
+  { // Katherine: 川の橋 (水面・深さ)、本通りの分離帯、ルートが本通りを直進すること、店・柱・木が路面に掛からないこと、計量所の広場
+   const scan=async(at,a,b)=>{ await p.evaluate(k=>EventGame.jump(k,10.2),at); await p.waitForTimeout(1500);
+    return p.evaluate(([a,b])=>{ const V=View, hit=[], ch=[]; let water=0; V.scene.traverse(o=>{ if(o.name==="riverWater") water++; if(o.userData&&o.userData.kmA!=null) ch.push([o.userData.kmA,o.userData.kmB]); });
+     let miss=0, n=0; for(let k=a;k<b;k+=0.003){ n++; if(!ch.some(c=>k>=c[0]&&k<c[1])) miss++; const q=V.roadPoint(V.sOfKm(k)), m=q.m1||0; for(const w of [-q.L*.8,-q.L*.3,m+(q.R-m)*.3,m+(q.R-m)*.8]) if(Collide.test(q.x+Math.cos(q.h)*w,q.z+Math.sin(q.h)*w,q.h,1.2,2)) hit.push([+k.toFixed(3),+w.toFixed(1)]); }
+     const r=V.roadPoint(V.sOfKm(314.18)), h=k=>V.roadPoint(V.sOfKm(k)).h; let bend=0; for(let k=Math.max(a,314.35);k<b;k+=.05) bend=Math.max(bend,Math.abs(h(k)-h(Math.max(a,314.35)))); const m=V.roadPoint(V.sOfKm((a+b)/2));
+     return {n,miss,water,hit:hit.slice(0,6),wd:+r.wd.toFixed(1),bend:+bend.toFixed(2),med:+(m.m1||0).toFixed(1),dual:!!m.dual}; },[a,b]); };
+   const v=await scan(314.3,314.0,314.6), u=await scan(314.85,314.6,315.15), real=await p.evaluate(()=>[313.8,314.2,315,315.4,316.2].every(k=>Route.real(k))&&!OsmRoute.waterAt(314.4));
+   await p.evaluate(()=>EventGame.jump(321.9,10.2)); await p.waitForTimeout(1500);
+   const w=await p.evaluate(()=>{ let pad=0, over=0; const V=View; V.scene.traverse(o=>{ if(o.name!=="weighPad") return; pad++; const a=o.geometry.attributes.position; for(let i=0;i<a.count;i++) if(!Number.isFinite(a.getY(i))) over++; }); const hit=[]; for(let k=321.86;k<322.1;k+=.003){ const q=V.roadPoint(V.sOfKm(k)); for(const f of [-.6,0,.6]) if(Collide.test(q.x+Math.cos(q.h)*q.L*f,q.z+Math.sin(q.h)*q.L*f,q.h,1.2,2)) hit.push(+k.toFixed(3)); } return {pad,over,hit:hit.slice(0,5)}; });
+   check("Katherine の橋・本通り・計量所",[v,u].every(q=>!q.miss&&!q.hit.length&&q.bend<.35)&&v.water>0&&v.wd>8&&u.med>5&&u.dual&&real&&w.pad===1&&!w.over&&!w.hit.length,JSON.stringify([v,u,real,w])); }
   check("画質「高」: ブルーム・映り込み・塗装",g.post&&g.env&&g.pbr&&noErr(p).length===0,JSON.stringify(g)+" "+noErr(p).slice(0,2).join(" | "));
   const light=await p.evaluate(()=>{
    // 8 bit の白い点の周囲だけが発光すること。サイズ変更後は端数も覆う。
@@ -342,7 +352,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     const onRoad=(x,z)=>{ const gx=Math.floor(x/G), gz=Math.floor(z/G); let best=null, bd=1e9;
      for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){ const a=H.get((gx+dx)+","+(gz+dz)); if(!a) continue; for(const i of a){ const q=Rd.pts[i], d=(q.x-x)**2+(q.z-z)**2; if(d<bd){ bd=d; best=i; } } }
      if(best==null) return null; const q=Rd.pts[best], ex=x-q.x, ez=z-q.z, lat=ex*Math.cos(q.h)+ez*Math.sin(q.h), lon=ex*Math.sin(q.h)-ez*Math.cos(q.h);
-     return Math.abs(lon)<=SEG&&lat>-((q.L||5)-0.6)&&lat<(q.R||5)-0.6? {i:best,lat} : null; };
+     return Math.abs(lon)<=SEG&&lat>-((q.L||5)-0.6)&&lat<(q.R||5)-0.6&&!(q.dual&&!q.ow&&(q.m1||0)>4&&lat>0.4&&lat<q.m1-0.4)? {i:best,lat} : null; };   // 上下線が分かれた所の分離帯は路面ではない
     for(const arr of Collide.grid.values()) for(const it of arr){ if(seen.has(it)||it.soft||it.w!==Collide.world||it.kind==="vehicle") continue; seen.add(it);
      const pts=[]; if(it.t===0){ pts.push([it.x,it.z]); for(let a=0;a<6.28;a+=0.8) pts.push([it.x+Math.cos(a)*it.r,it.z+Math.sin(a)*it.r]); }
      else if(it.t===1){ const n=Math.max(1,Math.ceil(Math.hypot(it.bx-it.ax,it.bz-it.az)/0.8)); for(let j=0;j<=n;j++) pts.push([it.ax+(it.bx-it.ax)*j/n,it.az+(it.bz-it.az)*j/n]); }
