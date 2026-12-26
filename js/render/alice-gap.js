@@ -37,8 +37,8 @@ const AliceGap={
   if(idx.length){ if(!this._bm) this._bm=new THREE.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}); this.mesh(ctx,"dryRiver",this._bm,p,col,null,idx); }
   for(let i=0;i<G.length;i+=4){ if(G[i+2]<kmA||G[i+2]>=kmB||low&&(i/4)%3) continue; const [x,z]=F.at(G[i],G[i+1]); if(Scenery.surfHit(ctx,x,z,3)) continue; const q=this.ground(ctx,{x,z},G[i+2],G[i+3]), r=hash2(i,5); if(Number.isFinite(q.y)) PR.tree(bs,x,q.y,z,"redgum",.8+.5*r,low||Math.abs(G[i+3])>110?1:0); } },
  /* 岩肌: 層の縞・割れ目・草の点を世界座標のノイズで付ける。遠景の山並み (Horizon: 半径は描画距離の 74%) に稜線を隠されないよう、奥行きを描画距離の 70% で止める */
- rockMat(){ const m=new THREE.MeshPhongMaterial({vertexColors:true,shininess:4,specular:0x0a0a0a});
-  m.onBeforeCompile=s=>{ s.vertexShader="varying vec3 vRk;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\n vRk=position;").replace("#include <fog_vertex>","#include <fog_vertex>\n float rkQ=projectionMatrix[2][2], rkW=projectionMatrix[3][2], rkM=.7*rkW/(rkQ+1.); gl_Position.z=min(gl_Position.z,gl_Position.w*(rkW/rkM-rkQ));");
+ rockMat(scale=1){ const m=new THREE.MeshPhongMaterial({vertexColors:true,shininess:4,specular:0x0a0a0a});
+  m.onBeforeCompile=s=>{ s.vertexShader="varying vec3 vRk;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\n vRk=position*"+scale.toFixed(2)+";").replace("#include <fog_vertex>","#include <fog_vertex>\n float rkQ=projectionMatrix[2][2], rkW=projectionMatrix[3][2], rkM=.7*rkW/(rkQ+1.); gl_Position.z=min(gl_Position.z,gl_Position.w*(rkW/rkM-rkQ));");
    s.fragmentShader=`varying vec3 vRk;
    float rkH(vec3 p){ p=fract(p*.3183+vec3(.1,.2,.3)); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
    float rkN(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(rkH(i),rkH(i+vec3(1,0,0)),f.x),mix(rkH(i+vec3(0,1,0)),rkH(i+vec3(1,1,0)),f.x),f.y),mix(mix(rkH(i+vec3(0,0,1)),rkH(i+vec3(1,0,1)),f.x),mix(rkH(i+vec3(0,1,1)),rkH(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -50,7 +50,7 @@ const AliceGap={
    float rkG=smoothstep(.56,.70,rkN(rkP*vec3(.33,.2,.33)))*smoothstep(-.1,.5,1.-rkR*.75); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.085,.032),rkG*.7);`)
    .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
    vec3 rkD=vec3(rkF(rkP+vec3(.8,0,0)),rkF(rkP+vec3(0,.8,0)),rkF(rkP+vec3(0,0,.8)))-rk0; normal=normalize(normal-(viewMatrix*vec4(rkD,0.)).xyz*mix(2.,6.,rkR));`); };
-  return m; },
+  m.customProgramCacheKey=()=>"rock"+scale; return m; },
  /* 岩山: 30 m のマスの高さを 15 m (低画質 30 m) に分け、細かい凹凸を足す。急な面は赤い岩肌、緩い面は枯れ草まじりの斜面 */
  hill(ctx,F){
   const H=ALICE_GAP.hill, low=GFX.key()==="low", K=low?1:2, st=H.d/K, nx=H.nx, ny=H.h.length/nx, W=(nx-1)*K+1, R=(ny-1)*K+1, id=new Int32Array(W*R).fill(-1), p=[], col=[], idx=[], hh=(i,j)=>H.h[clamp(j,0,ny-1)*nx+clamp(i,0,nx-1)];

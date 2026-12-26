@@ -66,7 +66,7 @@ rabDiscs(view){
 },
 inRab(view,x,z){ if(x==null) return false; for(const d of this.rabDiscs(view)){ const dx=x-d.x, dz=z-d.z; if(dx*dx+dz*dz<d.r*d.r) return true; } return false; },
 /* 地表の高さ (道路中心高さ基準の相対値) */
-groundRel(x,z,off,bio,km){ return Math.min(this.groundRaw(x,z,off,bio,km),this.branchCap(x,z)); },
+groundRel(x,z,off,bio,km){ let y=this.groundRaw(x,z,off,bio,km); if(typeof Cutting!=="undefined"&&!bio.urban&&!(this._rowBh>0)&&!(this._rowWd>0)) y=Math.max(y,Cutting.ground(km,off)); return Math.min(y,this.branchCap(x,z)); },
 /* 地表の高さ (分岐道路で削る前) */
 groundRaw(x,z,off,bio,km){
  if(this._rowWd>0) return -this._rowWd-0.6;           // 水面の橋: 下は川底/海 (水面は bridges() で描く)
@@ -421,7 +421,7 @@ buildChunk(view,s0,s1){
  this.dataBuildings(ctx); this.cityStreets(ctx); if(typeof AliceGap!=="undefined") AliceGap.place(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
  if(urban&&ctx.vegOK) this.dataTrees(ctx,true);   // 実際の木 (衛星の 10 m マス)
- if(town){ Town.infill(ctx); Town.place(ctx); } else if(P.mode==="race"&&!urban){ Town.woods(ctx); Roadside.place(ctx); }
+ if(town){ Town.infill(ctx); Town.place(ctx); } else if(P.mode==="race"&&!urban){ Town.woods(ctx); if(typeof Cutting!=="undefined") Cutting.place(ctx); Roadside.place(ctx); }
  this.townOverlay(ctx);
  this.features(ctx);
  this.roadSigns(ctx);

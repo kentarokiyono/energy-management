@@ -50,7 +50,7 @@ const Roadside={
    const lump=vnoise(i*.11+sd*31,sd*5.3+7), gate=R.d*(lump>.3?1.1:.15+.9*R.d*R.d);   // かたまりと、間の空き。濃い区間ほど切れ目が少ない
    for(let j=0;j<rows;j++){ const e=sd*7+j*19; if(H(i,e)>gate) continue;
     const s=c+(H(i,e+1)-.5)*ST, off=sd*(SH+R.near+j*6.5+5*H(i,e+2)); if(s<s0||s>=s1) continue;
-    const p=view.roadPoint(clamp(s,0,view.road.builtS-1)); if(p.deck||p.wd||(p.bh||0)>.5||S.csZone(km,off)||S.pavedSite(view,s,off)||S.waterSite(view,s,off)||S.salt(km,off)||S.brNear(view,s,5+j*3,sd)) continue;
+    const p=view.roadPoint(clamp(s,0,view.road.builtS-1)); if(Cutting.blocks(km,off)||p.deck||p.wd||(p.bh||0)>.5||S.csZone(km,off)||S.pavedSite(view,s,off)||S.waterSite(view,s,off)||S.salt(km,off)||S.brNear(view,s,5+j*3,sd)) continue;
     const q=S.capAt(ctx,S.at(view,s,off)); if(q.blocked||!Number.isFinite(q.y)||!S.roadClear(view,q.x,q.z,s)||S.surfHit(ctx,q.x,q.z,2.6)) continue;
     const u=H(i,e+3), z=R.z*(.72+.5*H(i,e+4));
     if(u<R.w[0]) this.gum(ctx,q,z,H(i,e+5),H(i,e+6));
@@ -60,18 +60,19 @@ const Roadside={
  gum(ctx,q,z,h,h2){
   const {bs}=ctx, T=(6+5*h)*z, ry=h2*6.28, dry=h2<.18, bark=h<.3?0xd9d2c4:0x7d7061, leaf=dry?0x93825a:h2<.55?0x6d7a4a:0x7b8053, lx=.12*Math.sin(ry)*T, lz=.12*Math.cos(ry)*T;
   bs.get("bark").add(tpl("trunk"),M4(q.x,q.y,q.z,.13*z+.03,T*.8,.13*z+.03,ry,.15*(h-.5),0),linCol(bark,.08));
-  for(let b=0;b<6;b++){ const t=b/5, a=ry+b*2.4, y=T*(.36+.6*t), R=T*(.17-.05*t), w=T*(.2*(1-.75*t)+.03);
+  const n=GFX.key()==="low"?3:6, big=n<6?1.35:1;   // 低画質: 少なく大きい葉の束
+  for(let b=0;b<n;b++){ const t=b/(n-1), a=ry+b*2.4, y=T*(.36+.6*t), R=T*(.17-.05*t)*big, w=T*(.2*(1-.75*t)+.03);
    PR._leaf(bs,M4(q.x+lx*t+Math.cos(a)*w,q.y+y,q.z+lz*t+Math.sin(a)*w,R*1.15,R*1.5,R*1.15,a*2,.35*Math.sin(a*1.7),.3*Math.cos(a)),linCol(Look.leaf(leaf),.16).clone().multiplyScalar(.7+.32*t),true); }
   PR._blob(bs,q.x,q.y,q.z,T*.3); },
  /* マルガ (アカシア): 根元から分かれた細い幹と、2〜4.5 m の暗い葉の茂み */
  mulga(ctx,q,z,leaf,h,stem){
   const {bs}=ctx, T=(2.9+1.9*h)*z, ry=h*40;
-  if(stem) for(let b=0;b<3;b++) bs.get("bark").add(tpl("trunk"),M4(q.x,q.y,q.z,.055,T*.75,.055,ry+b*2.1,.32,0),linCol(0x4a4036,.08));
-  for(let b=0;b<4;b++){ const a=ry+b*1.9, R=T*(.34-.03*b); PR._leaf(bs,M4(q.x+Math.cos(a)*T*.24,q.y+T*(.4+.16*b),q.z+Math.sin(a)*T*.24,R*1.25,R,R*1.25,a*2,.2*Math.sin(a),0),linCol(Look.leaf(leaf),.14).clone().multiplyScalar(.62+.1*b),true); }
+  const low=GFX.key()==="low"; if(stem&&!low) for(let b=0;b<3;b++) bs.get("bark").add(tpl("trunk"),M4(q.x,q.y,q.z,.055,T*.75,.055,ry+b*2.1,.32,0),linCol(0x4a4036,.08));
+  for(let b=0;b<4;b+=low?2:1){ const a=ry+b*1.9, R=T*(.34-.03*b)*(low?1.25:1); PR._leaf(bs,M4(q.x+Math.cos(a)*T*.24,q.y+T*(.4+.16*b),q.z+Math.sin(a)*T*.24,R*1.25,R,R*1.25,a*2,.2*Math.sin(a),0),linCol(Look.leaf(leaf),.14).clone().multiplyScalar(.62+.1*b),true); }
   PR._blob(bs,q.x,q.y,q.z,T*.42); },
  /* 緑の低木: 地面から葉の茂る丸い茂み (高さ 1.5〜4 m) */
  shrub(ctx,q,z,leaf,h){
-  const {bs}=ctx, r=(1.3+.7*h)*z, n=h<.35?3:4;
+  const {bs}=ctx, r=(1.3+.7*h)*z, n=GFX.key()==="low"?2:h<.35?3:4;
   for(let b=0;b<n;b++){ const a=h*40+b*2.2, y=r*(.6+.5*b*(.6+h)); PR._leaf(bs,M4(q.x+Math.cos(a)*r*.62,q.y+y,q.z+Math.sin(a)*r*.62,r*1.25,r*(1.05-.12*b),r*1.25,a*3,.18*Math.sin(a),0),linCol(Look.leaf(leaf),.16).clone().multiplyScalar(.74+.13*b),true); }
   PR._blob(bs,q.x,q.y,q.z,r*1.5); },
 };
