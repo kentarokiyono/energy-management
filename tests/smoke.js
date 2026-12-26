@@ -15,7 +15,8 @@ const GL_ARGS=["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"]
 /* 同じページで開き直す (ルート・初期スクリプトを付けたページ用)。読み込みが止まったら 1 回だけ開き直す */
 async function gotoRetry(p,url,ready){
  for(let i=0;;i++){ try{ await p.goto(url,{timeout:i? 90000 : 60000}); await p.waitForFunction(ready,null,{timeout:i? 90000 : 60000}); return; }
-  catch(e){ if(i) throw e; console.log("(読み込みが止まったので開き直します: "+String(e.message).split("\n")[0]+")"); } } }
+  catch(e){ if(i) throw e; console.log("(読み込みが止まったので開き直します: "+String(e.message).split("\n")[0]+")");
+   await p.goto("about:blank",{timeout:30000}).catch(()=>{}); } } }   // 止まった読み込みが残っていると、次の goto が「別の移動に割り込まれた」で落ちる (CI)
 async function newPage(b,base,opt={},retry=1){
  if(b===BR.orig) b=BR.b;
  const ctx=await b.newContext({viewport:opt.vp||{width:1280,height:720},hasTouch:!!opt.touch,isMobile:!!opt.touch});
