@@ -400,7 +400,7 @@ marbles(bs,x,y,z,sc=1){ // デビルズマーブルズ: 丸く風化した花崗
 },
 mullock(bs,x,y,z,sc=1){ // クーバーペディのオパール採掘ズリ山
  const r=rndr(3,7)*sc, h=rndr(2.5,5.5)*sc;
- bs.get("solid").add(tpl("heap"),M4(x,y-0.2,z,r*1.15,h*.8,r*rndr(0.85,1.6),rnd()*6),linCol(rnd()<0.5?0xcdb898:0xba916c,0.08));
+ bs.get("rock").add(tpl("heap"),M4(x,y-0.2,z,r*1.15,h*.8,r*rndr(0.85,1.6),rnd()*6),linCol([0xf0dab0,0xe5c69f,0xd49760,0xf1dfc4][Math.floor(rnd()*4)],0.08));
 },
 /* ---------- 構造物 ---------- */
 // 豪州郊外の煉瓦平屋 (アデレード: 寄棟+テラコッタ/カラーボンド, ベランダ)

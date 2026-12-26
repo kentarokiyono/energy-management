@@ -196,8 +196,9 @@
 <div class="flex justify-between items-center"><span>無線 (押して話す)</span><button class="btn text-xs py-1" onclick="calibrate('ptt')">検出</button><span id="map-ptt" class="mono text-cyan-400 w-20 text-right">未設定</span></div>
 </div>
 <details class="mt-4 pt-3 text-sm" id="pad-guide" style="border-top:1px solid var(--ln)"><summary class="font-bold" style="cursor:pointer">PS4 コントローラーの操作</summary>
-<div class="text-xs mt-1" style="color:var(--tx2)">USB か Bluetooth でつなぎ、どれかのボタンを押すだけで使えます。割り当ては要りません (アクセルかブレーキを「検出」で割り当てると、そちらが優先)。</div>
-<div class="pad-keys"><div><b>左スティック</b><span>ハンドル</span></div><div><b>R2 / L2</b><span>アクセル / ブレーキ</span></div><div><b>×</b><span>回生ブレーキ</span></div><div><b>十字 上下</b><span>アクセル開度を固定で増減</span></div><div><b>L1 / R1</b><span>ウインカー</span></div><div><b>L3</b><span>ハザード</span></div><div><b>△</b><span>視点</span></div><div><b>□</b><span>ハンドルの液晶のページ</span></div><div><b>○</b><span>停車メニュー (体験モードはブースト)</span></div><div><b>R3</b><span>無線で質問</span></div><div><b>十字 右 / 左</b><span>地図 / 出力モード</span></div><div><b>SHARE</b><span>表示の切り替え</span></div><div><b>OPTIONS</b><span>ポーズ</span></div><div><b>メニュー</b><span>十字で選ぶ・○ 決定・× 戻る</span></div></div>
+<div class="text-xs mt-1" style="color:var(--tx2)">USB か Bluetooth でつなぎ、どれかのボタンを押すだけで使えます。通常は「検出」で割り当てたペダルが優先されます。</div>
+<label class="chk"><input id="prefer-ps" type="checkbox" onchange="Pad.preferPS=this.checked;localStorage.setItem('bwsc_prefer_ps',this.checked?'1':'0')">PS4パッドを優先（ハンコンの割り当てを保持）</label>
+<div class="pad-keys"><div><b>左スティック</b><span>ハンドル</span></div><div><b>R2 / L2</b><span>アクセル / ブレーキ</span></div><div><b>×</b><span>回生ブレーキ</span></div><div><b>十字 上下</b><span>アクセル開度を固定で増減</span></div><div><b>L1 / R1</b><span>ウインカー</span></div><div><b>L3</b><span>ハザード</span></div><div><b>△</b><span>視点</span></div><div><b>□</b><span>ハンドルの液晶のページ</span></div><div><b>○</b><span>停車メニュー (体験モードはブースト)</span></div><div><b>R3</b><span>無線で質問</span></div><div><b>十字 右 / 左</b><span>地図 / 出力モード</span></div><div><b>SHARE</b><span>表示の切り替え</span></div><div><b>右スティック</b><span>走行中に見回す</span></div><div><b>SHARE ＋ 左 / 右</b><span>停止時の D・R 切替 / 車体透過</span></div><div><b>SHARE ＋ 上 / 下</b><span>グラフ / 停車時の乗降</span></div><div><b>SHARE ＋ △</b><span>試験のやり直し</span></div><div><b>OPTIONS</b><span>ポーズ</span></div><div><b>メニュー</b><span>十字で選ぶ・○ 決定・× 戻る</span></div></div>
 <div class="flex justify-end mt-2"><button class="btn text-xs py-1" onclick="Pad.reset()">ハンコンの割り当てを消して標準操作に戻す</button></div></details>
 <div class="mt-4 pt-3 text-sm" style="border-top:1px solid var(--ln)">
 <div class="font-bold mb-1">振動・反力 (フォースフィードバック)</div>
@@ -586,6 +587,7 @@
 <script src="js/render/props.js?v=20261226-a"></script>
 <script src="js/render/street-life.js?v=20261226-a"></script>
 <script src="js/render/billboards.js?v=20261226-a"></script>
+<script src="js/render/coober-pedy.js?v=20261226-a"></script>
 <script src="js/render/scenery.js?v=20261226-a"></script>
 <script src="js/render/town.js?v=20261226-a"></script>
 <script src="js/data/hidden-valley.js?v=20261226-a"></script>

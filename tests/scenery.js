@@ -1416,3 +1416,36 @@ console.log("PASS 風圧・加減速への視点追従、接地荷重とスポ�
  assert.ok(!scenery.mainHit(view,0,0,.8));
 }
 console.log("PASS 急カーブの外側でも路面の判定にすき間がない");
+
+{ // Coober Pedy。チャンク境界、左右、路面との競合、画質別の負荷と乱数を確認
+ const canvas=new Proxy({},{get:()=>()=>{}});
+ ctx.document={createElement:()=>({getContext:()=>canvas})};
+ vm.runInContext(fs.readFileSync(require.resolve("../js/render/coober-pedy.js"),"utf8"),ctx);
+ const opal=vm.runInContext("CooberPedy",ctx);
+ function build(km,level,hit=false){
+  ctx.GFX.key=()=>level;
+  const site={view:{sOfKm:k=>k},bs:new BatchSet(),signs:[],grp:new THREE.Group()};
+  let center;
+  const sc={at:(v,s,x)=>(center={x,y:0,z:-s,h:0}),mainHit:()=>false,surfHit:()=>hit,bldFree:()=>true};
+  const before=vm.runInContext("_rngState",ctx);
+  opal.place(sc,{...site,s0:km-.1,s1:km});
+  assert.equal(site.signs.length,0);
+  opal.place(sc,{...site,s0:km,s1:km+.1});
+  assert.equal(vm.runInContext("_rngState",ctx),before);
+  assert.equal(site.signs.length,hit?0:1);
+  if(!hit) assert.equal(Math.sign(site.signs[0].position.x),km===2173?-1:1);
+  const pos=site.bs.get("solid").p;
+  for(const name of ["solid","rock"]){
+   const p=site.bs.get(name).p;
+   for(let i=0;i<p.length;i+=3) assert.ok(Math.hypot(p[i]-center.x,p[i+1],p[i+2]-center.z)<20,"部品が敷地外まで延びていない");
+  }
+  return pos.length/9;
+ }
+ for(const km of [2173,2182.03,2193]){
+  const low=build(km,"low"), high=build(km,"high");
+  assert.ok(low>0&&low<high&&high<6000,km+" km triangles "+low+" / "+high);
+  assert.equal(build(km,"high",true),0);
+ }
+ delete ctx.document;
+}
+console.log("PASS Coober Pedy の記念碑と採掘場、描画量・道路との重なり・乱数保持");

@@ -239,7 +239,7 @@ lookAt=new THREE.Vector3(cx-Math.sin(hCar)*60,cy+1.2,cz+Math.cos(hCar)*60);
 this.camera.position.copy(camPos);
 }
 if(this.canopy){ const cm=this.canopy; if(cm.userData.inMat){ cm.material= View.cam===2? cm.userData.inMat : cm.userData.extMat; cm.visible=true; } else cm.visible=(View.cam!==2); }   // 運転席からは窓越しに (黒い屋根は内側から見える)
-this.camera.lookAt(lookAt);
+this.camera.lookAt(lookAt); if(typeof Pad!=="undefined") Pad.look(this.camera);
 Post.blur= View.cam===2||View.cam===0? clamp((this.v-14)/36,0,1) : 0; if(!(typeof Demo!=="undefined"&&Demo.on&&View.cam===4)) Post.dof=null;
 this.animCones(dtR); this.gateDraw();
 Post.render(View.renderer,this.scene,this.camera);

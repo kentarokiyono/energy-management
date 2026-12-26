@@ -419,6 +419,7 @@ buildChunk(view,s0,s1){
  this.buildSurf(ctx); this.flushKerbs(ctx); this.guardPR(); this._guard=ctx;
  if(P.mode==="race"){ this.sites(ctx); this.bridges(ctx); this.gradeSeps(ctx); }
  this.dataBuildings(ctx); this.cityStreets(ctx); if(typeof AliceGap!=="undefined") AliceGap.place(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
+ if(P.mode==="race"&&kmB>=2160&&kmA<=2200) CooberPedy.place(this,ctx);
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
  if(urban&&ctx.vegOK) this.dataTrees(ctx,true);   // 実際の木 (衛星の 10 m マス)
  if(town){ Town.infill(ctx); Town.place(ctx); } else if(P.mode==="race"&&!urban){ Town.woods(ctx); if(typeof Cutting!=="undefined") Cutting.place(ctx); Roadside.place(ctx); }
@@ -533,6 +534,7 @@ guardPR(){
    if(g&&BR[k]){ const rr= k==="shopStrip"? 5+4.5*(r[1]||3) : k==="mullock"||k==="marbles"? BR[k]*(r[0]||1) : BR[k];
     if(Scenery.mainHit(g.view,x,z,((typeof Collide!=="undefined"&&Collide.PR_R[k])||rr*0.75)+0.5)) return;   // 本線の路面に掛かる建物・ボタ山は置かない (曲線の内側など)
     if(!Scenery.bldFree(x,z,rr,g.grp)) return; }   // 建物どうしが重ならない
+   if(decor&&g&&g.opalLot&&(x-g.opalLot.x)**2+(z-g.opalLot.z)**2<g.opalLot.r**2) return;
    if(decor&&g&&g.town&&Town.siteHit(g.view,x,z,g.s0)) return;   // 途中の町の大きな建物・CS の競技場
    if(decor&&typeof GFX!=="undefined"&&GFX.skip(x,z)) return;
    const bo=Scenery._bOcc; if(bo&&(decor||BR[k])&&bo.cells.has(Math.floor(x/bo.CS)+","+Math.floor(z/bo.CS))) return;   // 衛星画像の建物の中には置かない   // 画質設定で景観の小物を間引く
