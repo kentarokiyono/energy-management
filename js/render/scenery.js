@@ -280,7 +280,7 @@ finishSurfaces(ctx){
   const g=new THREE.BufferGeometry();
   g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
   if(uv.length) g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
-  if(mat===SceneMats.get("ground").mat){   // 円の中央島・分離島の土: まわりの地面と同じ色・草
+  if(mat===ctx.rabGround){   // 円の中央島・分離島の土: まわりの地面と同じ色・草
    const a=this.groundAttrs(biomeAt(ctx.kmA),60,ctx.kmA,true), n=pos.length/3, C=new Float32Array(n*3), V=new Float32Array(n*4), Q=new Float32Array(n*4);
    for(let i=0;i<n;i++){ C.set([a.c.r,a.c.g,a.c.b],i*3); V.set(a.veg,i*4); Q.set([0,a.misc[1],0,1],i*4); }
    for(const [k,v,z] of [["color",C,3],["aVeg",V,4],["aMisc",Q,4]]) g.setAttribute(k,new THREE.BufferAttribute(v,z));
@@ -1690,7 +1690,7 @@ roundabouts(ctx){
  if(!this._rabMats){ const lam=(c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:new THREE.Color(c).convertSRGBToLinear(),side:THREE.DoubleSide},o||{}));
   this._rabMats={
    apron:lam(0x9a5a44), kerb:lam(0xc9c5bb), grassU:lam(0x6d8a3a), line:lam(0xf2f0e6,{polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6})}; }
- const M=this._rabMats, GR=SceneMats.get("ground").mat;   // 町の外の島はまわりと同じ地面
+ const M=this._rabMats, GR=ctx.rabGround=SceneMats.get("ground").mat;   // 町の外の島はまわりと同じ地面
  const mesh=(pos,idx,mat,uv)=>this.branchSurface(ctx,mat,pos,idx,uv);
  for(const t of OsmRoute.towns) for(const r of t.rabs||[]){
   const k0=r.ks[0][0]; if(k0<kmA||k0>=kmB||!Route.real(k0)) continue;
