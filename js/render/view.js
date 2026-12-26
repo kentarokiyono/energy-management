@@ -1587,7 +1587,7 @@ updateEnvironment(es,pHere,alt,hor){
  // 遠方地面: 現在地の土色
  const g=this.ground.geometry, ca=g.attributes.color.array, va=g.attributes.aVeg.array, ma=g.attributes.aMisc.array;
  const sc=new THREE.Color(bio.soil).convertSRGBToLinear(), vc=new THREE.Color(bio.veg).convertSRGBToLinear();
- const tw=typeof Town!=="undefined"&&P.mode==="race"? Town.at(es.km) : null; let cv=bio.cov, st=bio.stone*0.5;
+ const tw=typeof Town!=="undefined"&&P.mode==="race"? Town.at(es.km) : null; let cv=bio.vis??bio.cov, st=bio.stone;
  if(tw){ sc.setHex(tw.soil).convertSRGBToLinear(); vc.setHex(tw.dry).convertSRGBToLinear(); cv=tw.lawn?.3:.15; st=tw.lawn?0:.25; }   // 町の中は町の地面の色にそろえる
  const gk=[sc.r,sc.g,sc.b,vc.r,vc.g,vc.b,cv,st,bio.field].map(v=>v.toFixed(4)).join();
  if(gk!==this._gcKey){ this._gcKey=gk; for(let i=0;i<g.attributes.position.count;i++){ ca.set([sc.r,sc.g,sc.b],i*3); va.set([vc.r,vc.g,vc.b,cv],i*4); ma.set([0,st,bio.field],i*3); }

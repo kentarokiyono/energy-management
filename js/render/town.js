@@ -37,7 +37,7 @@ green(t,km,off){ if(!t.lawn) return 0; if(t.name==="Alice Springs"&&this.oval(km
  const h=hash2(lot*3.7+sd*11,row*5.3+t.lawn*100), wear=vnoise(m*.09+7,off*.09); return h<t.lawn? clamp(1.15-wear*.75-h,.25,1) : clamp((wear-.72)*1.6,0,.3); },
 /* 地面の色: groundAttrs の結果を町の中の値に置きかえる */
 ground(t,km,off,a){
- const d=Math.abs(off), out=km<t.a||km>t.b, k=out?clamp((d-60)/80,0,1):1; if(!k) return a;   // 町の前後: 道から離れた所だけ (曲がり角で町の地面と重なるため、色をそろえる)
+ const d=Math.abs(off), out=km<t.a||km>t.b, k=out?clamp(1-Math.max(t.a-km,km-t.b)/.3,0,1):1; if(!k) return a;   // 町の前後 300 m で、外の地面の色へなじませる
  const g=out||d>420?0:this.green(t,km,off), w=vnoise(km*1000*.05,off*.05), T=this._t||(this._t=[new THREE.Color(),new THREE.Color()]);
  a.c.lerp(T[0].setHex(t.soil).convertSRGBToLinear(),k);
  T[0].setHex(t.dry).convertSRGBToLinear().lerp(T[1].setHex(t.green).convertSRGBToLinear(),clamp(g*1.15,0,1)); if(g===1.5) T[0].setHex(0x66803a).convertSRGBToLinear();
