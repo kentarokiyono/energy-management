@@ -1,16 +1,29 @@
 "use strict";
 /* ============ PS4 などのコントローラー (標準配置のゲームパッド) ============
  つなぐだけで使える。ブラウザが "standard" 配置として認識するもの (DualShock 4・DualSense・Xbox など) が対象。
- ハンコン割当でアクセルかブレーキを割り当てたときは、そちら (Input.map) を優先し、ここは働かない。
+ ハンコン割当でアクセルかブレーキを割り当てたときは、通常はそちら (Input.map) を優先。PS 優先を明示した場合だけ切り替える。
   走行: 左スティック = ハンドル、R2 = アクセル、L2 = ブレーキ、× = 回生、十字 上下 = アクセル開度を保ったまま増減、
         L1 / R1 = ウインカー、L3 = ハザード、R3 = 無線で質問、△ = 視点、□ = 液晶のページ、○ = 停車メニュー (体験モードはブースト)、
         十字 右 = 地図、十字 左 = 出力モード、SHARE = 表示の切り替え、OPTIONS = ポーズ
+  右スティック = 見回す。SHARE と十字の組み合わせは drive() 参照
   メニュー: 十字・左スティック = 選ぶ、○ = 決定、× = 戻る (Xbox は A = 決定、B = 戻る)、右スティック = 送る
   車外: 左スティック = 歩く、右スティック = 見回す、○ = 操作する、□ = 降りる・乗る
  振動は FFB (js/ffb.js) がそのまま使う */
 const Pad={
+ lookX:0, lookY:0, share:false, chord:false,
  DEAD:0.09, on:false, ps:true, used:false, prev:[], sel:null, rep:{dir:null,t:0}, crewStick:false,
- is(gp){ const m=Input.map; return !!gp&&gp.mapping==="standard"&&!m.accel&&!m.brake&&gp.axes.length>=2&&gp.buttons.length>=16; },
+ preferPS:localStorage.getItem("bwsc_prefer_ps")==="1",
+ standard(gp){ return !!gp&&gp.mapping==="standard"&&gp.axes.length>=2&&gp.buttons.length>=16; },
+ is(gp){ const m=Input.map; return this.standard(gp)&&((!m.accel&&!m.brake)||(this.preferPS&&this.isPS(gp))); },
+ device(gps){
+  let first=null;
+  for(const g of gps) if(g&&g.connected){
+   if(!first) first=g;
+   if(!this.preferPS) break;
+   if(this.standard(g)&&this.isPS(g)) return g;
+  }
+  return first;
+ },
  isPS(gp){ const s=gp.id||""; return !/xbox|xinput|045e/i.test(s)&&/054c|dualshock|dualsense|playstation|sony|^wireless controller/i.test(s); },
  val(gp,i){ const b=gp.buttons[i]; return b? (b.value||(b.pressed?1:0)) : 0; },
  down(gp,i){ const b=gp.buttons[i]; return !!b&&(b.pressed||b.value>0.5); },
@@ -22,34 +35,44 @@ const Pad={
  tut(){ return this.vis("ev-tut"); },
  fading(){ return typeof Fade!=="undefined"&&Fade.busy; },
  /* 走りながら開ける画面 (質問・地図): ハンドルとペダルは生かす */
- live(){ const mo=document.getElementById("map-ov"); return running&&!paused&&!modalPause&&(this.vis("ask-panel")||!!mo&&mo.classList.contains("on")); },
+ live(){ const mo=document.getElementById("map-ov"); return running&&!paused&&!modalPause&&(this.vis("ask-panel")||this.vis("otp-pop")||!!mo&&mo.classList.contains("on")); },
  crew(){ return typeof Crew!=="undefined"&&running&&!paused&&!modalPause&&Crew.busy(); },
  /* 選ぶ操作が要る画面か (走行中は false) */
  menu(){ if(!running||paused) return true; if(this.tut()) return false; if(modalPause) return true;
   if(typeof Coffee!=="undefined"&&Coffee.active) return true;
   const mo=document.getElementById("map-ov"); if(mo&&mo.classList.contains("on")) return true;
-  return ["stopmenu-overlay","tilt-decide","test-result","result-screen","wheel-config","ask-panel"].some(i=>this.vis(i)); },
+  return ["stopmenu-overlay","otp-pop","tilt-decide","test-result","result-screen","wheel-config","ask-panel"].some(i=>this.vis(i)); },
  /* pollGamepad から毎回: ハンドルとペダルの値を決める */
  read(gp){
-  const ok=this.is(gp); Input.gpPad=ok; if(!ok) return;
+  const ok=this.is(gp); this.lookX=this.lookY=0; Input.gpPad=ok; if(!ok) return;
   const b=i=>this.down(gp,i), [OK,NO]=this.keys(gp);
-  Input.gpSteer=(Input.map.steer.inv?-1:1)*this.ax(gp.axes[0]); Input.gpThrottle=this.trig(this.val(gp,7)); Input.gpBrake=this.trig(this.val(gp,6)); Input.gpRegen=b(0); Input.gpUp=b(12); Input.gpDn=b(13);
+  // SHARE を先に離しても、十字を離すまで開度の増減に戻さない。
+  this.chord=(b(8)||this.chord)&&(b(12)||b(13));
+  Input.gpSteer=(!(this.preferPS&&this.isPS(gp))&&Input.map.steer.inv?-1:1)*this.ax(gp.axes[0]); Input.gpThrottle=this.trig(this.val(gp,7)); Input.gpBrake=this.trig(this.val(gp,6)); Input.gpRegen=b(0); Input.gpUp=!this.chord&&b(12); Input.gpDn=!this.chord&&b(13);
   if(this.nick()){   // 名前の入力 (EventGame.nickPad): 十字でも選べる。○ = 入れる、× = 消す、OPTIONS = 登録
    if(b(14)) Input.gpSteer=-0.7; if(b(15)) Input.gpSteer=0.7; if(b(OK)) Input.gpThrottle=1; if(b(NO)) Input.gpBrake=1; Input.gpRegen=b(9); return; }
   if(this.menu()){ Input.gpRegen=false; Input.gpUp=Input.gpDn=false; if(running&&!paused&&!modalPause&&!this.live()) Input.gpThrottle=0; }
+  else if(!this.crew()&&!modalPause&&!this.fading()){
+   this.lookX=this.ax(gp.axes[2]); this.lookY=this.ax(gp.axes[3]);
+  }
+ },
+ // カメラが毎フレーム作る正面に対する角度。車体の進行方向は変えない。
+ look(camera){
+  if(!this.on||(!this.lookX&&!this.lookY)||View.cam===4||VR.on()||Demo.on) return;
+  camera.rotateY(-this.lookX*1.35); camera.rotateX(-this.lookY*.53);
  },
  keys(gp){ return this.isPS(gp)? [1,0] : [0,1]; },   // 決定・戻る (日本の PS4 は ○ が決定)
  /* 抜けたとき: 踏んだままの値を残さず、走行中ならポーズ */
- lost(){ if(!this.on) return; this.on=false; this.prev=[]; this.clearSel(); this.hint(); if(this.crewStick){ Crew.stick=null; this.crewStick=false; }
+ lost(){ if(!this.on) return; this.on=false; this.chord=this.share=false; this.lookX=this.lookY=0; this.prev=[]; this.clearSel(); this.hint(); if(this.crewStick){ Crew.stick=null; this.crewStick=false; }
   Input.gpPad=false; Input.gpSteer=Input.gpThrottle=Input.gpBrake=0; Input.gpRegen=Input.gpUp=Input.gpDn=false; Input._gpThr=false;
   if(running&&Engine.st) Engine.st.throttleSet=0;
   if(running&&!paused&&!modalPause) togglePause();
   toast("⚠ コントローラーの接続が切れました","#f59e0b"); },
  key(k){ dispatchEvent(new KeyboardEvent("keydown",{key:k,bubbles:true,cancelable:true})); dispatchEvent(new KeyboardEvent("keyup",{key:k,bubbles:true})); },
  tick(){
-  const gps=navigator.getGamepads? navigator.getGamepads() : []; let gp=null; for(const g of gps) if(g&&g.connected){ gp=g; break; }
-  if(!gp||!this.is(gp)){ const was=this.on; if(was&&!gp) this.lost(); else if(was){ this.on=false; this.clearSel(); this.hint(); } Input.gpPad=false; if(gp||was) pollGamepad(); return; }
-  if(!this.on){ this.on=true; this.ps=this.isPS(gp); this.prev=gp.buttons.map((_,i)=>this.down(gp,i));
+  const gps=navigator.getGamepads? navigator.getGamepads() : [], gp=this.device(gps);
+  if(!gp||!this.is(gp)){ const was=this.on; if(was&&(!gp||this.preferPS&&this.ps&&!gps[this.index]?.connected)) this.lost(); else if(was){ this.chord=this.share=false; this.on=false; this.clearSel(); this.hint(); } Input.gpPad=false; if(gp||was) pollGamepad(); return; }
+  if(!this.on||this.index!==gp.index){ this.on=true; this.index=gp.index; this.ps=this.isPS(gp); this.prev=gp.buttons.map((_,i)=>this.down(gp,i));
    toast(this.ps?"🎮 コントローラーを接続しました ― R2 アクセル・L2 ブレーキ・左スティック ハンドル":"🎮 コントローラーを接続しました ― RT アクセル・LT ブレーキ・左スティック ハンドル","#34d399"); }
   pollGamepad();
   const now=gp.buttons.map((_,i)=>this.down(gp,i)), old=this.prev, edge=i=>now[i]&&!old[i], any=now.some((v,i)=>v&&!old[i]);
@@ -57,25 +80,38 @@ const Pad={
   if(act){ window._lastAct=performance.now(); this.used=true; }
   const [OK,NO]=this.keys(gp);
   this.prev=now;
+  const menu=this.menu();
+  if(menu||this.crew()||this.fading()||this.tut()||edge(9)) this.share=false;
   if(this.fading()){ this.clearSel(); return; }   // 画面の切り替え中は受け付けない
   // 待機画面・デモ映像: どのボタンでも閉じる
   if((typeof Demo!=="undefined"&&Demo.on)||(typeof Standby!=="undefined"&&this.vis("standby"))){ if(any) this.key("Escape"); this.clearSel(); this.hint(); return; }
   if(this.tut()){ if(edge(9)) this.key("Enter"); if(edge(4)) toggleSignal(-1); if(edge(5)) toggleSignal(1); this.clearSel(); this.hint(); return; }
   if(this.nick()){ this.clearSel(); this.hint(); return; }
   if(edge(9)&&running&&!modalPause&&!this.vis("wheel-config")&&!this.vis("ana")){ togglePause(); this.clearSel(); this.hint(); return; }
-  if(this.menu()){ this.nav(gp,edge,OK,NO); this.hint(); return; }
+  if(menu){ this.nav(gp,edge,OK,NO); this.hint(); return; }
   this.clearSel(); this.hint();
   if(this.crew()){ this.walk(gp,edge,OK); return; }
   if(this.crewStick){ Crew.stick=null; this.crewStick=false; }
-  this.drive(edge);
+  this.drive(edge,now,old);
  },
- drive(edge){
+ drive(edge,now,old){
+  // SHARE 単独は離した瞬間。組み合わせで元の十字操作や詳細表示を発火させない。
+  if(edge(8)) this.share=true;
+  if(now[8]){
+   if(edge(14)){ this.share=false; toggleGear(); }
+   if(edge(15)){ this.share=false; toggleXray(); }
+   if(edge(12)){ this.share=false; cycleChart(); }
+   if(edge(13)){ this.share=false; Crew.toggleF(); }
+   if(edge(3)&&Test.active){ this.share=false; Test.retry(); }
+   return;
+  }
+  if(old[8]&&this.share){ this.share=false; toggleDetail(); }
   if(edge(4)) toggleSignal(-1); if(edge(5)) toggleSignal(1); if(edge(10)) toggleSignal(2);
   if(edge(3)) nextCam(); if(edge(2)&&typeof Cockpit!=="undefined") Cockpit.next();
-  if(edge(8)) toggleDetail(); if(edge(14)&&Engine.st) togglePower();
+  if(edge(14)&&Engine.st) togglePower();
   if(edge(15)&&!Test.active) MapUI.toggle();
   if(edge(11)&&!Test.active) document.getElementById("ask-panel").classList.toggle("hidden");
-  if(edge(1)){ if(P.mode==="event") boost(); else if(!Test.active) StopMenu.open(true); }
+  if(edge(1)){ if(StopMenu.mode==="charge") StopMenu.resume(); else if(P.mode==="event") boost(); else if(!Test.active) StopMenu.open(true); }
  },
  walk(gp,edge,OK){
   const x=this.ax(gp.axes[0]), y=this.ax(gp.axes[1]);
@@ -89,7 +125,8 @@ const Pad={
  scroller(e){ for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement){ const o=getComputedStyle(p).overflowY; if((o==="auto"||o==="scroll")&&p.scrollHeight>p.clientHeight+2) return p; } return null; },
  items(){
   const W=innerWidth, H=innerHeight, on=[], off=[], sc=new Set();
-  for(const e of document.querySelectorAll(this.SEL)){
+  const root=document.querySelector("dialog[open]")||(this.live()&&this.vis("otp-pop")&&document.getElementById("otp-pop"))||document;
+  for(const e of root.querySelectorAll(this.SEL)){
    if(e.disabled||e.type==="hidden"||e.type==="file"||e.closest("#touch-ui,#m-bar,#pad-hint")) continue;
    if(e.tagName==="INPUT"&&e.type==="checkbox"&&e.closest("label.chk")) continue;
    const dt=e.closest("details:not([open])"); if(dt&&!(e.tagName==="SUMMARY"&&e.parentElement===dt)) continue;   // 閉じた折りたたみの中
@@ -138,6 +175,9 @@ const Pad={
   if(/^(INPUT|TEXTAREA)$/.test(e.tagName)&&!/^(checkbox|radio|button|submit|range)$/.test(e.type||"")){ e.focus(); return; }
   e.click(); },
  back(){
+  const dlg=document.querySelector("dialog[open]");
+  if(dlg){ dlg.close(); this.clearSel(); return; }
+  if(this.vis("otp-pop")&&!paused&&!modalPause){ OTP.answer(false); this.clearSel(); return; }
   if(this.vis("wheel-config")){ closeWheelConfig(); return; }
   const mo=document.getElementById("map-ov"); if(mo&&mo.classList.contains("on")){ MapUI.toggle(false); return; }
   const x=this.items().filter(i=>i.e.tagName==="BUTTON"&&(i.e.matches(".x")||/^\s*(✕|×|閉じる|戻る|キャンセル|走行続行|Close|Back|Cancel)/i.test((i.e.textContent||"").replace(/^[▶\s]+/,"")||i.e.title||i.e.getAttribute("aria-label")||""))); if(x.length){ x[0].e.click(); this.clearSel(); return; }
@@ -151,6 +191,7 @@ const Pad={
    if((typeof Demo!=="undefined"&&Demo.on)||this.vis("standby")) k="";
    else if(this.nick()) k=`<b>◀▶</b>文字 <b>${o}</b>入れる <b>${x}</b>消す <b>${opt}</b>登録`;
    else if(this.tut()) k=`<b>${opt}</b>とばす`;
+   else if(this.prev[8]&&!this.menu()&&!this.crew()) k=`<b>←</b>D/R <b>→</b>透過 <b>↑</b>グラフ <b>↓</b>乗降`;
    else if(this.menu()) k=`<b>十字</b>選ぶ <b>${o}</b>決定 <b>${x}</b>戻る`;
    else if(this.crew()) k=`<b>L</b>歩く <b>R</b>見回す <b>${o}</b>操作 <b>${this.ps?"□":"X"}</b>乗る・降りる`; }
   if(!h){ if(!k) return; h=document.createElement("div"); h.id="pad-hint"; document.body.appendChild(h); }
