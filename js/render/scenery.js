@@ -66,7 +66,7 @@ rabDiscs(view){
 },
 inRab(view,x,z){ if(x==null) return false; for(const d of this.rabDiscs(view)){ const dx=x-d.x, dz=z-d.z; if(dx*dx+dz*dz<d.r*d.r) return true; } return false; },
 /* 地表の高さ (道路中心高さ基準の相対値) */
-groundRel(x,z,off,bio,km){ return Math.min(this.groundRaw(x,z,off,bio,km),this.branchCap(x,z)); },
+groundRel(x,z,off,bio,km){ let y=this.groundRaw(x,z,off,bio,km); if(typeof Cutting!=="undefined"&&!bio.urban&&!(this._rowBh>0)&&!(this._rowWd>0)) y=Math.max(y,Cutting.ground(km,off)); return Math.min(y,this.branchCap(x,z)); },
 /* 地表の高さ (分岐道路で削る前) */
 groundRaw(x,z,off,bio,km){
  if(this._rowWd>0) return -this._rowWd-0.6;           // 水面の橋: 下は川底/海 (水面は bridges() で描く)
@@ -238,7 +238,8 @@ groundAttrs(bio,off,km,rural,edge=0){
  if(this.salt(km,off)){ soil=0xe8e4da; cov=0.04; veg=0xd9cfc0; misc=[0,0,0]; }
  else {
   if(a<14) misc=[misc[0]*0.2,misc[1],0];      // 刈り払い帯
-  if(rural&&a<45){ const k=bio.verge*(1-Math.max(0,a-18)/27); cov=Math.max(cov,.95*k); misc[1]*=1-.8*k; } }   // 道端の枯れ草 (js/render/grass.js) の下地
+  if(rural&&a<45){ const k=bio.verge*(1-Math.max(0,a-18)/27); cov=Math.max(cov,.95*k); misc[1]*=1-.8*k; const R=a<30&&typeof Roadside!=="undefined"&&Roadside.at(km); if(R){ cov*=clamp((a-5.5-R.gap)/2.5,.12,1); if(R.gm){ _sc.setHex(veg).lerp(_sv.setHex(R.tint),R.gm*.6*(1-a/30)); veg=_sc.getHex(); } } } }   // 道端の枯れ草 (js/render/grass.js) の下地
+ const rv=OsmRoute.riverAt&&Route.real(km)? OsmRoute.riverAt(km) : null; if(rv){ const e=Math.max(rv.w[0]-km,km-rv.w[1])*1000, k=clamp((26+16*vnoise(off*.03,rv.k0)-e)/14,0,1); if(k>0){ _sc.setHex(soil).lerp(_sv.setHex(0xb8a27a),k*.9); soil=_sc.getHex(); cov*=1-.9*k; } }   // 川の水際の砂
  // 路肩と草地が接する頂点は双方に同じ色と被覆率を渡す。
  if(edge>0&&rural){ cov*=edge; misc[1]+=(.15-misc[1])*(1-edge); }
  if(a>1000){ misc[1]*=0.5; }
@@ -310,13 +311,16 @@ buildChunk(view,s0,s1){
  const white=seal? new THREE.Color(seal[2],seal[3],seal[4]) : hwy? new THREE.Color(1,.92,.87) : new THREE.Color(1,1,1);
  // 自分側の車道 [-L,0] と対向側 [m1,R]。2車線道路はテクスチャの左右半分 (中央の破線が中央線)、
  // 上下線分離/多車線は各車道に全幅 (両端の実線 + 車線境界の破線)
- const uOf=(p,k,right)=> p.dual? k : (right? 0.5+k*0.5 : k*0.5);
+ // 3 車線以上 (道幅 L から) は、内側の車線を折り返して写す: 車線の境がどれも中央の破線に当たる
+ const uN=(k,n)=>{ if(n<3) return k; const v=k*n, i=Math.min(n-1,Math.floor(v+1e-6)), f=v-i; return i===0? f*.5 : i===n-1? .5+f*.5 : .5-(f<.5?f:1-f)*.44; };
+ const wide3=view.road.pts.slice(Math.floor(s0/view.SEG),Math.ceil(s1/view.SEG)+1).some(q=>q.dual&&q.L>=8.75);
+ const uOf=(p,k,right)=> p.dual? uN(k,Math.round(p.L/3.5)) : (right? 0.5+k*0.5 : k*0.5);
  // 本線が先に通った路面・分岐の上に重なる所は、後から通る側を沈めて下に隠す。頂点ごとに決める (行ごとだと、重なりかけの行が交互に沈んでしまになる)
  const hid=new Map(), hl=(s)=>{ const k=Math.round(s*4); if(!hid.has(k)) hid.set(k,P.mode==="race"? this.hideList(view,s) : null); return hid.get(k); };
  const sink=(s,x,z)=>{ const L=hl(s); return L&&this.hiddenAt(L,x,z)? -0.12 : 0; };
  // 白の二重線 (追い越し禁止): 途中の町の中と、見通しの悪い曲がり (半径 350 m 未満) を含む 2 車線の区間
  const dbl=P.mode==="race"&&!view.road.pts.slice(Math.floor(s0/view.SEG),Math.ceil(s1/view.SEG)+1).some(q=>q.dual||q.ow)&&(town||!urban&&Math.max(...view.maxCurv((s0+s1)/2,(s1-s0)/2))>1/350)? 2 : 0;
- const RC=[0,0.1,0.25,0.5,0.75,0.9,1];   // 車道の横の列 (重なりの境目で沈む幅を狭くするため細かめ)
+ const RC=wide3?[0,.1,.25,1/3,.375,.5,.625,2/3,.75,.9,1]:[0,0.1,0.25,0.5,0.75,0.9,1];   // 車道の横の列 (重なりの境目で沈む幅を狭くするため細かめ)
  const lanes=RC.map(k=>({offFn:p=>-p.L*(1-k),k})).concat(
   RC.map(k=>({offFn:p=>p.m1+(p.R-p.m1)*k,k,right:true,breakBefore:k===0})));
  grp.add(this.ribbon(view,rs0,s1,lanes,roadMat,(s,p)=>({at:(c,x,z)=>({
@@ -375,7 +379,7 @@ buildChunk(view,s0,s1){
     const a=this.groundAttrs(bio,c.off0,this.kmOfS(view,s),true,Math.max(.25+.62*vnoise(x*.26,z*.26),bio.verge*(.62+.36*vnoise(x*.09,z*.09))));
     return {y:-.05,...a};
    }
-   _sc.setHex(bio.urban?0x8f8a7a:0x8a6a50).lerp(_sv.setHex(bio.soil),0.35);
+   { const R=bio.urban||typeof Roadside==="undefined"?null:Roadside.at(this.kmOfS(view,s)); _sc.setHex(bio.urban?0x8f8a7a:0x8a6a50).lerp(_sv.setHex(bio.soil),R?Math.max(.35,R.red):0.35); }
    _sc.setHex(_sc.getHex()).convertSRGBToLinear(); _sv.convertSRGBToLinear();
    // 路端で舗装とつなぎ、1.2 m 外側までに 5 cm 下げる。
    const edge=Math.abs(c.off0)===W, hwp=view.roadPoint(s).hw||0;
@@ -414,11 +418,11 @@ buildChunk(view,s0,s1){
  this.buildOcc(ctx); this._ctxOcc=ctx.occ;
  this.buildSurf(ctx); this.flushKerbs(ctx); this.guardPR(); this._guard=ctx;
  if(P.mode==="race"){ this.sites(ctx); this.bridges(ctx); this.gradeSeps(ctx); }
- this.dataBuildings(ctx); this.cityStreets(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
+ this.dataBuildings(ctx); this.cityStreets(ctx); if(typeof AliceGap!=="undefined") AliceGap.place(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
  if(P.mode==="race"&&kmB>=2160&&kmA<=2200) CooberPedy.place(this,ctx);
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
  if(urban&&ctx.vegOK) this.dataTrees(ctx,true);   // 実際の木 (衛星の 10 m マス)
- if(town){ Town.infill(ctx); Town.place(ctx); } else if(P.mode==="race"&&!urban) Town.woods(ctx);
+ if(town){ Town.infill(ctx); Town.place(ctx); } else if(P.mode==="race"&&!urban){ Town.woods(ctx); if(typeof Cutting!=="undefined") Cutting.place(ctx); Roadside.place(ctx); }
  this.townOverlay(ctx);
  this.features(ctx);
  this.roadSigns(ctx);
@@ -655,7 +659,7 @@ flora(ctx,mode){
     if(u>w*(typeof LandCover!=="undefined"&&LandCover.OF[sp]? LandCover.k(km,sd,off,LandCover.OF[sp]) : 1)) continue;   // 衛星画像の土地の種類 (この側・この距離で多いか少ないか)
     if((sp==="spinifex"||sp==="grass")&&Math.abs(off)<SH+Grass.OFF1&&typeof Grass!=="undefined") continue;   // 近くの草は js/render/grass.js が細かく置く
     const q=this.at(view,s,off);
-    if(q.blocked||this.salt(km,off)) continue;
+    if(q.blocked||this.salt(km,off)||OsmRoute.wetAt(km)) continue;
     if(Math.abs(off)<260&&typeof Town!=="undefined"&&Town.at(km)) continue;   // 町の中は js/render/town.js
     if(small&&sp!=="rock"&&Math.abs(off)<NEAR&&typeof TreeData!=="undefined"){ const c=TreeData.cls(this.dataKm(view,s),off); if(c===0&&rnd()<0.85) continue; }   // 衛星の 10 m マスで裸地の所は草を減らす
     // 樹木は群生させる(ノイズマスク)
@@ -852,7 +856,7 @@ dataTrees(ctx,treesOnly=false){   // treesOnly: 木のマスだけ (町の中: �
   const n= v===1? (H(km,off0)<0.75?1:0) : (H(km,off0)<0.85?1:0)+(H(off0,km)<0.35?1:0);
   for(let i=0;i<n;i++){
    const kmi=km+(H(km+i,off0*3.1)-0.5)*cell/1000, off=off0+(H(off0+i*7,km*5.3)-0.5)*cell;
-   if(Math.abs(off)<SH+2.5) continue;
+   if(Math.abs(off)<SH+2.5||OsmRoute.wetAt(kmi)) continue;
    const s= cmp? s0+(kmi-wA)*1000 : view.sOfKm(kmi); if(!(s>=s0&&s<s1)) continue;
    if(Math.floor(km*10)!==wk){ wk=Math.floor(km*10); w=this.floraWeights(km); }
    if(this.salt(km,off)||v!==1&&typeof Town!=="undefined"&&Town.at(km)) continue;
@@ -915,8 +919,13 @@ cityStreets(ctx){
  const nk=Math.round(((kmA+kmB)/2-D.node[0][0])/0.05), ok=nd=>{ const s=view.sOfKm(nd[0]); return s>12&&s<end-12; }; let nd=null;
  for(let j=0;j<40&&!nd;j++) for(const q of [nk-j,nk+j]) if(!nd&&D.node[q]&&ok(D.node[q])) nd=D.node[q]; if(!nd) return;
  const F=frame(nd), W=(e,n)=>{ const x=e-F.nd[1], y=n-F.nd[2]; return {x:F.x+x*F.c+y*F.n, z:F.z-(y*F.c-x*F.n)}; };
- for(const l of D.line){ const w=l[0]/20, n=(l.length-1)/4; let k0=1e9,k1=-1e9; for(let i=0;i<n;i++){ const k=D.km0+l[3+i*4]/1000; k0=Math.min(k0,k); k1=Math.max(k1,k); } if(k1<kmA||k0>kmB) continue;
+ for(const l of D.line){ const w=l[0]/20; let n=(l.length-1)/4; let k0=1e9,k1=-1e9; for(let i=0;i<n;i++){ const k=D.km0+l[3+i*4]/1000; k0=Math.min(k0,k); k1=Math.max(k1,k); } if(k1<kmA||k0>kmB) continue;
   const V=[], Q=[]; for(let i=0;i<n;i++){ const k=D.km0+l[3+i*4]/1000, o=l[4+i*4]; V.push([k,o]); if(k<kmA-0.6||k>kmB+0.6||Math.abs(o)>MAX){ Q.push(null); continue; } const q=W(l[1+i*4]/10,l[2+i*4]/10); q.y=this.at(view,Math.min(view.sOfKm(k),end),o).y; this.capAt(ctx,q); Q.push(q); }
+  // 本線の手前 (点の間隔 14 m の分) で終わる道は、路端まで延ばしてつなぐ
+  if(!adl) for(const e of [0,1]){ const i=e?V.length-1:0, j=e?i-1:1, a=V[i], b=V[j], qa=Q[i], qb=Q[j]; if(!b||!qa||!qb||Math.sign(a[1])!==Math.sign(b[1])) continue;
+   const p=view.roadPoint(clamp(view.sOfKm(a[0]),0,end)), ed=(a[1]<0?p.L:p.R)-.3, da=Math.abs(a[1]), db=Math.abs(b[1]), gain=db-da; if(da<=ed||gain<2.5) continue;
+   const t=(da-ed)/gain, len=Math.hypot(qa.x-qb.x,qa.z-qb.z); if(t*len>20||len<1) continue; const k=a[0]+(a[0]-b[0])*t, q={x:qa.x+(qa.x-qb.x)*t,z:qa.z+(qa.z-qb.z)*t}, v=[k,Math.sign(a[1])*ed];
+   q.y=this.at(view,Math.min(view.sOfKm(k),end),v[1]).y; if(!Number.isFinite(q.y)) continue; if(e){ V.push(v); Q.push(q); } else { V.unshift(v); Q.unshift(q); } n++; }
   const N=Q.map((q,i)=>{ const a=Q[i-1]||q, b=Q[i+1]||q; if(!q) return null; const dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz)||1; return [-dz/d,dx/d]; });
   const L=[], free=[], own=[]; for(let i=0;i+1<n;i++){ const a=Q[i], b=Q[i+1]; L[i]=a&&b? Math.hypot(b.x-a.x,b.z-a.z) : 0;   // 線分ごとに、枝道・本線に重ならないか (両端と中)
    free[i]=0; if(!(a&&b&&L[i]>0.2&&L[i]<40)) continue; const big=l[0]===70, hit=f=>this.surfHit(ctx,a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f,big?w*0.8:0.2); let lo=0, hi=1;   // free: [始, 終] の割合。片方の端だけ重なる線分は、路面の端まで
@@ -1064,7 +1073,7 @@ townOverlay(ctx){
  if(lots.length>2){
   const poles=[];
   for(let s=Math.ceil(s0/40)*40;s<s1;s+=40){ if(!townKind(this.kmOfS(view,s))) continue;
-   const q=this.clearAt(view,s,-(SH+3),-1); if(!q) continue;
+   const q=this.clearAt(view,s,-(SH+3)-1.3*((this.bayAt(view,s)||{}).l||0),-1); if(!q) continue;
    const pole=this.kmOfS(view,s)>1800?PR.stobie:PR.woodPole;
    poles.push([q.x,pole(bs,q.x,q.y,q.z,-q.h),q.z,q.nx,q.nz]); }
   for(const k of [-0.8,0.8]) this.wires(ctx,poles.map(p=>[p[0]+p[3]*k,p[1],p[2]+p[4]*k]),[0],0.35,0x222222);
@@ -1270,7 +1279,7 @@ roadSigns(ctx){
   if(!m.name||m.name.startsWith("(")) continue;
   const sq=sAt(m.km)-60;
   if(sq>=ctx.s0&&sq<ctx.s1){ const arrow={L:"← ",R:"→ ",veerL:"↖ ",veerR:"↗ ",rab:"⟳ ",uturn:"",keepL:"↖ ",keepR:"↗ ",keepS:"↑ "}[m.turn]||"";
-   const q=this.at(view,sq,-(W+4.2)); this.signMesh(ctx,q,"green",arrow+m.name.slice(0,20),4.4,1.0,2.2); }
+   const q=this.at(view,sq,-(W+4.2)-1.2*((this.bayAt(view,sq)||{}).l||0)); this.signMesh(ctx,q,"green",arrow+m.name.slice(0,20),4.4,1.0,2.2); }
  }
 },
 makeBranchMats(){

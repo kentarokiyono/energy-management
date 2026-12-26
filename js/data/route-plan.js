@@ -105,6 +105,7 @@ function rpScaleZones(){
  pts.push([RP_RULES.driverChange.km-0.5,RP_RULES.driverChange.km+0.4]);
  pts.push([0,1.4]); pts.push([3014,RP_FINISH.km+0.2]);
  pts.push([313.7,316.3]);     // Katherine の川の橋と本通りも等倍 (橋・分離帯・店の並びを実寸で見せる)
+ pts.push([1496.7,1499.25]);     // Alice Springs のギャップ・ロードからヒービツリー・ギャップの岩山を抜けるまで
  pts.push([984.85,986.97]);   // Tennant Creek の中心街 (給油所・並木) は等倍で見せる
  if(typeof P!=="undefined"&&P.event) pts.push([1088.6,1090.3]);   // イベント: Devils Marbles の前後は等倍でじっくり見せる
  if(typeof OsmRoute!=="undefined") for(const t of OsmRoute.towns) if(t.zone!==false) pts.push([t.km0,t.km1]);   // OSM 実形状の町区間は等倍
