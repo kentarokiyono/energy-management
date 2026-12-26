@@ -297,8 +297,8 @@ return clamp((raw-m.min)/((m.max-m.min)||1),0,1);
 }
 function pollGamepad(){
 const gps=navigator.getGamepads?navigator.getGamepads():[];
-let gp=null;
-for(const g of gps) if(g&&g.connected){ gp=g; break; }
+let gp=typeof Pad!=="undefined"?Pad.device(gps):null;
+if(!gp) for(const g of gps) if(g&&g.connected){ gp=g; break; }
 const stat=document.getElementById("gamepad-status");
 if(!gp){ Input.gamepadOK=false; if(stat) stat.textContent="未検出"; return; }
 Input.gamepadOK=true;
@@ -310,6 +310,7 @@ Input.gpThrottle=m.accel?axisToPedal(gp,m.accel):0;
 Input.gpBrake=m.brake?axisToPedal(gp,m.brake):0;
 Input.gpRegen=gp.buttons[0]&&gp.buttons[0].pressed;
 if(typeof Pad!=="undefined") Pad.read(gp);   // PS4 などのコントローラー: R2・L2 などをそのまま使う (js/pad.js)
+if(Input.gpPad&&Pad.preferPS&&Pad.isPS(gp)) return;   // ハンコン用の液晶・無線ボタンをパッドで二重発火させない
 if(m.lcd!=null&&gp.buttons[m.lcd]){ const pr=gp.buttons[m.lcd].pressed; if(pr&&!Input._lcdPrev&&typeof Cockpit!=="undefined"&&typeof running!=="undefined"&&running) Cockpit.next(); Input._lcdPrev=pr; }   // 液晶のページ送り (押した瞬間だけ)
 if(m.ptt!=null&&gp.buttons[m.ptt]&&typeof Voice!=="undefined"){ const pr=gp.buttons[m.ptt].pressed; if(pr!==!!Input._pttPrev){ if(pr&&typeof running!=="undefined"&&running&&typeof Tele!=="undefined"&&Tele.conns.length){ Voice.role="driver"; Voice.send=(x)=>Tele.all(x); Voice.press(); } else if(!pr) Voice.release(); } Input._pttPrev=pr; }   // 無線: 押している間だけ
 }
@@ -333,8 +334,8 @@ if(Input.gamepadOK&&Math.abs(Input.gpSteer)>0.02){
  // ハンコン (ペダルを割り当て済み) はそのまま。スティックは中央付近を細かく (小さく倒すと少しだけ切れる)
  /* ハンコン: 機器の回転角 (wheelDeg、G HUB などの設定) と実車のハンドルのロックからロックまで (carLockDeg) の比で、実車と同じ角度で切れる */
  const wk= (P.wheelDeg>0&&P.carLockDeg>0)? P.wheelDeg/P.carLockDeg : 1;
- const g=Input.gpSteer, sIn= Input.map.accel? clamp(g*wk,-1,1) : Math.sign(g)*Math.pow(Math.abs(g),1.6);
- Input.steer=lerp(Input.steer,clamp(sIn,-1,1),clamp(dt*(Input.map.accel?14:8),0,1)); Input.kbHold=0; Input.steerMode=Input.map.accel? "wheel" : "assist"; return; }
+ const wheel=Input.map.accel&&!Input.gpPad, g=Input.gpSteer, sIn= wheel? clamp(g*wk,-1,1) : Math.sign(g)*Math.pow(Math.abs(g),1.6);
+ Input.steer=lerp(Input.steer,clamp(sIn,-1,1),clamp(dt*(wheel?14:8),0,1)); Input.kbHold=0; Input.steerMode=wheel? "wheel" : "assist"; return; }
 Input.steerMode="assist";   // ハンコン: 前輪の舵角はハンドルの角度に比例。キーボード・スティック: 速いほど切れ方を抑える (Tire.steerAngle)
 /* キーボード: 人がハンドルを回す速さで切れていき、離すとタイヤの復元力で戻る。
  速いときは、押してすぐは車線変更くらいの切れ方 (横 G 約 0.3) まで。押し続けると限界まで切れる (緊急回避) */
@@ -351,7 +352,8 @@ let calibrating=null;
 function openWheelConfig(){ show("wheel-config",true); { const g=document.getElementById("pad-guide"); if(g&&typeof Pad!=="undefined"&&Pad.on) g.open=true; } refreshWheelLabels(); }
 function closeWheelConfig(){ show("wheel-config",false); }
 function refreshWheelLabels(){
-const m=Input.map;
+const m=Input.map, opt=document.getElementById("prefer-ps");
+if(opt&&typeof Pad!=="undefined") opt.checked=Pad.preferPS;
 document.getElementById("map-steer").textContent="軸"+m.steer.axis+(m.steer.inv?"(反転)":"");
 document.getElementById("map-accel").textContent=m.accel?("軸"+m.accel.axis):"未設定";
 document.getElementById("map-brake").textContent=m.brake?("軸"+m.brake.axis):"未設定";

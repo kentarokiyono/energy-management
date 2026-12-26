@@ -674,8 +674,23 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    _set(7,0.6); updateInput(0.016); o.thr=es.throttleSet; _set(7,0); updateInput(0.016); o.coast=es.throttleSet; _set(12,1); for(let i=0;i<20;i++) updateInput(0.05); _set(12,0); updateInput(0.016); o.hold=es.throttleSet;
    _set(6,1); for(let i=0;i<20;i++) updateInput(0.05); o.brk=es.brakePhys; _set(6,0); _pad.axes[0]=0.05; for(let i=0;i<30;i++) updateInput(0.05); o.dead=Input.steer; _pad.axes[0]=-1; for(let i=0;i<30;i++) updateInput(0.05); o.left=Input.steer; _pad.axes[0]=0;
    const c=View.cam; await _tap(3); o.cam=View.cam!==c; await _tap(4); o.sig=es.signal===-1; await _tap(9); o.pause=paused; await _tap(0); o.resume=!paused;
+   const detail=document.body.classList.contains("detail-off"), pow=es.powerMode, xr=P.xray;
+   es.v=0; es.gear="D"; es.throttleSet=0;
+   _set(8,1); Pad.tick(); await _tap(14); await _tap(15); _set(12,1); Pad.tick(); updateInput(.1); _set(8,0); Pad.tick(); updateInput(.1); _set(12,0); Pad.tick();
+   o.combo=es.gear==="R"&&es.powerMode===pow&&P.xray!==xr&&es.throttleSet===0&&!document.querySelector("#map-ov.on")&&document.body.classList.contains("detail-off")===detail;
+   toggleGear(); toggleXray(); await _tap(8); o.single=document.body.classList.contains("detail-off")!==detail; await _tap(8);
+   const cam=new THREE.PerspectiveCamera(); View.cam=0; _pad.axes[2]=1; updateInput(.01); Pad.look(cam);
+   _pad.axes[2]=0; updateInput(.01); o.look=cam.quaternion.y<-.5&&Pad.lookX===0;
    _set(7,1); updateInput(0.016); _pad.connected=false; Pad.tick(); o.lost=paused&&es.throttleSet===0&&Input.gpThrottle===0; togglePause();
-   _mk(); Input.map.accel={axis:3,min:-1,max:1}; pollGamepad(); o.wheel=!Input.gpPad; Input.map.accel=null; _mk("Xbox 360 Controller (XInput STANDARD GAMEPAD)"); o.xb=Pad.keys(_pad).join(); return o; });
+   _mk(); Input.map.accel={axis:3,min:-1,max:1}; pollGamepad(); o.wheel=!Input.gpPad;
+   const wheel={..._pad,id:"Test wheel",mapping:"",axes:[0,0,0,-1]}, saved=JSON.stringify(Input.map);
+   _pad.index=1; navigator.getGamepads=()=>[wheel,_pad]; const opt=document.getElementById("prefer-ps"); opt.click();
+   _pad.axes[0]=.65; _set(7,.5); Pad.tick(); updateInput(.1);
+   o.prefer=Input.gpPad&&Input.steerMode==="assist"&&es.throttleSet>.45&&es.throttleSet<.55;
+   _pad.connected=false; Pad.tick(); o.fallback=paused&&!Input.gpPad&&Input.gpThrottle===0&&saved===JSON.stringify(Input.map); togglePause(); opt.click();
+   Input.map.accel=null; _mk("Xbox 360 Controller (XInput STANDARD GAMEPAD)"); o.xb=Pad.keys(_pad).join(); return o; });
+  check("コントローラー: ハンコンの割当を保持してPS4を優先、抜いたら停止",d.prefer&&d.fallback,JSON.stringify(d));
+  check("コントローラー: 見回し・SHARE 単独と組み合わせの分離",d.look&&d.single&&d.combo,JSON.stringify(d));
   check("コントローラー: 走行",!d.menu&&Math.abs(d.thr-0.6)<0.02&&d.coast===0&&d.hold>0.2&&d.brk>0.9&&Math.abs(d.dead)<0.01&&d.left<-0.95&&d.cam&&d.sig&&d.pause&&d.resume&&d.lost&&d.wheel&&d.xb==="0,1"&&noErr(p).length===0,JSON.stringify(d)+noErr(p).slice(0,2).join("|"));
   await ctx.close(); }
  // ---- キーの名前 (iPad の日本語入力などで e.key が変わってもスペースがブレーキ) ----
