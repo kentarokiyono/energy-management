@@ -404,7 +404,7 @@ mullock(bs,x,y,z,sc=1){ // クーバーペディのオパール採掘ズリ山
 },
 /* ---------- 構造物 ---------- */
 // 豪州郊外の煉瓦平屋 (アデレード: 寄棟+テラコッタ/カラーボンド, ベランダ)
-houseBrick(bs,x,y,z,ry,sc=1){
+houseBrick(bs,x,y,z,ry,sc=1,front=false){
  const w=rndr(11,16), d=rndr(9,13), h=rndr(2.6,3.0);
  const bc=rndPick([0xb6644a,0xc98a62,0xd8c3a0,0x9a5640,0x8c8f96,0xc4b59a]);
  const cos=Math.cos(ry),sin=Math.sin(ry);
@@ -425,11 +425,14 @@ houseBrick(bs,x,y,z,ry,sc=1){
  // 庭の芝・ドライブウェイ・低い塀
  const [gx,gz]=L(0,-d/2-6); bs.get("solid").add(tpl("box"),M4(gx,y-0.12,gz,w+4,0.14,11,ry),linCol(0x6f8a3c,0.12));
  const [dx,dz]=L(w/2+1.8,-d/2-5.5); bs.get("solid").add(tpl("box"),M4(dx,y-0.08,dz,3.2,0.12,12,ry),linCol(0xb9b4a8,0.05));
- const [fx,fz]=L(0,-d/2-11.4); bs.get("brick").add(boxMetric(w+3,0.7,0.3,2,2),M4(fx,y,fz,1,1,1,ry),linCol(bc,0.05));
+ const [fx,fz]=L(0,-d/2-11.4), fenceColor=linCol(bc,0.05);
+ if(front&&GFX.key()!=="low") AdelaideStreets.garden(bs,x,y,z,ry,w,d,bc);
+ else bs.get("brick").add(boxMetric(w+3,0.7,0.3,2,2),M4(fx,y,fz,1,1,1,ry),fenceColor);
  // 隣地境界のカラーボンド塀
  for(const sx of [-1,1]){ const [cx,cz]=L(sx*(w/2+3.6),0); bs.get("corr").add(tpl("box"),M4(cx,y,cz,0.05,1.8,d+6,ry),linCol(rndPick([0x8b8e84,0x9a9586,0x7d8478,0xb0ab9a]))); }
  if(rnd()<0.45){ const [cx,cz]=L(w/2+1.8,-d/2-4); PR.car(bs,cx,y,cz,ry); }
  if(rnd()<0.6){ const [tx,tz]=L(-w/2+1,-d/2-7); PR.tree(bs,tx,y,tz,rnd()<0.5?"street":"redgum",0.7); }
+ if(front)return {w,d};
 },
 // ダーウィンの高床式トロピカル住宅 (ルーバー窓・低勾配カラーボンド屋根)
 houseTropical(bs,x,y,z,ry){

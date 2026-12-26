@@ -420,6 +420,7 @@ buildChunk(view,s0,s1){
      let pv=Math.max(0,Math.min(1,(5.5-d)/2));
      if(d>3&&typeof TreeData!=="undefined"){ let n=0, m=0; for(const e of [-6,0,6]){ const v=TreeData.cls(km,c.off0+e); if(v>=0){ m++; if(v===0) n++; } } if(m) pv=Math.max(pv,n/m); }
      apron=Math.max(apron,pv); u=d+30; }
+    if(km>=3019.345&&km<=3019.445&&c.off0<-SH-2&&c.off0>=-72&&open){ apron=1; u=d+30; }
     return {y,c:a.c,veg:a.veg,misc:a.misc,margin:-apron,u,v:s};
    }};
   }); tm.userData.terrain=true; tm.userData.nc=cols.length; tm.userData.skirtCol=cols.findIndex(c=>c.skirt);
@@ -430,15 +431,20 @@ buildChunk(view,s0,s1){
  ctx.stations=this.stationLots(view,ctx.s0,ctx.s1);
  this.buildOcc(ctx); this._ctxOcc=ctx.occ;
  this.buildSurf(ctx); this.flushKerbs(ctx); this.guardPR(); this._guard=ctx;
- if(P.mode==="race"){ this.sites(ctx); this.bridges(ctx); this.gradeSeps(ctx); }
+ if(P.mode==="race"){ if(kmB>=3023.7) Adelaide.skyline(view,kmB); this.sites(ctx); this.bridges(ctx); this.gradeSeps(ctx); }
  this.dataBuildings(ctx); this.cityStreets(ctx); if(typeof AliceGap!=="undefined") AliceGap.place(ctx); if(typeof Gulf!=="undefined") Gulf.place(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
+ if(P.mode==="race"&&kmB>=1074&&kmA<3020) RouteLandmarks.place(this,ctx);
  if(P.mode==="race"&&kmB>=2160&&kmA<=2200) CooberPedy.place(this,ctx);
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
+ if(P.mode==="race"&&kmB>=2985&&kmA<3014&&ctx.bOcc) Adelaide.suburbs(this,ctx);
  if(urban&&ctx.vegOK) this.dataTrees(ctx,true);   // 実際の木 (衛星の 10 m マス)
  if(town){ Town.infill(ctx); Town.place(ctx); } else if(P.mode==="race"&&!urban){ Town.woods(ctx); if(typeof Cutting!=="undefined") Cutting.place(ctx); Roadside.place(ctx); }
+ if(P.mode==="race"&&kmB>=3019.345&&kmA<=3019.445) Adelaide.plaza(this,ctx);
+ if(P.mode==="race"&&kmB>=3024.8&&kmA<3025.78) Adelaide.gardens(this,ctx);
  this.townOverlay(ctx);
  this.features(ctx);
  this.roadSigns(ctx);
+ if(P.mode==="race"&&urban&&kmB>=2991&&kmA<3024.7&&typeof Collide!=="undefined") AdelaideStreets.verge(this,ctx);
  if(P.mode==="race"&&P.roadAds) RoadAds.place(this,ctx,!!(urban||street));
  if(P.mode==="race"&&(urban||street)&&typeof Collide!=="undefined") StreetLife.populate(this,ctx,urban);
  this._ctxOcc=null; this._capBr=null; this._guard=null; this._bOcc=null; if(typeof Collide!=="undefined") Collide.owner=null;
@@ -533,6 +539,7 @@ inStation(lots,x,z,pad=0){
  }
  return false;
 },
+reservedLot(ctx,x,z){ return ctx.clearLots&&ctx.clearLots.some(l=>(x-l.x)**2+(z-l.z)**2<l.r*l.r); },
 guardPR(){
  if(PR.__guarded) return; PR.__guarded=true;
  const keep=new Set(["solarCar","woodPole","stobie"]), DECOR=new Set(["tree","desertoak","mulga","spinifex","grass","saltbush","pandanus","palm","termite","rock"]);   // 柱は電線の高さを返すので常に置く (位置は clearAt で道路を避け済み)
@@ -547,7 +554,7 @@ guardPR(){
    if(g&&BR[k]){ const rr= k==="shopStrip"? 5+4.5*(r[1]||3) : k==="mullock"||k==="marbles"? BR[k]*(r[0]||1) : BR[k];
     if(Scenery.mainHit(g.view,x,z,((typeof Collide!=="undefined"&&Collide.PR_R[k])||rr*0.75)+0.5)) return;   // 本線の路面に掛かる建物・ボタ山は置かない (曲線の内側など)
     if(!Scenery.bldFree(x,z,rr,g.grp)) return; }   // 建物どうしが重ならない
-   if(decor&&g&&g.opalLot&&(x-g.opalLot.x)**2+(z-g.opalLot.z)**2<g.opalLot.r**2) return;
+   if(decor&&g&&Scenery.reservedLot(g,x,z)) return;
    if(decor&&g&&g.town&&Town.siteHit(g.view,x,z,g.s0)) return;   // 途中の町の大きな建物・CS の競技場
    if(decor&&typeof GFX!=="undefined"&&GFX.skip(x,z)) return;
    const bo=Scenery._bOcc; if(bo&&(decor||BR[k])&&bo.cells.has(Math.floor(x/bo.CS)+","+Math.floor(z/bo.CS))) return;   // 衛星画像の建物の中には置かない   // 画質設定で景観の小物を間引く
@@ -823,7 +830,10 @@ urban(ctx,kind){
     const r=rnd();
     if(Math.abs(off)<SH+20 && r<0.16) { PR.shopStrip(bs,q.x,y,q.z,q.face,3+Math.floor(rnd()*3)); s+=lotW*1.8; }
     else if(Math.abs(off)<SH+20 && r<0.2) PR.shed(bs,q.x,y,q.z,q.face);
-    else PR.houseBrick(bs,q.x,y,q.z,q.face);
+    else {
+     const house=PR.houseBrick(bs,q.x,y,q.z,q.face,1,Math.abs(off)<40);
+     if(house&&GFX.key()!=="low") AdelaideStreets.access(this,ctx,s,off,house);
+    }
    }
    s+=lotW;
   }
@@ -848,9 +858,11 @@ skyline(ctx,sf){
  const ph=Math.atan2(w1[1],w1[0])-Math.atan2(fl*g1[1],g1[0]), c=Math.cos(ph), sn=Math.sin(ph);
  const map=(e,n)=>{ n*=fl; return [c*e-sn*n, sn*e+c*n]; }, y=W[0].y-3;
  for(const [la,lo,L,Wd,ang,hd] of B){
+  if(hd>=40&&view.road.cbd) continue;
   const [dx,dz]=map((lo-lo0)*KX,(la-la0)*KY), x=W[0].x+dx, z=W[0].z+dz, [vx,vz]=map(Math.sin(ang),Math.cos(ang)), ry=Math.atan2(-vz,vx);
   const Ar=L*Wd, h=hd>0? hd : -1, kind=(h>11&&Ar>150)? "tall" : (Ar>320||L/Wd>3.2)? "big" : "house";
   const H=(kind==="tall"? clamp(h,10,90) : kind==="big"? clamp(h>0?h-0.8:5.5,3.6,12) : (h>7.2? 5.6 : 2.7))+3;
+  if(kind!=="tall"){ Adelaide.distant(ctx.bs,x,y,z,ry,L,Wd,H); continue; }
   PR.footprint(ctx.bs,x,y,z,ry,L,Wd,H,{kind,reg:"adl",det:false,shop:false});
  }
 },
@@ -923,12 +935,13 @@ trueOff(view,km,off,half=0){
  const p=view.roadPoint(clamp(view.sOfKm(km),0,view.road.builtS-0.01)), SH=view.SHOULDER, L=p.L||5, R=p.R||5, sg=off<0?-1:1, a=Math.abs(off), t=off<0? a+L/2-(L-5) : a-L/2-(R-5);
  return sg*Math.max(t,Math.min(a,SH+4.3+half));
 },
-/* Adelaide の市内と途中の町の裏通り (js/data/adelaide-streets.js・town-streets.js の実際の線): 歩道・縁石の帯の上に車道。路上駐車 (近い所だけ)。木は置かない。
+/* Adelaide の市内と途中の町の裏通り (js/data/adelaide-streets.js・town-streets.js の実際の線): 歩道・縁石の帯の上に車道。路上駐車と街路樹 (近い所だけ)。
  点は本線の線と同じ平面の座標 → この区画の本線の位置・向きに合わせて回して置く。ゲームの枝道・交差点・本線に重なる所は切り、残った短い切れ端は描かない */
 // ラウンドアバウトの中心 (js/data/town-streets.js の座標: 東・北 m) と、route-osm.js の方位の基準 (tools/town-frames.json の b0)。流入路の線と町の道が重なる位置
 RAB_EN:{"Alice Springs":[-962.1,-3387.6,2.528742], "Port Augusta":[2361.7,-1916.5,2.39849]},
 cityStreets(ctx){
  const {view,bs,s0,s1,kmA,kmB}=ctx, adl=typeof ADELAIDE_STREETS!=="undefined"&&kmB>=ADELAIDE_STREETS.km0, D= adl? ADELAIDE_STREETS : typeof TOWN_STREETS!=="undefined"? TOWN_STREETS.find(t=>kmB>=t.km0&&kmA<=t.km1) : null; if(!D||P.mode!=="race"||kmB<D.km0||kmA>D.km1||!this.realBld((kmA+kmB)/2)) return;
+ const links=adl&&!ctx.town&&typeof Collide!=="undefined"&&GFX.key()!=="low"?[]:null;
  const low=GFX.key()==="low", MAX=low?160:420, end=view.road.builtS-1, buf={}, SH=view.SHOULDER, cs=ctx.bOcc&&ctx.bOcc.CS;
  const frame=nd=>{ const s=view.sOfKm(nd[0]), p=view.roadPoint(clamp(s,0,end)), a=view.roadPoint(clamp(s-10,0,end)), b=view.roadPoint(clamp(s+10,0,end)), h=Math.atan2(b.x-a.x,-(b.z-a.z))-nd[3]; return {x:p.x,z:p.z,c:Math.cos(h),n:Math.sin(h),nd}; };
  const nk=Math.round(((kmA+kmB)/2-D.node[0][0])/0.05), ok=nd=>{ const s=view.sOfKm(nd[0]); return s>12&&s<end-12; }; let nd=null;
@@ -973,7 +986,10 @@ cityStreets(ctx){
     B.i.push(j,j+1,j+2,j+1,j+3,j+2); }
    if(cs) for(let t=0;t<=Li;t+=cs) for(let e=-w-1;e<=w+1;e+=cs/2){ const f=t/Li; ctx.bOcc.cells.add(Math.floor((a.x+(b.x-a.x)*f+N[i][0]*e)/cs)+","+Math.floor((a.z+(b.z-a.z)*f+N[i][1]*e)/cs)); }
    const hj=Math.abs(Math.sin(V[i][0]*8123+V[i][1]*31.7)*43758.5)%1, of=Math.min(Math.abs(V[i][1]),Math.abs(V[i+1][1]));
-   if(!low&&l[0]>70&&l[0]<80&&Li>7&&of>SH+22&&of<200&&hj<0.3){ const e=hj<0.15?1:-1; PR.car(bs,mx+N[i][0]*(w-1.1)*e,(a.y+b.y)/2+0.12,mz+N[i][1]*(w-1.1)*e,Math.atan2(b.x-a.x,b.z-a.z)+(e>0?0:Math.PI),hj<0.05,[0xeeeae4,0x5e6c75,0xa5a5a5,0x792921,0xf4f3ed,0x354555,0x1d2a44][Math.floor(hj*331)%7]); } } }
+   if(links&&of>SH+10&&of<130){
+    links.push({a,b,w,line:l,seed:Math.floor(hj*10000),edge:!free[i-1]||!free[i+1]});
+   }else if(!low&&l[0]>70&&l[0]<80&&Li>7&&of>SH+22&&of<200&&hj<0.3){ const e=hj<0.15?1:-1; PR.car(bs,mx+N[i][0]*(w-1.1)*e,(a.y+b.y)/2+0.12,mz+N[i][1]*(w-1.1)*e,Math.atan2(b.x-a.x,b.z-a.z)+(e>0?0:Math.PI),hj<0.05,[0xeeeae4,0x5e6c75,0xa5a5a5,0x792921,0xf4f3ed,0x354555,0x1d2a44][Math.floor(hj*331)%7]); } } }
+ if(links) AdelaideStreets.sideStreets(this,ctx,links);
  for(const k in buf){ const B=buf[k], g=new THREE.BufferGeometry(), nv=B.p.length/3; g.setAttribute("position",new THREE.Float32BufferAttribute(B.p,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(B.u,2));
   g.setAttribute("normal",new THREE.Float32BufferAttribute(new Float32Array(nv*3).map((_,i)=>i%3===1?1:0),3)); g.setAttribute("color",new THREE.Float32BufferAttribute(new Float32Array(nv*3).fill(k==="pavement"?0.72:0.95),3));
   const I=B.i; for(let i=0;i<I.length;i+=3){ const P3=(j)=>[B.p[j*3],B.p[j*3+2]], [a,b,c]=[P3(I[i]),P3(I[i+1]),P3(I[i+2])]; if((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])>0){ const t=I[i+1]; I[i+1]=I[i+2]; I[i+2]=t; } }   // 上向きに
@@ -1014,7 +1030,7 @@ dataBuildings(ctx){
    : cls===4? (tallH?"tall":A<60?"house":"big") : cls===5? (tallH?"tall":"big") : cls===6? ((h>8||A>300)?"tall":"house") : cls===7? "canopy"
    : A<28? "small" : tallH? "tall" : (A>(km>3018?620:320)||L/W>3.2)? "big" : "house";   // Adelaide の市内: 種類が不明の 600 m2 くらいまでは大きな家・長屋
   const H= kind==="small"? 2.3 : kind==="canopy"? clamp(h>0?h:4.5,3,8) : kind==="tall"? clamp(h>0?h:9,8,90) : kind==="big"? clamp(h>0?h-0.8:5.5,3.6,12) : (h>7.2? 5.6 : 2.7);
-  const reg= km>2900? "adl" : km<60? "dwn" : "out", det=Math.abs(off)<220;
+  const reg= km>2900? "adl" : km<60? "dwn" : "out", det=Math.abs(off)<(km>=2991?110:220);
   // 部分 (L 字などを分けた四角): それぞれ道の km・横の距離で置く。無ければ全体を 1 つの四角で
   const pc=[]; if(parts&&parts.length>=8) for(let j=0;j+3<parts.length;j+=4){ const sp=view.sOfKm(km+parts[j]/1000), op=off+parts[j+1];
    const qp=this.capAt(ctx,past? this.at(view,endS,op) : this.at(view,Math.max(0,Math.min(sp,endS)),op)); if(past){ qp.x+=fx*(sp-endS); qp.z+=fz*(sp-endS); }
@@ -1025,16 +1041,32 @@ dataBuildings(ctx){
   // アデレードの幹線沿いの店 (道の端から 20 m 以内・道に平行に近い): 2 階建ての古い店並び。ひさしは建物の前 (車道には出さない)
   const hnF=Math.abs(Math.sin(rel))*L/2+Math.abs(Math.cos(rel))*W/2, gap=Math.abs(off)-hnF-view.SHOULDER;
   const her= reg==="adl"&&!past&&(km<3022||cls===4)&&gap>1.6&&gap<20&&A<1800&&(cls===4&&A>=40||cls===0&&A>=120)&&(kind==="house"||kind==="big")&&Math.abs(Math.sin(rel))<0.5? Math.min(3,gap-0.6) : 0;
+  const special=km>3025&&km<3026&&Adelaide.special(ctx,B[i],q,ry);
+  let marked=false;
+  if(km>=2990&&km<3024.7&&!past&&(kind==="house"||kind==="big")&&gap>0&&gap<26&&Math.abs(off)<60&&!(km===3019.402&&B[i][1]===-82.3)){
+   const retail=!!her||cls===4||shop, seed=Math.round(km*1000+Math.abs(off));
+   const width=Math.abs(Math.sin(rel))>.71?W:L;
+   marked=AdelaideStreets.lot(this,ctx,s,off,gap,width,retail,seed);
+   if(retail&&GFX.key()!=="low"){
+    const junction=view.branches.find(b=>Math.abs(b.sJ-s)<width*.5+38);
+    if(junction) AdelaideStreets.corner(ctx,front,ry,her?7:H,rel,seed,q.h,junction.sJ-s);
+   }
+  }
   for(const p of pc){
    const one=p===front;
-   PR.footprint(bs,p.x,yb-0.05,p.z,ry,p.L,p.W,her?7:H,{kind,reg,det:det&&one,shop:shop&&one,roof,part:pc.length>1,city:km>2998,town:typeof Town!=="undefined"?Town.at(km):null,far:Math.abs(off)>320,heritage:her&&one?her:her?0.0001:0});
+   if(km>=2985&&Math.abs(off)>275&&kind!=="tall"&&kind!=="canopy") Adelaide.distant(bs,p.x,yb,p.z,ry,p.L,p.W,H);
+   else if(!special) PR.footprint(bs,p.x,yb-0.05,p.z,ry,p.L,p.W,her?7:H,{kind,reg,det:det&&one,shop:shop&&one,roof,part:pc.length>1,city:km>2998,town:typeof Town!=="undefined"?Town.at(km):null,far:Math.abs(off)>320,heritage:her&&one?her:her?0.0001:0});
+   if(one&&km===3019.402&&B[i][1]===-82.3) Adelaide.arcade(ctx,p,yb,ry);
+   if(!special&&one&&reg==="adl"&&km>=2991&&gap>2&&gap<30&&Math.abs(Math.sin(rel))>.86&&
+      p.W>=5&&p.W<48&&(kind==="house"||kind==="big"))
+    Adelaide.frontage(ctx,p,ry,H,kind==="big"||cls===4,rel);
    if(typeof Collide!=="undefined"&&Collide.owner!=null&&kind!=="small"&&kind!=="canopy") Collide.box(p.x,p.z,Math.PI/2-ry,p.L,p.W);
    const P3=(lx,lz)=>[p.x+lx*c+lz*sn, p.z-lx*sn+lz*c];
    for(let a=-p.L/2;a<=p.L/2+0.01;a+=Math.min(CS,p.L/2)) for(let b=-p.W/2;b<=p.W/2+0.01;b+=Math.min(CS,p.W/2)){ const [px,pz]=P3(a,b); cells.add(Math.floor(px/CS)+","+Math.floor(pz/CS)); }   // 木・草を建物の中に置かない
   }
   led.push({x:q.x,z:q.z,r:R,o:ctx.grp,data:true});
   // アデレードの店・倉庫の前の駐車場: 道に平行に近い建物の前 (衛星の 10 m マスで舗装の所) に、建物へ頭を向けて並べる
-  if(reg==="adl"&&!past&&(kind==="big"||cls===4)&&GFX.key()!=="low"&&typeof TreeData!=="undefined"){
+  if(!marked&&reg==="adl"&&!(km===3019.402&&B[i][1]===-82.3)&&!past&&(kind==="big"||cls===4)&&GFX.key()!=="low"&&typeof TreeData!=="undefined"){
    const cr=Math.abs(Math.cos(rel)), sr=Math.abs(Math.sin(rel)), hn=sr*L/2+cr*W/2, ha=cr*L/2+sr*W/2;   // 道の横向き・道沿いの半分の幅
    const oc=off-sg*(hn+6), n=Math.floor((2*ha-2)/2.7);
    if(Math.abs(oc)-view.SHOULDER>6) for(let j=0;j<n;j++){
