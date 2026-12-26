@@ -280,9 +280,13 @@ finishSurfaces(ctx){
   const g=new THREE.BufferGeometry();
   g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
   if(uv.length) g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
-  if(mat.vertexColors) g.setAttribute("color",new THREE.BufferAttribute(new Float32Array(pos.length).fill(1),3));
+  if(mat===SceneMats.get("ground").mat){   // 円の中央島・分離島の土: まわりの地面と同じ色・草
+   const a=this.groundAttrs(biomeAt(ctx.kmA),60,ctx.kmA,true), n=pos.length/3, C=new Float32Array(n*3), V=new Float32Array(n*4), Q=new Float32Array(n*4);
+   for(let i=0;i<n;i++){ C.set([a.c.r,a.c.g,a.c.b],i*3); V.set(a.veg,i*4); Q.set([0,a.misc[1],0,1],i*4); }
+   for(const [k,v,z] of [["color",C,3],["aVeg",V,4],["aMisc",Q,4]]) g.setAttribute(k,new THREE.BufferAttribute(v,z));
+  } else if(mat.vertexColors) g.setAttribute("color",new THREE.BufferAttribute(new Float32Array(pos.length).fill(1),3));
   g.setIndex(idx); g.computeVertexNormals();
-  const m=new THREE.Mesh(g,mat); m.matrixAutoUpdate=false; m.receiveShadow=true; ctx.grp.add(m);
+  const m=new THREE.Mesh(g,mat); m.matrixAutoUpdate=false; m.receiveShadow=true; if(g.attributes.aVeg) m.name="rabSoil"; ctx.grp.add(m);
  }
  ctx.surfaces.clear();
 },
@@ -932,6 +936,7 @@ cityStreets(ctx){
  if(!adl) for(const t of OsmRoute.towns) for(const r of t.rabs||[]){ const k0=r.ks[0][0], s=view.sOfKm(k0); if(k0<D.km0||k0>D.km1||!Route.real(k0)||s<12||s>end-12) continue;
   const m=this.RAB_EN[D.name]; if(!m) continue; const g=this.rabGeo(view,t,r), h=g.off-m[2]; rb.push([m[0],m[1],g.C.x,g.C.z,Math.cos(h),Math.sin(h)]); }
  const W=(e,n)=>{ const q=W0(e,n); for(const [ce,cn,x,z,co,si] of rb){ const u=clamp((330-Math.hypot(e-ce,n-cn))/200,0,1), w=u*u*(3-2*u); if(w<=0) continue; const a=e-ce, b=n-cn; return {x:q.x+(x+a*co+b*si-q.x)*w,z:q.z+(z-b*co+a*si-q.z)*w}; } return q; };
+ const lk=adl||biomeAt((kmA+kmB)/2).urban?"road_urban":"road_rural";   // 町の外と途中の町: 本線・円の流入路と同じ路面
  for(const l of D.line){ const w=l[0]/20; let n=(l.length-1)/4; let k0=1e9,k1=-1e9; for(let i=0;i<n;i++){ const k=D.km0+l[3+i*4]/1000; k0=Math.min(k0,k); k1=Math.max(k1,k); } if(k1<kmA||k0>kmB) continue;
   const V=[], Q=[]; for(let i=0;i<n;i++){ const k=D.km0+l[3+i*4]/1000, o=l[4+i*4]; V.push([k,o]); if(k<kmA-0.6||k>kmB+0.6||Math.abs(o)>MAX){ Q.push(null); continue; } const q=W(l[1+i*4]/10,l[2+i*4]/10); q.y=this.at(view,Math.min(view.sOfKm(k),end),o).y; this.capAt(ctx,q); Q.push(q); }
   // 本線の手前 (点の間隔 14 m の分) で終わる道は、路端まで延ばしてつなぐ
@@ -953,8 +958,8 @@ cityStreets(ctx){
   for(let i=0;i+1<n;i++){ if(!free[i]) continue; const A=Q[i], Bq=Q[i+1], cut=f=>f===0?A:f===1?Bq:{x:A.x+(Bq.x-A.x)*f,y:A.y+(Bq.y-A.y)*f,z:A.z+(Bq.z-A.z)*f}, a=cut(free[i][0]), b=cut(free[i][1]), Li=L[i]*(free[i][1]-free[i][0]), m=view.sOfKm(own[i]!=null?own[i]:(V[i][0]+V[i+1][0])/2); run+=Li; if(m<s0||m>=s1) continue;   // 区画の受け持ちは線分の中点 (150 m 未満の道はまとめて 1 つの区画) で
    const mx=(a.x+b.x)/2, mz=(a.z+b.z)/2;
    if(span[i]) bs.get("solid").add(tpl("boxC"),M4(mx,(a.y+b.y)/2-0.4,mz,w*2+1.6,0.9,Li+0.3,-Math.atan2(b.x-a.x,-(b.z-a.z))),linCol(0xbab7ae));
-   for(const [key,h,y] of adl?[["pavement",w+1.7,0.05],["road_urban",w,0.12]]:[["road_urban",w,0.1]]){ const B=buf[key]||(buf[key]={p:[],u:[],i:[]}), j=B.p.length/3;
-    for(const [q,nn,v] of [[a,N[i],run-Li],[b,N[i+1],run]]) for(const e of [-1,1]){ B.p.push(q.x+nn[0]*h*e,q.y+y,q.z+nn[1]*h*e); B.u.push(key==="pavement"?e*h/1.8:0.23+0.04*e,key==="pavement"?v/1.8:v/12); }
+   for(const [key,h,y] of adl?[["pavement",w+1.7,0.05],["road_urban",w,0.12]]:[[lk,w,0.1]]){ const B=buf[key]||(buf[key]={p:[],u:[],i:[]}), j=B.p.length/3;
+    for(const [q,nn,v] of [[a,N[i],run-Li],[b,N[i+1],run]]) for(const e of [-1,1]){ B.p.push(q.x+nn[0]*h*e,q.y+y,q.z+nn[1]*h*e); B.u.push(key==="pavement"?e*h/1.8:lk==="road_rural"?0.25+0.12*e:0.23+0.04*e,key==="pavement"?v/1.8:v/12); }
     B.i.push(j,j+1,j+2,j+1,j+3,j+2); }
    if(cs) for(let t=0;t<=Li;t+=cs) for(let e=-w-1;e<=w+1;e+=cs/2){ const f=t/Li; ctx.bOcc.cells.add(Math.floor((a.x+(b.x-a.x)*f+N[i][0]*e)/cs)+","+Math.floor((a.z+(b.z-a.z)*f+N[i][1]*e)/cs)); }
    const hj=Math.abs(Math.sin(V[i][0]*8123+V[i][1]*31.7)*43758.5)%1, of=Math.min(Math.abs(V[i][1]),Math.abs(V[i+1][1]));
@@ -1684,8 +1689,8 @@ roundabouts(ctx){
  if(!this._brMat) this.makeBranchMats();
  if(!this._rabMats){ const lam=(c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:new THREE.Color(c).convertSRGBToLinear(),side:THREE.DoubleSide},o||{}));
   this._rabMats={
-   apron:lam(0x9a5a44), kerb:lam(0xc9c5bb), soil:lam(0xa7764c), grassU:lam(0x6d8a3a), grassD:lam(0x9c6a42), line:lam(0xf2f0e6,{polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6})}; }
- const M=this._rabMats;
+   apron:lam(0x9a5a44), kerb:lam(0xc9c5bb), grassU:lam(0x6d8a3a), line:lam(0xf2f0e6,{polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6})}; }
+ const M=this._rabMats, GR=SceneMats.get("ground").mat;   // 町の外の島はまわりと同じ地面
  const mesh=(pos,idx,mat,uv)=>this.branchSurface(ctx,mat,pos,idx,uv);
  for(const t of OsmRoute.towns) for(const r of t.rabs||[]){
   const k0=r.ks[0][0]; if(k0<kmA||k0>=kmB||!Route.real(k0)) continue;
@@ -1712,7 +1717,7 @@ roundabouts(ctx){
      pos.push(C.x+ci*r0,y0,C.z+co*r0, C.x+ci*r1,y1,C.z+co*r1); if(i>0){ const q=(i-1)*2; idx.push(q,q+2,q+1, q+1,q+2,q+3); } } mesh(pos,idx,mat); };
    if(apron>0.3){ ring(rIs,rIn,y+0.09,y+0.05,M.apron); ring(rIn,rIn,y+0.02,y+0.05,M.kerb); }
    ring(rIs,rIs,y+0.05,y+0.22,M.kerb); ring(rIs-0.25,rIs,y+0.22,y+0.22,M.kerb);
-   { const pos=[C.x,y+0.24,C.z],idx=[]; for(let i=0;i<=N;i++){ const b=i/N*Math.PI*2; pos.push(C.x+Math.sin(b)*(rIs-0.25),y+0.22,C.z-Math.cos(b)*(rIs-0.25)); if(i>0) idx.push(0,i,i+1); } mesh(pos,idx,urban?M.grassU:M.grassD); }
+   { const pos=[C.x,y+0.24,C.z],idx=[]; for(let i=0;i<=N;i++){ const b=i/N*Math.PI*2; pos.push(C.x+Math.sin(b)*(rIs-0.25),y+0.22,C.z-Math.cos(b)*(rIs-0.25)); if(i>0) idx.push(0,i,i+1); } mesh(pos,idx,urban?M.grassU:GR); }
    srand(Math.floor(k0*1000)+77);
    const nT=Math.min(9,Math.floor(rIs*rIs/40));
    for(let i=0;i<nT;i++){ const b=rnd()*Math.PI*2, rr=Math.sqrt(rnd())*(rIs-3); if(rIs<4) break;
@@ -1775,7 +1780,7 @@ roundabouts(ctx){
    const outR=q=>{ const d=Math.hypot(q.x-C.x,q.z-C.z), f=d<rOut+0.4?(rOut+0.4)/(d||1):1; return {x:C.x+(q.x-C.x)*f,z:C.z+(q.z-C.z)*f}; };
    const G=eA.map((p,i)=>Array.from({length:NC+1},(_,j)=>outR({x:p.x+(eB[i].x-p.x)*j/NC,z:p.z+(eB[i].z-p.z)*j/NC})));
    G.forEach((g,i)=>{ for(const q of g) top.push(q.x,y+0.17,q.z); if(i>0) for(let j=0;j<NC;j++){ const q=(i-1)*(NC+1)+j, w=q+NC+1; ti.push(q,q+1,w, q+1,w+1,w); } });
-   mesh(top,ti,urban?M.grassU:M.soil);
+   mesh(top,ti,urban?M.grassU:GR);
    const rim=G[0].slice().reverse().concat(G.slice(1).map(g=>g[0]),G.slice(1).reverse().map(g=>g[NC]),[G[0][NC]]);
    for(let i=0;i<rim.length;i++){ wall.push(rim[i].x,y,rim[i].z, rim[i].x,y+0.19,rim[i].z); if(i>0){ const q=(i-1)*2; wi.push(q,q+1,q+2, q+1,q+3,q+2); } }
    mesh(wall,wi,M.kerb);
