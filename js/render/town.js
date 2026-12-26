@@ -64,7 +64,7 @@ infill(ctx){
  const mine=(x,z)=>{ let m=1e9, k=0; for(const q of near){ const d=(q.x-x)**2+(q.z-z)**2; if(d<m&&bend(q.k)){ m=d; k=q.k; } } return k===0&&m<190*190; };
  const pos=[],uv=[],col=[],veg=[],misc=[],idx=[], C=new THREE.Color(), D=new THREE.Color(), E=new THREE.Color();
  for(let j=0;j<=nz;j++) for(let i=0;i<=nx;i++){ const x=X0+i*G, z=Z0+j*G; let w=0,y=0,m=1e9; for(const q of near){ const d2=(q.x-x)**2+(q.z-z)**2+9, k=1/(d2*d2); w+=k; y+=k*q.y; m=Math.min(m,d2); }
-  y=Scenery.capY(near,x,y/w-.16,z,G*1.42)-.02; pos.push(x,m<170*170?y:y-3,z); uv.push(x*.25,z*.25);
+  y=Scenery.capY(near,x,y/w-.16,z,G*1.42)-.02; if(typeof Gulf!=="undefined"&&Gulf.on((ctx.kmA+ctx.kmB)/2)){ const v=Gulf.y(x,z,Math.sqrt(m)-20,-.18); if(v!=null) y=Math.min(y,Gulf.fr.y+v-.02); } pos.push(x,m<170*170?y:y-3,z); uv.push(x*.25,z*.25);
   const h=hash2(Math.floor(x/22)*3.1,Math.floor(z/38)*5.7), n=vnoise(x*.05,z*.05), g=t.lawn&&h<t.lawn?clamp(1.1-n*.6-h,.2,1):0;
   C.setHex(t.soil).convertSRGBToLinear(); D.setHex(t.dry).convertSRGBToLinear().lerp(E.setHex(t.green).convertSRGBToLinear(),g); col.push(C.r,C.g,C.b); veg.push(D.r,D.g,D.b,(t.lawn?.16+.3*n+.62*g:.1+.1*n)); misc.push(0,t.lawn?0:.25,0,1);
   if(i<nx&&j<nz&&mine(x+G/2,z+G/2)){ const a=j*(nx+1)+i; idx.push(a,a+nx+1,a+1,a+1,a+nx+1,a+nx+2); } }
@@ -101,23 +101,24 @@ verandas(ctx,t){
    const nw=Math.max(2,Math.round(wide/3.6)); for(let j=0;j<nw;j++){ const u=((j+.5)/nw-.5)*(wide-1.2), door=j===(nw>>1), [a,b]=P(front-.18,u); so.add(tpl("box"),M4(a,q.y+(door?0:.55),b,.12,door?2.4:1.75,door?1.7:Math.min(2.7,wide/nw-.7),ry),linCol(door?0x3b4a52:0x26343d)); } }
   if(h>.45){ const [x,z]=P(front-.12,0); so.add(tpl("boxC"),M4(x,q.y+4.1,z,.12,1,Math.min(8,wide*.6),ry),linCol(col)); } } },
 /* 川の水面: 濁った緑に、浅い角度ほど空と岸の木が映る。さざ波は 2 方向の細かい波とゆっくりした風のむら */
-waterMat(){
- const m=new THREE.MeshPhongMaterial({color:new THREE.Color(0x3a4229).convertSRGBToLinear(),specular:0x8c98a0,shininess:140});
- m.onBeforeCompile=sh=>{ sh.uniforms.uTime=WindU.uTime;
+waterMat(sea){   // sea: 海 (青緑。低い角度は対岸の明るい地平を映す)
+ const m=new THREE.MeshPhongMaterial({color:new THREE.Color(sea?0x2f5f66:0x3a4229).convertSRGBToLinear(),specular:0x8c98a0,shininess:140});
+ m.userData.org={value:new THREE.Vector2()};   // 海: 波の模様の原点 (2048 m ごとの継ぎ目が水面に出ないように)
+ m.onBeforeCompile=sh=>{ sh.uniforms.uTime=WindU.uTime; sh.uniforms.uOrg=m.userData.org;
   sh.vertexShader="varying vec3 vRw;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\n vRw=(modelMatrix*vec4(position,1.)).xyz;");
-  sh.fragmentShader="varying vec3 vRw;\nuniform float uTime;\nfloat rvH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\nfloat rvN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(rvH(i),rvH(i+vec2(1,0)),f.x),mix(rvH(i+vec2(0,1)),rvH(i+vec2(1,1)),f.x),f.y); }\n"+sh.fragmentShader
+  sh.fragmentShader="varying vec3 vRw;\nuniform float uTime;\nuniform vec2 uOrg;\nfloat rvH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\nfloat rvN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(rvH(i),rvH(i+vec2(1,0)),f.x),mix(rvH(i+vec2(0,1)),rvH(i+vec2(1,1)),f.x),f.y); }\n"+sh.fragmentShader
    .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
    vec3 rvV=normalize(cameraPosition-vRw); float rvD=length(cameraPosition-vRw), rvA=clamp(60./rvD,.12,1.);
-   vec2 rvP=mod(vRw.xz,2048.); float e=.18;
+   vec2 rvP=${sea?"vRw.xz-uOrg":"mod(vRw.xz,2048.)"}; float e=.18;
    #define RV(q) (rvN((q)*1.7+vec2(uTime*.5,uTime*.21))*.5+rvN((q)*.63-vec2(uTime*.22,uTime*.34)))
    float r0=RV(rvP); vec3 rvW=normalize(vec3((r0-RV(rvP+vec2(e,0.)))*.5*rvA/e,1.,(r0-RV(rvP+vec2(0.,e)))*.5*rvA/e));
    normal=normalize((viewMatrix*vec4(rvW,0.)).xyz);
    float rvF=.04+.96*pow(1.-clamp(dot(rvV,rvW),0.,1.),5.); vec3 rvR=reflect(-rvV,rvW);`)
    .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );",`float rvT=smoothstep(.10,.30,rvR.y+.09*(rvN(rvP*.11)-.5));   // 低い角度は岸の林、上は空
-   vec3 rvS=mix(vec3(.045,.06,.028),mix(vec3(.55,.68,.80),vec3(.16,.34,.66),clamp(rvR.y*1.3,0.,1.)),rvT)*clamp(length(outgoingLight)*9.,.05,1.);
+   vec3 rvS=mix(${sea?"vec3(.34,.44,.52)":"vec3(.045,.06,.028)"},mix(vec3(.55,.68,.80),vec3(.16,.34,.66),clamp(rvR.y*1.3,0.,1.)),rvT)*clamp(length(outgoingLight)*9.,.05,1.);
    outgoingLight=mix(outgoingLight*(.8+.4*rvN(rvP*.045+uTime*.01)),rvS,clamp(rvF*1.35,0.,.9));
    gl_FragColor=vec4(outgoingLight,diffuseColor.a);`); };
- return m; },
+ m.customProgramCacheKey=()=>"rv"+(sea?1:0); return m; },
 /* 川の橋: 岸の林・水面・コンクリートの橋脚・左側の歩道と街灯。地面は OsmRoute.waterAt の深さで下げてある */
 river(ctx,r){
  const {view,bs}=ctx, S=Scenery, B=bs.get("solid"), low=GFX.key()==="low", sa=Math.max(view.sOfKm(r.k0),ctx.s0), sb=Math.min(view.sOfKm(r.k1),ctx.s1); if(sb-sa<1) return;

@@ -59,7 +59,7 @@ for name in TOWN:
     for key in need[name]:
         for r in pq.read_table(files[key], columns=["geometry", "subtype", "class", "subclass_rules", "level_rules"]).to_pylist():
             c = r["class"]
-            if r["subtype"] != "road" or c not in W or any((l.get("value") or 0) and not (name in APART and W[c] == 7 and l.get("between")) for l in r["level_rules"] or []): continue   # 高架は除く (APART の町の幹線は、一部だけが橋なら残す)
+            if r["subtype"] != "road" or c not in W or any((l.get("value") or 0) and not ((name in APART or W[c] != 7) and l.get("between")) for l in r["level_rules"] or []): continue   # 全体が高架の道は除く。一部だけが橋 (小川を渡るなど) の道は残す (幹線は APART の町だけ)
             if c == "service" and any((s.get("value") or "") in ("parking_aisle", "driveway") for s in r["subclass_rules"] or []): continue
             q = np.array(shapely.from_wkb(r["geometry"]).coords)[:, :2]; q = np.c_[(q[:, 0] - f["lon"]) * kx, (q[:, 1] - f["lat"]) * ky]
             if (q.max(0) < G[:, 1:3].min(0) - OFF).any() or (q.min(0) > G[:, 1:3].max(0) + OFF).any(): continue
