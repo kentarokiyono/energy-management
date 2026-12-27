@@ -4,7 +4,7 @@ const assert=require("node:assert/strict"), fs=require("node:fs"), vm=require("n
 const THREE=require("../js/lib/three.min.js"), mat=new THREE.MeshStandardMaterial();
 const ctx=vm.createContext({THREE, SceneMats:{get:()=>({mat,cast:true})},
  P:{look:"real"}, PHOTO:{use:()=>true}, GFX:{key:()=>"high"}, VR:{on:()=>false}});
-for(const name of ["biome","look","geobatch","landmarks","adelaide","road-vehicles","road-train","props","crash","grass"]){
+for(const name of ["biome","look","geobatch","landmarks","adelaide","carnival","road-vehicles","road-train","props","crash","grass"]){
  vm.runInContext(fs.readFileSync(require.resolve("../js/render/"+name+".js"),"utf8"),ctx,{filename:name});
 }
 const {PR,BatchSet,MoundBatch,Crash,Grass,srand}=vm.runInContext("({PR,BatchSet,MoundBatch,Crash,Grass,srand})",ctx);
@@ -795,6 +795,57 @@ console.log("PASS 伴走車の塗装・灯火の独立、車軸と接地、遠�
  }
 }
 console.log("PASS 注意表示は後方車だけ。全画質で四隅がリアガラスに沿い、屋根の回転灯を保持");
+{
+ const cars=vm.runInContext("RoadVehicles",ctx), {r,axles}=cars.specs.carnival;
+ const geometry=fine=>cars.geometry("carnival",fine);
+ for(const fine of [true,false]){
+  const geo=geometry(fine);
+  let triangles=0;
+  for(const part of Object.values(geo)){
+   const {position,normal,color}=part.attributes;
+   for(const v of [position,normal,color])assert.ok(v.array.every(Number.isFinite));
+   triangles+=position.count/3;
+  }
+  assert.ok(triangles<=(fine?8500:1300));
+  const {position:p,wheelZ:axis}=geo.trim.attributes;
+  assert.equal(p.count,axis.count);
+  const wheels=new Set();
+  for(let i=0;i<p.count;i++){
+   const z=axis.getX(i);
+   if(!z)continue;
+   const axle=axles.find(a=>Math.abs(z-a)<1e-5);
+   assert.ok(axle!=null);
+   assert.ok(Math.hypot(p.getY(i)-r,p.getZ(i)-axle)<=r+.00001);
+   wheels.add(Math.sign(p.getX(i))+":"+axle);
+  }
+  assert.equal(wheels.size,4);
+  // フード開始位置を輪郭に挿入しても外板がタイヤの円内に落ちない。
+  const body=geo.paint.attributes.position;
+  for(let i=0;i<body.count;i++)for(const z of axles)
+   assert.ok(Math.hypot(body.getY(i)-r,body.getZ(i)-z)>r);
+ }
+ ctx.GFX.key=()=>"high";
+ const a=cars.make("carnival",0xffffff), b=cars.make("carnival",0x666b70);
+ const camera=new THREE.PerspectiveCamera(65,1,.1,300);
+ const q=r*Math.PI/2;
+ cars.escortPose(a,0,17,.1,camera);
+ cars.escortPose(a,q,15,.1,camera);
+ assert.ok(Math.abs(a.userData.roll.x)<1e-6&&a.userData.roll.y===-1);
+ assert.equal(b.userData.roll.x,1);
+ assert.ok(a.userData.tail.color.r>.8&&b.userData.tail.color.r<.8);
+ camera.position.z=150;
+ cars.escortPose(a,q,0,.1,camera);
+ assert.equal(a.userData.roll.y,-1);
+ assert.ok(!a.userData.fine&&b.userData.fine);
+ camera.fov=18;
+ cars.escortPose(a,2*q,15,.3,camera);
+ assert.ok(a.userData.fine&&a.userData.tail.color.r<.8);
+ const body=g=>g.children.find(m=>m.userData.roadPart==="paint").geometry;
+ assert.equal(body(a),body(b));
+ assert.equal(body(a),geometry(true).paint);
+ assert.equal(cars.geometry("sedan",true).trim.attributes.wheelZ,undefined);
+}
+console.log("PASS KA4 の輪郭と前後輪の干渉、車軸・回転・制動灯の独立、望遠と遠景の面数");
 {
  const {RoadTrain:train,View:view,Traffic}=vm.runInContext("({RoadTrain,View,Traffic})",ctx);
  train.atlas=new THREE.Texture(); // Canvas の生成と材質のコンパイルはブラウザで確認
