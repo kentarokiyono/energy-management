@@ -14,7 +14,7 @@ const PORT = parseInt(process.env.PORT || '10086', 10);
 // extra start-agent.bat loop fail with a sharing-violation loop.
 const _log = console.log.bind(console);
 console.log = (...a) => { _log(...a); try { fs.appendFileSync(path.join(__dirname, 'agent.log'), a.join(' ') + '\n'); } catch (e) {} };
-const AGENT_VERSION = 56;
+const AGENT_VERSION = 57;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -784,13 +784,16 @@ async function capture(opts) {
       const autopilotState = await evaluate('window.__autopilotState || null').catch(() => null);
       return { ok: true, agentVersion: AGENT_VERSION, title, renderer, clicked, actionLog, autopilotState, fps, width, height, screenshots };
     } finally {
-      cdp.close();
+      if (opts.keepOpen) global.keepSession = { proc, cdp, url: opts.url };
+      else cdp.close();
     }
   } finally {
-    if (process.platform === 'win32') {
-      try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { timeout: 10000 }); } catch (e) {}
-    } else {
-      try { proc.kill('SIGKILL'); } catch (e) {}
+    if (!opts.keepOpen) {
+      if (process.platform === 'win32') {
+        try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { timeout: 10000 }); } catch (e) {}
+      } else {
+        try { proc.kill('SIGKILL'); } catch (e) {}
+      }
     }
   }
 }
@@ -865,7 +868,7 @@ const bindIP = process.env.BIND_IP || tailscaleIP() || '127.0.0.1';
 const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') {
     return sendJson(res, 200, {
-      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate', 'autopilot', 'longRun','pv','studio'],
+      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate', 'autopilot', 'longRun','pv','studio','session'],
       hostname: os.hostname(), platform: process.platform,
       browser: browserExe(), bindIP, port: PORT, busy,
     });
@@ -1166,6 +1169,92 @@ const jpg=buf.slice(s,e);buf=buf.slice(e);draw(jpg);}}})();
       publicRef: fs.existsSync(studioRef),
       audits: fs.existsSync(studioAudits) ? fs.readdirSync(studioAudits) : [],
     });
+  }
+
+
+  // 開いたまま操作するセッション: capture keepOpen で残したブラウザを操作する
+  if (req.method === 'POST' && req.url === '/session/open') {
+    if (busy) return sendJson(res, 409, { ok: false, error: 'busy' });
+    if (global.keepSession) return sendJson(res, 409, { ok: false, error: 'session already open' });
+    let data = '';
+    req.on('data', c => { data += c; if (data.length > 65536) req.destroy(); });
+    req.on('end', async () => {
+      let opts;
+      try { opts = JSON.parse(data || '{}'); } catch (e) { return sendJson(res, 400, { ok: false, error: 'bad json' }); }
+      let url;
+      try { url = new URL(opts.url); } catch (e) { return sendJson(res, 400, { ok: false, error: 'bad url' }); }
+      if (!ALLOWED_HOSTS.has(url.hostname)) return sendJson(res, 403, { ok: false, error: 'host not allowed' });
+      opts.keepOpen = true;
+      busy = true;
+      try { sendJson(res, 200, await capture(opts)); }
+      catch (e) { sendJson(res, 500, { ok: false, error: String(e.message || e) }); }
+      finally { busy = false; }
+    });
+    return;
+  }
+  if (req.url.startsWith('/session/') && req.url !== '/session/open') {
+    const sess = global.keepSession;
+    if (!sess) return sendJson(res, 409, { ok: false, error: 'no session open' });
+    const evalIn = async (expression) => {
+      const r = await sess.cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error('page evaluate failed');
+      return r.result ? r.result.value : undefined;
+    };
+    const shot = async () => (await sess.cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 })).data;
+    if (req.method === 'GET' && req.url === '/session/shot') {
+      shot().then(data => sendJson(res, 200, { ok: true, jpegBase64: data }))
+        .catch(e => sendJson(res, 500, { ok: false, error: String(e.message || e) }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/session/close') {
+      global.keepSession = null;
+      try { sess.cdp.close(); } catch (e) {}
+      if (process.platform === 'win32') {
+        try { execFileSync('taskkill', ['/PID', String(sess.proc.pid), '/T', '/F'], { timeout: 10000 }); } catch (e) {}
+      } else { try { sess.proc.kill('SIGKILL'); } catch (e) {} }
+      return sendJson(res, 200, { ok: true, closed: true });
+    }
+    let data = '';
+    req.on('data', c => { data += c; if (data.length > 65536) req.destroy(); });
+    req.on('end', async () => {
+      let body;
+      try { body = JSON.parse(data || '{}'); } catch (e) { return sendJson(res, 400, { ok: false, error: 'bad json' }); }
+      try {
+        if (req.url === '/session/click') {
+          const text = String(body.text || '');
+          const target = await evalIn(`(() => {
+            const els = [...document.querySelectorAll('button, a, [role=button]')]
+              .filter(e => (e.textContent || '').includes(${JSON.stringify(text)}));
+            let best = null;
+            for (const t of els) {
+              try { t.scrollIntoView({ block: 'center' }); } catch (e) {}
+              const r = t.getBoundingClientRect();
+              if (r.width === 0 || r.height === 0) continue;
+              best = { text: t.textContent.trim().slice(0, 80), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            }
+            return best;
+          })()`);
+          if (!target) return sendJson(res, 404, { ok: false, error: 'not found: ' + text });
+          await sess.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: target.x, y: target.y });
+          await sess.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: target.x, y: target.y, button: 'left', clickCount: 1 });
+          await sleep(80);
+          await sess.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: target.x, y: target.y, button: 'left', clickCount: 1 });
+          await sleep(Math.min(Math.max(body.waitSec ?? 2, 0), 30) * 1000);
+          return sendJson(res, 200, { ok: true, clicked: target, jpegBase64: await shot() });
+        }
+        if (req.url === '/session/key') {
+          const key = String(body.key || '');
+          if (!/^[a-zA-Z0-9 ]$/.test(key) && !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Escape',' '].includes(key)) {
+            return sendJson(res, 400, { ok: false, error: 'bad key' });
+          }
+          const type = body.down === false ? 'keyUp' : 'keyDown';
+          await sess.cdp.send('Input.dispatchKeyEvent', { type, key, code: key.length === 1 ? 'Key' + key.toUpperCase() : key });
+          return sendJson(res, 200, { ok: true, key, type });
+        }
+        return sendJson(res, 404, { ok: false, error: 'not found' });
+      } catch (e) { return sendJson(res, 500, { ok: false, error: String(e.message || e) }); }
+    });
+    return;
   }
 
   sendJson(res, 404, { ok: false, error: 'not found' });
