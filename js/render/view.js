@@ -1525,7 +1525,7 @@ this.updateRoadTrains(es,dtR);
   if(this.leadHold&&!this._leadHoldMsg){ this._leadHoldMsg=true; Radio.push("赤信号で分断。前方誘導車はハザードを点けて停車・待機します。","前方誘導車"); }
   if(!this.leadHold) this._leadHoldMsg=false;
   const on=this.leadHold&&(performance.now()%800)<400;
-  if(this.escortLead.userData.hazMat) this.escortLead.userData.hazMat.color.setHex(on?0xffb020:0x7a5512);
+  if(this.escortLead.userData.hazMat) this.escortLead.userData.hazMat.color.setHex(on?0xffb020:0x291b0c);
 }
 this.leadLat+=clamp(this.leadLatT-this.leadLat,-1.3*dtR,1.3*dtR);
 // 後方車は自車の通った横の位置をたどる (自車が対向車線へ出れば、同じ所で出て同じ所で戻る)
@@ -1569,6 +1569,8 @@ this.speedLines.forEach((pl,i)=>{
 Cockpit.renderRear(this);
 if(this._camCls!==this.cam){ this._camCls=this.cam; document.body.classList.toggle("cam-drv",this.cam===2); }   // 運転席視点: ハンドルの液晶を隠さないよう、指示の欄を上へ
 Post.blur= this.cam===4||this.cam===3? 0 : clamp((es.v-14)/26,0,1);
+if(this.escortLead.visible) RoadVehicles.escortPose(this.escortLead,this.leadS,this.leadV,dtR,this.camera);
+if(this.escortChase.visible) RoadVehicles.escortPose(this.escortChase,Math.max(this.s-32,0),es.v,dtR,this.camera);
 Post.dof= this.cam===4&&this.rp&&this.rp.kind!=="wheel"? {focus:this.camera.position.distanceTo(this.car.position),k:this.rp.kind==="side"||this.rp.kind==="low"||this.rp.kind==="crane"? 0.4 : 1} : null;   /* 道ばたの望遠カメラは弱めに */   // リプレイ: 車にピント (車載カメラは掛けない)   // 速度のぶれ (最高画質。リプレイの固定カメラ・後ろ向きでは掛けない)
 if(/[?&]noshadow\b/.test(location.search)){ if(this.sunLight) this.sunLight.castShadow=false; if(this.farSun) this.farSun.castShadow=false; }   // 切り分け用: 影なし
 if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=/[?&]nodof\b/.test(location.search)? null : Demo.dofV;   // ?nodof: 切り分け用   // デモ映像: カットごとのピント (ピント送り)

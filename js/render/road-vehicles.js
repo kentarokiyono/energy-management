@@ -4,7 +4,7 @@
 const RoadVehicles={
  // 全長、全幅、全高、窓下、前後車軸、タイヤ半径、窓下端と屋根の前後位置
  specs:{
-  carnival:{model:"Kia Carnival KA4",L:5.155,W:1.995,H:1.775,belt:1.116,axles:[-1.61,1.48],r:.372,cab:[-1.52,2.46,-.65,2.24]},
+  carnival:{model:"Kia Carnival KA4",L:5.155,W:1.995,H:1.775,belt:1.116,axles:[-1.61,1.48],r:.372,cab:[-1.47,2.46,-.62,2.24]},
   sedan:{model:"Toyota Camry",L:4.7,W:1.8,H:1.445,belt:.935,axles:[-1.41,1.37],r:.33,cab:[-1.14,1.89,-.27,1.08]},
   ute:{model:"Ford Ranger",L:5.3,W:1.9,H:1.87,belt:1.235,axles:[-1.72,1.55],r:.398,cab:[-1.43,.97,-.81,.85]},
   suv:{model:"Toyota LandCruiser 300",L:4.9,W:1.95,H:1.925,belt:1.194,axles:[-1.57,1.28],r:.396,cab:[-1.34,2.37,-.72,2.12]},
@@ -58,6 +58,7 @@ const RoadVehicles={
    }
    tri(a,b,c); tri(a,c,d);
   }
+  if(kia) return this.finish(key,fine,bs,buildCarnival(spec,bs,fine,quad,box));
   const [front,back,rf,rb]=cab, base=sedan?.184:ute||car==="suv"?.295:.231;
   const top=this.windowTop(spec), sill=width-.049, narrow=sill-(van?.052:sedan?.161:.104);
   const zinc=0x929ca4, glassCol=fine?0x293a47:0x1c2a34;
@@ -104,10 +105,10 @@ const RoadVehicles={
    }
    const pt=(z,h)=>[sd*(sill-(sill-narrow)*h),belt+(top-belt)*h,z];
    const side=(batch,col,l,r,a,b)=>quad(batch,col,sd,pt(l,0),pt(r,0),pt(b,1),pt(a,1));
-   const rearPost=kia?.24:sedan?.28:.14, rearGlass=van?.04:back-rearPost;
+   const rearPost=sedan?.28:.14, rearGlass=van?.04:back-rearPost;
    side(coat,white,front,front+.095,rf,rf+.095);
    side(glass,glassCol,front+.095,rearGlass,rf+.095,van?.02:rb-rearPost);
-   side(kia?trim:coat,kia?zinc:white,rearGlass,back,van?.02:rb-rearPost,rb);
+   side(coat,white,rearGlass,back,van?.02:rb-rearPost,rb);
    if(!fine&&!ute&&!van){
     const p=(z,h)=>{ const v=pt(z,h); v[0]+=sd*.01; return v; };
     quad(trim,black,sd,p(.04,0),p(.16,0),p(.12,1),p(0,1));
@@ -124,12 +125,6 @@ const RoadVehicles={
     if(van) post(-.06,.1);
     post(front+.095,.04,rf-front);
     post(rearGlass-.04,.04,(van?.02:rb-rearPost)-rearGlass);
-    if(kia){
-     // KA4 の銀色の C ピラーと、後ろへ回り込む黒いクォーターガラス。
-     quad(trim,silver,sd,[sd*(sill+.008),belt,1.26],[sd*(sill+.008),belt,1.5],
-       [sd*(narrow+.008),top,1.27],[sd*(narrow+.008),top,1.14]);
-     box(trim,black,sd*(width+.003),belt-.172,1.58,.012,.023,1.51);
-    }
     box(trim,silver,sd*(sill+.009),belt-.002,(front+back)/2,.018,.025,back-front);
     for(const z of [door,van?1.28:ute?.86:1.17]){
      const low=Math.abs(z-axles[1])<arch?2*r+.057:base+.08;
@@ -189,51 +184,31 @@ const RoadVehicles={
    }
    if(!sedan&&!ute) box(coat,white,0,top+.027,rb,2*narrow,.058,.23);
   }
-  // 前後灯とグリル。KA4 は縦型の灯体とテールゲートを横断する細いガーニッシュ。
+  // 前後灯とグリル。
   const hy=line(-end)-.122, ty=belt-.095, lampX=width-.239;
   const grille=sedan?1.12:1.34, gh=sedan?.24:.355;
   box(trim,black,0,hy-gh*.39,-end-.016,grille,gh,.036);
   if(fine){
-   const rows=kia?5:3;
+   const rows=3;
    for(let j=0;j<rows;j++){
     const y=hy-gh*.8+j*gh*.82/rows;
     box(trim,sedan?0x54575b:zinc,0,y,-end-.039,grille-.057,.015,.015);
-    if(kia) for(let i=-8;i<=8;i++){
-     const x=i*.072+(j%2)*.032,z=-end-.048;
-     quad(trim,zinc,-3,[x-.022,y+.023,z],[x,y+.006,z],[x+.022,y+.023,z],[x,y+.043,z]);
-    }
    }
    box(trim,silver,0,hy+.051,-end-.038,grille+.03,.032,.016);
-  }
-  if(kia){
-   box(trim,black,0,ty,end+.012,1.68,.121,.034);
-   box(tail,white,0,ty+.012,end+.031,1.53,.032,.012);
-   box(trim,silver,0,ty-.073,end+.024,1.58,.018,.026);
-   box(trim,black,0,belt+.007,back+.003,1.84,.052,.041);
-   if(fine){
-    box(trim,black,0,belt+.046,back-.006,.735,.023,.024);
-    for(const sd of [-1,1]){
-     box(trim,black,sd*.71,base+.20,-end-.023,.207,.198,.045);
-     box(trim,zinc,sd*.71,base+.185,-end-.052,.119,.025,.013);
-     box(trim,black,sd*.786,ty-.13,end+.018,.116,.265,.035);
-    }
-   }
-   box(trim,black,0,top-.005,rb+.085,1.44,.041,.093);
-   box(tail,white,0,top+.006,rb+.136,.61,.019,.016);
   }
   for(const sd of [-1,1]){
    const x=sd*lampX;
    box(trim,black,x,hy-.045,-end-.018,.199,.208,.054);
    box(head,white,x,hy+.013,-end-.053,.195,.06,.018);
    box(tail,white,x,ty,end+.039,.203,.091,.021);
-   if(kia||ute||van){
+   if(ute||van){
     box(trim,black,x,hy-.12,-end-.021,.184,.335,.046);
     box(head,white,x+sd*.073,hy-.099,-end-.054,.038,.265,.018);
     box(tail,white,x+sd*.048,ty-.11,end+.041,.061,.237,.017);
    }
    if(fine){
     box(trim,0xc01319,x,base+.16,end+.043,.177,.034,.024);
-    if(!kia) box(head,white,sd*.585,hy+.014,-end-.052,.171,.033,.014);
+    box(head,white,sd*.585,hy+.014,-end-.052,.171,.033,.014);
     if(ute||car==="suv"){
      box(trim,zinc,sd*.54,base+.33,-end-.139,.064,.428,.062);
      box(trim,zinc,sd*.65,base+.15,-end-.121,.45,.081,.12);
@@ -298,14 +273,18 @@ const RoadVehicles={
    box(trim,0xddd9cd,0,2.77,z-.31,1.24,.197,.88);
    wheels(z-.38,.338,1.15); wheels(z+.38,.338,1.15);
   }
-  if(kia) this.escortTrim(bs,end,hy,ty,H);
+  return this.finish(key,fine,bs,{hy,ty,lampX});
+ },
+ finish(key,fine,bs,lamps){
+  const coat=bs.get("paint");
   if(fine) this.smoothPaint(coat);
+  if(lamps.wheelStart!=null)this.smoothPaint(bs.get("glass"));
   // 駐車用の結合と走行用の BufferGeometry で頂点配列を共有。
   for(const b of Object.values(bs.b)){
    for(const k of ["p","n","c"]) b[k]=new Float32Array(b[k]);
    b.uv=null;
   }
-  const result={bs,hy,ty,lampX};
+  const result={bs,...lamps};
   this.cache.set(key,result);
   return result;
  },
@@ -325,21 +304,6 @@ const RoadVehicles={
    sum.normalize().toArray(n,i);
   }
  },
- escortTrim(bs,end,hy,ty,H){
-  const trim=bs.get("trim"), haz=bs.get("haz"), beacon=bs.get("beacon");
-  const bar=(x,y,z,w,h,d,c=0x202328,b=trim)=>b.add(tpl("boxC"),M4(x,y,z,w,h,d),linCol(c));
-  for(const sd of [-1,1]){
-   bar(sd*.753,ty-.257,end+.04,.14,.049,.026,0xffffff,haz);
-   bar(sd*.757,hy-.269,-end-.047,.14,.049,.026,0xffffff,haz);
-  }
-  trim.add(tpl("cyl12"),M4(0,H+.01,.5,.118,.069,.118),linCol(0x17171a));
-  beacon.add(tpl("cyl12"),M4(0,H+.079,.5,.09,.138,.09),linCol(0xffffff));
-  // 写真のテールゲート右側の 61。ナンバーの実在の文字列は使わない。
-  const y=ty-.232,z=end+.045;
-  for(const dy of [-.094,0,.094]) bar(.452,y+dy,z,.104,.019,.01);
-  bar(.409,y,z,.02,.187,.01); bar(.495,y-.047,z,.02,.094,.01);
-  bar(.568,y,z,.021,.206,.01); bar(.55,y+.083,z,.038,.019,.01);
- },
  geometry(kind,fine){
   const parts=this.parts(kind,fine);
   if(!parts.geometry){
@@ -348,6 +312,12 @@ const RoadVehicles={
     const geom=new THREE.BufferGeometry();
     for(const [name,data] of [["position",b.p],["normal",b.n],["color",b.c]]){
      geom.setAttribute(name,new THREE.BufferAttribute(data,3));
+    }
+    if(key==="trim"&&parts.wheelStart!=null){
+     // 車輪も同じ描画にまとめ、頂点ごとに回転中心だけ指定する。0 は固定部品。
+     const axle=new Float32Array(b.p.length/3), axes=this.specs.carnival.axles;
+     for(let i=parts.wheelStart;i<axle.length;i++)axle[i]=axes[b.p[i*3+2]<0?0:1];
+     geom.setAttribute("wheelZ",new THREE.BufferAttribute(axle,1));
     }
     geom.computeBoundingSphere();
     parts.geometry[key]=geom;
@@ -370,7 +340,24 @@ const RoadVehicles={
    head:lit(0xfff6e3),tail:lit(kia?0x6a0405:0x5a0b0b)
   };
   if(kia){
-   u.hazMat=materials.haz=lit(0x7a5512);
+   if(GFX.key()!=="low"){
+    Object.assign(materials.paint,{roughness:.21,metalness:.27,envMapIntensity:1.31});
+    Object.assign(materials.glass,{roughness:.082,metalness:.27,envMapIntensity:1.58});
+   }
+   u.roll=new THREE.Vector2(1,0);
+   materials.trim.onBeforeCompile=shader=>{
+    shader.uniforms.wheelRoll={value:u.roll};
+    shader.vertexShader="attribute float wheelZ; uniform vec2 wheelRoll;\n"+shader.vertexShader
+     .replace("#include <beginnormal_vertex>",`#include <beginnormal_vertex>
+       mat2 spin=mat2(wheelRoll.x,wheelRoll.y,-wheelRoll.y,wheelRoll.x);
+       if(wheelZ!=0.0) objectNormal.yz=spin*objectNormal.yz;`)
+     .replace("#include <begin_vertex>",`#include <begin_vertex>
+       if(wheelZ!=0.0){
+        vec2 centre=vec2(${spec.r},wheelZ);
+        transformed.yz=centre+spin*(transformed.yz-centre);
+       }`);
+   };
+   u.hazMat=materials.haz=lit(0x291b0c);
    u.beaconMat=materials.beacon=lit(0xffb000);
   }
   u.kind=kind; u.model=spec.model; u.zf=-spec.L/2; u.tail=materials.tail; u.fine=fine;
@@ -394,12 +381,27 @@ const RoadVehicles={
    for(const sd of [-1,1]){
     lamps.push({p:[sd*lampX,hy,u.zf-.08],f:[0,0,-1],role:"head"},
      {p:[sd*(kind==="caravan"?.973:lampX),kind==="caravan"?.802:ty,-u.zf+.07],f:[0,0,1],role:"tail",mat:u.tail});
-    if(kia) for(const face of [-1,1]) lamps.push({p:[sd*.755,face<0?hy-.269:ty-.257,face*(spec.L/2+.073)],f:[0,0,face],role:"haz",mat:u.hazMat,s:.8});
+    if(kia) for(const face of [-1,1]) lamps.push({p:[sd*(face<0?.802:.682),face<0?.89:.995,face*(spec.L/2+.012)],f:[0,0,face],role:"haz",mat:u.hazMat,s:.8});
    }
    if(kia) for(const [x,f] of [[0,-1],[0,1],[-1,0],[1,0]]) lamps.push({p:[x*.11,spec.H+.148,.5+f*.11],f:[x,0,f],role:"haz",mat:u.beaconMat,s:.7});
    Glare.attach(g,lamps);
   }
   return g;
+ },
+ // 前後車を別々に駆動。停止時は角度を保持。走行、追従、衝突の状態は更新しない。
+ escortPose(g,distance,speed,dt,camera){
+  const u=g.userData;
+  if(!u.roll)return;
+  const angle=-distance/this.specs.carnival.r;
+  u.roll.set(Math.cos(angle),Math.sin(angle));
+  if(dt>0){
+   const braking=speed<.3||speed<(u.lastSpeed??speed)-dt*.8;
+   u.brakeTime=braking ? .2 : Math.max(0,(u.brakeTime||0)-dt);
+   u.tail.color.setHex(u.brakeTime>0?0xff1e13:0x720309);
+   u.lastSpeed=speed;
+  }
+  // リプレイの望遠レンズも画面内の大きさで判定。
+  this.range(g,camera.position.distanceTo(g.position)*Math.tan(camera.fov*Math.PI/360)*1.5);
  },
  range(g,distance){
   const u=g.userData;
