@@ -14,7 +14,7 @@ const PORT = parseInt(process.env.PORT || '10086', 10);
 // extra start-agent.bat loop fail with a sharing-violation loop.
 const _log = console.log.bind(console);
 console.log = (...a) => { _log(...a); try { fs.appendFileSync(path.join(__dirname, 'agent.log'), a.join(' ') + '\n'); } catch (e) {} };
-const AGENT_VERSION = 55;
+const AGENT_VERSION = 56;
 // Auto-update source: a fixed raw file in the user's own GitHub repo.
 // Only this exact URL is ever fetched; the update endpoint takes no URL
 // or code from the caller, it just triggers a check.
@@ -865,7 +865,7 @@ const bindIP = process.env.BIND_IP || tailscaleIP() || '127.0.0.1';
 const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') {
     return sendJson(res, 200, {
-      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate', 'autopilot', 'longRun','pv'],
+      ok: true, agentVersion: AGENT_VERSION, features: ['capture', 'click', 'keys', 'virtualPad', 'autoUpdate', 'autopilot', 'longRun','pv','studio'],
       hostname: os.hostname(), platform: process.platform,
       browser: browserExe(), bindIP, port: PORT, busy,
     });
@@ -1052,6 +1052,122 @@ const jpg=buf.slice(s,e);buf=buf.slice(e);draw(jpg);}}})();
     res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':fs.statSync(f).size});
     return fs.createReadStream(f).pipe(res);
   }
+
+  // BWSC Research Studio専用: 固定ファイルだけ受け取り、固定コミット・固定コマンドだけ実行する
+  const studioRoot = path.join(__dirname, 'studio-work');
+  const studioRepo = path.join(studioRoot, 'energy-management-f90fa788d1b9b47107af20dbbc9d6e0219851c4e');
+  const studioDir = path.join(studioRepo, 'research-studio');
+  const studioRef = path.join(studioRoot, 'public-ref');
+  const studioAudits = path.join(studioRoot, 'audits');
+  const studioRun = (cmd, args, cwd) => new Promise((resolve, reject) => {
+    const p = spawn(cmd, args, { cwd, shell: process.platform === 'win32' && cmd.endsWith('.cmd') });
+    p.stdout.on('data', d => { global.studioJob.log = (global.studioJob.log + String(d)).slice(-12000); progress(); });
+    p.stderr.on('data', d => { global.studioJob.log = (global.studioJob.log + String(d)).slice(-12000); progress(); });
+    p.on('error', reject);
+    p.on('close', c => c === 0 ? resolve() : reject(new Error(cmd + ' exit ' + c)));
+  });
+  const studioJobStart = (mode, fn) => {
+    if (busy) return sendJson(res, 409, { ok: false, error: 'busy' });
+    busy = true; progress();
+    global.studioJob = { running: true, startedAt: new Date().toISOString(), log: '', error: null, mode };
+    const heartbeat = setInterval(progress, 30000);
+    (async () => {
+      try { await fn(); } catch (e) { global.studioJob.error = String(e.message || e); }
+      clearInterval(heartbeat);
+      global.studioJob.running = false; busy = false;
+    })();
+    return sendJson(res, 200, { ok: true, started: true, mode });
+  };
+  if (req.method === 'POST' && req.url.startsWith('/studio/upload')) {
+    const name = new URL(req.url, 'http://x').searchParams.get('name');
+    const allowed = {
+      'README.md': 'research-studio/README.md', 'DEVELOPMENT.md': 'research-studio/DEVELOPMENT.md',
+      'package.json': 'research-studio/package.json', 'package-lock.json': 'research-studio/package-lock.json',
+      'baseline.js': 'research-studio/baseline.js', 'reference-lock.json': 'research-studio/reference-lock.json',
+      'cli.js': 'research-studio/cli.js', 'main.js': 'research-studio/main.js',
+      'preload.js': 'research-studio/preload.js', 'index.html': 'research-studio/index.html',
+      'renderer.js': 'research-studio/renderer.js', 'style.css': 'research-studio/style.css',
+      'baseline.test.js': 'research-studio/test/baseline.test.js',
+      'public-ref.zip': 'public-ref.zip',
+    };
+    if (!allowed[name]) return sendJson(res, 400, { ok: false, error: 'bad name' });
+    const dest = path.join(studioRoot, 'incoming', allowed[name]);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const ws = fs.createWriteStream(dest);
+    let size = 0;
+    req.on('data', c => { size += c.length; if (size > 500 * 1024 * 1024) req.destroy(); });
+    req.pipe(ws);
+    ws.on('finish', () => sendJson(res, 200, { ok: true, name, size }));
+    ws.on('error', e => sendJson(res, 500, { ok: false, error: String(e.message || e) }));
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/studio/setup') {
+    return studioJobStart('setup', async () => {
+      fs.mkdirSync(studioRoot, { recursive: true });
+      global.studioJob.log += 'node ' + process.version + '\n';
+      if (!fs.existsSync(path.join(studioRepo, 'analysis', 'eval-pol.js'))) {
+        const url = 'https://codeload.github.com/kentarokiyono/energy-management/zip/f90fa788d1b9b47107af20dbbc9d6e0219851c4e';
+        global.studioJob.log += 'downloading fixed commit archive\n';
+        const r = await fetch(url);
+        if (!r.ok) throw new Error('archive download HTTP ' + r.status);
+        const zipPath = path.join(studioRoot, 'repo.zip');
+        fs.writeFileSync(zipPath, Buffer.from(await r.arrayBuffer()));
+        if (process.platform === 'win32') {
+          await studioRun('powershell.exe', ['-NoProfile', '-Command',
+            "Expand-Archive -Force -LiteralPath '" + zipPath + "' -DestinationPath '" + studioRoot + "'"], studioRoot);
+        } else {
+          await studioRun('unzip', ['-o', zipPath, '-d', studioRoot], studioRoot);
+        }
+      }
+      const incoming = path.join(studioRoot, 'incoming', 'research-studio');
+      if (!fs.existsSync(path.join(incoming, 'cli.js'))) throw new Error('research-studio files not uploaded');
+      fs.cpSync(incoming, studioDir, { recursive: true });
+      const refZip = path.join(studioRoot, 'incoming', 'public-ref.zip');
+      if (fs.existsSync(refZip) && !fs.existsSync(studioRef)) {
+        if (process.platform === 'win32') {
+          await studioRun('powershell.exe', ['-NoProfile', '-Command',
+            "Expand-Archive -Force -LiteralPath '" + refZip + "' -DestinationPath '" + studioRoot + "'"], studioRoot);
+        } else {
+          await studioRun('unzip', ['-o', refZip, '-d', studioRoot], studioRoot);
+        }
+      }
+      fs.mkdirSync(studioAudits, { recursive: true });
+      const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+      await studioRun(npm, ['ci', '--no-audit', '--no-fund'], studioDir);
+      global.studioJob.log += 'setup done; public-ref ' + (fs.existsSync(studioRef) ? 'present' : 'MISSING') + '\n';
+    });
+  }
+  if (req.method === 'POST' && req.url.startsWith('/studio/run')) {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const action = q.get('action');
+    const plan = q.get('plan') || 'B0';
+    const plans = ['B0', 'B0cs', 'N0', 'N0cs', 'NL', 'NLcs', 'NLcs-pre5'];
+    if (!plans.includes(plan)) return sendJson(res, 400, { ok: false, error: 'bad plan' });
+    const argMap = {
+      status: ['cli.js', 'status', studioRef, studioAudits],
+      audit200: ['cli.js', 'audit', studioRef, studioAudits, plan, '200'],
+      audit4000: ['cli.js', 'audit', studioRef, studioAudits, plan, '4000'],
+      run: ['cli.js', 'run', studioRef, studioAudits, plan],
+      test: ['test/baseline.test.js'],
+    };
+    if (!argMap[action]) return sendJson(res, 400, { ok: false, error: 'bad action' });
+    if (!fs.existsSync(path.join(studioDir, 'cli.js'))) return sendJson(res, 400, { ok: false, error: 'setup not done' });
+    return studioJobStart(action + ':' + plan, async () => {
+      await studioRun(process.execPath, argMap[action], studioDir);
+      global.studioJob.log += '\nDONE ' + action + ' ' + plan + '\n';
+    });
+  }
+  if (req.method === 'GET' && req.url === '/studio/status') {
+    return sendJson(res, 200, {
+      ok: true, job: global.studioJob || null, node: process.version,
+      repo: fs.existsSync(path.join(studioRepo, 'analysis', 'eval-pol.js')),
+      studio: fs.existsSync(path.join(studioDir, 'cli.js')),
+      electron: fs.existsSync(path.join(studioDir, 'node_modules', 'electron')),
+      publicRef: fs.existsSync(studioRef),
+      audits: fs.existsSync(studioAudits) ? fs.readdirSync(studioAudits) : [],
+    });
+  }
+
   sendJson(res, 404, { ok: false, error: 'not found' });
 });
 
