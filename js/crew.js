@@ -341,7 +341,7 @@ camera(view){
 pick(){
  this.hover=null;
  if(this.phase==="drive") return;
- const rc=this._rc||(this._rc=new THREE.Raycaster()); rc.setFromCamera(this.phase==="outside"||!this.mouseNDC? {x:0,y:0} : this.mouseNDC,View.camera);
+ const rc=this._rc||(this._rc=new THREE.Raycaster()); if(!VR.aim(rc)) rc.setFromCamera(this.phase==="outside"||!this.mouseNDC? {x:0,y:0} : this.mouseNDC,View.camera);
  const list= this.phase==="outside"? this.siteObjs.concat(this.boardBox?[this.boardBox]:[]) : this.hots.filter(h=>h.visible&&h!==this.boardBox);
  const hit=rc.intersectObjects(list,false)[0];
  const maxD=this.phase==="outside"?3.2:1.6;
@@ -380,7 +380,7 @@ drawUI(){
  if(!this.ui) return;
  const vis=this.phase!=="drive"; document.body.classList.toggle("walking",this.phase==="outside"); this.ui.root.style.display=vis?"block":"none"; this.ui.cross.style.display=vis?"block":"none"; this.ui.prompt.style.display=vis?"block":"none";
  if(!vis) return;
- const li=(done,t,next,aim)=>`<div ${next&&aim?`data-aim="${aim}" class="crew-aim" `:""}style="display:flex;gap:8px;align-items:center;color:${done?'#5cb85c':next?'#e6e6e3':'#8b9097'}">${done?ic("check"):next?ic("chr","acc"):'<span style="width:1.05em;text-align:center">・</span>'}<span>${t}</span></div>`;
+ const li=(done,t,next,aim)=>`<div ${next&&aim?`data-aim="${aim}" class="crew-aim" `:""}${next?"data-now ":""}style="display:flex;gap:8px;align-items:center;color:${done?'#5cb85c':next?'#e6e6e3':'#8b9097'}">${done?ic("check"):next?ic("chr","acc"):'<span style="width:1.05em;text-align:center">・</span>'}<span>${t}</span></div>`;
  let h="";
  const es=Engine.st, mm=(x)=>`${Math.floor(x/60)}:${String(Math.floor(x%60)).padStart(2,"0")}`;
  const touch=document.body.classList.contains("touch-on");

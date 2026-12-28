@@ -310,7 +310,7 @@ Input.gpThrottle=m.accel?axisToPedal(gp,m.accel):0;
 Input.gpBrake=m.brake?axisToPedal(gp,m.brake):0;
 Input.gpRegen=gp.buttons[0]&&gp.buttons[0].pressed;
 if(typeof Pad!=="undefined") Pad.read(gp);   // PS4 などのコントローラー: R2・L2 などをそのまま使う (js/pad.js)
-if(Input.gpPad&&Pad.preferPS&&Pad.isPS(gp)) return;   // ハンコン用の液晶・無線ボタンをパッドで二重発火させない
+if(Input.gpPad&&(gp.vr||Pad.preferPS&&Pad.isPS(gp))) return;   // ハンコン用の液晶・無線ボタンをパッドで二重発火させない
 if(m.lcd!=null&&gp.buttons[m.lcd]){ const pr=gp.buttons[m.lcd].pressed; if(pr&&!Input._lcdPrev&&typeof Cockpit!=="undefined"&&typeof running!=="undefined"&&running) Cockpit.next(); Input._lcdPrev=pr; }   // 液晶のページ送り (押した瞬間だけ)
 if(m.ptt!=null&&gp.buttons[m.ptt]&&typeof Voice!=="undefined"){ const pr=gp.buttons[m.ptt].pressed; if(pr!==!!Input._pttPrev){ if(pr&&typeof running!=="undefined"&&running&&typeof Tele!=="undefined"&&Tele.conns.length){ Voice.role="driver"; Voice.send=(x)=>Tele.all(x); Voice.press(); } else if(!pr) Voice.release(); } Input._pttPrev=pr; }   // 無線: 押している間だけ
 }
@@ -335,7 +335,7 @@ if(Input.gamepadOK&&Math.abs(Input.gpSteer)>0.02){
  /* ハンコン: 機器の回転角 (wheelDeg、G HUB などの設定) と実車のハンドルのロックからロックまで (carLockDeg) の比で、実車と同じ角度で切れる */
  const wk= (P.wheelDeg>0&&P.carLockDeg>0)? P.wheelDeg/P.carLockDeg : 1;
  const wheel=Input.map.accel&&!Input.gpPad, g=Input.gpSteer, sIn= wheel? clamp(g*wk,-1,1) : Math.sign(g)*Math.pow(Math.abs(g),1.6);
- Input.steer=lerp(Input.steer,clamp(sIn,-1,1),clamp(dt*(wheel?14:8),0,1)); Input.kbHold=0; Input.steerMode=wheel? "wheel" : "assist"; return; }
+ Input.steer=lerp(Input.steer,clamp(sIn,-1,1),clamp(dt*(wheel||VR.held?14:8),0,1)); Input.kbHold=0; Input.steerMode=wheel? "wheel" : "assist"; return; }
 Input.steerMode="assist";   // ハンコン: 前輪の舵角はハンドルの角度に比例。キーボード・スティック: 速いほど切れ方を抑える (Tire.steerAngle)
 /* キーボード: 人がハンドルを回す速さで切れていき、離すとタイヤの復元力で戻る。
  速いときは、押してすぐは車線変更くらいの切れ方 (横 G 約 0.3) まで。押し続けると限界まで切れる (緊急回避) */
@@ -401,4 +401,4 @@ refreshWheelLabels();
 /* ============ ① モード設定 ============ */
 
 /* 視点の切り替え (V キー・画面のカメラのボタン): 後ろから → 近くから → 運転席 → 後ろを見る → リプレイ */
-function nextCam(){ View.cam=(View.cam+1)%5; if(View.rp) View.rp.i=-1; if(typeof toast==="function") toast("視点: "+["後ろから","近くから","運転席","後ろを見る","リプレイ (中継)"][View.cam],"#9aa3b2"); }
+function nextCam(){ if(VR.on()){ VR.recenter(); return; }   /* VR は運転席だけ: 頭の位置の合わせ直し */ View.cam=(View.cam+1)%5; if(View.rp) View.rp.i=-1; if(typeof toast==="function") toast("視点: "+["後ろから","近くから","運転席","後ろを見る","リプレイ (中継)"][View.cam],"#9aa3b2"); }

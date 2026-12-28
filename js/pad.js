@@ -14,8 +14,9 @@ const Pad={
  DEAD:0.09, on:false, ps:true, used:false, prev:[], sel:null, rep:{dir:null,t:0}, crewStick:false,
  preferPS:localStorage.getItem("bwsc_prefer_ps")==="1",
  standard(gp){ return !!gp&&gp.mapping==="standard"&&gp.axes.length>=2&&gp.buttons.length>=16; },
- is(gp){ const m=Input.map; return this.standard(gp)&&((!m.accel&&!m.brake)||(this.preferPS&&this.isPS(gp))); },
+ is(gp){ if(gp&&gp.vr) return true; const m=Input.map; return this.standard(gp)&&((!m.accel&&!m.brake)||(this.preferPS&&this.isPS(gp))); },
  device(gps){
+  const v=typeof VR!=="undefined"&&VR.pad(); if(v) return v;   // VR のコントローラーを触っている間はそれ
   let first=null;
   for(const g of gps) if(g&&g.connected){
    if(!first) first=g;
@@ -48,7 +49,7 @@ const Pad={
   const b=i=>this.down(gp,i), [OK,NO]=this.keys(gp);
   // SHARE を先に離しても、十字を離すまで開度の増減に戻さない。
   this.chord=(b(8)||this.chord)&&(b(12)||b(13));
-  Input.gpSteer=(!(this.preferPS&&this.isPS(gp))&&Input.map.steer.inv?-1:1)*this.ax(gp.axes[0]); Input.gpThrottle=this.trig(this.val(gp,7)); Input.gpBrake=this.trig(this.val(gp,6)); Input.gpRegen=b(0); Input.gpUp=!this.chord&&b(12); Input.gpDn=!this.chord&&b(13);
+  Input.gpSteer=(!gp.vr&&!(this.preferPS&&this.isPS(gp))&&Input.map.steer.inv?-1:1)*this.ax(gp.axes[0]); if(gp.hand!=null) Input.gpSteer=gp.hand; Input.gpThrottle=this.trig(this.val(gp,7)); Input.gpBrake=this.trig(this.val(gp,6)); Input.gpRegen=b(0); Input.gpUp=!this.chord&&b(12); Input.gpDn=!this.chord&&b(13);
   if(this.nick()){   // 名前の入力 (EventGame.nickPad): 十字でも選べる。○ = 入れる、× = 消す、OPTIONS = 登録
    if(b(14)) Input.gpSteer=-0.7; if(b(15)) Input.gpSteer=0.7; if(b(OK)) Input.gpThrottle=1; if(b(NO)) Input.gpBrake=1; Input.gpRegen=b(9); return; }
   if(this.menu()){ Input.gpRegen=false; Input.gpUp=Input.gpDn=false; if(running&&!paused&&!modalPause&&!this.live()) Input.gpThrottle=0; }
@@ -62,18 +63,20 @@ const Pad={
   camera.rotateY(-this.lookX*1.35); camera.rotateX(-this.lookY*.53);
  },
  keys(gp){ return this.isPS(gp)? [1,0] : [0,1]; },   // 決定・戻る (日本の PS4 は ○ が決定)
- /* 抜けたとき: 踏んだままの値を残さず、走行中ならポーズ */
- lost(){ if(!this.on) return; this.on=false; this.chord=this.share=false; this.lookX=this.lookY=0; this.prev=[]; this.clearSel(); this.hint(); if(this.crewStick){ Crew.stick=null; this.crewStick=false; }
+ /* 踏んだままの値を残さずに手放す */
+ release(){ if(!this.on) return; this.on=false; this.chord=this.share=false; this.lookX=this.lookY=0; this.prev=[]; this.clearSel(); this.hint(); if(this.crewStick){ Crew.stick=null; this.crewStick=false; }
   Input.gpPad=false; Input.gpSteer=Input.gpThrottle=Input.gpBrake=0; Input.gpRegen=Input.gpUp=Input.gpDn=false; Input._gpThr=false;
-  if(running&&Engine.st) Engine.st.throttleSet=0;
+  if(running&&Engine.st) Engine.st.throttleSet=0; },
+ /* 抜けたとき: 手放して、走行中ならポーズ */
+ lost(){ if(!this.on) return; this.release();
   if(running&&!paused&&!modalPause) togglePause();
   toast("⚠ コントローラーの接続が切れました","#f59e0b"); },
  key(k){ dispatchEvent(new KeyboardEvent("keydown",{key:k,bubbles:true,cancelable:true})); dispatchEvent(new KeyboardEvent("keyup",{key:k,bubbles:true})); },
  tick(){
   const gps=navigator.getGamepads? navigator.getGamepads() : [], gp=this.device(gps);
   if(!gp||!this.is(gp)){ const was=this.on; if(was&&(!gp||this.preferPS&&this.ps&&!gps[this.index]?.connected)) this.lost(); else if(was){ this.chord=this.share=false; this.on=false; this.clearSel(); this.hint(); } Input.gpPad=false; if(gp||was) pollGamepad(); return; }
-  if(!this.on||this.index!==gp.index){ this.on=true; this.index=gp.index; this.ps=this.isPS(gp); this.prev=gp.buttons.map((_,i)=>this.down(gp,i));
-   toast(this.ps?"🎮 コントローラーを接続しました ― R2 アクセル・L2 ブレーキ・左スティック ハンドル":"🎮 コントローラーを接続しました ― RT アクセル・LT ブレーキ・左スティック ハンドル","#34d399"); }
+  if(!this.on||this.index!==gp.index){ this.on=true; this.index=gp.index; this.ps=this.isPS(gp); this.prev=gp.vr?[]:gp.buttons.map((_,i)=>this.down(gp,i));   // VR: 最初に押したボタンから効かせる
+   toast(gp.vr?"🎮 VR のコントローラーで操作します ― 右トリガー アクセル・左トリガー ブレーキ・左スティックか両手のグリップ ハンドル":this.ps?"🎮 コントローラーを接続しました ― R2 アクセル・L2 ブレーキ・左スティック ハンドル":"🎮 コントローラーを接続しました ― RT アクセル・LT ブレーキ・左スティック ハンドル","#34d399"); }
   pollGamepad();
   const now=gp.buttons.map((_,i)=>this.down(gp,i)), old=this.prev, edge=i=>now[i]&&!old[i], any=now.some((v,i)=>v&&!old[i]);
   const act=now.some(Boolean)||gp.axes.slice(0,4).some(v=>Math.abs(v)>0.3);
@@ -201,5 +204,5 @@ const Pad={
  init(){
   const off=()=>{ if(this.used){ this.used=false; this.clearSel(); this.hint(); } };   // マウス・タッチ・キーボードに持ち替えたら、選択の枠と案内を消す
   addEventListener("pointerdown",e=>{ if(e.isTrusted) off(); },true); addEventListener("keydown",e=>{ if(e.isTrusted) off(); },true);
-  let t0=0; const f=(t)=>{ requestAnimationFrame(f); if(!this.on&&t-t0<400) return; t0=t; try{ this.tick(); }catch(e){ if(!this._err){ this._err=1; console.error(e); } } }; requestAnimationFrame(f); },
+  let t0=0; const f=(t)=>{ requestAnimationFrame(f); if(VR.on()) return; if(!this.on&&t-t0<400) return; t0=t; try{ this.tick(); }catch(e){ if(!this._err){ this._err=1; console.error(e); } } }; requestAnimationFrame(f); },
 };

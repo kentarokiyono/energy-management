@@ -112,7 +112,7 @@ const Cockpit={
  /* 後ろ向きのカメラを車体の後端に置き、ドライバー視点のときだけ 3 フレームに 1 回描く */
  renderRear(V){
   if(!V.rearRT||!V.car||V.cam!==2||(typeof Crew!=="undefined"&&!Crew.inCar())) return;
-  if((V.rearFrame=((V.rearFrame|0)+1)%3)!==0) return;
+  if((V.rearFrame=((V.rearFrame|0)+1)%(typeof VR!=="undefined"&&VR.light()?6:3))!==0) return;
   if(!this._rearZ){ const bb=new THREE.Box3().setFromObject(V.carBody||V.car), inv=new THREE.Matrix4().copy(V.car.matrixWorld).invert(); bb.applyMatrix4(inv); this._rearZ=bb.max.z+.05; this._rearY=Math.max(.5,bb.max.y*.7); }
   const c=V.rearCam; c.position.copy(V.car.localToWorld(new THREE.Vector3(0,this._rearY,this._rearZ)));
   c.lookAt(V.car.localToWorld(new THREE.Vector3(0,this._rearY-.3,this._rearZ+30)));
@@ -120,6 +120,7 @@ const Cockpit={
  },
  /* 運転席視点: バックビューの映像を画面の上 (視界の上端の中央) にも重ねる。車内のモニター (頭上) と同じ映像 */
  rearHud(V){
+  if(typeof VR!=="undefined"&&VR.on()) return;   // VR: 車内のモニターで見る
   const es=Engine.st; if(P.rearHud===false||!V.rearRT||V.cam!==2||(typeof Crew!=="undefined"&&!Crew.inCar())||!es||es.stopTimer>0||es.camp) return;   // 止まっている間 (CS・停車の表示が上に出る) は出さない
   if(!this._hud){ const sc=new THREE.Scene(), cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
    const g=new THREE.PlaneGeometry(2,2), uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setX(i,1-uv.getX(i));   // ミラーと同じ向き
