@@ -310,7 +310,7 @@ Input.gpThrottle=m.accel?axisToPedal(gp,m.accel):0;
 Input.gpBrake=m.brake?axisToPedal(gp,m.brake):0;
 Input.gpRegen=gp.buttons[0]&&gp.buttons[0].pressed;
 if(typeof Pad!=="undefined") Pad.read(gp);   // PS4 などのコントローラー: R2・L2 などをそのまま使う (js/pad.js)
-if(Input.gpPad&&Pad.preferPS&&Pad.isPS(gp)) return;   // ハンコン用の液晶・無線ボタンをパッドで二重発火させない
+if(Input.gpPad&&(gp.vr||Pad.preferPS&&Pad.isPS(gp))) return;   // ハンコン用の液晶・無線ボタンをパッドで二重発火させない
 if(m.lcd!=null&&gp.buttons[m.lcd]){ const pr=gp.buttons[m.lcd].pressed; if(pr&&!Input._lcdPrev&&typeof Cockpit!=="undefined"&&typeof running!=="undefined"&&running) Cockpit.next(); Input._lcdPrev=pr; }   // 液晶のページ送り (押した瞬間だけ)
 if(m.ptt!=null&&gp.buttons[m.ptt]&&typeof Voice!=="undefined"){ const pr=gp.buttons[m.ptt].pressed; if(pr!==!!Input._pttPrev){ if(pr&&typeof running!=="undefined"&&running&&typeof Tele!=="undefined"&&Tele.conns.length){ Voice.role="driver"; Voice.send=(x)=>Tele.all(x); Voice.press(); } else if(!pr) Voice.release(); } Input._pttPrev=pr; }   // 無線: 押している間だけ
 }
@@ -401,4 +401,4 @@ refreshWheelLabels();
 /* ============ ① モード設定 ============ */
 
 /* 視点の切り替え (V キー・画面のカメラのボタン): 後ろから → 近くから → 運転席 → 後ろを見る → リプレイ */
-function nextCam(){ View.cam=(View.cam+1)%5; if(View.rp) View.rp.i=-1; if(typeof toast==="function") toast("視点: "+["後ろから","近くから","運転席","後ろを見る","リプレイ (中継)"][View.cam],"#9aa3b2"); }
+function nextCam(){ if(VR.on()){ VR.recenter(); return; }   /* VR は運転席だけ: 頭の位置の合わせ直し */ View.cam=(View.cam+1)%5; if(View.rp) View.rp.i=-1; if(typeof toast==="function") toast("視点: "+["後ろから","近くから","運転席","後ろを見る","リプレイ (中継)"][View.cam],"#9aa3b2"); }

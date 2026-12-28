@@ -737,6 +737,20 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("コントローラー: ハンコンの割当を保持してPS4を優先、抜いたら停止",d.prefer&&d.fallback,JSON.stringify(d));
   check("コントローラー: 見回し・SHARE 単独と組み合わせの分離",d.look&&d.single&&d.combo,JSON.stringify(d));
   check("コントローラー: 走行",!d.menu&&Math.abs(d.thr-0.6)<0.02&&d.coast===0&&d.hold>0.2&&d.brk>0.9&&Math.abs(d.dead)<0.01&&d.left<-0.95&&d.cam&&d.sig&&d.pause&&d.resume&&d.lost&&d.wheel&&d.xb==="0,1"&&noErr(p).length===0,JSON.stringify(d)+noErr(p).slice(0,2).join("|"));
+  // VR: 仮のヘッドセット (両手のコントローラー) で、運転・メニューの板・片手が切れたとき・軽い画質・抜けた後の戻り
+  const v=await p.evaluate(async()=>{ const o={}, es=Engine.st, R=View.renderer; navigator.getGamepads=()=>[null]; Pad.tick(); if(paused) togglePause(); View.cam=0; GFX.down=0; P.gfx="mid"; View.sunLight.castShadow=true;
+   const hand=(h)=>({handedness:h,gamepad:{mapping:"xr-standard",axes:[0,0,0,0],buttons:Array.from({length:6},()=>({pressed:false,value:0}))}}), L=hand("left"), r=hand("right"), set=(h,i,x)=>{ h.gamepad.buttons[i]={pressed:x>0.1,value:x}; };
+   const s=new EventTarget(); Object.assign(s,{inputSources:[L,r],visibilityState:"visible",renderState:{baseLayer:{fixedFoveation:0}},end:async()=>{ s.dispatchEvent(new Event("end")); }});
+   Object.defineProperty(navigator,"xr",{configurable:true,value:{isSessionSupported:async()=>true,requestSession:async()=>s}}); R.xr.setSession=async()=>{ o.early=!!R._loop; }; R.xr.getCamera=()=>({cameras:[]}); R.setAnimationLoop=(f)=>{ R._loop=f; };
+   const fr=(n=1)=>{ for(let i=0;i<n;i++) VR.frame(performance.now()+i*20); }, tap=(h,i)=>{ set(h,i,1); fr(); set(h,i,0); fr(); };
+   await VR.check(); o.btn=document.getElementById("vr-btn").style.display!=="none"; const far0=GFX.cur().far; await VR.start(); running=true; modalPause=false; Coffee.active=false;
+   o.on=VR.on()&&View.cam===2&&!!R._loop; o.light=VR.light()&&!View.sunLight.castShadow&&GFX.cur()===GFX.PRESET.vr&&s.renderState.baseLayer.fixedFoveation===1;
+   fr(2); o.idle=!Input.gpPad; set(r,0,.8); L.gamepad.axes[2]=-1; fr(3); o.thr=Input.gpThrottle; o.steer=Input.gpSteer; o.loop=VR.drew; set(r,0,0); L.gamepad.axes[2]=0; set(L,0,.7); fr(); o.brk=Input.gpBrake; o.coast=es.throttleSet; set(L,0,0); set(r,4,1); fr(); o.regen=Input.gpRegen; set(r,4,0); fr();
+   es.signal=0; tap(L,1); o.sig=es.signal; tap(r,3); o.pause=paused&&VR.board.menu.m.visible; VR.board.t=0; VR.board.tick(1e9); o.board=/再開/.test(VR.board.key); tap(r,5); o.resume=!paused; VR.board.t=0; VR.board.tick(2e9); o.hide=!VR.board.menu.m.visible;
+   set(r,0,1); fr(); s.inputSources=[L]; fr(); o.lost=paused&&Input.gpThrottle===0; s.inputSources=[L,r]; set(r,0,0); fr(); if(paused) togglePause();
+   s.visibilityState="hidden"; s.dispatchEvent(new Event("visibilitychange")); o.hidden=paused; togglePause(); set(r,0,1); fr();
+   await s.end(); o.end=!VR.on()&&paused&&!R._loop&&!R.xr.enabled&&View.sunLight.castShadow&&GFX.cur().far===far0&&Input.gpThrottle===0&&es.throttleSet===0&&!Input.gpPad&&!VR.rig.parent; return o; });
+  check("VR: コントローラーで運転・メニューの板・切れたら停止・軽い画質と元に戻す",v.btn&&v.on&&v.early&&v.light&&v.idle&&v.thr>0.75&&v.steer<-0.95&&v.loop&&v.brk>0.6&&v.coast===0&&v.regen&&v.sig===-1&&v.pause&&v.board&&v.resume&&v.hide&&v.lost&&v.hidden&&v.end&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
   await ctx.close(); }
  // ---- キーの名前 (iPad の日本語入力などで e.key が変わってもスペースがブレーキ) ----
  { const p=await newPage(b,base);

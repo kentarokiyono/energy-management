@@ -1395,8 +1395,9 @@ this.car.updateMatrixWorld();
 const E0=(this.cockE0||(VEH.active&&VEH.spec.eye)||[0,.84,-.45]).slice(); E0[1]-=this.eyeDrop(); E0[2]+=this.eyeBack();   // 目線は低め (窓の上の縁より下から前を見る)
 /* 頭の動き: 横 G で外へ・加減速で前後へ傾き、路面の細かい揺れ (速いほど。硬い車体なので 11〜24 Hz の小刻みな震え) を拾う。曲がる先を少し見る */
  const gl=clamp(es.gLat||0,-1,1), gg=clamp(es.gLong||0,-1,1), t=this.s/26, rv=clamp(vv/28,0,1)*(es.offroad?0.004:0.0015);   // 道の外の大きな揺れはサスの計算 (土の凸凹) で車体ごと揺れる
- this.headX=lerp(this.headX||0,-gl*0.07,clamp(dtR*5,0,1)); this.headZ=lerp(this.headZ||0,gg*0.05,clamp(dtR*4,0,1)); this.lookX=lerp(this.lookX||0,clamp(this.yawR||0,-0.6,0.6)*9,clamp(dtR*3,0,1));
- const eye=new THREE.Vector3(E0[0]+this.headX+.048*ride.side, E0[1]-.12*ride.lift+(Math.sin(t*71)+Math.sin(t*109.3)*0.6+Math.sin(t*151.7)*0.35)*rv-Math.abs(gg)*0.008, E0[2]+this.headZ);
+ const vr=typeof VR!=="undefined"&&VR.on(); this.headX=lerp(this.headX||0,-gl*0.07,clamp(dtR*5,0,1)); this.headZ=lerp(this.headZ||0,gg*0.05,clamp(dtR*4,0,1)); this.lookX=lerp(this.lookX||0,clamp(this.yawR||0,-0.6,0.6)*9,clamp(dtR*3,0,1));
+ if(vr) this.headX=this.headZ=this.lookX=0;   // VR: 頭は本人が動かす (視点を勝手に振らない)
+ const eye=new THREE.Vector3(E0[0]+this.headX+.048*ride.side, E0[1]-.12*ride.lift+(Math.sin(t*71)+Math.sin(t*109.3)*0.6+Math.sin(t*151.7)*0.35)*(vr?0:rv)-(vr?0:Math.abs(gg)*0.008), E0[2]+this.headZ);
 eye.applyMatrix4(this.car.matrixWorld);
 const aim=new THREE.Vector3(this.lookX,.76,-30).applyMatrix4(this.car.matrixWorld);
 camPos=eye; lookAt=aim;
@@ -1576,7 +1577,7 @@ if(/[?&]noshadow\b/.test(location.search)){ if(this.sunLight) this.sunLight.cast
 if(typeof Demo!=="undefined"&&Demo.on&&this.cam===4&&Demo.dofV!==undefined) Post.dof=/[?&]nodof\b/.test(location.search)? null : Demo.dofV;   // ?nodof: 切り分け用   // デモ映像: カットごとのピント (ピント送り)
 if(typeof VR!=="undefined"&&VR.on()){
  if(SceneBudget.frames||SceneBudget.gl) SceneBudget.clear();
- VR.pre(this.camera); this.renderer.render(this.scene,this.camera); VR.post(this.camera);
+ VR.draw(this.scene,this.camera);
 }   // VR: ヘッドセットに描く (ポストプロセスなし)
 else {
  const timed=SceneBudget.begin(this.renderer);
