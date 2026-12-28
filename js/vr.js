@@ -4,7 +4,7 @@
  ・コックピット (ドライバーの視点) に座る。頭の動きはそのまま。車の情報はハンドルの液晶とコックピットの中だけ
  ・操作: ハンコン・ゲームパッド・キーボードに加えて、ヘッドセットのコントローラー (Quest の Touch など) でも運転できる。最後に触った方を使う
     左スティック = ハンドル、右トリガー = アクセル、左トリガー = ブレーキ、A = 回生、B = 停車メニュー、X = 液晶のページ、Y = 頭の位置を合わせ直す、
-    左右のグリップ = ウインカー、左スティック押し込み = ハザード、右スティック 上下 = アクセル開度を保ったまま増減・左 = 出力モード、右スティック押し込み = 一時停止
+    左右のグリップを短く押す = ウインカー、左右とも握り続ける = ハンドルをつかむ (両手を回した角度だけ切れる。片手だけ離しても、残りの手で回せる)、左スティック押し込み = ハザード、右スティック 上下 = アクセル開度を保ったまま増減・左 = 出力モード、右スティック押し込み = 一時停止
     XR の入力を標準配置のゲームパッドの形に直して Pad (js/pad.js) に渡すので、メニューの操作もゲームパッドと同じ
  ・画面のメニュー・お知らせ・乗降の手順は、目の前の板に描く (ヘッドセットの中では HTML が見えないため)
  ・描き方: ゲームの視点の位置と向きを「台」(rig) に移し、台の上の VR 用のカメラにヘッドセットの頭の動きを足す。ポストプロセスは使わない
@@ -13,6 +13,7 @@
 const VR={
  supported:false, session:null, rig:null, seat:null, cam:null, inFrame:false, drew:false, use:false, starting:false, want:0,
  head:{p:new THREE.Vector3(),q:new THREE.Quaternion(),sp:new THREE.Vector3(),sq:new THREE.Quaternion(),ok:false}, _pad:null, _real:null, _hands:0, keep:null,
+ HAND_MAX:Math.PI/2, held:false, handA:0, yk:0,   // 両手のハンドル: いっぱいまでの角度・つかんでいるか・いまの角度 (右 +)・画面のハンドルの角度
  on(){ return !!this.session; },
  light(){ return !!this.session&&P.vrLight!==false; },
  async check(){ try{ if(navigator.xr&&navigator.xr.isSessionSupported) this.supported=await navigator.xr.isSessionSupported("immersive-vr"); }catch(e){} this.btn(); },
@@ -24,21 +25,21 @@ const VR={
   this.starting=true; let s=null; const R=View.renderer;
   try{ s=await navigator.xr.requestSession("immersive-vr",{optionalFeatures:["local-floor"]});
    R.xr.setReferenceSpaceType("local"); R.xr.setFramebufferScaleFactor(P.vrLight!==false?0.8:1);
-   R.setAnimationLoop((t)=>this.frame(t));   // 始まる前に登録する。始まった後に登録すると、three.js が画面用の周期でも同じ関数を回し、二重に計算して描いてしまう
+   R.setAnimationLoop((t,xf)=>this.frame(t,xf));   // 始まる前に登録する。始まった後に登録すると、three.js が画面用の周期でも同じ関数を回し、二重に計算して描いてしまう
    await R.xr.setSession(s);
   }catch(e){ this.starting=false; R.setAnimationLoop(null); if(s) s.end().catch(()=>{}); toast("VR を始められません: "+escHtml(String(e.message||e)).slice(0,60),"#f59e0b"); return; }
-  this.starting=false; this.session=s; this.use=false; this._real=null; this._hands=0; this.head.ok=false; this._vis=false;
+  this.starting=false; this.session=s; this.use=false; this._real=null; this._hands=0; this.grip={}; this.held=false; this.handA=this.yk=0; this.head.ok=false; this._vis=false;
   if(!this.rig){ this.rig=new THREE.Group(); this.seat=new THREE.Group(); this.cam=new THREE.PerspectiveCamera(70,1,0.1,3000); this.seat.add(this.cam); this.rig.add(this.seat);
    this.dot=new THREE.Mesh(new THREE.RingGeometry(0.008,0.013,24),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.85,depthTest:false,depthWrite:false,fog:false,toneMapped:false})); this.dot.renderOrder=99998; this.dot.frustumCulled=false; this.seat.add(this.dot);   // dot: 乗降・車外の照準
-   this.board.build(this.rig); }
+   this.gloves={left:this.glove(-1),right:this.glove(1)}; this.seat.add(this.gloves.left,this.gloves.right); this.board.build(this.rig); }
   this.seat.position.set(0,0,0); this.seat.rotation.set(0,0,0); View.cam=2;
   s.addEventListener("end",()=>this.end());
   s.addEventListener("visibilitychange",()=>this.vis(s.visibilityState)); this.vis(s.visibilityState);
   this.setLight(true);
   if(paused) togglePause(); this.btn();
   this.want=performance.now()+1500;   // かぶり直す間をおいて、頭の位置を合わせる
-  toast("VR: Y キーかコントローラーの Y で頭の位置を合わせ直せます","#34d399"); },
- end(){ if(!this.session) return; const R=View.renderer; this.setLight(false); this.session=null; this.use=false; R.setAnimationLoop(null); R.xr.enabled=false;
+  toast("VR: 左右のグリップを握るとハンドルをつかめます。Y で頭の位置を合わせ直せます","#34d399"); },
+ end(){ if(!this.session) return; const R=View.renderer; this.setLight(false); this.session=null; this.use=this.held=false; this.handA=this.yk=0; R.setAnimationLoop(null); R.xr.enabled=false;
   if(this.rig&&this.rig.parent) this.rig.parent.remove(this.rig);
   if(Pad.on&&Pad.index==="vr") Pad.release();
   setTimeout(()=>{ if(!this.session) dispatchEvent(new Event("resize")); },0);   // VR の間に窓の大きさが変わっていたら合わせる
@@ -54,11 +55,11 @@ const VR={
   else return;
   if(typeof Grass!=="undefined") Grass._gfx=null; },   // 草を今の量で置き直す
  /* 1 コマ (ヘッドセットの周期) */
- frame(t){
+ frame(t,xf){
   if(!this.session) return;
   if(!running||Test.active){ this.session.end(); return; }   // メニュー・結果・ヒドゥンバレーは画面で
   this.drew=false; this.inFrame=true;
-  try{ this.poll(); Pad.tick(); this.board.tick(t); loop(t); if(!this.drew&&running&&!Test.active) this.draw(View.scene,View.camera); }   // 一時停止・打ち合わせの間も、頭の動きに合わせて描き続ける
+  try{ this.poll(xf); Pad.tick(); this.board.tick(t); loop(t); if(!this.drew&&running&&!Test.active) this.draw(View.scene,View.camera); }   // 一時停止・打ち合わせの間も、頭の動きに合わせて描き続ける
   finally{ this.inFrame=false; } },
  draw(scene,cam){
   if(!this.session||!this.inFrame) return; this.drew=true; const R=View.renderer, C=this.cam;
@@ -80,19 +81,48 @@ const VR={
  aim(rc){ if(!this.session||!this.head.ok) return false; rc.set(this.head.p,new THREE.Vector3(0,0,-1).applyQuaternion(this.head.q)); return true; },
  /* ---------- コントローラー ---------- */
  pad(){ return this.session&&this.use? this._pad : null; },
- poll(){
-  const h={}; for(const s of this.session.inputSources||[]) if(s.gamepad&&(s.handedness==="left"||s.handedness==="right")) h[s.handedness]=s.gamepad;
+ /* つかんだハンドル: 軸のまわりの手の角度の変わった分だけ回す。両手 = 左手から右手への向き、片手 = ハンドルの中心から見た手の向き */
+ wheel(src,xf,V){
+  const Y=View.yokeMesh, now=performance.now(), G=this.grip, on={}, P3={};
+  const ok=running&&!paused&&!modalPause&&!Pad.menu()&&!Pad.crew(), tap={left:0,right:0};
+  for(const k of ["left","right"]){ const g=G[k]||(G[k]={t:0,on:false,drag:false}), d=V(src[k]&&src[k].gamepad,1)>0.5; on[k]=d;
+   if(d&&!g.on){ g.t=now; g.drag=false; } else if(!d&&g.on&&!g.drag&&now-g.t<350) tap[k]=1;   // 短く押して離した = ウインカー
+   g.on=d; }
+  const R=View.renderer.xr, rs=xf&&R.getReferenceSpace? R.getReferenceSpace() : null;
+  for(const k of ["left","right"]){ const s=src[k], sp=s&&(s.gripSpace||s.targetRaySpace), q=rs&&sp? xf.getPose(sp,rs) : null, m=this.gloves&&this.gloves[k]; if(m) m.visible=!!q&&(typeof Crew==="undefined"||!Pad.menu()); if(!q) continue;
+   const a=q.transform.position, o=q.transform.orientation; if(m){ m.position.set(a.x,a.y,a.z); m.quaternion.set(o.x,o.y,o.z,o.w); }
+   P3[k]=new THREE.Vector3(a.x,a.y,a.z); }
+  if(!ok||!Y||!Y.parent||!on.left&&!on.right){ this.held=false; this._wm=null; return tap; }
+  const start=!this.held&&on.left&&on.right&&P3.left&&P3.right&&P3.left.distanceTo(P3.right)>0.08;
+  if(start){ this.held=true; this.handA=clamp(this.yk,-this.HAND_MAX,this.HAND_MAX); this._wm=null; for(const k of ["left","right"]){ const g=src[k].gamepad, ha=g.hapticActuators&&g.hapticActuators[0]; try{ if(ha&&ha.pulse) Promise.resolve(ha.pulse(0.4,40)).catch(()=>{}); }catch(e){} } }
+  if(!this.held) return tap;
+  for(const k of ["left","right"]) if(on[k]) G[k].drag=true;
+  /* 手の位置をハンドルの面 (回す前の向き) の座標へ */
+  const b=new THREE.Quaternion().setFromEuler(new THREE.Euler(Y.rotation.x,Y.rotation.y,0,Y.rotation.order)).invert(), loc=(k)=>{ if(!on[k]||!P3[k]) return null; const p=this.seat.localToWorld(P3[k]); Y.parent.worldToLocal(p).sub(Y.position).applyQuaternion(b); return p; };
+  const l=loc("left"), r=loc("right"); let mode=null, th=0;
+  if(on.left&&on.right){ if(l&&r&&Math.hypot(r.x-l.x,r.y-l.y)>0.05){ mode="both"; th=Math.atan2(r.y-l.y,r.x-l.x); } }
+  else { const p=l||r; if(p&&Math.hypot(p.x,p.y)>0.05){ mode=l?"left":"right"; th=Math.atan2(p.y,p.x); } }
+  if(mode&&mode===this._wm){ let d=th-this._wt; d-=Math.PI*2*Math.round(d/(Math.PI*2)); this.handA=clamp(this.handA-d,-this.HAND_MAX,this.HAND_MAX); }
+  this._wm=mode; this._wt=th;   // 手が見えない間は、そのままの角度を保つ
+  return tap; },
+ /* 画面のハンドルの角度 [rad] (右 +)。つかんでいる間は手と同じ角度。離したら、ふだんの表示へ滑らかに戻す */
+ yoke(z,dt){ if(!this.session) return z; this.yk= this.held? this.handA : lerp(this.yk,z,clamp((dt||0.016)*8,0,1)); return this.yk; },
+ /* 手袋 (握った形)。手の位置の目印 */
+ glove(sd){ const g=new THREE.Group(), M=new THREE.MeshStandardMaterial({color:new THREE.Color(0x3d4349).convertSRGBToLinear(),roughness:0.85}), N=new THREE.MeshStandardMaterial({color:new THREE.Color(0xd8b24a).convertSRGBToLinear(),roughness:0.8}), S=new THREE.SphereGeometry(1,14,10), add=(m,x,y,z,a,b,c)=>{ const o=new THREE.Mesh(S,m); o.position.set(x,y,z); o.scale.set(a,b,c); g.add(o); };
+  add(M,sd*0.012,0,0.004,0.028,0.036,0.048); for(let i=0;i<4;i++) add(M,-sd*0.014,-0.014,-0.032+i*0.021,0.021,0.026,0.0125); add(M,-sd*0.006,0.012,-0.04,0.015,0.026,0.015); add(N,sd*0.036,0.004,0.004,0.006,0.02,0.03); g.visible=false; return g; },
+ poll(xf){
+  const h={}, src={}; for(const s of this.session.inputSources||[]) if(s.gamepad&&(s.handedness==="left"||s.handedness==="right")){ h[s.handedness]=s.gamepad; src[s.handedness]=s; }
   const n=(h.left?1:0)+(h.right?1:0), B=(g,i)=>g&&g.buttons[i]||null, V=(g,i)=>{ const b=B(g,i); return b?(b.value||(b.pressed?1:0)):0; }, X=(g)=>g? (g.axes.length>=4? [g.axes[2]||0,g.axes[3]||0] : [g.axes[0]||0,g.axes[1]||0]) : [0,0];
   const l=X(h.left), r=X(h.right), v=new Array(17).fill(0);
-  v[0]=V(h.right,4); v[1]=V(h.right,5); v[2]=V(h.left,4); v[3]=V(h.left,5); v[4]=V(h.left,1); v[5]=V(h.right,1); v[6]=V(h.left,0); v[7]=V(h.right,0); v[9]=V(h.right,3); v[10]=V(h.left,3);
+  v[0]=V(h.right,4); v[1]=V(h.right,5); v[2]=V(h.left,4); v[3]=V(h.left,5); { const t=this.wheel(src,xf,V); v[4]=t.left; v[5]=t.right; } v[6]=V(h.left,0); v[7]=V(h.right,0); v[9]=V(h.right,3); v[10]=V(h.left,3);
   if(!Pad.menu()&&!Pad.crew()){ if(Math.abs(r[1])>0.55&&Math.abs(r[1])>Math.abs(r[0])) v[r[1]<0?12:13]=1; else if(r[0]<-0.8&&Math.abs(r[1])<0.4) v[14]=1; }
-  const act=v.some(x=>x>0.3)||Math.max(...l.map(Math.abs),...r.map(Math.abs))>0.4;
+  const act=v.some(x=>x>0.3)||this.held||V(h.left,1)>0.5||V(h.right,1)>0.5||Math.max(...l.map(Math.abs),...r.map(Math.abs))>0.4;
   /* 最後に触った方を使う: ハンコン・ゲームパッドを動かしたら、そちらへ戻す */
   if(act) this.use=true;
   else if(this.use){ let k=null; for(const g of navigator.getGamepads?navigator.getGamepads():[]) if(g&&g.connected){ k=[g.index,...g.axes,...g.buttons.map(b=>b.value)]; const o=this._real; if(o&&o.length===k.length&&o[0]===k[0]&&k.some((x,i)=>i&&Math.abs(x-o[i])>0.25)){ this.use=false; this._real=null; Pad.release(); return; } break; } if(!this._real||!k||this._real.length!==k.length) this._real=k; }
   if(this.use&&n<this._hands&&running&&!paused&&!modalPause){ togglePause(); toast("⚠ コントローラーが見えなくなりました","#f59e0b"); }   // 片方でも切れたら (電池・眠った) 止める
   this._hands=n;
-  this._pad={id:"VR controller",index:"vr",vr:true,connected:true,mapping:"standard",axes:[l[0],l[1],r[0],r[1]],buttons:v.map(x=>({value:x,pressed:x>0.5}))}; },
+  this._pad={id:"VR controller",index:"vr",vr:true,connected:true,mapping:"standard",axes:[l[0],l[1],r[0],r[1]],hand:this.held? this.handA/this.HAND_MAX : null,buttons:v.map(x=>({value:x,pressed:x>0.5}))}; },
  /* ---------- 目の前の板 (メニュー・お知らせ) ---------- */
  board:{
   W:1024, H:768, menu:null, note:null, t:0, key:"", nkey:"", sel:null,

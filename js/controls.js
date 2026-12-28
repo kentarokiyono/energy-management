@@ -335,7 +335,7 @@ if(Input.gamepadOK&&Math.abs(Input.gpSteer)>0.02){
  /* ハンコン: 機器の回転角 (wheelDeg、G HUB などの設定) と実車のハンドルのロックからロックまで (carLockDeg) の比で、実車と同じ角度で切れる */
  const wk= (P.wheelDeg>0&&P.carLockDeg>0)? P.wheelDeg/P.carLockDeg : 1;
  const wheel=Input.map.accel&&!Input.gpPad, g=Input.gpSteer, sIn= wheel? clamp(g*wk,-1,1) : Math.sign(g)*Math.pow(Math.abs(g),1.6);
- Input.steer=lerp(Input.steer,clamp(sIn,-1,1),clamp(dt*(wheel?14:8),0,1)); Input.kbHold=0; Input.steerMode=wheel? "wheel" : "assist"; return; }
+ Input.steer=lerp(Input.steer,clamp(sIn,-1,1),clamp(dt*(wheel||VR.held?14:8),0,1)); Input.kbHold=0; Input.steerMode=wheel? "wheel" : "assist"; return; }
 Input.steerMode="assist";   // ハンコン: 前輪の舵角はハンドルの角度に比例。キーボード・スティック: 速いほど切れ方を抑える (Tire.steerAngle)
 /* キーボード: 人がハンドルを回す速さで切れていき、離すとタイヤの復元力で戻る。
  速いときは、押してすぐは車線変更くらいの切れ方 (横 G 約 0.3) まで。押し続けると限界まで切れる (緊急回避) */

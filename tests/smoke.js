@@ -746,11 +746,16 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    await VR.check(); o.btn=document.getElementById("vr-btn").style.display!=="none"; const far0=GFX.cur().far; await VR.start(); running=true; modalPause=false; Coffee.active=false;
    o.on=VR.on()&&View.cam===2&&!!R._loop; o.light=VR.light()&&!View.sunLight.castShadow&&GFX.cur()===GFX.PRESET.vr&&s.renderState.baseLayer.fixedFoveation===1;
    fr(2); o.idle=!Input.gpPad; set(r,0,.8); L.gamepad.axes[2]=-1; fr(3); o.thr=Input.gpThrottle; o.steer=Input.gpSteer; o.loop=VR.drew; set(r,0,0); L.gamepad.axes[2]=0; set(L,0,.7); fr(); o.brk=Input.gpBrake; o.coast=es.throttleSet; set(L,0,0); set(r,4,1); fr(); o.regen=Input.gpRegen; set(r,4,0); fr();
-   es.signal=0; tap(L,1); o.sig=es.signal; tap(r,3); o.pause=paused&&VR.board.menu.m.visible; VR.board.t=0; VR.board.tick(1e9); o.board=/再開/.test(VR.board.key); tap(r,5); o.resume=!paused; VR.board.t=0; VR.board.tick(2e9); o.hide=!VR.board.menu.m.visible;
+   es.signal=0; set(L,1,1); fr(); VR.grip.left.t=performance.now(); set(L,1,0); fr(2); o.sig=es.signal; tap(r,3); o.pause=paused&&VR.board.menu.m.visible; VR.board.t=0; VR.board.tick(1e9); o.board=/再開/.test(VR.board.key); tap(r,5); o.resume=!paused; VR.board.t=0; VR.board.tick(2e9); o.hide=!VR.board.menu.m.visible;
+   { // 両手でハンドルをつかんで回す (手の位置は、ハンドルの中心から 15 cm・右回りの角度で置く)
+    const Y=View.yokeMesh, at={}, xf={getPose:(sp)=>({transform:{position:at[sp],orientation:{x:0,y:0,z:0,w:1}}})}, put=(k,deg)=>{ const a=deg*Math.PI/180, sd=k==="left"?-1:1, b=new THREE.Quaternion().setFromEuler(new THREE.Euler(Y.rotation.x,Y.rotation.y,0)); at[k]=VR.seat.worldToLocal(Y.parent.localToWorld(new THREE.Vector3(sd*.15*Math.cos(a),-sd*.15*Math.sin(a),0).applyQuaternion(b).add(Y.position))); };
+    L.gripSpace="left"; r.gripSpace="right"; R.xr.getReferenceSpace=()=>1; const go=(a,b)=>{ if(a!=null) put("left",a); if(b!=null) put("right",b); VR.frame(performance.now(),xf); return VR.handA*180/Math.PI; };
+    View.car.updateMatrixWorld(true); es.signal=0; o.free=go(20,20)===0&&!VR.held; VR.yk=0; set(L,1,1); set(r,1,1); go(0,0); o.grab=VR.held; o.h=[go(30,30),go(-40,-40),go(80,80),go(120,120),go(100,100)]; o.gp=Input.gpSteer; set(L,1,0); go(null,100); o.h.push(go(null,60)); o.vis=VR.gloves.right.visible&&Math.abs(-Y.rotation.z-VR.handA)<1e-6;
+    set(r,1,0); go(0,0); o.let=!VR.held&&Input.gpSteer===0&&es.signal===0; o.hands=[30,-40,80,90,70,30].every((x,i)=>Math.abs(x-o.h[i])<1.5)&&Math.abs(o.gp-70/90)<0.02; }
    set(r,0,1); fr(); s.inputSources=[L]; fr(); o.lost=paused&&Input.gpThrottle===0; s.inputSources=[L,r]; set(r,0,0); fr(); if(paused) togglePause();
    s.visibilityState="hidden"; s.dispatchEvent(new Event("visibilitychange")); o.hidden=paused; togglePause(); set(r,0,1); fr();
    await s.end(); o.end=!VR.on()&&paused&&!R._loop&&!R.xr.enabled&&View.sunLight.castShadow&&GFX.cur().far===far0&&Input.gpThrottle===0&&es.throttleSet===0&&!Input.gpPad&&!VR.rig.parent; return o; });
-  check("VR: コントローラーで運転・メニューの板・切れたら停止・軽い画質と元に戻す",v.btn&&v.on&&v.early&&v.light&&v.idle&&v.thr>0.75&&v.steer<-0.95&&v.loop&&v.brk>0.6&&v.coast===0&&v.regen&&v.sig===-1&&v.pause&&v.board&&v.resume&&v.hide&&v.lost&&v.hidden&&v.end&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
+  check("VR: コントローラーで運転・両手でハンドルを回す・メニューの板・切れたら停止・軽い画質と元に戻す",v.btn&&v.on&&v.early&&v.light&&v.idle&&v.thr>0.75&&v.steer<-0.95&&v.loop&&v.brk>0.6&&v.coast===0&&v.regen&&v.sig===-1&&v.free&&v.grab&&v.hands&&v.vis&&v.let&&v.pause&&v.board&&v.resume&&v.hide&&v.lost&&v.hidden&&v.end&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
   await ctx.close(); }
  // ---- キーの名前 (iPad の日本語入力などで e.key が変わってもスペースがブレーキ) ----
  { const p=await newPage(b,base);

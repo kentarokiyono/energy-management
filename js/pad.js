@@ -49,7 +49,7 @@ const Pad={
   const b=i=>this.down(gp,i), [OK,NO]=this.keys(gp);
   // SHARE を先に離しても、十字を離すまで開度の増減に戻さない。
   this.chord=(b(8)||this.chord)&&(b(12)||b(13));
-  Input.gpSteer=(!gp.vr&&!(this.preferPS&&this.isPS(gp))&&Input.map.steer.inv?-1:1)*this.ax(gp.axes[0]); Input.gpThrottle=this.trig(this.val(gp,7)); Input.gpBrake=this.trig(this.val(gp,6)); Input.gpRegen=b(0); Input.gpUp=!this.chord&&b(12); Input.gpDn=!this.chord&&b(13);
+  Input.gpSteer=(!gp.vr&&!(this.preferPS&&this.isPS(gp))&&Input.map.steer.inv?-1:1)*this.ax(gp.axes[0]); if(gp.hand!=null) Input.gpSteer=gp.hand; Input.gpThrottle=this.trig(this.val(gp,7)); Input.gpBrake=this.trig(this.val(gp,6)); Input.gpRegen=b(0); Input.gpUp=!this.chord&&b(12); Input.gpDn=!this.chord&&b(13);
   if(this.nick()){   // 名前の入力 (EventGame.nickPad): 十字でも選べる。○ = 入れる、× = 消す、OPTIONS = 登録
    if(b(14)) Input.gpSteer=-0.7; if(b(15)) Input.gpSteer=0.7; if(b(OK)) Input.gpThrottle=1; if(b(NO)) Input.gpBrake=1; Input.gpRegen=b(9); return; }
   if(this.menu()){ Input.gpRegen=false; Input.gpUp=Input.gpDn=false; if(running&&!paused&&!modalPause&&!this.live()) Input.gpThrottle=0; }
@@ -76,7 +76,7 @@ const Pad={
   const gps=navigator.getGamepads? navigator.getGamepads() : [], gp=this.device(gps);
   if(!gp||!this.is(gp)){ const was=this.on; if(was&&(!gp||this.preferPS&&this.ps&&!gps[this.index]?.connected)) this.lost(); else if(was){ this.chord=this.share=false; this.on=false; this.clearSel(); this.hint(); } Input.gpPad=false; if(gp||was) pollGamepad(); return; }
   if(!this.on||this.index!==gp.index){ this.on=true; this.index=gp.index; this.ps=this.isPS(gp); this.prev=gp.vr?[]:gp.buttons.map((_,i)=>this.down(gp,i));   // VR: 最初に押したボタンから効かせる
-   toast(gp.vr?"🎮 VR のコントローラーで操作します ― 右トリガー アクセル・左トリガー ブレーキ・左スティック ハンドル":this.ps?"🎮 コントローラーを接続しました ― R2 アクセル・L2 ブレーキ・左スティック ハンドル":"🎮 コントローラーを接続しました ― RT アクセル・LT ブレーキ・左スティック ハンドル","#34d399"); }
+   toast(gp.vr?"🎮 VR のコントローラーで操作します ― 右トリガー アクセル・左トリガー ブレーキ・左スティックか両手のグリップ ハンドル":this.ps?"🎮 コントローラーを接続しました ― R2 アクセル・L2 ブレーキ・左スティック ハンドル":"🎮 コントローラーを接続しました ― RT アクセル・LT ブレーキ・左スティック ハンドル","#34d399"); }
   pollGamepad();
   const now=gp.buttons.map((_,i)=>this.down(gp,i)), old=this.prev, edge=i=>now[i]&&!old[i], any=now.some((v,i)=>v&&!old[i]);
   const act=now.some(Boolean)||gp.axes.slice(0,4).some(v=>Math.abs(v)>0.3);

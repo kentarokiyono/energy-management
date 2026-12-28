@@ -1356,9 +1356,9 @@ this.car.userData.brakeMat.color.setHex((es.brakePhys>0.05)?0xff2222:0x4a0505);
 updateWinkers(this.car,es);
 updateRearCombo(this.car,es); reverseBeep(es);
 View.updateDash(es);
-if(View.yokeMesh) View.yokeMesh.rotation.z=-Input.steer*.9;
+if(View.yokeMesh) View.yokeMesh.rotation.z=-VR.yoke(Input.steer*.9,dtR);
 // ヨーク回転: 右ステア→右へ回転(車の右旋回と同じ向き)
-if(View.yokeMesh) View.yokeMesh.rotation.z=-Input.steer*.9;
+if(View.yokeMesh) View.yokeMesh.rotation.z=-VR.yoke(Input.steer*.9,dtR);
 View.updateDash(es);
 if(es.gridShake>0){ es.gridShake-=dtR; if(es.v>1) this.car.position.y+=(Math.random()-0.5)*0.13; }
 this.groundContact(this.car,pHere,carY+(this.sink||0)*.8,hCar,this.tipA||0,es.rolledOver);
