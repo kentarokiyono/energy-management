@@ -79,7 +79,7 @@ if(!(typeof VR!=="undefined"&&VR.on())) requestAnimationFrame(loop);   // VR の
 if(typeof Demo!=="undefined"&&Demo.on&&Demo.skip(t)) return;   // デモ映像は 30 コマ/秒
 let dtR=clamp((t-lastT)/1000,0,0.1); lastT=t; const dtRaw=dtR;
 if(typeof Demo!=="undefined"&&Demo.on) dtR*=Demo.rate();   // デモ映像のスロー
-if(paused||modalPause){ Snd.silence(); FFB.update(null); return; }   // (読み上げは途中で切らない)
+if(paused||modalPause||VR.starting){ Snd.silence(); FFB.update(null); return; }   // (読み上げは途中で切らない)
 updateInput(dtR);
 if(typeof Cabin!=="undefined") Cabin.input(dtR);   // 疲れ: ハンドルの遅れ・ふらつき・視界
 if(typeof AutoDrive!=="undefined") AutoDrive.control(dtR);   // 自動運転 (エネマネ班の役割)
