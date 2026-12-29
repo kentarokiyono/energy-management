@@ -770,6 +770,23 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    await s.end(); Snd.trucksFrame(0); Snd.hearAll(); o.sndEnd=[...Snd.routes].every(x=>!x.h)&&Snd.routes.size===3+Snd.trucks.size; o.end=!VR.on()&&paused&&!R._loop&&!R.xr.enabled&&View.sunLight.castShadow&&GFX.cur().far===far0&&Input.gpThrottle===0&&es.throttleSet===0&&!Input.gpPad&&!VR.rig.parent; return o; });
   check("VR: コントローラーで運転・両手でハンドルを回す・メニューの板・腕・音の向き・切れたら停止・画面の周期が止まっても動く・軽い画質と元に戻す",v.btn&&v.on&&v.early&&v.light&&v.idle&&v.thr>0.75&&v.steer<-0.95&&v.loop&&v.brk>0.6&&v.coast===0&&v.regen&&v.sig===-1&&v.free&&v.grab&&v.hands&&v.vis&&v.let&&v.pause&&v.board&&v.resume&&v.hide&&v.lost&&v.hidden&&v.end&&v.raf&&v.tilt&&v.hap&&v.arm&&v.snd&&v.sndEnd&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
   await p.context().close(); }
+ // 別の PC のハンコン: 読み取り (PC 側) と、届いた値での運転・反力・切れたとき (ヘッドセット側)。通信は仮の相手
+ { const p=await newPage(b,base);
+  const v=await p.evaluate(async()=>{ const o={}, W=WheelLink, w=(ms)=>new Promise(k=>setTimeout(k,ms)), g={id:"Logitech G29 (Vendor: 046d Product: c24f)",mapping:"",index:3,connected:true,axes:[0,0,0,0,0,0,0,0,0,0],buttons:Array.from({length:25},()=>({pressed:false,value:0}))};
+   while(Fade.busy) await w(50); Input.map={steer:{axis:0,inv:false},accel:null,brake:null}; P.wheelDeg=900; P.carLockDeg=900; P.ffb="mid";
+   const r0=W.read(g); o.rest=r0.t===0&&r0.b===0&&r0.k===0&&r0.ped;   // まだ動いていない軸 (0) を、半分踏んだと読まない
+   g.axes[0]=.2; g.axes[2]=-1; g.axes[5]=1; g.axes[9]=1.2857; const r1=W.read(g); g.axes[9]=-1; g.buttons[5]={pressed:true,value:1}; g.buttons[1]={pressed:true,value:1}; const r2=W.read(g); o.read=r1.h===.2&&r1.t===1&&r1.b===0&&r1.k===0&&r2.k===((1<<12)|(1<<4)|(1<<2)); o.dir=[-1,-3/7,1/7,5/7].map(x=>{ g.axes[9]=x; g.buttons[5]=g.buttons[1]={pressed:false,value:0}; return Math.log2(W.read(g).k); }).join()==="12,15,13,14";
+   P.mode="race"; P.crewProc=false; startGame(); while(Fade.busy) await w(50); running=true; modalPause=false; Coffee.active=false; if(paused) togglePause(); Engine.st.signal=0;
+   const out=[]; W.want=true; W.lc={open:true,send:(m)=>out.push(m),close(){}}; let n=0; const put=(x)=>W.recv(Object.assign({n:++n,h:0,t:0,b:0,k:0,d:900,ff:1},x)), tick=()=>{ Pad.tick(); updateInput(.016); };
+   navigator.getGamepads=()=>[]; put({h:.3,t:.8}); tick(); for(let i=0;i<60;i++){ put({h:.3,t:.8}); updateInput(.016); } o.gp=[Input.gpSteer,+Input.steer.toFixed(3),+Engine.st.throttleSet.toFixed(2),Input.steerMode]; o.drive=Pad.index==="wl"&&Math.abs(Input.steer-.3)<.005&&Engine.st.throttleSet>.75&&Input.steerMode==="wheel";
+   W.recv({n:1,h:-1,t:0,b:0,k:0,d:900}); o.old=W.s.h===.3; put({k:1<<4}); tick(); put({}); tick(); o.sig=Engine.st.signal===-1;
+   out.length=0; W.vh.fT=0; FFB.torque(.5); FFB.torque(0,true); o.ff=FFB.hid===W.vh&&out[0]&&out[0].f===.5&&out[1]&&out[1].f===0; const t0=performance.now(); W.recv({e:t0-20}); o.rtt=W.rtt>=20&&W.rtt<200;
+   W.tR=performance.now()-3000; tick(); o.lost=paused&&Input.gpThrottle===0&&Engine.st.throttleSet===0; W.unlink(); o.off=FFB.hid===null&&!W.gp();
+   /* PC 側: 反力が途絶えたら切る・運転中は 2 台目を断る */
+   const f=[]; FFB.hid={sendReport:async(i,d)=>{ f.push([...d]); }}; const mk=()=>{ const h={}, c={open:true,closed:false,on:(k,x)=>{ h[k]=x; if(k==="open") x(); },send:(m)=>{ c.m=m; },close(){ c.closed=true; },h}; return c; }, A=mk(), B=mk(); W.hp={open:true,on(){}}; navigator.getGamepads=()=>[g]; W.accept(A); W.accept(B); A.h.data({f:.5,p:7}); W.pump(); o.two=B.closed&&!A.closed&&W.hc===A; o.send=!!A.m&&A.m.ff===1&&A.m.n>0; await w(5); W.ftT-=400; W.pump(); await w(5); o.stop=f.length>=2&&f[0][0]===0x11&&f[0][2]>180&&f[f.length-1][0]===0x13;
+   W.hp=W.hc=null; FFB.hid=null; WheelLink.panel(); o.ui=Pad.vis("wl-dlg")&&!!document.getElementById("wl-l-go").offsetParent; show("wl-dlg",false); return o; });
+  check("PC のハンコンを VR で使う: 読み取り・運転・反力・切れたら停止・2 台目を断る",Object.entries(v).every(([k,x])=>k==="gp"||x===true)&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
+  await p.context().close(); }
  // VR: 予選・イベント (2 コース) でも走れる。札の間は暗い部屋・残り時間などの板・後退・抜けた後の戻り
  { const p=await newPage(b,base);
   const v=await p.evaluate(async()=>{ const o={}, w=(ms)=>new Promise(k=>setTimeout(k,ms)); P.gfx="low"; P.vrQ="std"; P.crewProc=false; EventGame.practice=false; while(Fade.busy) await w(50);

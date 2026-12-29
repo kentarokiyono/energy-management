@@ -14,9 +14,10 @@ const Pad={
  DEAD:0.09, on:false, ps:true, used:false, prev:[], sel:null, rep:{dir:null,t:0}, crewStick:false,
  preferPS:localStorage.getItem("bwsc_prefer_ps")==="1",
  standard(gp){ return !!gp&&gp.mapping==="standard"&&gp.axes.length>=2&&gp.buttons.length>=16; },
- is(gp){ if(gp&&gp.vr) return true; const m=Input.map; return this.standard(gp)&&((!m.accel&&!m.brake)||(this.preferPS&&this.isPS(gp))); },
+ is(gp){ if(gp&&(gp.vr||gp.remote)) return true; const m=Input.map; return this.standard(gp)&&((!m.accel&&!m.brake)||(this.preferPS&&this.isPS(gp))); },
  device(gps){
   const v=typeof VR!=="undefined"&&VR.pad(); if(v) return v;   // VR のコントローラーを触っている間はそれ
+  const w=typeof WheelLink!=="undefined"&&WheelLink.gp(); if(w) return w;   // 別の PC から届くハンコン
   let first=null;
   for(const g of gps) if(g&&g.connected){
    if(!first) first=g;
@@ -45,7 +46,7 @@ const Pad={
   return ["stopmenu-overlay","otp-pop","tilt-decide","test-result","result-screen","wheel-config","ask-panel"].some(i=>this.vis(i)); },
  /* pollGamepad から毎回: ハンドルとペダルの値を決める */
  read(gp){
-  const ok=this.is(gp); this.lookX=this.lookY=0; Input.gpPad=ok; if(!ok) return;
+  const ok=this.is(gp); this.lookX=this.lookY=0; Input.gpPad=ok; Input.gpWheel=ok&&gp.deg||0; if(!ok) return;
   const b=i=>this.down(gp,i), [OK,NO]=this.keys(gp);
   // SHARE を先に離しても、十字を離すまで開度の増減に戻さない。
   this.chord=(b(8)||this.chord)&&(b(12)||b(13));
@@ -76,7 +77,7 @@ const Pad={
   const gps=navigator.getGamepads? navigator.getGamepads() : [], gp=this.device(gps);
   if(!gp||!this.is(gp)){ const was=this.on; if(was&&(!gp||this.preferPS&&this.ps&&!gps[this.index]?.connected)) this.lost(); else if(was){ this.chord=this.share=false; this.on=false; this.clearSel(); this.hint(); } Input.gpPad=false; if(gp||was) pollGamepad(); return; }
   if(!this.on||this.index!==gp.index){ this.on=true; this.index=gp.index; this.ps=this.isPS(gp); this.prev=gp.vr?[]:gp.buttons.map((_,i)=>this.down(gp,i));   // VR: 最初に押したボタンから効かせる
-   toast(gp.vr?"🎮 VR のコントローラーで操作します ― 右トリガー アクセル・左トリガー ブレーキ・左スティックか両手のグリップ ハンドル":this.ps?"🎮 コントローラーを接続しました ― R2 アクセル・L2 ブレーキ・左スティック ハンドル":"🎮 コントローラーを接続しました ― RT アクセル・LT ブレーキ・左スティック ハンドル","#34d399"); }
+   if(!gp.remote) toast(gp.vr?"🎮 VR のコントローラーで操作します ― 右トリガー アクセル・左トリガー ブレーキ・左スティックか両手のグリップ ハンドル":this.ps?"🎮 コントローラーを接続しました ― R2 アクセル・L2 ブレーキ・左スティック ハンドル":"🎮 コントローラーを接続しました ― RT アクセル・LT ブレーキ・左スティック ハンドル","#34d399"); }
   pollGamepad();
   const now=gp.buttons.map((_,i)=>this.down(gp,i)), old=this.prev, edge=i=>now[i]&&!old[i], any=now.some((v,i)=>v&&!old[i]);
   const act=now.some(Boolean)||gp.axes.slice(0,4).some(v=>Math.abs(v)>0.3);
