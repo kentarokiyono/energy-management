@@ -752,13 +752,15 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     set(r,0,.8); fr(3); o.rafN=[n0,n1,n,Fade.busy,+Input.gpThrottle.toFixed(2),k,Math.round(performance.now()-t0)]; o.raf=n1===1&&n===2&&!Fade.busy&&Input.gpThrottle>0.75; set(r,0,0); fr(); RafKeep.R=R0; RafKeep.stalled=false; }
    { // 両手でハンドルをつかんで回す (手の位置は、ハンドルの中心から 15 cm・右回りの角度で置く)
     const Y=View.yokeMesh, at={}, xf={getPose:(sp)=>({transform:{position:at[sp],orientation:{x:0,y:0,z:0,w:1}}})}, put=(k,deg)=>{ const a=deg*Math.PI/180, sd=k==="left"?-1:1, b=new THREE.Quaternion().setFromEuler(new THREE.Euler(Y.rotation.x,Y.rotation.y,0)); at[k]=VR.seat.worldToLocal(Y.parent.localToWorld(new THREE.Vector3(sd*.15*Math.cos(a),-sd*.15*Math.sin(a),0).applyQuaternion(b).add(Y.position))); };
-    L.gripSpace="left"; r.gripSpace="right"; R.xr.getReferenceSpace=()=>1; const go=(a,b)=>{ if(a!=null) put("left",a); if(b!=null) put("right",b); VR.frame(performance.now(),xf); return VR.handA*180/Math.PI; };
+    L.gripSpace="left"; r.gripSpace="right"; R.xr.getReferenceSpace=()=>1;
+    { const d=(k)=>({x:0,y:0,z:Math.sin(-k*Math.PI/360),w:Math.cos(k*Math.PI/360)}), a={left:0,right:0}, tf={getPose:(sp)=>({transform:{position:{x:0,y:0,z:0},orientation:d(a[sp])}})}, tl=(x,y)=>{ a.left=x; a.right=y; VR.frame(performance.now(),tf); return +Input.gpSteer.toFixed(2); };   // 傾きで操舵: 右へ傾けると右。中立は持ち始めの角度
+     VR.setSteer("tilt"); const t=[tl(10,-5),tl(10,-5),tl(55,40),tl(-14,-5),tl(12,-5)]; VR.setSteer("stick"); t.push(tl(60,60)); o.tiltN=t; o.tilt=t.join()==="0,0,1,-0.5,0,0"; } const go=(a,b)=>{ if(a!=null) put("left",a); if(b!=null) put("right",b); VR.frame(performance.now(),xf); return VR.handA*180/Math.PI; };
     View.car.updateMatrixWorld(true); es.signal=0; o.free=go(20,20)===0&&!VR.held; VR.yk=0; set(L,1,1); set(r,1,1); go(0,0); o.grab=VR.held; o.h=[go(30,30),go(-40,-40),go(80,80),go(120,120),go(100,100)]; o.gp=Input.gpSteer; set(L,1,0); go(null,100); o.h.push(go(null,60)); o.vis=VR.gloves.right.visible&&Math.abs(-Y.rotation.z-VR.handA)<1e-6;
     set(r,1,0); go(0,0); o.let=!VR.held&&Input.gpSteer===0&&es.signal===0; o.hands=[30,-40,80,90,70,30].every((x,i)=>Math.abs(x-o.h[i])<1.5)&&Math.abs(o.gp-70/90)<0.02; }
    set(r,0,1); fr(); s.inputSources=[L]; fr(); o.lost=paused&&Input.gpThrottle===0; s.inputSources=[L,r]; set(r,0,0); fr(); if(paused) togglePause();
    s.visibilityState="hidden"; s.dispatchEvent(new Event("visibilitychange")); o.hidden=paused; togglePause(); set(r,0,1); fr();
    await s.end(); o.end=!VR.on()&&paused&&!R._loop&&!R.xr.enabled&&View.sunLight.castShadow&&GFX.cur().far===far0&&Input.gpThrottle===0&&es.throttleSet===0&&!Input.gpPad&&!VR.rig.parent; return o; });
-  check("VR: コントローラーで運転・両手でハンドルを回す・メニューの板・切れたら停止・画面の周期が止まっても動く・軽い画質と元に戻す",v.btn&&v.on&&v.early&&v.light&&v.idle&&v.thr>0.75&&v.steer<-0.95&&v.loop&&v.brk>0.6&&v.coast===0&&v.regen&&v.sig===-1&&v.free&&v.grab&&v.hands&&v.vis&&v.let&&v.pause&&v.board&&v.resume&&v.hide&&v.lost&&v.hidden&&v.end&&v.raf&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
+  check("VR: コントローラーで運転・両手でハンドルを回す・メニューの板・切れたら停止・画面の周期が止まっても動く・軽い画質と元に戻す",v.btn&&v.on&&v.early&&v.light&&v.idle&&v.thr>0.75&&v.steer<-0.95&&v.loop&&v.brk>0.6&&v.coast===0&&v.regen&&v.sig===-1&&v.free&&v.grab&&v.hands&&v.vis&&v.let&&v.pause&&v.board&&v.resume&&v.hide&&v.lost&&v.hidden&&v.end&&v.raf&&v.tilt&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
   await ctx.close(); }
  // VR: 予選・イベント (2 コース) でも走れる。札の間は暗い部屋・残り時間などの板・後退・抜けた後の戻り
  { const p=await newPage(b,base);

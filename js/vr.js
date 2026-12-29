@@ -6,6 +6,7 @@
  ・操作: ハンコン・ゲームパッド・キーボードに加えて、ヘッドセットのコントローラー (Quest の Touch など) でも運転できる。最後に触った方を使う
     左スティック = ハンドル、右トリガー = アクセル、左トリガー = ブレーキ、A = 回生、B = 停車メニュー、X = 液晶のページ、Y = 頭の位置を合わせ直す、
     左右のグリップを短く押す = ウインカー、左右とも握り続ける = ハンドルをつかむ (両手を回した角度だけ切れる。片手だけ離しても、残りの手で回せる)、左スティック押し込み = ハザード、右スティック 上下 = アクセル開度を保ったまま増減・左 = 出力モード・右 = 前進 / 後退、右スティック押し込み = 一時停止
+    P.vrSteer="tilt" なら、握らずにコントローラーを左右へ傾けても切れる (45° でいっぱい)
     XR の入力を標準配置のゲームパッドの形に直して Pad (js/pad.js) に渡すので、メニューの操作もゲームパッドと同じ
  ・画面のメニュー・お知らせ・乗降の手順は、目の前の板に描く (ヘッドセットの中では HTML が見えないため)
  ・描き方: ゲームの視点の位置と向きを「台」(rig) に移し、台の上の VR 用のカメラにヘッドセットの頭の動きを足す。ポストプロセスは使わない
@@ -34,7 +35,7 @@ const VR={
  /* Quest などの本体のブラウザ: キーボードがなく一時停止の画面を開けないので、走行画面にも入口を出す */
  headset(){ return /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent); },
  hud(){ const h=document.getElementById("vr-hud"); if(h){ const s=this.supported&&!this.session&&this.headset()&&running&&!paused&&!Demo.on&&!Fade.busy?"":"none"; if(h.style.display!==s){ h.style.display=s; h.textContent=I18N.t("🥽 VR で走る"); } } },
- btn(){ this.hud(); const b=document.getElementById("vr-btn"); if(!b) return; b.style.display=this.supported||this.session?"":"none"; b.textContent=I18N.t(this.session?"🥽 VR を終わる":"🥽 VR で走る (ヘッドセット)"); },
+ btn(){ this.hud(); this.steerBtn(); const b=document.getElementById("vr-btn"); if(!b) return; b.style.display=this.supported||this.session?"":"none"; b.textContent=I18N.t(this.session?"🥽 VR を終わる":"🥽 VR で走る (ヘッドセット)"); },
  toggle(){ if(this.session) this.session.end(); else this.start(); },
  async start(){
   if(this.session||this.starting) return; if(!navigator.xr){ toast("このブラウザは VR に対応していません","#f59e0b"); return; }
@@ -108,7 +109,7 @@ const VR={
   if(this.want&&performance.now()>=this.want){ this.want=0; this.align(); } },
  /* 合わせ直し: 今の頭の位置と横の向きを、座席の基準 (ドライバーの頭) に合わせる */
  recenter(){ if(this.session) this.want=1; },
- align(){ const q=this.seat.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.head.q), p=this.seat.worldToLocal(this.head.p.clone());
+ align(){ this.roll0={left:null,right:null}; const q=this.seat.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.head.q), p=this.seat.worldToLocal(this.head.p.clone());
   const f=new THREE.Vector3(0,0,-1).applyQuaternion(q), y=Math.hypot(f.x,f.z)>0.2? Math.atan2(-f.x,-f.z) : 0;
   this.seat.rotation.set(0,-y,0); this.seat.position.copy(p.applyAxisAngle(new THREE.Vector3(0,1,0),-y)).negate(); this.seat.updateMatrixWorld(true); },
  /* 乗降・車外: 顔を向けた所を狙う */
@@ -123,9 +124,9 @@ const VR={
    if(d&&!g.on){ g.t=now; g.drag=false; } else if(!d&&g.on&&!g.drag&&now-g.t<350) tap[k]=1;   // 短く押して離した = ウインカー
    g.on=d; }
   const R=View.renderer.xr, rs=xf&&R.getReferenceSpace? R.getReferenceSpace() : null;
-  for(const k of ["left","right"]){ const s=src[k], sp=s&&(s.gripSpace||s.targetRaySpace), q=rs&&sp? xf.getPose(sp,rs) : null, m=this.gloves&&this.gloves[k]; if(m) m.visible=!!q&&(typeof Crew==="undefined"||!Pad.menu()); if(!q) continue;
+  for(const k of ["left","right"]){ this.roll[k]=null; const s=src[k], sp=s&&(s.gripSpace||s.targetRaySpace), q=rs&&sp? xf.getPose(sp,rs) : null, m=this.gloves&&this.gloves[k]; if(m) m.visible=!!q&&(typeof Crew==="undefined"||!Pad.menu()); if(!q) continue;
    const a=q.transform.position, o=q.transform.orientation; if(m){ m.position.set(a.x,a.y,a.z); m.quaternion.set(o.x,o.y,o.z,o.w); }
-   P3[k]=new THREE.Vector3(a.x,a.y,a.z); }
+   P3[k]=new THREE.Vector3(a.x,a.y,a.z); const x=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(o.x,o.y,o.z,o.w)); this.roll[k]=-Math.atan2(x.y,Math.hypot(x.x,x.z)); if(this.roll0[k]==null) this.roll0[k]=this.roll[k]; }
   if(!ok||!Y||!Y.parent||!on.left&&!on.right){ this.held=false; this._wm=null; return tap; }
   const start=!this.held&&on.left&&on.right&&P3.left&&P3.right&&P3.left.distanceTo(P3.right)>0.08;
   if(start){ this.held=true; this.handA=clamp(this.yk,-this.HAND_MAX,this.HAND_MAX); this._wm=null; for(const k of ["left","right"]){ const g=src[k].gamepad, ha=g.hapticActuators&&g.hapticActuators[0]; try{ if(ha&&ha.pulse) Promise.resolve(ha.pulse(0.4,40)).catch(()=>{}); }catch(e){} } }
@@ -139,6 +140,12 @@ const VR={
   if(mode&&mode===this._wm){ let d=th-this._wt; d-=Math.PI*2*Math.round(d/(Math.PI*2)); this.handA=clamp(this.handA-d,-this.HAND_MAX,this.HAND_MAX); }
   this._wm=mode; this._wt=th;   // 手が見えない間は、そのままの角度を保つ
   return tap; },
+ /* 傾きで操舵 (P.vrSteer="tilt"): コントローラーを左右へ傾けた角度 (見え始めと Y を押したときの持ち方が中立)。片手だけ傾けても、両手をそろえて傾けても同じだけ切れる */
+ TILT_MAX:45, TILT_DEAD:3, roll:{left:null,right:null}, roll0:{left:null,right:null},
+ tilt(){ if(P.vrSteer!=="tilt") return null; const v=["left","right"].filter(k=>this.roll[k]!=null).map(k=>(this.roll[k]-this.roll0[k])*180/Math.PI); if(!v.length) return null;
+  const [a,b=0]=v, t=a*b<0? a+b : Math.abs(a)>Math.abs(b)? a : b, m=Math.max(0,Math.abs(t)-this.TILT_DEAD); return Math.sign(t)*Math.min(1,m/(this.TILT_MAX-this.TILT_DEAD)); },
+ steerBtn(){ const b=document.getElementById("vr-steer-btn"); if(b){ b.style.display=this.session?"":"none"; b.textContent=I18N.t(P.vrSteer==="tilt"?"VR の操舵: コントローラーの傾き":"VR の操舵: スティック"); } const s=document.getElementById("vr-steer"); if(s) s.value=P.vrSteer==="tilt"?"tilt":"stick"; },
+ setSteer(m){ P.vrSteer=m==="tilt"?"tilt":"stick"; this.roll0={left:null,right:null}; Settings.save(); this.steerBtn(); },
  /* 画面のハンドルの角度 [rad] (右 +)。つかんでいる間は手と同じ角度。離したら、ふだんの表示へ滑らかに戻す */
  yoke(z,dt){ if(!this.session) return z; this.yk= this.held? this.handA : lerp(this.yk,z,clamp((dt||0.016)*8,0,1)); return this.yk; },
  /* 手袋 (握った形)。手の位置の目印 */
@@ -156,7 +163,7 @@ const VR={
   else if(this.use){ let k=null; for(const g of navigator.getGamepads?navigator.getGamepads():[]) if(g&&g.connected){ k=[g.index,...g.axes,...g.buttons.map(b=>b.value)]; const o=this._real; if(o&&o.length===k.length&&o[0]===k[0]&&k.some((x,i)=>i&&Math.abs(x-o[i])>0.25)){ this.use=false; this._real=null; Pad.release(); return; } break; } if(!this._real||!k||this._real.length!==k.length) this._real=k; }
   if(this.use&&n<this._hands&&running&&!paused&&!modalPause){ togglePause(); toast("⚠ コントローラーが見えなくなりました","#f59e0b"); }   // 片方でも切れたら (電池・眠った) 止める
   this._hands=n;
-  this._pad={id:"VR controller",index:"vr",vr:true,connected:true,mapping:"standard",axes:[l[0],l[1],r[0],r[1]],hand:this.held? this.handA/this.HAND_MAX : null,buttons:v.map(x=>({value:x,pressed:x>0.5}))}; },
+  this._pad={id:"VR controller",index:"vr",vr:true,connected:true,mapping:"standard",axes:[l[0],l[1],r[0],r[1]],hand:this.held? this.handA/this.HAND_MAX : Math.abs(l[0])>0.2? null : this.tilt(),buttons:v.map(x=>({value:x,pressed:x>0.5}))}; },
  /* ---------- 目の前の板 (メニュー・お知らせ) ---------- */
  board:{
   W:1024, H:768, menu:null, note:null, info:null, t:0, ikey:"", key:"", nkey:"", sel:null,
