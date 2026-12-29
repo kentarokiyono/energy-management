@@ -49,7 +49,7 @@ const VR={
   this.starting=false; this.session=s; this.use=this.headset(); this._real=null; this._hands=0; this.grip={}; this.held=false; this.handA=this.yk=0; this.head.ok=false; this._vis=false;
   if(!this.rig){ this.rig=new THREE.Group(); this.seat=new THREE.Group(); this.cam=new THREE.PerspectiveCamera(70,1,0.1,3000); this.seat.add(this.cam); this.rig.add(this.seat);
    this.dot=new THREE.Mesh(new THREE.RingGeometry(0.008,0.013,24),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.85,depthTest:false,depthWrite:false,fog:false,toneMapped:false})); this.dot.renderOrder=99998; this.dot.frustumCulled=false; this.seat.add(this.dot);   // dot: 乗降・車外の照準
-   this.gloves={left:this.glove(-1),right:this.glove(1)}; this.seat.add(this.gloves.left,this.gloves.right); this.board.build(this.rig); }
+   this.gloves={left:this.glove(-1),right:this.glove(1)}; this.arms={left:this.arm(),right:this.arm()}; this.seat.add(this.gloves.left,this.gloves.right,this.arms.left,this.arms.right); this.board.build(this.rig); }
   this.seat.position.set(0,0,0); this.seat.rotation.set(0,0,0); View.cam=2;
   s.addEventListener("end",()=>this.end());
   s.addEventListener("visibilitychange",()=>this.vis(s.visibilityState)); this.vis(s.visibilityState);
@@ -101,7 +101,7 @@ const VR={
   if(this.rig.parent!==scene) scene.add(this.rig);
   this.rig.position.copy(cam.position); this.rig.quaternion.copy(cam.quaternion); C.near=cam.near; C.far=cam.far;
   this.dot.visible=this.head.ok&&Pad.crew(); if(this.dot.visible){ const l=this.head.l||(this.head.l=new THREE.Vector3()); this.dot.position.copy(l.set(0,0,-1.2)).applyQuaternion(this.head.sq).add(this.head.sp); this.dot.quaternion.copy(this.head.sq); }
-  C.position.set(0,0,0); C.quaternion.identity(); this.rig.updateMatrixWorld(true);
+  C.position.set(0,0,0); C.quaternion.identity(); this.rig.updateMatrixWorld(true); this.hands();
   R.xr.enabled=true; try{ R.render(scene,C); } finally{ R.xr.enabled=false; }   // ほかの描画 (後方カメラ・映り込み) に頭の視点を使わせない
   const E=R.xr.getCamera(C).cameras, H=this.head; if(!E||E.length<2) return;
   const a=this._a||(this._a=new THREE.Vector3()), s=this._s||(this._s=new THREE.Vector3()); E[0].matrixWorld.decompose(H.p,H.q,s); a.setFromMatrixPosition(E[1].matrixWorld); H.p.add(a).multiplyScalar(0.5); H.ok=true;
@@ -129,7 +129,7 @@ const VR={
    g.on=d; }
   const R=View.renderer.xr, rs=xf&&R.getReferenceSpace? R.getReferenceSpace() : null;
   for(const k of ["left","right"]){ this.roll[k]=null; const s=src[k], sp=s&&(s.gripSpace||s.targetRaySpace), q=rs&&sp? xf.getPose(sp,rs) : null, m=this.gloves&&this.gloves[k]; if(m) m.visible=!!q&&(typeof Crew==="undefined"||!Pad.menu()); if(!q) continue;
-   const a=q.transform.position, o=q.transform.orientation; if(m){ m.position.set(a.x,a.y,a.z); m.quaternion.set(o.x,o.y,o.z,o.w); }
+   const a=q.transform.position, o=q.transform.orientation; if(m){ m.userData.p.set(a.x,a.y,a.z); m.userData.q.set(o.x,o.y,o.z,o.w); m.userData.on=on[k]; }
    P3[k]=new THREE.Vector3(a.x,a.y,a.z); const x=new THREE.Vector3(1,0,0).applyQuaternion(new THREE.Quaternion(o.x,o.y,o.z,o.w)); this.roll[k]=-Math.atan2(x.y,Math.hypot(x.x,x.z)); if(this.roll0[k]==null) this.roll0[k]=this.roll[k]; }
   if(!ok||!Y||!Y.parent||!on.left&&!on.right){ this.held=false; this._wm=null; return tap; }
   const start=!this.held&&on.left&&on.right&&P3.left&&P3.right&&P3.left.distanceTo(P3.right)>0.08;
@@ -154,7 +154,29 @@ const VR={
  yoke(z,dt){ if(!this.session) return z; this.yk= this.held? this.handA : lerp(this.yk,z,clamp((dt||0.016)*8,0,1)); return this.yk; },
  /* 手袋 (握った形)。手の位置の目印 */
  glove(sd){ const g=new THREE.Group(), M=new THREE.MeshStandardMaterial({color:new THREE.Color(0x3d4349).convertSRGBToLinear(),roughness:0.85}), N=new THREE.MeshStandardMaterial({color:new THREE.Color(0xd8b24a).convertSRGBToLinear(),roughness:0.8}), S=new THREE.SphereGeometry(1,14,10), add=(m,x,y,z,a,b,c)=>{ const o=new THREE.Mesh(S,m); o.position.set(x,y,z); o.scale.set(a,b,c); g.add(o); };
-  add(M,sd*0.012,0,0.004,0.028,0.036,0.048); for(let i=0;i<4;i++) add(M,-sd*0.014,-0.014,-0.032+i*0.021,0.021,0.026,0.0125); add(M,-sd*0.006,0.012,-0.04,0.015,0.026,0.015); add(N,sd*0.036,0.004,0.004,0.006,0.02,0.03); g.visible=false; return g; },
+  add(M,sd*0.012,0,0.004,0.028,0.036,0.048); for(let i=0;i<4;i++) add(M,-sd*0.014,-0.014,-0.032+i*0.021,0.021,0.026,0.0125); add(M,-sd*0.006,0.012,-0.04,0.015,0.026,0.015); add(N,sd*0.036,0.004,0.004,0.006,0.02,0.03); g.visible=false; g.userData={p:new THREE.Vector3(),q:new THREE.Quaternion(),on:false,k:0,sd}; return g; },
+ /* 腕 (レーシングスーツの袖)。長さ 1 の筒を、肩・ひじ・手首の間に伸ばして置く */
+ ARM:{up:0.29,fore:0.25,wrist:0.045,sh:[0.165,-0.23,0.03]},
+ arm(){ const g=new THREE.Group(), mat=(c)=>new THREE.MeshStandardMaterial({color:new THREE.Color(c).convertSRGBToLinear(),roughness:0.9}), A=mat(0x24303f), B=mat(0x3d4349), W=mat(0xd9dcdf), S=new THREE.SphereGeometry(1,14,10), add=(k,geo,m)=>{ const o=g[k]=new THREE.Mesh(geo,m); o.frustumCulled=false; g.add(o); return o; };
+  add("up",new THREE.CylinderGeometry(0.041,0.052,1,14,1,true),A); add("fore",new THREE.CylinderGeometry(0.031,0.041,1,14,1,true),A); add("cuff",new THREE.CylinderGeometry(0.034,0.036,0.022,14),W);
+  add("sh",S,A).scale.setScalar(0.054); add("el",S,A).scale.setScalar(0.0412); add("wr",S,B).scale.setScalar(0.031); g.visible=false; return g; },
+ /* 手袋と腕を置く (描く直前)。グリップでハンドルを握っている手は、ハンドルの握りに付けて一緒に回す。肩は頭の位置から決め、ひじは下・外へ曲げる */
+ hands(){
+  const now=performance.now(), dt=clamp((now-(this._ht||now))/1000,0,0.1), Y=View.yokeMesh, T=this._tmp||(this._tmp=Array.from({length:7},()=>new THREE.Vector3())), Q=this._tq||(this._tq=Array.from({length:4},()=>new THREE.Quaternion())), M=this.ARM; this._ht=now;
+  const inCar=!this.cover()&&!Pad.crew()&&typeof Cockpit!=="undefined"&&Cockpit.half>0;   // 運転席は狭い: 肩とひじを壁の内側に収める
+  const snap=this.held&&Y&&Y.parent&&!this.cover(); if(snap) Y.updateWorldMatrix(true,false);
+  for(const k of ["left","right"]){ const m=this.gloves[k], u=m.userData, a=this.arms[k], [gp,s,w,e,d,n,hp]=T; a.visible=m.visible; if(!m.visible){ u.k=0; continue; }
+   u.k=clamp(u.k+(snap&&u.on?1:-1)*Math.max(dt,0.008)*9,0,1); m.position.copy(u.p); m.quaternion.copy(u.q);
+   if(u.k>0&&Y&&Y.parent&&!this.cover()){ gp.set(u.sd*0.129,0,-0.008); this.seat.worldToLocal(Y.localToWorld(gp));
+    this.seat.getWorldQuaternion(Q[0]).invert(); Y.getWorldQuaternion(Q[1]); Q[0].multiply(Q[1]).multiply(Q[2].set(Math.SQRT1_2,0,0,Math.SQRT1_2)); const t=u.k*u.k*(3-2*u.k); m.position.lerp(gp,t); m.quaternion.slerp(Q[0],t); }   // 親指を上、手の甲を外へ
+   /* 座席の回転を戻した向き (車の前後左右) で肩とひじを決める */
+   Q[3].copy(this.seat.quaternion).invert(); hp.set(0,0,0); if(this.head.ok) hp.copy(this.head.sp); else hp.copy(this.seat.position).negate().applyQuaternion(Q[3]);
+   s.set(u.sd*(inCar?Math.min(M.sh[0],Cockpit.half-0.075):M.sh[0]),M.sh[1],M.sh[2]).applyQuaternion(Q[3]).add(hp); w.copy(m.position); d.subVectors(w,s); let L=d.length(); if(L<0.05){ d.set(0,0,-0.05); L=0.05; } d.divideScalar(L);
+   const F=M.fore+M.wrist, max=(M.up+F)*0.985; if(L>max){ s.copy(w).addScaledVector(d,-max); L=max; } L=Math.max(L,0.09);   // 遠くへ伸ばしたら、肩ごと付いていく
+   const x=clamp((M.up*M.up-F*F+L*L)/(2*L),-M.up,M.up), h=Math.sqrt(Math.max(0,M.up*M.up-x*x)); n.set(inCar?0:u.sd*0.45,-1,0.25).applyQuaternion(Q[3]); n.addScaledVector(d,-n.dot(d)); if(n.lengthSq()<1e-6) n.set(u.sd,0,0); n.normalize();
+   e.copy(s).addScaledVector(d,x).addScaledVector(n,h); d.subVectors(w,e).normalize(); w.addScaledVector(d,-M.wrist);
+   const put=(o,p,q,len)=>{ gp.subVectors(q,p); const l=gp.length(); o.position.copy(p).add(q).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(n.set(0,1,0),gp.divideScalar(l||1)); if(len) o.scale.y=l; };
+   put(a.up,s,e,1); put(a.fore,e,w,1); a.cuff.position.copy(w).addScaledVector(d,-0.012); a.cuff.quaternion.copy(a.fore.quaternion); a.sh.position.copy(s); a.el.position.copy(e); a.wr.position.copy(w); } },
  poll(xf){
   const h={}, src={}; for(const s of this.session.inputSources||[]) if(s.gamepad&&(s.handedness==="left"||s.handedness==="right")){ h[s.handedness]=s.gamepad; src[s.handedness]=s; }
   const n=(h.left?1:0)+(h.right?1:0), B=(g,i)=>g&&g.buttons[i]||null, V=(g,i)=>{ const b=B(g,i); return b?(b.value||(b.pressed?1:0)):0; }, X=(g)=>g? (g.axes.length>=4? [g.axes[2]||0,g.axes[3]||0] : [g.axes[0]||0,g.axes[1]||0]) : [0,0];

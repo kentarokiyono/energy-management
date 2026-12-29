@@ -8,6 +8,8 @@
    低い「ゴー」(40〜80 Hz、いちばん大きい)・車体の殻が鳴る帯 (330・500・770・1240 Hz)・2 kHz より上は殻にさえぎられて小さい・
    8.8 kHz の細い音・路面の凸凹でガタガタ (タイヤの荷重の揺れ = Susp の計算に合わせて強弱、ときどき部品がカタカタ鳴る) を足す
  ・ロードトレイン: 対向・追い越し両方で運転台の位置と速度に応じて低いディーゼル音の高さと左右を変える
+ ・VR: 頭の向きに合わせて、車・風・モーター・砂利・警笛・雷を鳴っている側から聞かせる (route。両耳の聞こえ方の差は PannerNode の HRTF)。
+   乗用車の走る音は VR の間だけ足す
  ・案内音: 無線は「ザッ」というスケルチ、ウインカーはリレーの「カチ」、ボタンは短いクリック */
 const Snd={
  ctx:null, started:false, FC:1050,   // インバーターのキャリア周波数 [Hz] (低速域)
@@ -25,11 +27,12 @@ const Snd={
    this.ui=c.createGain(); this.ui.gain.value=0.6; this.ui.connect(this.out);                 // 案内音は反響なし
    // ---- モーター (交流モーター + インバーター) ----
    // 回転の音: 前の版と同じ 3 つの波 (のこぎり波 1 倍・サイン 3 倍・矩形 6 倍)。高さは速度に比例
+   this.driveBus=c.createGain(); this.driveBus.connect(this.master); this.windBus=c.createGain(); this.windBus.connect(this.master);   // VR で向きを付けるまとまり
    this.motorBus=c.createGain(); this.motorBus.gain.value=0;
-   const mLp=c.createBiquadFilter(); mLp.type="lowpass"; mLp.frequency.value=3000; this.motorBus.connect(mLp); mLp.connect(this.master);
+   const mLp=c.createBiquadFilter(); mLp.type="lowpass"; mLp.frequency.value=3000; this.motorBus.connect(mLp); mLp.connect(this.driveBus);
    this.motorOsc=[["sawtooth",1,0.25],["sine",3,0.5],["square",6.02,0.06]].map(([type,mult,g])=>{ const o=c.createOscillator(); o.type=type; o.frequency.value=40; const og=c.createGain(); og.gain.value=g; o.connect(og); og.connect(this.motorBus); o.start(); return {o,mult}; });
    // インバーター: 低速では一定の高さのキャリア音 (非同期 PWM) と、その上下に回転に合わせて動く側帯が鳴る
-   this.invBus=c.createGain(); this.invBus.gain.value=0; const iLp=c.createBiquadFilter(); iLp.type="lowpass"; iLp.frequency.value=4500; this.invBus.connect(iLp); iLp.connect(this.master);
+   this.invBus=c.createGain(); this.invBus.gain.value=0; const iLp=c.createBiquadFilter(); iLp.type="lowpass"; iLp.frequency.value=4500; this.invBus.connect(iLp); iLp.connect(this.driveBus);
    this.carrier=[[0,0.5],[-2,0.3],[2,0.3],[-4,0.1],[4,0.1]].map(([k,g])=>{ const o=c.createOscillator(); o.type="sine"; o.frequency.value=this.FC; const og=c.createGain(); og.gain.value=g; o.connect(og); og.connect(this.invBus); o.start(); return {o,k}; });
    // ---- タイヤ・路面 ----
    const brown=this.noise(true); this.trainBuffer=brown.buffer;
@@ -37,8 +40,8 @@ const Snd={
    this.grain=this.band(this.noise(),2200,0.8,0); this.grain.out.connect(this.master);       // 荒い舗装・砂利のザラザラ
    // ---- 風 ----
    this.windLo=this.band(this.noise(true),220,0.7,0); this.windLo.out.connect(this.master);
-   this.windHi=this.band(this.noise(),2600,0.7,0); this.windHi.out.connect(this.master);
-   this.whistle=this.band(this.noise(),1700,14,0); this.whistle.out.connect(this.master);
+   this.windHi=this.band(this.noise(),2600,0.7,0); this.windHi.out.connect(this.windBus);
+   this.whistle=this.band(this.noise(),1700,14,0); this.whistle.out.connect(this.windBus);
    // ---- タイヤの鳴き (滑る・ロック。小さめ) ----
    this.squeal=this.band(this.noise(),1150,9,0); this.squeal.out.connect(this.master);
    this.scrapeN=this.band(this.noise(),3000,1.4,0); this.scrapeN.out.connect(this.master);   // 車体の底が路面を擦る音 (ガリガリ)
@@ -55,6 +58,7 @@ const Snd={
    this.boom2=this.band(cbn,95,1.4,0.35); this.boom2.out.connect(this.cabRough);
    this.shell=[[330,3,1.6],[410,4,0.45],[505,4,0.2],[640,4,0.16],[765,4,0.08],[1240,5,0.15],[220,2,0.13],[1700,1.2,0.09],[3000,1,0.025]].map(([f,q,g])=>{ const b=this.band(cwn,f,q,g); b.out.connect(this.cabRough); return {b,f}; });   // 殻の鳴り
    this.cabTone=c.createOscillator(); this.cabTone.type="sine"; this.cabTone.frequency.value=8800; const ctg=c.createGain(); ctg.gain.value=0.02; this.cabTone.connect(ctg); ctg.connect(this.cab); this.cabTone.start();   // 8.8 kHz の細い音
+   this.rtDrive=this.route(this.driveBus,null,0,-0.4,1); this.rtWind=this.route(this.windBus,null,0,0,-1); this.rtRoad=this.route(this.grain.out,null,0,-1,-0.3);
    this.rattleT=0; this.excS=0;
    this.trucks=new Map(); this.lastKm=null; this.started=true;
   }catch(e){ console.warn("audio init failed",e); }
@@ -67,6 +71,18 @@ const Snd={
  room(sec,lp){ const c=this.ctx, n=Math.floor(c.sampleRate*sec), b=c.createBuffer(2,n,c.sampleRate);
   for(let ch=0;ch<2;ch++){ const d=b.getChannelData(ch); let l=0; for(let i=0;i<n;i++){ const w=(Math.random()*2-1)*Math.pow(1-i/n,3.2); l+=(w-l)*Math.min(1,lp/c.sampleRate*6.28); d[i]=l; } }
   return b; },
+ /* ---------- VR: 音の向き ---------- */
+ routes:new Set(),
+ /* src → (左右の振り分け pan) → master の道。VR の間は pan の代わりに HRTF を通す。x・y・z = 車から見た音の来る向き (右 +・上 +・後ろ +) */
+ route(src,pan,x,y,z){ const r={src,pan,h:null,x,y,z}; this.routes.add(r); if(this.vrOn()) this.hear(r,this.ear()); return r; },
+ vrOn(){ return typeof VR!=="undefined"&&VR.on(); },
+ ear(){ const q=this._eq||(this._eq=new THREE.Quaternion()); if(!VR.head.ok||!VR.seat) return q.identity(); return q.copy(VR.seat.quaternion).multiply(VR.head.sq).invert(); },   // 車の向き → 頭の向き
+ hear(r,q){
+  if(!r.h){ const p=this.ctx.createPanner(); p.panningModel="HRTF"; p.rolloffFactor=0; p.connect(this.master); r.src.disconnect(); r.src.connect(p); r.h=p; }
+  const v=(this._ev||(this._ev=new THREE.Vector3())).set(r.x,r.y,r.z); if(v.lengthSq()<1e-6) v.set(0,0,-1); v.normalize().applyQuaternion(q);
+  if(r.h.positionX){ r.h.positionX.value=v.x; r.h.positionY.value=v.y; r.h.positionZ.value=v.z; } else r.h.setPosition(v.x,v.y,v.z); },
+ hearAll(){ const on=this.vrOn(); if(!on&&!this._hr) return; this._hr=on; const q=on?this.ear():null;
+  for(const r of this.routes) if(on) this.hear(r,q); else if(r.h){ r.src.disconnect(); r.h.disconnect(); r.h=null; r.src.connect(r.pan||this.master); } },
  set(p,v,t=0.08){ p.setTargetAtTime(v,this.ctx.currentTime,t); },
  /* 走行の音をすべて止める (ゴール・リタイア・一時停止・メニューへ戻る)。次の update で戻る */
  silence(){
@@ -127,6 +143,9 @@ const Snd={
   this.set(this.wet.gain,inCab?0.55:0,0.3); this.set(this.dry.gain,inCab?0.8:1,0.3);
   this.cabin(inCab,v,rough,gravel);
   this.trucksFrame(v);
+  if(this.vrOn()){ const cr= es&&P.mode!=="test"? (es.lastCross||0)+(es.gustCross||0) : 0, W=this.rtWind; W.x=-cr; W.z=-Math.max(1,v+head);   // 風上から
+   const lt=typeof View!=="undefined"? View.lateral||0 : 0; this.rtRoad.x= gravel&&!(es&&es.offroad)&&!inTest? (lt<0?-2:2) : 0; }
+  this.hearAll();
  },
  /* 車内の走行音: 速さで大きく (約 70 km/h で実車の動画と同じ釣り合い)、路面の凸凹 (タイヤの荷重の揺れ、70 km/h の郊外の舗装で約 0.11) で強弱。
   凸凹が大きいほど部品がカタカタ鳴る */
@@ -150,7 +169,7 @@ const Snd={
  stopTruck(T){
   this.set(T.g.gain,0,.1);
   const end=this.ctx.currentTime+.6;
-  T.o.stop(end); T.o2.stop(end); T.src.stop(end);
+  if(T.o){ T.o.stop(end); T.o2.stop(end); } T.src.stop(end); this.routes.delete(T.r);
  },
  trucksFrame(v){
   const c=this.ctx, seen=new Set();
@@ -163,15 +182,22 @@ const Snd={
     const lp=c.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=700; const rum=this.band(src,0,0,1,"lowpass",260);
     const g=c.createGain(); g.gain.value=0; const pan=c.createStereoPanner?c.createStereoPanner():c.createGain();
     o.connect(lp); o2.connect(lp); lp.connect(g); rum.out.connect(g); g.connect(pan); pan.connect(this.master); o.start(); o2.start();
-    T={o,o2,g,pan,src}; this.trucks.set(rt,T); }
+    T={o,o2,g,pan,src,r:this.route(g,pan,0,0,-1)}; this.trucks.set(rt,T); }
    const gap=lat-(View.lateral||0), d=Math.hypot(rel,gap,1), dop=this.truckPitch(v,speed,rel,gap);
    const f0=36*dop*(1+0.04*Math.sin(c.currentTime*1.3));
    this.set(T.o.frequency,f0,0.05); this.set(T.o2.frequency,f0*1.5,0.05);
    this.set(T.src.playbackRate,dop,0.05);
    this.set(T.g.gain,clamp(1.4/(1+(d/22)**2),0,0.35),0.05);
    if(T.pan.pan) this.set(T.pan.pan,clamp(gap/d,-.85,.85),.05);
+   T.r.x=gap; T.r.z=-rel;
   };
+  /* 乗用車 (VR の間だけ): タイヤと風の「シャー」。近い 3 台まで */
+  const car=(o,rel)=>{ seen.add(o); let T=this.trucks.get(o);
+   if(!T){ const src=c.createBufferSource(); src.buffer=this.carBuf||(this.carBuf=this.noiseBuf(3)); src.loop=true; src.start(0,Math.random()*3); const b=this.band(src,750,0.6,0); b.out.connect(this.master); T={src,g:b.g,r:this.route(b.g,null,0,0,-1)}; this.trucks.set(o,T); }
+   const gap=o.lat-(View.lateral||0), d=Math.hypot(rel,gap,1); this.set(T.src.playbackRate,this.truckPitch(v,o.v,rel,gap),0.05);
+   this.set(T.g.gain,0.22*clamp(Math.abs(o.v)/28,0,1.2)/(1+(d/9)**2),0.05); T.r.x=gap; T.r.z=-rel; };
   if(typeof View!=="undefined"&&typeof TrainMotion!=="undefined"){
+   if(this.vrOn()&&typeof Traffic!=="undefined"&&P.mode!=="test") for(const o of Traffic.cars.filter(o=>o.kind!=="rt"&&o.mesh&&Math.abs(o.s-View.s)<90).sort((a,b)=>Math.abs(a.s-View.s)-Math.abs(b.s-View.s)).slice(0,3)) car(o,o.s-View.s);
    const cab=4; // 先頭から運転台まで [m]
    for(const rt of View.roadTrains||[]){
     const rel=rt.sVis-View.s-TrainMotion.nose+cab;
@@ -213,9 +239,10 @@ const Snd={
  thunder(k=1){ if(!this.started) return; const c=this.ctx, t=c.currentTime, src=c.createBufferSource(); src.buffer=this.thBuf||(this.thBuf=this.noiseBuf(5));
   const lp=c.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=140+260*clamp(k,0,1); const g=c.createGain(); g.gain.setValueAtTime(0.0001,t);
   g.gain.exponentialRampToValueAtTime(0.25+0.6*clamp(k,0,1),t+0.06+0.3*(1-clamp(k,0,1))); g.gain.exponentialRampToValueAtTime(0.0001,t+4.2);
-  src.connect(lp); lp.connect(g); g.connect(this.master); src.start(t); src.stop(t+4.5); },
+  src.connect(lp); lp.connect(g); g.connect(this.master); src.start(t); src.stop(t+4.5);
+  if(this.vrOn()){ const a=Math.random()*Math.PI*2, r=this.route(g,null,Math.sin(a),0.5,Math.cos(a)); src.onended=()=>this.routes.delete(r); } },
  horn(){ if(!this.started) return; const c=this.ctx, t=c.currentTime, bp=c.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=600; bp.Q.value=0.8;
-  const pan=c.createStereoPanner?c.createStereoPanner():c.createGain(); if(pan.pan) pan.pan.value=0.6; bp.connect(pan); pan.connect(this.master);
+  const pan=c.createStereoPanner?c.createStereoPanner():c.createGain(); if(pan.pan) pan.pan.value=0.6; bp.connect(pan); pan.connect(this.master); if(this.vrOn()){ const r=this.route(bp,pan,0.1,0,-1); setTimeout(()=>this.routes.delete(r),1700); }
   for(const f of [185,233,277]){ const o=c.createOscillator(); o.type="sawtooth"; o.frequency.value=f; const g=c.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.09,t+0.06); g.gain.setValueAtTime(0.09,t+1.1); g.gain.exponentialRampToValueAtTime(0.0001,t+1.4);
    o.connect(g); g.connect(bp); o.start(); o.stop(t+1.5); } },
 };
