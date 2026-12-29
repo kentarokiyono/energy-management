@@ -115,6 +115,10 @@ const VR={
  /* 乗降・車外: 顔を向けた所を狙う */
  aim(rc){ if(!this.session||!this.head.ok) return false; rc.set(this.head.p,new THREE.Vector3(0,0,-1).applyQuaternion(this.head.q)); return true; },
  /* ---------- コントローラー ---------- */
+ /* 手の振動 (FFB から約 60 ms ごと)。side: 揺れの来る側の手を強く。片手に 1 つのモーターなので、強い揺れと細かい揺れをまとめる */
+ rumble(strong,weak,ms,side){ const a=Math.min(1,Math.max(strong,weak*0.7)); if(!a&&!this._rum) return; this._rum=a;
+  for(const s of this.session.inputSources||[]){ const g=s.gamepad, sd=s.handedness==="left"?-1:s.handedness==="right"?1:0; if(!g||!sd) continue; const p=side&&side!==sd? a*0.45 : a, h=g.hapticActuators&&g.hapticActuators[0];
+   try{ if(h&&h.pulse) Promise.resolve(h.pulse(p,ms)).catch(()=>{}); else if(g.vibrationActuator&&g.vibrationActuator.playEffect) Promise.resolve(g.vibrationActuator.playEffect("dual-rumble",{startDelay:0,duration:ms,strongMagnitude:p,weakMagnitude:p})).catch(()=>{}); }catch(e){} } },
  pad(){ return this.session&&this.use? this._pad : null; },
  /* つかんだハンドル: 軸のまわりの手の角度の変わった分だけ回す。両手 = 左手から右手への向き、片手 = ハンドルの中心から見た手の向き */
  wheel(src,xf,V){

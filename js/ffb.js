@@ -6,6 +6,7 @@
   ・ロードトレインとすれ違う瞬間: 相対速度と距離に応じた強い衝撃 (約 300 ms)
   ・強いブレーキ: タイヤが滑り出す強さでは、断続的に震える (ロック・ABS の感覚)
   ・接触・衝突: 強さに応じた衝撃
+ VR のコントローラー (Quest の Touch など): 同じ強さを左右の手へ (js/vr.js の rumble)。路肩はその側の手、すれ違いは右手を強く
  段階 2: ハンコンの反力 (WebHID。Chrome / Edge のパソコン版のみ)
   ・Logicool の従来の命令 (G29 / G27 / G25 / Driving Force GT など) に対応。G920 / G923 (Xbox 版) は別の方式のため未対応
   ・中央へ戻す力 (速度が上がるほど強い)・低速で大きく切ったときの重さ (ダンパー)
@@ -26,7 +27,8 @@ const FFB={
  tSend:0, kickUntil:0, kickS:0, kickW:0, trainPrev:null, crossPrev:0, crossKick:0, crossKickT:0, steerPrev:0,
  /* ---------- 段階 1: 振動 ---------- */
  pad(){ const gs=navigator.getGamepads? navigator.getGamepads() : []; for(const g of gs) if(g&&g.connected&&(g.vibrationActuator||(g.hapticActuators&&g.hapticActuators.length))) return g; return null; },
- rumble(strong,weak,ms){
+ rumble(strong,weak,ms,side){
+  if(typeof VR!=="undefined"&&VR.on()&&VR.use){ VR.rumble(clamp(strong,0,1),clamp(weak,0,1),ms,side||0); return; }   // VR のコントローラー: 左右の手へ
   const g=this.pad(); if(!g) return;
   strong=clamp(strong,0,1); weak=clamp(weak,0,1);
   try{
@@ -50,18 +52,19 @@ const FFB={
   // ---- 振動の強さ ----
   const tR=this.T("road"), tO=this.T("offroad"), tT=this.T("train"), tB=this.T("brake"), tW=this.T("wind");
   let weak=Math.min(kmh/120,1)*0.35*(0.55+0.45*(d.rough==null?0.6:d.rough))*(0.85+0.3*R())*tR;   // 路面の細かい振動
-  let strong=0;
+  let strong=0, side=0;   // side: 揺れの来る側 (-1 左 / +1 右 / 0 両方)。VR の左右の手で強さを変える
   if(d.offroad&&v>0.5) strong=Math.max(strong,(0.45+0.35*R())*Math.min(1,0.3+kmh/60)*tO);       // 土・砂利: 不規則
   else if(d.shoulder&&v>0.5) strong=Math.max(strong,(0.25+0.25*R())*Math.min(1,0.3+kmh/70)*tO);   // 路肩
   if((d.offroad||d.shoulder)&&v>0.5) weak=Math.max(weak,(0.3+0.2*R())*tO);
+  if(d.shoulder&&!d.offroad) side=d.sd||0;
   // ロードトレイン: 近いほど強く揺れ、横を通る瞬間 (前後の位置が入れ替わる) に衝撃
   if(Number.isFinite(d.trainFy)){
    // レースではタイヤに入った横力に連動。イベント・テストは従来の距離入力を使う。
    const level=clamp(Math.abs(d.trainFy)/280,0,1)*tT;
-   strong=Math.max(strong,.85*level); weak=Math.max(weak,.62*level);
+   if(.85*level>strong) side=level>0.05? 1 : side; strong=Math.max(strong,.85*level); weak=Math.max(weak,.62*level);
    this.trainPrev=null;
   }else if(d.trainRel!=null){ const a=Math.abs(d.trainRel), s=clamp(1-a/14,0,1), rv=clamp(((d.trainV||27)+v)/50,0.4,1.4);
-   strong=Math.max(strong,s*0.75*rv*tT); weak=Math.max(weak,s*0.6*tT);
+   if(s*0.75*rv*tT>strong) side=1; strong=Math.max(strong,s*0.75*rv*tT); weak=Math.max(weak,s*0.6*tT);
    if(this.trainPrev!=null&&Math.sign(this.trainPrev)!==Math.sign(d.trainRel)&&a<30&&tT>0){ this.kick(0.95*rv*tT,0.8*tT,300); this.hidKick=(this.hidKick||0)-0.6*rv*tT; }   // 風圧で道の外側 (左) へ
    this.trainPrev=d.trainRel; } else this.trainPrev=null;
   const tire=d.use!=null;   // タイヤの計算がある (レース・試験)
@@ -79,9 +82,9 @@ const FFB={
   // 突風: 横風が急に強まった瞬間
   const cross=d.cross||0, dc=(cross-this.crossPrev)/Math.max(dt,1e-3); this.crossPrev=cross;
   if(Math.abs(dc)>4&&kmh>20){ this.crossKick=clamp(dc/20,-1,1)*tW; this.crossKickT=now+250; strong=Math.max(strong,Math.min(0.4,Math.abs(dc)/30)*tW); }
-  if(now<this.kickUntil){ strong=Math.max(strong,this.kickS); weak=Math.max(weak,this.kickW); }
+  if(now<this.kickUntil){ side=0; strong=Math.max(strong,this.kickS); weak=Math.max(weak,this.kickW); }
   // 送る間隔: 約 60 ms ごとに、少し長めの時間で更新し続ける (途切れないように)
-  if(now-this.tSend>=60){ this.tSend=now; this.rumble(strong*G,weak*G,120); }
+  if(now-this.tSend>=60){ this.tSend=now; this.rumble(strong*G,weak*G,120,side); }
   // ---- 段階 2: ハンドルの反力 ----
   if(this.hid){
    const ang=clamp(d.steer||0,-1,1), w=(ang-this.steerPrev)/Math.max(dt,1e-3); this.steerPrev=ang;
@@ -161,11 +164,11 @@ const FFB={
  },
  /* ゲームの状態から入力値を作る (レース・イベント) */
  fromRace(es,dt){
-  let shoulder=false, rough=0.6, trainRel=null, trainV=27;
-  try{ if(typeof View!=="undefined"&&View.road){ const p=View.roadPoint(View.s); shoulder=View.lateral<-(p.L+0.3)||View.lateral>p.R+0.3;
+  let shoulder=false, sd=0, rough=0.6, trainRel=null, trainV=27;
+  try{ if(typeof View!=="undefined"&&View.road){ const p=View.roadPoint(View.s); shoulder=View.lateral<-(p.L+0.3)||View.lateral>p.R+0.3; sd=View.lateral<0?-1:1;
    rough= (typeof isCity==="function"&&(isCity(es.km)||townProx(es.km)<2.5))? 0.25 : 0.65;
    let best=1e9; for(const rt of View.roadTrains||[]){ const rel=rt.sVis-View.s; if(Math.abs(rel)<Math.abs(best)) best=rel; } if(Math.abs(best)<60) trainRel=best; } }catch(e){}
-  return Object.assign({v:es.v,steer:Input.gamepadOK?Input.gpSteer:Input.steer,offroad:!!es.offroad,shoulder,rough,cross:(es.lastCross||0)+(es.gustCross||0),trainRel,trainV,trainFy:P.mode==="race"&&!P.event?es.trainFy:null,brake:es.brakePhys||0,gLat:es.gLat||0,dt},this.tireIn(es)); },
+  return Object.assign({v:es.v,steer:Input.gamepadOK?Input.gpSteer:Input.steer,offroad:!!es.offroad,shoulder,sd,rough,cross:(es.lastCross||0)+(es.gustCross||0),trainRel,trainV,trainFy:P.mode==="race"&&!P.event?es.trainFy:null,brake:es.brakePhys||0,gLat:es.gLat||0,dt},this.tireIn(es)); },
  /* タイヤの状態 (Tire): sat ハンドルを戻すモーメント・use グリップの使い方・slide 横に滑っている・lock ロック / 空転 */
  tireIn(es){ return typeof Tire==="undefined"? {} : {sat:es.tireSat||0,satRef:Tire.satRef(),use:es.tireUse||0,slide:!!es.tireSlide,lock:!!es.tireLock};
  },

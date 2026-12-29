@@ -74,7 +74,7 @@ I18N.add({
 "天気予報のずれ: 戦略 (推奨速度・指示) と偵察車の予報が使う予報が、実際の天気からどれだけずれるか":"Forecast error: how far the forecast used by strategy (pace, orders) and the scout car is from the actual weather",
 "天気番号: 同じ番号なら、雲・スコール・暴風雨・予報のずれ・突風・他チームの走りが同じになる (走り方の比べっこ・振り返り用)。空欄 = 毎回変わる。番号は結果画面に出る":"Weather seed: the same number gives the same clouds, squalls, storms, forecast error, gusts and other teams (for comparing runs). Blank = different every time. The number is shown on the result screen",
 "毎回変わる":"Random each time","無線の読み上げ (音声): 指示のみ = 戦略班の速度・電流の指示だけ":"Radio speech: Orders = only the strategy team's speed/current orders",
-"振動・反力: ゲームパッドの振動とハンコンの反力 (反力はハンコン割当から有効化)":"Vibration/force: gamepad vibration and wheel force feedback (enable force feedback in Wheel setup)",
+"振動・反力: ゲームパッドと VR のコントローラーの振動、ハンコンの反力 (反力はハンコン割当から有効化)":"Vibration/force: gamepad vibration and wheel force feedback (enable force feedback in Wheel setup)",
 "CS・17 時停車・朝の出発で乗り降りの手順を実践する (F キーでいつでも乗り降り)":"Practise the entry/exit procedure at CSs, the 17:00 stop and the morning start (F to get in/out at any time)",
 "オン: 2025 年大会期間 (8/24〜) の実際の日射・気温・風 (ERA5 再解析)。オフ: 気候値と乱数の天気":"On: actual irradiance, temperature and wind during the 2025 event (from 24 Aug, ERA5 reanalysis). Off: climatology with random weather",
 "レース中、10 km ごとに戦略班が「時速 X km・電流 Y A」を指示し、守れたかを採点する (結果画面)":"During the race the strategy team orders “X km/h · Y A” every 10 km and scores how well you follow (result screen)",
