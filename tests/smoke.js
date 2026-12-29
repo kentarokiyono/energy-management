@@ -12,11 +12,11 @@ const results=[]; let failed=0;
 function check(name,ok,info){ results.push(`${ok?"PASS":"FAIL"}  ${name}${info?"  ("+info+")":""}`); if(!ok) failed++; }
 /* ブラウザ: 読み込みが止まったら新しいブラウザに替える (BR.b)。最初のブラウザ (BR.orig) を渡された確認は、替えた後のブラウザを使う */
 const GL_ARGS=["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"], BR={b:null,orig:null};
-/* 同じページで開き直す (ルート・初期スクリプトを付けたページ用)。読み込みが止まったら 1 回だけ開き直す */
-async function gotoRetry(p,url,ready){
- for(let i=0;;i++){ try{ await p.goto(url,{timeout:i? 90000 : 60000}); await p.waitForFunction(ready,null,{timeout:i? 90000 : 60000}); return; }
-  catch(e){ if(i) throw e; console.log("(読み込みが止まったので開き直します: "+String(e.message).split("\n")[0]+")");
-   await p.goto("about:blank",{timeout:30000}).catch(()=>{}); } } }   // 止まった読み込みが残っていると、次の goto が「別の移動に割り込まれた」で落ちる (CI)
+/* ルート・初期スクリプトを付けたページを開く。mk(b) = ブラウザ b にページを作って返す。読み込みが止まったら、固まったページは捨てて、新しいブラウザで 1 回だけやり直す
+ (同じページで開き直すと、止まった読み込みが残っていて「別の移動に割り込まれた」で落ちることがある: CI) */
+async function openRetry(mk,url,ready){
+ for(let i=0;;i++){ const p=await mk(BR.b), t=i? 90000 : 60000; try{ await p.goto(url,{timeout:t}); await p.waitForFunction(ready,null,{timeout:t}); return p; }
+  catch(e){ if(i) throw e; console.log("(読み込みが止まったので、新しいブラウザでやり直します: "+String(e.message).split("\n")[0]+")"); const old=BR.b; BR.b=await chromium.launch({args:GL_ARGS}); old.close().catch(()=>{}); } } }
 async function newPage(b,base,opt={},retry=1){
  if(b===BR.orig) b=BR.b;
  const ctx=await b.newContext({viewport:opt.vp||{width:1280,height:720},hasTouch:!!opt.touch,isMobile:!!opt.touch});
@@ -222,12 +222,12 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("夕方の話し合い: 18:30 に 4 つの議題と話す人、明日の予定を仮決め",pm.kind==="pm"&&pm.steps===4&&pm.pop&&pm.lines>=3&&pm.night==="def2"&&pm.done&&noErr(p).length===0,JSON.stringify(pm));
   await p.context().close(); }
  // ---- AI (Gemini、擬似の返答): 話し合いのセリフが差し替わる・送る内容に名前や電力量が入らない・実車モデルでは使わない ----
- { const ctx=await BR.b.newContext({viewport:{width:1280,height:720}}), p=await ctx.newPage(), errs=[], bodies=[]; p.on("pageerror",e=>errs.push(e.message));
+ { const errs=[], bodies=[]; const p=await openRetry(async(b)=>{ const ctx=await b.newContext({viewport:{width:1280,height:720}}), p=await ctx.newPage(); p.on("pageerror",e=>errs.push(e.message));
   await p.route("**/*-private.*",r=>r.fulfill({status:404,body:""}));   // 公開モデルで確かめる
   await p.route("https://generativelanguage.googleapis.com/**",async rt=>{ const body=rt.request().postData()||""; bodies.push(body); const sys=JSON.parse(body).systemInstruction.parts[0].text;
    const text= sys.includes("JSON 配列")? JSON.stringify([{role:"tm",text:"AIテスト1"},{role:"elec",text:"AIテスト2"}]) : sys.includes("分析する")? "AI分析" : "AI戦略";
    await rt.fulfill({status:200,contentType:"application/json",body:JSON.stringify({candidates:[{content:{parts:[{text}]}}],usageMetadata:{promptTokenCount:10,candidatesTokenCount:5}})}); });
-  await gotoRetry(p,base+"index.html",()=>typeof startGame==="function"&&typeof AI!=="undefined"); await p.waitForTimeout(500);
+  return p; },base+"index.html",()=>typeof startGame==="function"&&typeof AI!=="undefined"); await p.waitForTimeout(500);
   const off=await p.evaluate(()=>{ AI.setKey(""); return AI.on(); });
   await p.evaluate(()=>{ AI.setKey("dummy"); P.aiOn=true; P.coffee=true; P.gfx="low"; P.mode="race"; P.event=false; P.crewProc=false; DRIVER_NAMES=["名前テスト甲","名前テスト乙"]; startGame(); });
   await p.waitForFunction(()=>Coffee.active&&Coffee.scene&&Coffee.est&&Coffee.est.flex&&!Coffee.job,null,{timeout:120000}).catch(()=>{});
@@ -236,7 +236,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    VEH.active=true; o.real=AI.on(); VEH.active=false; return o; });
   const leak=bodies.filter(x=>/名前テスト/.test(x)).length;
   check("AI (擬似の返答): 話し合いのセリフ・CS のひとこと、名前は送らない、キーなし・実車モデルでは使わない",!off&&r.on&&r.ai&&r.line==="AIテスト1"&&r.cs&&r.real===false&&bodies.length>=2&&leak===0&&errs.length===0,JSON.stringify({off,...r,n:bodies.length,leak,errs:errs.slice(0,2)}));
-  await ctx.close(); }
+  await p.context().close(); }
  // ---- 練習シナリオ (スコール) と無線の速度指示 ----
  { const p=await newPage(b,base);
   await p.click('#ent-practice'); await p.click('#ent-sub [data-sub="scn"]'); await p.click('#ent-scn button[data-v="squall"]');
@@ -686,11 +686,11 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   check("ヒドゥンバレー: 周回の計測",lp.laps>=1&&lp.t>0,JSON.stringify(lp));
   await p.context().close(); }
  // ---- 振動・反力: 仮のゲームパッドと仮のハンコンで、出力の向きと強さ・OFF・項目ごとの強さ ----
- { const ctx=await BR.b.newContext({viewport:{width:1280,height:720}}); await ctx.addInitScript(()=>{ window._rum=[];
+ { const p=await openRetry(async(b)=>{ const ctx=await b.newContext({viewport:{width:1280,height:720}}); await ctx.addInitScript(()=>{ window._rum=[];
    const pad={id:"Fake",index:0,connected:true,axes:[0,0,0,0],buttons:[{pressed:false}],vibrationActuator:{playEffect:(t,o)=>{ window._rum.push([o.strongMagnitude,o.weakMagnitude]); return Promise.resolve("complete"); }}};
    navigator.getGamepads=()=>[pad]; });
   const p=await ctx.newPage(); p.errs=[]; p.on("pageerror",e=>p.errs.push(e.message));
-  await gotoRetry(p,base+"index.html",()=>typeof FFB==="object"); await p.waitForTimeout(300);
+  return p; },base+"index.html",()=>typeof FFB==="object"); await p.waitForTimeout(300);
   const f=await p.evaluate(async()=>{ const hid=[]; FFB.hid={sendReport:(id,d)=>{ hid.push([...d]); return Promise.resolve(); }}; P.ffb="high"; P.ffbTune={};
    const base={v:25,steer:0,offroad:false,shoulder:false,rough:0.65,cross:0,trainRel:null,brake:0,gLat:0,dt:1/60};
    const run=async(mod)=>{ window._rum.length=0; hid.length=0; FFB.on=false; for(let i=0;i<30;i++){ FFB.tSend=0; FFB.update(Object.assign({},base,mod)); await new Promise(r=>setTimeout(r,2)); }
@@ -700,14 +700,14 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    P.ffb="off"; const offMode=await run({offroad:true}); P.ffb="mid";
    return {paved,off,right,noRoad,offMode}; });
   check("振動・反力",f.paved.n>0&&f.paved.w>0.05&&f.paved.s<0.05&&f.off.s>0.3&&f.right.t<-10&&f.noRoad.w<0.01&&f.offMode.n===0,JSON.stringify(f));
-  await ctx.close(); }
+  await p.context().close(); }
  // ---- PS4 コントローラー: 仮のコントローラーで、メニューの選択・ペダル・離したときの惰行・ポーズ・抜けたとき・ハンコン割当の優先 ----
- { const ctx=await BR.b.newContext({viewport:{width:1280,height:720}}); await ctx.addInitScript(()=>{ window._pad=null; navigator.getGamepads=()=>[window._pad];
+ { const p=await openRetry(async(b)=>{ const ctx=await b.newContext({viewport:{width:1280,height:720}}); await ctx.addInitScript(()=>{ window._pad=null; navigator.getGamepads=()=>[window._pad];
    window._mk=(id)=>window._pad={id:id||"Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",mapping:"standard",index:0,connected:true,axes:[0,0,0,0],buttons:Array.from({length:18},()=>({pressed:false,value:0}))};
    window._set=(i,v)=>{ window._pad.buttons[i]={pressed:v>0.1,value:v}; };
    window._tap=async(i)=>{ Pad.tick(); window._set(i,1); Pad.tick(); window._set(i,0); Pad.tick(); }; });
   const p=await ctx.newPage(); p.errs=[]; p.on("pageerror",e=>p.errs.push(e.message)); p.on("console",m=>{ if(m.type()==="error") p.errs.push(m.text()); });
-  await gotoRetry(p,base+"index.html",()=>typeof Pad==="object"&&typeof startGame==="function"); await p.evaluate(()=>{ THREE.WebGLRenderer.prototype.render=function(){}; P.coffee=false; P.gfx="low"; }); await p.waitForFunction(()=>!Fade.busy); 
+  return p; },base+"index.html",()=>typeof Pad==="object"&&typeof startGame==="function"); await p.evaluate(()=>{ THREE.WebGLRenderer.prototype.render=function(){}; P.coffee=false; P.gfx="low"; }); await p.waitForFunction(()=>!Fade.busy);
   const m=await p.evaluate(async()=>{ const o={}; _mk(); Pad.tick(); await _tap(13); o.first=!!Pad.sel&&Pad.sel.matches(".pri"); o.reach=[]; const reach=(name)=>{ const s0=Pad.sel&&Pad.items().some(i=>i.e===Pad.sel)?Pad.sel:(Pad.clearSel(),Pad.move(0,1),Pad.sel), all=Pad.items().map(i=>i.e), seen=new Set([s0]), q=[s0]; while(q.length){ const e=q.shift(); for(const d of [[0,-1],[0,1],[-1,0],[1,0]]){ Pad.clearSel(); Pad.sel=e; Pad.move(...d); if(Pad.sel&&!seen.has(Pad.sel)){ seen.add(Pad.sel); q.push(Pad.sel); } } } Pad.pick(s0); o.reach.push(name+":"+all.length); return all.filter(e=>!seen.has(e)).map(e=>name+" "+(e.textContent||e.id).trim().slice(0,14)); };
    o.miss=reach("menu"); Entry.drawer("more"); await new Promise(r=>setTimeout(r,500)); Pad.clearSel(); o.miss.push(...reach("detail")); Entry.drawer(null); await new Promise(r=>setTimeout(r,500)); DrvDlg.open(); await new Promise(r=>setTimeout(r,200)); Pad.clearSel(); o.miss.push(...reach("driver")); await _tap(0); o.drv=document.getElementById("drv-dlg").classList.contains("hidden");
    openWheelConfig(); document.getElementById("pad-guide").open=true; Pad.clearSel(); o.miss.push(...reach("wheel")); closeWheelConfig(); Pad.clearSel();
@@ -769,7 +769,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    s.visibilityState="hidden"; s.dispatchEvent(new Event("visibilitychange")); o.hidden=paused; togglePause(); set(r,0,1); fr();
    await s.end(); Snd.trucksFrame(0); Snd.hearAll(); o.sndEnd=[...Snd.routes].every(x=>!x.h)&&Snd.routes.size===3+Snd.trucks.size; o.end=!VR.on()&&paused&&!R._loop&&!R.xr.enabled&&View.sunLight.castShadow&&GFX.cur().far===far0&&Input.gpThrottle===0&&es.throttleSet===0&&!Input.gpPad&&!VR.rig.parent; return o; });
   check("VR: コントローラーで運転・両手でハンドルを回す・メニューの板・腕・音の向き・切れたら停止・画面の周期が止まっても動く・軽い画質と元に戻す",v.btn&&v.on&&v.early&&v.light&&v.idle&&v.thr>0.75&&v.steer<-0.95&&v.loop&&v.brk>0.6&&v.coast===0&&v.regen&&v.sig===-1&&v.free&&v.grab&&v.hands&&v.vis&&v.let&&v.pause&&v.board&&v.resume&&v.hide&&v.lost&&v.hidden&&v.end&&v.raf&&v.tilt&&v.hap&&v.arm&&v.snd&&v.sndEnd&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
-  await ctx.close(); }
+  await p.context().close(); }
  // VR: 予選・イベント (2 コース) でも走れる。札の間は暗い部屋・残り時間などの板・後退・抜けた後の戻り
  { const p=await newPage(b,base);
   const v=await p.evaluate(async()=>{ const o={}, w=(ms)=>new Promise(k=>setTimeout(k,ms)); P.gfx="low"; P.vrQ="std"; P.crewProc=false; EventGame.practice=false; while(Fade.busy) await w(50);
@@ -889,18 +889,18 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
  // ---- 手元の諸元 (vehicle-private.js) にハッチの指定が無くても前輪のハッチが付き、切ると開く。false なら付かない ----
  { const body=JSON.parse(fs.readFileSync(path.join(ROOT,"js","data","vehicle-public.js"),"utf8").match(/YATA_PUBLIC_BODY=(\{.*\});/)[1]), out=[];
   for(const set of [undefined,false]){ delete body.hatches; if(set!==undefined) body.hatches=set;
-   const ctx=await BR.b.newContext({serviceWorkers:"block"}), p=await ctx.newPage();
+   const p=await openRetry(async(b)=>{ const ctx=await b.newContext({serviceWorkers:"block"}), p=await ctx.newPage();
    await p.route(u=>u.pathname.endsWith("/vehicle-private.js"),r=>r.fulfill({contentType:"text/javascript",body:`"use strict"; const VEHICLE_PRIVATE=${JSON.stringify({rev:6,body})};`}));
-   await gotoRetry(p,base+"index.html",()=>typeof startGame==="function"&&typeof View!=="undefined");
+   return p; },base+"index.html",()=>typeof startGame==="function"&&typeof View!=="undefined");
    out.push(await p.evaluate(()=>{ THREE.WebGLRenderer.prototype.render=function(){}; P.gfx="mid"; P.coffee=false; P.crewProc=false; P.mode="race"; startGame(); running=false; const {hatches,wheels}=View.buildCarModelImpl().group.userData; if(!hatches) return {active:VEH.active,n:0};
     const at=d=>{ for(const w of wheels) if(w.front) w.g.rotation.set(0,d,0,"YZX"); YataHatches.update({userData:{hatches,wheels}},1); return hatches.map(h=>h.a); };
-    return {active:VEH.active,n:hatches.length,closed:at(0),open:at(.4)}; })); await ctx.close(); }
+    return {active:VEH.active,n:hatches.length,closed:at(0),open:at(.4)}; })); await p.context().close(); }
   const [a,b2]=out; check("手元の諸元の車にも前輪のハッチが付き、切ると開く (false で無し)",a.active&&a.n===2&&a.closed.every(v=>v===0)&&a.open.every(v=>v>.1&&v<.7)&&b2.active&&b2.n===0,JSON.stringify(out)); }
  // ---- 運転席視点: 諸元の目が後ろ寄り・低め、電池が前寄りでも、骨組みの板が目とハンドルの間に入らない ----
  { const body=JSON.parse(fs.readFileSync(path.join(ROOT,"js","data","vehicle-public.js"),"utf8").match(/YATA_PUBLIC_BODY=(\{.*\});/)[1]);
-  const ctx=await BR.b.newContext({serviceWorkers:"block"}), p=await ctx.newPage();
+  const p=await openRetry(async(b)=>{ const ctx=await b.newContext({serviceWorkers:"block"}), p=await ctx.newPage();
   await p.route(u=>u.pathname.endsWith("/vehicle-private.js"),r=>r.fulfill({contentType:"text/javascript",body:`"use strict"; const VEHICLE_PRIVATE=${JSON.stringify({rev:6,body})};`}));
-  await gotoRetry(p,base+"index.html",()=>typeof startGame==="function"&&typeof View!=="undefined");
+  return p; },base+"index.html",()=>typeof startGame==="function"&&typeof View!=="undefined");
   const r=await p.evaluate(()=>{ THREE.WebGLRenderer.prototype.render=function(){}; P.gfx="mid"; P.coffee=false; P.crewProc=false; P.mode="race"; startGame(); running=false;
    const out=[]; for(const [eye,bz] of [[[0,.84,-.45],null],[[0,.84,-.2],null],[[0,.76,-.3],null],[[0,.76,-.45],-.35]]){
     VEH.spec.eye=eye; VEH.spec.chassis=bz==null? undefined : {battery:{kg:20,z:bz}};
@@ -909,7 +909,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
     const e=C.g.localToWorld(new THREE.Vector3(eye[0],eye[1]-View.eyeDrop(),eye[2]+View.eyeBack())), q=new THREE.Vector3(), rc=new THREE.Raycaster(); let n=0, hid=0;
     yp.traverse(o=>{ if(!o.isMesh) return; const ps=o.geometry.attributes.position; for(let i=0;i<ps.count;i+=Math.max(1,Math.floor(ps.count/12))){ q.fromBufferAttribute(ps,i).applyMatrix4(o.matrixWorld).sub(e); const L=q.length(); rc.set(e,q.normalize()); rc.far=L-.003; n++; if(rc.intersectObjects(fr,false).length) hid++; } });
     out.push([n,hid]); } return out; });
-  check("運転席視点で骨組みの板がハンドルにかぶらない (目・電池の位置を変えても)",r.length===4&&r.every(([n,h])=>n>100&&h===0),JSON.stringify(r)); await ctx.close(); }
+  check("運転席視点で骨組みの板がハンドルにかぶらない (目・電池の位置を変えても)",r.length===4&&r.every(([n,h])=>n>100&&h===0),JSON.stringify(r)); await p.context().close(); }
  // ---- サスペンション: 止まってブレーキでは沈まない・走りながらのブレーキで前が沈む・曲がると外へ傾く・車体を透かすとアームが見える ----
  { const b2=await chromium.launch({args:["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"]}), p=await newPage(b2,base);   // 別のブラウザで (ページ内で走行を一気に回すと、後片付けが次のテストの読み込みまで巻き込むことがある)
   const r=await p.evaluate(()=>{ P.mode="race"; P.event=false; P.crewProc=false; P.susp={roadK:0}; startGame(); running=false; modalPause=false;   // 路面の凸凹なし (曲がって路肩・土に出ても揺れで値がぶれないように)
