@@ -10,6 +10,17 @@
  ・描き方: ゲームの視点の位置と向きを「台」(rig) に移し、台の上の VR 用のカメラにヘッドセットの頭の動きを足す。ポストプロセスは使わない
  ・軽い画質 (P.vrLight): 影なし・解像度 0.8 倍・視界の端を粗く・新しく作る景色と草を少なく・雲を軽く。抜けると元に戻る
  ・毎コマの回し方: VR の間はヘッドセットの描画の周期 (renderer.setAnimationLoop) で main の loop を呼ぶ */
+/* ヘッドセットの中では、ブラウザが画面用の描画の周期 (requestAnimationFrame) を止めることがある (Quest 本体のブラウザなど)。
+ 止まると、暗転 (Fade) などが終わらず、ボタンも受け付けないままになる。予約を控えておき、VR の間に止まっていたら VR のコマで進める */
+const RafKeep={
+ q:new Map(), n:0, stalled:false, R:window.requestAnimationFrame.bind(window), C:window.cancelAnimationFrame.bind(window),
+ req(f){ const id=++this.n, e={f,t:performance.now(),r:0}; this.q.set(id,e); e.r=this.R(t=>{ this.stalled=false; if(this.q.delete(id)) f(t); }); return id; },
+ cancel(id){ const e=this.q.get(id); if(e){ this.q.delete(id); this.C(e.r); } },
+ /* VR のコマごと: 0.1 秒以上待たされている予約があれば、止まっているとみなして、いまある予約を 1 回ずつ実行する */
+ run(t){ if(!this.q.size) return; if(!this.stalled){ const now=performance.now(); for(const e of this.q.values()) if(now-e.t>100){ this.stalled=true; break; } if(!this.stalled) return; }
+  for(const [id,e] of [...this.q]) if(this.q.delete(id)){ this.C(e.r); try{ e.f(t); }catch(err){ console.error(err); } } },
+};
+window.requestAnimationFrame=(f)=>RafKeep.req(f); window.cancelAnimationFrame=(id)=>RafKeep.cancel(id);
 const VR={
  supported:false, session:null, rig:null, seat:null, cam:null, inFrame:false, drew:false, use:false, starting:false, want:0,
  head:{p:new THREE.Vector3(),q:new THREE.Quaternion(),sp:new THREE.Vector3(),sq:new THREE.Quaternion(),ok:false}, _pad:null, _real:null, _hands:0, keep:null,
@@ -17,7 +28,9 @@ const VR={
  on(){ return !!this.session; },
  light(){ return !!this.session&&P.vrLight!==false; },
  async check(){ try{ if(navigator.xr&&navigator.xr.isSessionSupported) this.supported=await navigator.xr.isSessionSupported("immersive-vr"); }catch(e){} this.btn(); },
- btn(){ const b=document.getElementById("vr-btn"); if(!b) return; b.style.display=this.supported||this.session?"":"none"; b.textContent=I18N.t(this.session?"🥽 VR を終わる":"🥽 VR で走る (ヘッドセット)"); },
+ /* Quest などの本体のブラウザ: キーボードがなく一時停止の画面を開けないので、走行画面にも入口を出す */
+ headset(){ return /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent); },
+ btn(){ const h=document.getElementById("vr-hud"); if(h){ h.style.display=this.supported&&!this.session&&this.headset()?"":"none"; h.textContent=I18N.t("🥽 VR で走る"); } const b=document.getElementById("vr-btn"); if(!b) return; b.style.display=this.supported||this.session?"":"none"; b.textContent=I18N.t(this.session?"🥽 VR を終わる":"🥽 VR で走る (ヘッドセット)"); },
  toggle(){ if(this.session) this.session.end(); else this.start(); },
  async start(){
   if(this.session||this.starting) return; if(!navigator.xr){ toast("このブラウザは VR に対応していません","#f59e0b"); return; }
@@ -58,9 +71,16 @@ const VR={
  frame(t,xf){
   if(!this.session) return;
   if(!running||Test.active){ this.session.end(); return; }   // メニュー・結果・ヒドゥンバレーは画面で
+  RafKeep.run(t); if(!this.session) return;
   this.drew=false; this.inFrame=true;
-  try{ this.poll(xf); Pad.tick(); this.board.tick(t); loop(t); if(!this.drew&&running&&!Test.active) this.draw(View.scene,View.camera); }   // 一時停止・打ち合わせの間も、頭の動きに合わせて描き続ける
+  try{ this.poll(xf); Pad.tick(); this.assist(t); this.board.tick(t); loop(t); if(!this.drew&&running&&!Test.active) this.draw(View.scene,View.camera); }   // 一時停止・打ち合わせの間も、頭の動きに合わせて描き続ける
   finally{ this.inFrame=false; } },
+ /* 停車・夜営の枠 (画面の上) の早送りボタンは板に出ないので、A で押せるようにする */
+ skip(){ const b=document.getElementById("stop-skip"); return !Pad.menu()&&!Pad.crew()&&!Pad.fading()&&Pad.vis("stop-overlay")&&!!b&&b.style.display!=="none"; },
+ assist(t){ const a=!!(this.use&&this._pad&&this._pad.buttons[0].pressed), e=a&&!this._a0&&!this._m0; this._a0=a; this._m0=Pad.menu()||Pad.crew()||Pad.fading();
+  if(e&&this.skip()){ Engine.skipStop(); return; }
+  /* メニューでは、いつも 1 つ選んだ状態にする (板の中で、いまの位置と A で押すものが分かるように) */
+  if(this.use&&Pad.on&&!Pad.sel&&Pad.menu()&&!Pad.fading()&&t-(this._pk||0)>150){ this._pk=t; Pad.move(0,1); } },
  draw(scene,cam){
   if(!this.session||!this.inFrame) return; this.drew=true; const R=View.renderer, C=this.cam;
   if(this.rig.parent!==scene) scene.add(this.rig);
@@ -142,6 +162,7 @@ const VR={
    return out; },
   wrap(g,s,w,max){ const L=[]; let a=""; for(const ch of s){ if(g.measureText(a+ch).width>w){ L.push(a); a=ch.trim(); if(L.length>=max) return L; } else a+=ch; } if(a) L.push(a); return L.slice(0,max); },
   root(it){ const id=["wheel-config","otp-pop","tilt-decide","stopmenu-overlay","ask-panel","map-ov","pause-overlay","ev-tut"].find(i=>Pad.vis(i)&&(i!=="pause-overlay"||paused)&&(i!=="map-ov"||document.getElementById(i).classList.contains("on"))); if(id) return document.getElementById(id);
+   if(typeof Coffee!=="undefined"&&Coffee.active) return document.getElementById("coffee");   // 打ち合わせ
    const e=document.querySelector("dialog[open]")||(it[0]&&(it[0].e.closest(".panel,.card2,.modal,[role=dialog]")||it[0].e.parentElement)); return e||null; },
   drawMenu(){
    let it=Pad.items(); const root=this.root(it); if(root) it=it.filter(i=>root.contains(i.e)); it=it.map(i=>({e:i.e,s:this.txt(i.e)})).filter(i=>i.s);
@@ -163,6 +184,8 @@ const VR={
    if(t&&+t.style.opacity>0&&t.textContent.trim()) a.push(t.textContent.trim()); else if(!menu&&this.rt&&now<this.rt.t) a.push(this.rt.s);
    if(!menu&&Pad.crew()&&Crew.ui){ const p=Crew.ui.prompt.textContent.trim(), nx=Crew.ui.root.querySelector("[data-now]"), step=nx?nx.textContent.replace(/^[^\p{L}\p{N}]+/u,"").trim():"";
     if(p) a.unshift(p.replace(/^E\s*[::]\s*/,"A: ")); else if(!a.length) a.push((step?I18N.t("次")+": "+step+"　／　":"")+I18N.t(Crew.phase==="outside"?"左スティック: 歩く　顔を向けて A: 操作":"顔を向けて A: 操作")); }
+   if(!menu&&!Pad.crew()&&!Pad.fading()&&Engine.st){ const x=(i)=>document.getElementById(i).textContent.trim();   // 走り出せない間は、理由と残り時間
+    if(Pad.vis("stop-overlay")) a.unshift(x("stop-title")+"　"+x("stop-timer")+(VR.skip()?"　"+I18N.t("A: 早送り"):"")); else if(Engine.gridWait()) a.unshift(x("hud-csclose")); }
    const s=a.join("　／　"), N=this.note; N.m.visible=!!s; N.m.position.y=menu?0.47:0.27; if(s===this.nkey) return; this.nkey=s; if(!s) return;
    const {g,x,c}=N; g.clearRect(0,0,c.width,c.height); g.fillStyle="rgba(16,19,22,.88)"; g.fillRect(0,0,c.width,c.height); g.fillStyle="#f2f2ee"; g.font="42px 'Noto Sans JP','Yu Gothic UI','Hiragino Sans',sans-serif"; g.textBaseline="middle"; g.textAlign="center";
    const L=this.wrap(g,s,c.width-60,3); L.forEach((l,i)=>g.fillText(l,c.width/2,c.height/2+(i-(L.length-1)/2)*54)); x.needsUpdate=true; },
