@@ -778,7 +778,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    for(const m of ["circuit","hv","aus"]){ const L=hand("left"), r=hand("right"), s=new EventTarget(), q=o[m]={}; Object.assign(s,{inputSources:[L,r],visibilityState:"visible",renderState:{baseLayer:{fixedFoveation:0}},end:async()=>{ s.dispatchEvent(new Event("end")); }});
     Object.defineProperty(navigator,"xr",{configurable:true,value:{isSessionSupported:async()=>true,requestSession:async()=>s}});
     if(m==="circuit"){ P.mode="test"; P.testKind="circuit"; } else { EventGame.course=m; P.mode="event"; } startGame();
-    const R=View.renderer; R.xr.setSession=async()=>{}; R.xr.getCamera=()=>({cameras:[]}); R.setAnimationLoop=(f)=>{ R._loop=f; }; await VR.start(); q.on=VR.on();
+    const R=View.renderer; R.xr.setSession=async()=>{}; R.xr.getCamera=()=>({cameras:[]}); R.setAnimationLoop=(f)=>{ R._loop=f; }; let sc=0; R.xr.setFramebufferScaleFactor=(x)=>{ sc=x; }; P.vrQ={circuit:"std",hv:"sharp",aus:"bad"}[m]; await VR.start(); q.on=VR.on(); q.scale=sc===(m==="hv"?1.2:1)&&s.renderState.baseLayer.fixedFoveation===(m==="hv"?0.2:0.4);
     const at=()=>VR.rig&&VR.rig.parent;
     if(m!=="circuit"){ fr(); VR.board.t=0; VR.board.tick(1e12); q.card=VR.cover()&&at()===VR.void().scene&&/はじめる/.test(VR.board.key); set(r,4,1); fr(); set(r,4,0); fr(); if(EventGame.cardOpen){ await w(450); set(r,4,1); fr(); set(r,4,0); fr(); } q.go=!EventGame.cardOpen; }
     set(r,0,.8); fr(6); const T=m==="aus"?null:Test; q.run=(T?T.v:Engine.st.v)>0; q.scene=at()===(T?Test.scene:View.scene); q.sh=!(T?Test.sun:View.sunLight).castShadow; VR.board.t=0; VR.board.tick(2e12); q.info=m==="circuit"?/LAP 1/.test(VR.board.ikey):/残り/.test(VR.board.ikey);

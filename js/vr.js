@@ -10,7 +10,7 @@
     XR の入力を標準配置のゲームパッドの形に直して Pad (js/pad.js) に渡すので、メニューの操作もゲームパッドと同じ
  ・画面のメニュー・お知らせ・乗降の手順は、目の前の板に描く (ヘッドセットの中では HTML が見えないため)
  ・描き方: ゲームの視点の位置と向きを「台」(rig) に移し、台の上の VR 用のカメラにヘッドセットの頭の動きを足す。ポストプロセスは使わない
- ・画質 (P.vrQ): 軽い = 解像度 0.8 倍・視界の端を粗く / 標準 = 1 倍。どちらも影なし・新しく作る景色と草を少なく・雲を軽く。抜けると元に戻る
+ ・画質 (P.vrQ): 軽い = 解像度 0.8 倍・視界の端を粗く / 標準 = 1 倍 / くっきり = 1.2 倍。どれも影なし・新しく作る景色と草を少なく・雲を軽く。抜けると元に戻る
  ・毎コマの回し方: VR の間はヘッドセットの描画の周期 (renderer.setAnimationLoop) で main の loop を呼ぶ */
 /* ヘッドセットの中では、ブラウザが画面用の描画の周期 (requestAnimationFrame) を止めることがある (Quest 本体のブラウザなど)。
  止まると、暗転 (Fade) などが終わらず、ボタンも受け付けないままになる。予約を控えておき、VR の間に止まっていたら VR のコマで進める */
@@ -29,8 +29,8 @@ const VR={
  HAND_MAX:Math.PI/2, held:false, handA:0, yk:0,   // 両手のハンドル: いっぱいまでの角度・つかんでいるか・いまの角度 (右 +)・画面のハンドルの角度
  on(){ return !!this.session; },
  light(){ return !!this.session&&this.q()!=="high"; },
- q(){ return P.vrQ==="light"||P.vrQ==="high"? P.vrQ : "std"; },   // 画質: 軽い / 標準 / 高い (影・遠くの景色も)
- SCALE:{light:0.8,std:1,high:1}, FOV:{light:1,std:0.4,high:0},
+ q(){ return this.SCALE[P.vrQ]? P.vrQ : "std"; },   // 画質: 軽い / 標準 / くっきり (解像度だけ上げる) / 高い (影・遠くの景色も)
+ SCALE:{light:0.8,std:1,sharp:1.2,high:1}, FOV:{light:1,std:0.4,sharp:0.2,high:0},
  async check(){ try{ if(navigator.xr&&navigator.xr.isSessionSupported) this.supported=await navigator.xr.isSessionSupported("immersive-vr"); }catch(e){} this.btn(); },
  /* Quest などの本体のブラウザ: キーボードがなく一時停止の画面を開けないので、走行画面にも入口を出す */
  headset(){ return /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent); },
