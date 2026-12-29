@@ -75,7 +75,7 @@ function canopyWindow(cm,marked=false,probe=null){ const g=cm&&cm.geometry; if(!
  cm.userData.extMat=cm.material; cm.userData.inMat=[canopyMask(smoke,bb,true),canopyMask(dark,bb,false)]; }
 /* 前の場面の描画データ (形・材質・絵) を GPU から片付ける。場面を作り直すたびに呼ぶ (デモ映像のように何度も作り直すと、溜まって重くなる)。
  使い回している材質・形を片付けても、次に使うときに作り直されるので問題ない */
-function disposeScene(sc,renderer){ if(!sc) return; const seen=new Set();
+function disposeScene(sc,renderer){ if(!sc) return; const seen=new Set(); if(VR.rig&&VR.rig.parent===sc) sc.remove(VR.rig);   // VR の台は次の場面で使い続ける
  const tex=(t)=>{ if(t&&t.isTexture&&!seen.has(t)){ seen.add(t); t.dispose(); } };
  const mat=(m)=>{ if(!m||seen.has(m)) return; seen.add(m); for(const k in m) tex(m[k]); if(m.uniforms) for(const k in m.uniforms){ const u=m.uniforms[k]; if(u) tex(u.value); } m.dispose(); };
  sc.traverse(o=>{ if(o.geometry&&!seen.has(o.geometry)){ seen.add(o.geometry); o.geometry.dispose(); } if(o.material) (Array.isArray(o.material)?o.material:[o.material]).forEach(mat);

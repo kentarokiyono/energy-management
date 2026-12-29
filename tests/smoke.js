@@ -744,22 +744,44 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    Object.defineProperty(navigator,"xr",{configurable:true,value:{isSessionSupported:async()=>true,requestSession:async()=>s}}); R.xr.setSession=async()=>{ o.early=!!R._loop; }; R.xr.getCamera=()=>({cameras:[]}); R.setAnimationLoop=(f)=>{ R._loop=f; };
    const fr=(n=1)=>{ for(let i=0;i<n;i++) VR.frame(performance.now()+i*20); }, tap=(h,i)=>{ set(h,i,1); fr(); set(h,i,0); fr(); };
    await VR.check(); o.btn=document.getElementById("vr-btn").style.display!=="none"; const far0=GFX.cur().far; await VR.start(); running=true; modalPause=false; Coffee.active=false;
-   o.on=VR.on()&&View.cam===2&&!!R._loop; o.light=VR.light()&&!View.sunLight.castShadow&&GFX.cur()===GFX.PRESET.vr&&s.renderState.baseLayer.fixedFoveation===1;
+   o.on=VR.on()&&View.cam===2&&!!R._loop; o.light=VR.light()&&!View.sunLight.castShadow&&GFX.cur()===GFX.PRESET.vr&&s.renderState.baseLayer.fixedFoveation===0.4;
    fr(2); o.idle=!Input.gpPad; set(r,0,.8); L.gamepad.axes[2]=-1; fr(3); o.thr=Input.gpThrottle; o.steer=Input.gpSteer; o.loop=VR.drew; set(r,0,0); L.gamepad.axes[2]=0; set(L,0,.7); fr(); o.brk=Input.gpBrake; o.coast=es.throttleSet; set(L,0,0); set(r,4,1); fr(); o.regen=Input.gpRegen; set(r,4,0); fr();
    es.signal=0; set(L,1,1); fr(); VR.grip.left.t=performance.now(); set(L,1,0); fr(2); o.sig=es.signal; tap(r,3); o.pause=paused&&VR.board.menu.m.visible; VR.board.t=0; VR.board.tick(1e9); o.board=/再開/.test(VR.board.key); tap(r,5); o.resume=!paused; VR.board.t=0; VR.board.tick(2e9); o.hide=!VR.board.menu.m.visible;
    { // ヘッドセットの中で画面用の描画の周期が止まっても (Quest 本体のブラウザ)、暗転が終わり、ボタンが効く
-    const R0=RafKeep.R; RafKeep.R=()=>0; let n=0; const w=(ms)=>new Promise(k=>setTimeout(k,ms)); requestAnimationFrame(()=>n++); cancelAnimationFrame(requestAnimationFrame(()=>n+=10)); fr(); const n0=n; await w(130); fr(2); const n1=n; Fade.go(()=>n++); const t0=performance.now(); while(Fade.busy&&performance.now()-t0<9000){ await w(20); fr(); }
-    set(r,0,.8); fr(3); o.rafN=[n0,n1,n,Fade.busy,+Input.gpThrottle.toFixed(2)]; o.raf=n1===1&&n===2&&!Fade.busy&&Input.gpThrottle>0.75; set(r,0,0); fr(); RafKeep.R=R0; RafKeep.stalled=false; }
+    const R0=RafKeep.R; RafKeep.R=()=>0; let n=0; const w=(ms)=>new Promise(k=>setTimeout(k,ms)); requestAnimationFrame(()=>n++); cancelAnimationFrame(requestAnimationFrame(()=>n+=10)); fr(); const n0=n; await w(130); fr(2); const n1=n; Fade.go(()=>n++); const t0=performance.now(); let k=0; while(Fade.busy&&(k<60||performance.now()-t0<9000)&&performance.now()-t0<120000){ await w(20); fr(); k++; }
+    set(r,0,.8); fr(3); o.rafN=[n0,n1,n,Fade.busy,+Input.gpThrottle.toFixed(2),k,Math.round(performance.now()-t0)]; o.raf=n1===1&&n===2&&!Fade.busy&&Input.gpThrottle>0.75; set(r,0,0); fr(); RafKeep.R=R0; RafKeep.stalled=false; }
    { // 両手でハンドルをつかんで回す (手の位置は、ハンドルの中心から 15 cm・右回りの角度で置く)
     const Y=View.yokeMesh, at={}, xf={getPose:(sp)=>({transform:{position:at[sp],orientation:{x:0,y:0,z:0,w:1}}})}, put=(k,deg)=>{ const a=deg*Math.PI/180, sd=k==="left"?-1:1, b=new THREE.Quaternion().setFromEuler(new THREE.Euler(Y.rotation.x,Y.rotation.y,0)); at[k]=VR.seat.worldToLocal(Y.parent.localToWorld(new THREE.Vector3(sd*.15*Math.cos(a),-sd*.15*Math.sin(a),0).applyQuaternion(b).add(Y.position))); };
-    L.gripSpace="left"; r.gripSpace="right"; R.xr.getReferenceSpace=()=>1; const go=(a,b)=>{ if(a!=null) put("left",a); if(b!=null) put("right",b); VR.frame(performance.now(),xf); return VR.handA*180/Math.PI; };
+    L.gripSpace="left"; r.gripSpace="right"; R.xr.getReferenceSpace=()=>1;
+    { const d=(k)=>({x:0,y:0,z:Math.sin(-k*Math.PI/360),w:Math.cos(k*Math.PI/360)}), a={left:0,right:0}, tf={getPose:(sp)=>({transform:{position:{x:0,y:0,z:0},orientation:d(a[sp])}})}, tl=(x,y)=>{ a.left=x; a.right=y; VR.frame(performance.now(),tf); return +Input.gpSteer.toFixed(2); };   // 傾きで操舵: 右へ傾けると右。中立は持ち始めの角度
+     VR.setSteer("tilt"); const t=[tl(10,-5),tl(10,-5),tl(55,40),tl(-14,-5),tl(12,-5)]; VR.setSteer("stick"); t.push(tl(60,60)); o.tiltN=t; o.tilt=t.join()==="0,0,1,-0.5,0,0"; } const go=(a,b)=>{ if(a!=null) put("left",a); if(b!=null) put("right",b); VR.frame(performance.now(),xf); return VR.handA*180/Math.PI; };
     View.car.updateMatrixWorld(true); es.signal=0; o.free=go(20,20)===0&&!VR.held; VR.yk=0; set(L,1,1); set(r,1,1); go(0,0); o.grab=VR.held; o.h=[go(30,30),go(-40,-40),go(80,80),go(120,120),go(100,100)]; o.gp=Input.gpSteer; set(L,1,0); go(null,100); o.h.push(go(null,60)); o.vis=VR.gloves.right.visible&&Math.abs(-Y.rotation.z-VR.handA)<1e-6;
     set(r,1,0); go(0,0); o.let=!VR.held&&Input.gpSteer===0&&es.signal===0; o.hands=[30,-40,80,90,70,30].every((x,i)=>Math.abs(x-o.h[i])<1.5)&&Math.abs(o.gp-70/90)<0.02; }
    set(r,0,1); fr(); s.inputSources=[L]; fr(); o.lost=paused&&Input.gpThrottle===0; s.inputSources=[L,r]; set(r,0,0); fr(); if(paused) togglePause();
    s.visibilityState="hidden"; s.dispatchEvent(new Event("visibilitychange")); o.hidden=paused; togglePause(); set(r,0,1); fr();
    await s.end(); o.end=!VR.on()&&paused&&!R._loop&&!R.xr.enabled&&View.sunLight.castShadow&&GFX.cur().far===far0&&Input.gpThrottle===0&&es.throttleSet===0&&!Input.gpPad&&!VR.rig.parent; return o; });
-  check("VR: コントローラーで運転・両手でハンドルを回す・メニューの板・切れたら停止・画面の周期が止まっても動く・軽い画質と元に戻す",v.btn&&v.on&&v.early&&v.light&&v.idle&&v.thr>0.75&&v.steer<-0.95&&v.loop&&v.brk>0.6&&v.coast===0&&v.regen&&v.sig===-1&&v.free&&v.grab&&v.hands&&v.vis&&v.let&&v.pause&&v.board&&v.resume&&v.hide&&v.lost&&v.hidden&&v.end&&v.raf&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
+  check("VR: コントローラーで運転・両手でハンドルを回す・メニューの板・切れたら停止・画面の周期が止まっても動く・軽い画質と元に戻す",v.btn&&v.on&&v.early&&v.light&&v.idle&&v.thr>0.75&&v.steer<-0.95&&v.loop&&v.brk>0.6&&v.coast===0&&v.regen&&v.sig===-1&&v.free&&v.grab&&v.hands&&v.vis&&v.let&&v.pause&&v.board&&v.resume&&v.hide&&v.lost&&v.hidden&&v.end&&v.raf&&v.tilt&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
   await ctx.close(); }
+ // VR: 予選・イベント (2 コース) でも走れる。札の間は暗い部屋・残り時間などの板・後退・抜けた後の戻り
+ { const p=await newPage(b,base);
+  const v=await p.evaluate(async()=>{ const o={}, w=(ms)=>new Promise(k=>setTimeout(k,ms)); P.gfx="low"; P.vrQ="std"; P.crewProc=false; EventGame.practice=false; while(Fade.busy) await w(50);
+   const hand=(h)=>({handedness:h,gamepad:{mapping:"xr-standard",axes:[0,0,0,0],buttons:Array.from({length:6},()=>({pressed:false,value:0}))}}), set=(h,i,x)=>{ h.gamepad.buttons[i]={pressed:x>0.1,value:x}; };
+   let k=0; const fr=(n=1)=>{ for(let i=0;i<n;i++) VR.frame(performance.now()+(k+=50)); };
+   for(const m of ["circuit","hv","aus"]){ const L=hand("left"), r=hand("right"), s=new EventTarget(), q=o[m]={}; Object.assign(s,{inputSources:[L,r],visibilityState:"visible",renderState:{baseLayer:{fixedFoveation:0}},end:async()=>{ s.dispatchEvent(new Event("end")); }});
+    Object.defineProperty(navigator,"xr",{configurable:true,value:{isSessionSupported:async()=>true,requestSession:async()=>s}});
+    if(m==="circuit"){ P.mode="test"; P.testKind="circuit"; } else { EventGame.course=m; P.mode="event"; } startGame();
+    const R=View.renderer; R.xr.setSession=async()=>{}; R.xr.getCamera=()=>({cameras:[]}); R.setAnimationLoop=(f)=>{ R._loop=f; }; await VR.start(); q.on=VR.on();
+    const at=()=>VR.rig&&VR.rig.parent;
+    if(m!=="circuit"){ fr(); VR.board.t=0; VR.board.tick(1e12); q.card=VR.cover()&&at()===VR.void().scene&&/はじめる/.test(VR.board.key); set(r,4,1); fr(); set(r,4,0); fr(); if(EventGame.cardOpen){ await w(450); set(r,4,1); fr(); set(r,4,0); fr(); } q.go=!EventGame.cardOpen; }
+    set(r,0,.8); fr(6); const T=m==="aus"?null:Test; q.run=(T?T.v:Engine.st.v)>0; q.scene=at()===(T?Test.scene:View.scene); q.sh=!(T?Test.sun:View.sunLight).castShadow; VR.board.t=0; VR.board.tick(2e12); q.info=m==="circuit"?/LAP 1/.test(VR.board.ikey):/残り/.test(VR.board.ikey);
+    set(r,0,0); Engine.st.v=0; if(T) T.v=0; r.gamepad.axes[2]=1; fr(); q.rev=Engine.st.gear==="R"; r.gamepad.axes[2]=0; fr();
+    if(m==="circuit"){ Test.x=99; set(r,5,1); fr(); set(r,5,0); fr(); q.retry=Test.x!==99; }
+    if(m==="hv"){ EventGame.next(); fr(); set(r,4,1); fr(); await w(450); set(r,4,0); fr(); set(r,4,1); fr(); set(r,4,0); fr(); q.next=Test.kind==="slalom"&&at()===Test.scene; }
+    await s.end(); q.end=!VR.on()&&paused; if(paused) togglePause(); quitToMenu(); await w(50); }
+   return o; });
+  const ok=Object.entries(v).length===3&&Object.values(v).every(q=>Object.values(q).every(Boolean));
+  check("VR: 予選・イベントの 2 コースでも走れる・説明の札・残り時間・後退・やり直し",ok&&noErr(p).length===0,JSON.stringify(v)+noErr(p).slice(0,2).join("|"));
+  await p.context().close(); }
  // ---- キーの名前 (iPad の日本語入力などで e.key が変わってもスペースがブレーキ) ----
  { const p=await newPage(b,base);
   const k=await p.evaluate(()=>{ const ev=(t,o)=>dispatchEvent(new KeyboardEvent(t,o)), out=[];

@@ -210,7 +210,7 @@ if(this.car.userData.brakeMat)
 this.car.userData.brakeMat.color.setHex((es.brakePhys>0.05)?0xff2222:0x4a0505);
 updateWinkers(this.car,es); updateRearCombo(this.car,es); reverseBeep(es); YataHatches.update(this.car,dtR);
 View.updateDash(es);
-if(View.yokeMesh) View.yokeMesh.rotation.z=-Input.steer*.9; // 右ステア→右へ回転
+if(View.yokeMesh) View.yokeMesh.rotation.z=-VR.yoke(Input.steer*.9,dtR); // 右ステア→右へ回転
 const hCar=this.heading, cx=this.x, cy=carY, cz=this.z;
 let camPos,lookAt;
 if(View.cam===0){
@@ -242,7 +242,7 @@ if(this.canopy){ const cm=this.canopy; if(cm.userData.inMat){ cm.material= View.
 this.camera.lookAt(lookAt); if(typeof Pad!=="undefined") Pad.look(this.camera);
 Post.blur= View.cam===2||View.cam===0? clamp((this.v-14)/36,0,1) : 0; if(!(typeof Demo!=="undefined"&&Demo.on&&View.cam===4)) Post.dof=null;
 this.animCones(dtR); this.gateDraw();
-Post.render(View.renderer,this.scene,this.camera);
+if(VR.on()) VR.draw(this.scene,this.camera); else Post.render(View.renderer,this.scene,this.camera);
 updateHUD();
 document.getElementById("hud-clock").textContent={circuit:"HOT LAP",slalom:"SLALOM",brake:"BRAKE",combo:"SLALOM+BRAKE",fig8:"FIGURE-8"}[this.kind];
 document.getElementById("hud-dist").textContent=(this.v*3.6).toFixed(0)+" km/h";

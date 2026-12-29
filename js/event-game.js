@@ -221,7 +221,8 @@ tutorial(done){
   {t:"ブレーキ",d:"スペース ・ ブレーキペダル",td:"右下の「ブレーキ」",ic:"stop",ok:()=>K[" "]||Input.gpBrake>0.3},
   ...(hv?[]:[{t:"ウインカー",d:"Z (左) ・ C (右) ― 曲がる前に出す",td:"右の ← か → ― 曲がる前に出す",ic:"left",ok:()=>K["z"]||K["c"]||!!(Engine.st&&Engine.st.signal)}])];
  if(Input.gpPad) [Pad.ps?"R2 ボタン":"RT ボタン","左スティックを左右に",Pad.ps?"L2 ボタン":"LT ボタン",Pad.ps?"L1 (左) ・ R1 (右) ― 曲がる前に出す":"LB (左) ・ RB (右) ― 曲がる前に出す"].forEach((d,k)=>{ if(steps[k]) steps[k].d=d; });
- const touch=document.body.classList.contains("touch-on");   // スマホ: 画面の上に小さく出し、下のボタンを押せるようにする
+ const touch=document.body.classList.contains("touch-on");
+ const vrD=["右トリガー","左スティックを左右に。または両手でハンドルを回す","左トリガー","左右のグリップを短く押す ― 曲がる前に出す"], dsc=(k,t)=>VR.on()? vrD[k] : t? steps[k].td : steps[k].d;   // スマホ: 画面の上に小さく出し、下のボタンを押せるようにする
  let el=document.getElementById("ev-tut"); if(!el){ el=document.createElement("div"); el.id="ev-tut"; el.style.cssText="position:fixed;inset:0;z-index:61;display:flex;align-items:center;justify-content:center;background:rgba(5,5,6,.6)"; document.body.appendChild(el); }
  el.style.display="flex"; el.classList.toggle("tut-touch",touch);
  if(touch){ el.style.cssText="position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:61;display:flex;pointer-events:none;width:min(440px,62vw)"; }
@@ -232,17 +233,17 @@ tutorial(done){
  addEventListener("keydown",skip,true); this._tutSkip=finish;
  const draw=()=>{ const left=Math.max(0,8-(performance.now()-t0)/1000);
   if(touch){ el.innerHTML=`<div class="card2 tut-mini" style="width:100%;padding:8px 12px">
-   ${i<steps.length?`<div style="display:flex;gap:10px;align-items:center;font-size:15px;font-weight:700"><span style="color:var(--acc)">${ic(steps[i].ic)}</span>${steps[i].t}<span style="font-weight:400;font-size:12px;color:var(--tx2)">${steps[i].td}</span></div>
+   ${i<steps.length?`<div style="display:flex;gap:10px;align-items:center;font-size:15px;font-weight:700"><span style="color:var(--acc)">${ic(steps[i].ic)}</span>${steps[i].t}<span style="font-weight:400;font-size:12px;color:var(--tx2)">${dsc(i,1)}</span></div>
    <div class="bar" style="margin:6px 0 2px;height:3px"><i style="width:${left/8*100}%"></i></div>`:`<div style="color:var(--ok);font-weight:700">${ic("ok","ok")} 準備 OK</div>`}
    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:11px"><span style="color:var(--dim)">練習 ${Math.min(i+1,steps.length)} / ${steps.length}</span><button class="btn" style="pointer-events:auto;padding:2px 10px;font-size:11px" onpointerdown="event.stopPropagation();EventGame._tutSkip&&EventGame._tutSkip()">とばす</button></div></div>`; return; }
   el.innerHTML=`<div class="card2" style="width:min(620px,calc(100vw - 32px))">
    <div class="hd"><span class="lb">Practice ― 操作の練習</span><img src="assets/img/logo.svg" class="logo" width="56" alt=""></div>
    ${i<steps.length?`<h2 style="display:flex;gap:14px;align-items:center"><span style="color:var(--acc)">${ic(steps[i].ic)}</span>${steps[i].t}</h2>
-   <div style="font-size:18px;line-height:1.8">${steps[i].d}</div>
+   <div style="font-size:18px;line-height:1.8">${dsc(i)}</div>
    <div class="bar" style="margin:14px 0 4px"><i style="width:${left/8*100}%"></i></div>`:`<h2 style="color:var(--ok)">${ic("ok","ok")} 準備 OK</h2>`}
    <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:12px">${steps.map((s,k)=>`<span style="display:flex;gap:6px;align-items:center;color:${k<i?"var(--ok)":k===i?"var(--tx)":"var(--dim)"}">${k<i?ic("check"):ic(s.ic)}${s.t}</span>`).join("")}</div>
-   <div class="lb" style="margin-top:14px">できたら自動で次へ ・ Enter でとばす</div></div>`; };
- const loop=()=>{ raf=requestAnimationFrame(loop); if(typeof pollGamepad==="function") pollGamepad();
+   <div class="lb" style="margin-top:14px">できたら自動で次へ ・ ${VR.on()?"右スティック押し込み":"Enter"} でとばす</div></div>`; };
+ const loop=()=>{ raf=requestAnimationFrame(loop); if(typeof pollGamepad==="function") pollGamepad(); if(VR.starting) t0=performance.now();
   if(i<steps.length){ if(steps[i].ok()||performance.now()-t0>8000){ Snd.blip&&Snd.blip(900,0.06); i++; t0=performance.now(); } }
   else if(!doneAt) doneAt=performance.now(); else if(performance.now()-doneAt>900){ finish(); return; }
   draw(); };
@@ -282,7 +283,7 @@ showCard(m,cb){
  let left=10; const cd=()=>{ const e=document.getElementById("ev-card-cd"); if(e) e.textContent=`(${left})`; };
  cd();
  const go=()=>{ if(!this.cardOpen) return; this.closeCard(); cb(); };
- this._cardTimer=setInterval(()=>{ left--; cd(); if(left<=0) go(); },1000);
+ this._cardTimer=setInterval(()=>{ if(VR.starting) return; left--; cd(); if(left<=0) go(); },1000);
  this._cardKey=(e)=>{ if(e.type==="keydown"&&!(e.key===" "||e.key==="Enter"||e.key==="ArrowUp"||e.key.toLowerCase()==="w")) return; go(); };
  setTimeout(()=>{ if(!this.cardOpen) return; addEventListener("keydown",this._cardKey); el.addEventListener("click",this._cardKey); },400);
  this._cardPad=setInterval(()=>{ if(Input.gamepadOK&&Input.gpThrottle>0.6) go(); },100);

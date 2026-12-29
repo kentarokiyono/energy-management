@@ -56,6 +56,7 @@ const Coffee={
   this.t+=dtR; this.talkTick(dtR); this.render(dtR); this.clock(); },
  /* カメラ: 話している人に寄る。話していないときはテーブルの周りをゆっくり */
  render(dtR){ if(!this.scene||!View.renderer) return; const C=this.center, L=this.lines[this.li], w=L&&!L.done&&this.who[L.role];
+  if(VR.on()){ const c=this.camera; c.position.set(C.x+1.55,1.22,C.z); c.lookAt(C.x-1,1.12,C.z); c.updateMatrixWorld(); VR.draw(this.scene,c); return; }   // VR: 空いている席に座る (視点は動かさない)
   let pos, look;
   if(w){ const dir=new THREE.Vector3(C.x-w.x,0,C.z-w.z).normalize(), side=new THREE.Vector3(-dir.z,0,dir.x);
    pos=new THREE.Vector3(w.x,Math.min(1.95,w.y+0.6),w.z).addScaledVector(dir,4.2).addScaledVector(side,0.7); look=new THREE.Vector3(w.x,w.y-0.15,w.z); }   // テーブルの向こう側の少し高いところから (頭越し)
@@ -79,7 +80,7 @@ const Coffee={
   x.fillStyle=g; x.fillRect(0,0,4,256);
   const bg=new THREE.CanvasTexture(cv); bg.encoding=THREE.sRGBEncoding; sc.background=bg; sc.fog=new THREE.Fog(pm?0x3a2c45:0xf4c79a,pm?40:70,pm?220:320);
   sc.add(new THREE.HemisphereLight(pm?0x6a7ac0:0xbfd6ff,pm?0x3a2a22:0x7a4a30,pm?0.55:0.65));
-  const sun=new THREE.DirectionalLight(pm?0x8a9cd8:0xffd6a8,pm?0.35:1.7); sun.position.set(pm?-40:40,pm?20:14,-18); sun.castShadow=!pm; sun.shadow.mapSize.set(2048,2048);
+  const sun=new THREE.DirectionalLight(pm?0x8a9cd8:0xffd6a8,pm?0.35:1.7); sun.position.set(pm?-40:40,pm?20:14,-18); sun.castShadow=!pm&&!VR.light(); sun.shadow.mapSize.set(2048,2048);
   Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:120}); sun.shadow.bias=-0.0004; sc.add(sun); sc.add(sun.target); sun.target.position.set(8,0,0);
   const lam=(c)=>new THREE.MeshLambertMaterial({color:new THREE.Color(c).convertSRGBToLinear()});
   const gr=new THREE.Mesh(new THREE.PlaneGeometry(800,800),lam(d1?0x7d8a4c:0xa65a37)); gr.rotation.x=-Math.PI/2; gr.receiveShadow=true; sc.add(gr);

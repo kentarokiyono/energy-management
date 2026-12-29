@@ -760,8 +760,8 @@ body.touch-on #event-mission{ font-size:8.5px!important; margin:0!important; fle
 body.touch-on #ghost-tag{ bottom:96px; font-size:11px; }
 
 /* ---- 朝の打ち合わせ (コーヒータイム) ---- */
-#vr-hud{ position:absolute; left:16px; top:50%; transform:translateY(-50%); z-index:28; padding:14px 20px; }   /* ヘッドセットのブラウザだけ */
-body.coffee-on #game-container>*:not(#three-canvas):not(#coffee):not(#pause-overlay):not(#toast):not(#vr-hud){ visibility:hidden!important; }
+#vr-hud{ position:fixed; left:16px; top:50%; transform:translateY(-50%); z-index:62; padding:14px 20px; }   /* ヘッドセットのブラウザだけ */
+body.coffee-on #game-container>*:not(#three-canvas):not(#coffee):not(#pause-overlay):not(#toast){ visibility:hidden!important; }
 #coffee{ position:absolute; inset:0; z-index:20; pointer-events:none; font-family:var(--fn); color:var(--tx); }
 #coffee>*{ pointer-events:auto; }
 #coffee .cf-top{ position:absolute; top:16px; left:16px; right:16px; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; pointer-events:none; }
