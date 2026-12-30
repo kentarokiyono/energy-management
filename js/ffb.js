@@ -136,7 +136,7 @@ const FFB={
  async send(bytes){ if(!this.hid) return; try{ await this.hid.sendReport(0,new Uint8Array(bytes)); }catch(e){ if(!this.hidErr){ this.hidErr=true; this.status("送信できません (この機種は未対応の可能性)"); } } },
  /* 一定の力 (-1〜1, 正 = 右へ回す力)。変化があるとき・250 ms ごとに送る。前の送信が終わっていなければ飛ばす */
  torque(T,force){
-  if(!this.hid) return;
+  if(!this.hid) return; if(this.hid.remote){ this.hid.torque(T,force); return; }   // 別の PC のハンコン (js/wheel-link.js)
   const x=clamp(Math.round(128+(P.ffbInv?-1:1)*T*127),1,255), now=performance.now();
   if(this.hidBusy&&!force) return;
   if(!force&&x===this.hidX&&now-this.hidT<250) return;
