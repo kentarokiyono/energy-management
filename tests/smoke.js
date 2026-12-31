@@ -8,8 +8,10 @@ const TYPES={".html":"text/html",".js":"application/javascript",".css":"text/css
 function serve(){ return new Promise(res=>{ const s=http.createServer((q,r)=>{ let p=decodeURIComponent(q.url.split("?")[0].split("#")[0]); if(p.endsWith("/")) p+="index.html";
   const f=path.join(ROOT,p); if(!f.startsWith(ROOT)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){ r.writeHead(404); r.end(); return; }
   r.writeHead(200,{"Content-Type":TYPES[path.extname(f)]||"application/octet-stream"}); fs.createReadStream(f).pipe(r); }); s.listen(0,"127.0.0.1",()=>res(s)); }); }
-const results=[]; let failed=0;
-function check(name,ok,info){ results.push(`${ok?"PASS":"FAIL"}  ${name}${info?"  ("+info+")":""}`); if(!ok) failed++; }
+const results=[]; let failed=0; const T00=Date.now();
+/* SMOKE=pv: 画質「PV」だけ / SMOKE=main: それ以外 / 無し: 全部。CI では 2 つに分けて同時に走らせる (CPU 描画の「PV」は時間がかかる) */
+const PART=process.env.SMOKE||"";
+function check(name,ok,info){ const t=`${ok?"PASS":"FAIL"}  ${name}${info?"  ("+info+")":""}`; results.push(t); if(!ok) failed++; console.log(`[${((Date.now()-T00)/1000).toFixed(0)} 秒] ${t}`); }
 /* ブラウザ: 読み込みが止まったら新しいブラウザに替える (BR.b)。最初のブラウザ (BR.orig) を渡された確認は、替えた後のブラウザを使う */
 const GL_ARGS=["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"], BR={b:null,orig:null};
 /* ルート・初期スクリプトを付けたページを開く。mk(b) = ブラウザ b にページを作って返す。読み込みが止まったら、固まったページは捨てて、新しいブラウザで 1 回だけやり直す
@@ -43,7 +45,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
  const T0=Date.now();
  try{
  // ---- 画質「PV」: 植物・人・地面・仕上げがエラーなく動き、当たり判定の置き場所は「最高」と同じ ----
- { const p=await newPage(b,base,{gfx:true,render:true}); await p.setViewportSize({width:480,height:270});   // CPU で描くと 1 コマに数秒かかるので、画面を小さくする
+ if(PART!=="main"){ const p=await newPage(b,base,{gfx:true,render:true}); await p.setViewportSize({width:480,height:270});   // CPU で描くと 1 コマに数秒かかるので、画面を小さくする
   const start=(g)=>p.evaluate(g=>{ P.gfx=g; P.mode="race"; startGame(); const o={n:0,people:0,sum:0};   // 始めた直後 (同じ区画) の当たり判定の数と位置で比べる
    for(const l of Collide.owners.values()) for(const i of l){ if(i.w!=="race") continue; if(i.kind==="person"){ o.people++; continue; } o.n++; o.sum=(o.sum+Math.round((i.x??i.ax)*50)*7+Math.round((i.z??i.az)*50)*13+Math.round((i.r||i.L||0)*100))%1e9; } return JSON.stringify(o); },g);
   const st=()=>p.evaluate(()=>({nodes:PV.nodes.size,near:PV.near.filter(Boolean).reduce((a,I)=>a+I.o[0].count,0),people:PVP.st==='ok'&&Object.values(PVP.I||{}).reduce((a,I)=>a+I.m.count,0),post:!!Post.pvOn,bad:View.renderer.info.programs.filter(q=>q.diagnostics).length,err:View.renderer.getContext().getError()}));
@@ -64,6 +66,7 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    const lcd=await p.evaluate(()=>{ const k=Cockpit.page, o=[]; for(let i=0;i<Cockpit.PAGES;i++){ Cockpit.page=i; const L=Cockpit.lines(Engine.st); o.push(L.length===2&&L.every(t=>t.length<=16)); } Cockpit.page=k; Crew.phase="drive"; Crew.hideUI(); P.crewProc=_cp; return o; });
    check("画質「PV」の運転席: 手の出し入れ・降車手順の照準・液晶の字数・ウインカーの緑の LED",on&&!off&&led.join()==="10/00,01/00,11/00,00/00"&&Object.entries(hit).every(([a,b])=>a===b)&&lcd.length===4&&lcd.every(Boolean)&&!noErr(p).length,JSON.stringify({on,off,led,hit,lcd,e:noErr(p).slice(0,3)})); }
   await p.context().close(); }
+ if(PART!=="pv"){
  // ---- 画質「高」: ポストプロセスと映り込みの環境がエラーなく動く ----
  { const p=await newPage(b,base,{gfx:true,render:true});
   await p.evaluate(()=>{ P.gfx="high"; P.mode="race"; startGame(); }); await p.waitForTimeout(4000);
@@ -1075,8 +1078,9 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   const o=await p.evaluate(()=>({game:typeof startGame,three:typeof THREE,chart:typeof Chart,font:document.fonts.check("700 16px 'Chakra Petch'")}));
   check("オフラインで起動",o.game==="function"&&o.three==="object"&&o.chart==="function",JSON.stringify(o));
   await p.context().close(); }
+ }
  } catch(e){ check("テスト実行",false,e.message); }
  await BR.b.close().catch(()=>{}); if(BR.b!==b) await b.close().catch(()=>{}); srv.close();
- console.log(results.join("\n")); console.log(`\n${results.length-failed}/${results.length} 件成功 (${((Date.now()-T0)/1000).toFixed(0)} 秒)`);
+ console.log("\n"+results.filter(t=>t.startsWith("FAIL")).join("\n")); console.log(`\n${results.length-failed}/${results.length} 件成功 (${((Date.now()-T0)/1000).toFixed(0)} 秒)`);
  process.exit(failed?1:0);
 })();
