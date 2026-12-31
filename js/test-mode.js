@@ -32,6 +32,7 @@ this.scene=new THREE.Scene();
 setupRenderQuality(View.renderer,this.scene);
 this.camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,4000);
 // 会場 (Hidden Valley) は初回のみ生成して再利用
+{ const q=typeof PV!=="undefined"&&PV.on(); if(this._venue&&this._venueQ!==q){ if(typeof Collide!=="undefined") Collide.clear("hv"); this._venue=null; } this._venueQ=q; }   // 画質「PV」とほかの画質では、会場の部品が違う
 if(!this._venue) this._venue=HV.build();
 this.cones=HV.cones;
 // 試験ごとのローカル座標系 (車両/判定はローカル、会場を逆変換して配置)
@@ -249,7 +250,7 @@ if(typeof PV!=="undefined"){ const v={scene:this.scene,camera:this.camera,sunLig
 if(VR.on()) VR.draw(this.scene,this.camera); else Post.render(View.renderer,this.scene,this.camera);
 updateHUD();
 document.getElementById("hud-clock").textContent={circuit:"HOT LAP",slalom:"SLALOM",brake:"BRAKE",combo:"SLALOM+BRAKE",fig8:"FIGURE-8"}[this.kind];
-document.getElementById("hud-dist").textContent=(this.v*3.6).toFixed(0)+" km/h";
+document.getElementById("hud-dist").textContent=(this.v*3.6).toFixed(0)+" km/h"; document.body.classList.add("hv-on");
 setT("hud-nextcp",{circuit:"目標 2:20台",slalom:"目標 <11.5s",brake:"40km/h→14m",combo:"<11.5s → 14m",fig8:"9s / 18s"}[this.kind]);
 { const L=document.getElementById("hud-limit"); L.textContent=this.inPit? String(this.PIT_KMH) : "―"; L.style.color=this.pitOver? "#dc2626" : ""; }   // ピットレーンでは制限速度
 this.updateTestHud(); drawG();

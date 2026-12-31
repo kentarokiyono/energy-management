@@ -40,6 +40,8 @@ track(){
  return this._cache;
 },
 /* ストレート座標系 (along=北東+, lat=南+) → ワールド */
+/* 人が車体に重ならないよう、車の中心 c から r 以内なら横へよける */
+aside(v,c,r=1.4){ return Math.abs(v-c)<r? c+(v<c?-r:r) : v; },
 SW(along,lat){ const T=this.track(); return [T.sd[0]*along+T.sr[0]*lat, T.sd[1]*along+T.sr[1]*lat]; },
 /* ドラッグストリップの範囲 (along) */
 stripRange(){ return [-430,470]; },
@@ -604,9 +606,9 @@ buildGarages(grp,bs){
    // 奥の壁: 工具ボード (有孔ボード) とホース・コードのリール
    at(al,FRONT+ID-0.12,1.2,0.04,1.4,BW*0.5,"box","solid",0x9aa0a6);
    for(const d of [-3,3]){ const [rx,rz]=this.SW(al+d,FRONT+ID-0.25); bs.get("solid").add(tpl("cyl8"),M4(rx,2.6,rz,0.28,0.12,0.28,0,Math.PI/2),linCol(0xd23b2b)); }
-   if(rnd()<0.7){ const [cx,cz]=this.SW(al+rndr(-1,1),FRONT+5); PR.solarCar(bs,cx,0.02,cz,ry+Math.PI/2,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,team,0xe8e8e8]),this.TEAMS[k]&&this.TEAMS[k].team); }
+   let ca=null; if(rnd()<0.7){ const [cx,cz]=this.SW(ca=al+rndr(-1,1),FRONT+5); PR.solarCar(bs,cx,0.02,cz,ry+Math.PI/2,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,team,0xe8e8e8]),this.TEAMS[k]&&this.TEAMS[k].team); }
    const nP=2+Math.floor(rnd()*3);
-   for(let q=0;q<nP;q++){ const [px,pz]=this.SW(al+rndr(-BW*0.35,BW*0.35),FRONT+rndr(1.5,8.5)); PR.person(bs,px,0.02,pz,rnd()*6.28,team===0xf0f0f0?0xdedede:team,{team:ours(k)}); }
+   for(let q=0;q<nP;q++){ let pa=al+rndr(-BW*0.35,BW*0.35); const pl=rndr(1.5,8.5); if(ca!==null&&Math.abs(pl-5)<3.1) pa=this.aside(pa,ca); const [px,pz]=this.SW(pa,FRONT+pl); PR.person(bs,px,0.02,pz,rnd()*6.28,team===0xf0f0f0?0xdedede:team,{team:ours(k)}); }
   }
   this.garageFront(grp,bs,at,al,k,open);
  }
@@ -634,8 +636,8 @@ buildGarages(grp,bs){
  for(let r=0;r<6;r++) bs.get("emis").add(tpl("boxC"),M4(px+(T.sr[0])*0.52*(-1),11.3+r*1.05,pz+(T.sr[1])*0.52*(-1),1.6,0.6,0.02,ry),linCol(r%2?0xffb000:0xf6f6f6));
  // ガレージ前の看板 (チーム番号) ・ガレージ前に出したソーラーカーと押すクルー・オフィシャル (蛍光ベスト)
  for(let k=0;k<NG;k++){ if(k===towerK) continue; const al=AL0+k*BW, team=teams[k%teams.length];
-  if(k%4===1&&this.TEAMS[k]){ const [cx,cz]=this.SW(al+rndr(-1,1),FRONT-5.5); PR.solarCar(bs,cx,0.02,cz,ry+Math.PI/2,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,team]),this.TEAMS[k].team);
-   for(let q=0;q<4;q++){ const [px,pz]=this.SW(al+rndr(-2.5,2.5),FRONT-5.5+(q<2?-2.2:2.2)); PR.person(bs,px,0.02,pz,ry+(q<2?Math.PI:0),team===0xf0f0f0?0xdedede:team,{team:ours(k)}); } } }
+  if(k%4===1&&this.TEAMS[k]){ const ca=al+rndr(-1,1), [cx,cz]=this.SW(ca,FRONT-5.5); PR.solarCar(bs,cx,0.02,cz,ry+Math.PI/2,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,team]),this.TEAMS[k].team);
+   for(let q=0;q<4;q++){ const [px,pz]=this.SW(this.aside(al+rndr(-2.5,2.5),ca),FRONT-5.5+(q<2?-2.2:2.2)); PR.person(bs,px,0.02,pz,ry+(q<2?Math.PI:0),team===0xf0f0f0?0xdedede:team,{team:ours(k)}); } } }
  for(let k=0;k<10;k++){ const al=AL0+k*BW*3+6; const [px,pz]=this.SW(al,FRONT-11); PR.person(bs,px,0.02,pz,rnd()*6.28,0xff7a00); }
  // ピットウォールのチームスタンド + スタッフ
  for(let k=0;k<12;k++){ const al=-160+k*32;
@@ -850,21 +852,21 @@ buildPaddock(grp,bs){
   bs.get("solidDS").add(tpl("hiproof"),M4(x,2.6,z,6,0.9,6,ry),linCol(col));
   this.colB(al+2.2,lt+2.0,0.7,1.8); this.colC(al-3.3,lt-3.3,0.1);
   at(al,lt-2.9,2.35,0.02,0.3,5.9,col);                                            // 前幕 (チーム色)
-  if(rnd()<0.8) PR.solarCar(bs,x,0.02,z,ry,rndPick(["cat","cat","mono","cruiser"]),rndPick([0xffffff,col,0xe8e8e8]));
+  const inn=rnd()<0.8; if(inn) PR.solarCar(bs,x,0.02,z,ry,rndPick(["cat","cat","mono","cruiser"]),rndPick([0xffffff,col,0xe8e8e8]));
   at(al+2.2,lt+2.0,0,1.8,0.8,0.7,0x6b6f75); at(al+2.2,lt+2.0,0.8,0.5,0.02,0.35,0x222428);          // 作業台 + PC
   at(al-2.3,lt+2.2,0,0.6,0.45,0.4,rndPick([0xf2f2f2,0x2a5aa0,0xc0392b]));                          // クーラーボックス
   for(let c=0;c<3;c++){ at(al-2.4+c*0.7,lt-1.8,0,0.45,0.45,0.45,0x1d1d1d); at(al-2.4+c*0.7,lt-1.6,0.45,0.05,0.45,0.45,0x1d1d1d); }   // 椅子
   { const [fx,fz]=this.SW(al-3.3,lt-3.3); bs.get("solid").add(tpl("cyl5"),M4(fx,0,fz,0.03,4.2,0.03),linCol(0x8a8d90)); at(al-3.3,lt-3.65,2.3,0.02,1.9,0.7,col); }   // のぼり旗
-  for(let q=0,nq=1+Math.floor(rnd()*3);q<nq;q++){ const [px,pz]=this.SW(al+rndr(-3,3),lt+rndr(-3,3)); PR.person(bs,px,0.02,pz,rnd()*6.28,col===0xffffff?0x2a5aa0:col); }
+  for(let q=0,nq=1+Math.floor(rnd()*3);q<nq;q++){ const pa=al+rndr(-3,3); let pl=lt+rndr(-3,3); if(inn&&Math.abs(pa-al)<3.1) pl=this.aside(pl,lt); const [px,pz]=this.SW(pa,pl); PR.person(bs,px,0.02,pz,rnd()*6.28,col===0xffffff?0x2a5aa0:col); }
   // 随伴車・トレーラー
   const bk=lt+8.5;
   { const [cx,cz]=this.SW(al-3,bk); PR.car(bs,cx,0,cz,ry+Math.PI/2,rnd()<0.5);
    if(rnd()<0.35){ const [mx,mz]=this.SW(al-3,bk); bs.get("solid").add(tpl("cyl5"),M4(mx,1.6,mz,0.03,2.6,0.03),linCol(0xbfc3c7));      // 気象観測マスト
     bs.get("solid").add(tpl("boxC"),M4(mx,4.2,mz,0.5,0.03,0.03,ry),linCol(0x30343a)); bs.get("solid").add(tpl("boxC"),M4(mx,3.6,mz,0.25,0.25,0.15,ry),linCol(0xf2f2f2)); } }
-  if(rnd()<0.6){ at(al+3.2,bk,0.45,2.4,2.4,6.4,rndPick([0xf2f2f2,0xdcdcd8,col])); this.colB(al+3.2,bk,2.4,6.4,"vehicle");                                    // 箱型トレーラー
+  if(rnd()<0.6){ at(al+3.2,bk,0.45,6.4,2.4,2.4,rndPick([0xf2f2f2,0xdcdcd8,col])); this.colB(al+3.2,bk,2.4,6.4,"vehicle");                                    // 箱型トレーラー
    for(const v of [-0.6,0.6]) for(const u of [-1.25,1.25]){ const [wx,wz]=this.SW(al+3.2+u,bk+v); bs.get("solid").add(tpl("cyl12"),M4(wx,0.36,wz,0.36,0.25,0.36,ry,0,Math.PI/2),linCol(0x161616)); }
-   at(al+3.2,bk-3.9,0.45,0.1,0.1,1.4,0x30343a); }
-  else if(rnd()<0.3){ this.colB(al+3.2,bk,2.4,7.0,"vehicle"); at(al+3.2,bk,0.5,2.4,2.8,7.0,0xf4f2ec); at(al+3.2,bk,2.0,2.42,0.4,7.02,col); }                 // キャンピングカー
+   at(al+3.2,bk-3.9,0.45,1.4,0.1,0.1,0x30343a); }
+  else if(rnd()<0.3){ this.colB(al+3.2,bk,2.4,7.0,"vehicle"); at(al+3.2,bk,0.5,7.0,2.8,2.4,0xf4f2ec); at(al+3.2,bk,2.0,7.02,0.4,2.42,col); }                 // キャンピングカー
  }
  // 照明塔 (舗装エリアの夜間照明)
  for(const [al,lt] of [[-250,52],[-250,138],[-60,52],[-60,138],[130,52],[130,138],[290,52],[290,138],[-110,268],[250,268]]){

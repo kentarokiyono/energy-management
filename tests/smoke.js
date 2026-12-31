@@ -65,6 +65,11 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
    for(const id of ["pbrake","motor","belt","bandL","bandR","canopy","wheel"]){ await p.evaluate(id=>{ Crew.mouseNDC=null; Crew.aim(id); },id); await wait(); hit[id]=await p.evaluate(()=>{ Crew.pick(); return Crew.hover&&Crew.hover.id; }); }
    const lcd=await p.evaluate(()=>{ const k=Cockpit.page, o=[]; for(let i=0;i<Cockpit.PAGES;i++){ Cockpit.page=i; const L=Cockpit.lines(Engine.st); o.push(L.length===2&&L.every(t=>t.length<=16)); } Cockpit.page=k; Crew.phase="drive"; Crew.hideUI(); P.crewProc=_cp; return o; });
    check("画質「PV」の運転席: 手の出し入れ・降車手順の照準・液晶の字数・ウインカーの緑の LED",on&&!off&&led.join()==="10/00,01/00,11/00,00/00"&&Object.entries(hit).every(([a,b])=>a===b)&&lcd.length===4&&lcd.every(Boolean)&&!noErr(p).length,JSON.stringify({on,off,led,hit,lcd,e:noErr(p).slice(0,3)})); }
+  // 町の看板・店先と Hidden Valley: 作り込みの部品ができ、人が残り、レースへ戻ると画面の表示も戻る
+  { await p.evaluate(()=>{ Object.defineProperty(View,"pushOn",{configurable:true,writable:true,value:false}); }); await start("pv");
+   const t=await p.evaluate(()=>{ const lv=GFX.pvLevel; GFX.pvLevel=()=>0; let n=0, bad=0; try{ EventGame.jump(3021.1,10.2); View.ensureRoad(View.sOfKm(3021.3)); View.scene.traverse(o=>{ if(o.isMesh&&o.material===(SceneMats._m.pvsign||{}).mat){ const a=o.geometry.attributes.position; n+=a.count; for(let i=0;i<a.count;i+=7) if(!Number.isFinite(a.getX(i)+a.getY(i)+a.getZ(i))) bad++; } }); } finally{ GFX.pvLevel=lv; } return {n,bad}; });
+   const h=await p.evaluate(()=>{ P.mode="test"; startGame(); modalPause=false; let n=0; for(const N of PVP.nodes){ let g=N.grp; while(g.parent) g=g.parent; if(g===Test.scene||g===View.scene) n+=N.list.length; } return {n}; }); await p.waitForFunction(()=>document.body.classList.contains("hv-on"),null,{timeout:300000}); await start("pv"); const back=await p.evaluate(()=>!document.body.classList.contains("hv-on"));
+   check("画質「PV」の町の看板と Hidden Valley のピット",t.n>0&&!t.bad&&h.n>40&&back&&!noErr(p).length,JSON.stringify({t,h,back,e:noErr(p).slice(0,3)})); }
   await p.context().close(); }
  if(PART!=="pv"){
  // ---- 画質「高」: ポストプロセスと映り込みの環境がエラーなく動く ----

@@ -318,7 +318,7 @@ function retailDetails(c){
 /* 通りに面した店の窓と看板。1 枚にまとめ、地域ごとに違う列を使う。
    店名や実在の広告を複製せず、業種だけを表示。 */
 function retailTex(){
- const scale=GFX.key()==="high"?1:.5, key="retail"+GFX.key();
+ const scale=GFX.pv()?2:GFX.key()==="high"?1:.5, key="retail"+GFX.key()+(GFX.pv()?"pv":"");   // 画質「PV」は写真の元の細かさで
  if(TEX[key]) return TEX[key];
  const [cv,c]=_cv(1024*scale,512*scale);
  c.scale(scale,scale);
@@ -1152,7 +1152,7 @@ get(name){
  if(this._m[name]) return this._m[name];
  // 写真あり・なしの両方を保持し、画質切替のたびに材質を作り直さない。
  let key=name;
- if(name==="retail"){ key+="_"+GFX.key(); if(this._m[key]) return this._m[key]; }
+ if(name==="retail"){ key+="_"+GFX.key()+(GFX.pv()?"pv":""); if(this._m[key]) return this._m[key]; }
  if(["brick","office","resi","pavement","renderWall","storeBrick"].includes(name)){
   key+=PHOTO.use()?"_photo":"_plain";
   if(this._m[key]) return this._m[key];

@@ -698,7 +698,7 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
   for(let i=0;i<22;i++){ const x=(rnd()<0.5?-1:1)*rndr(Rw+6,190), z=(rnd()<0.5?-1:1)*rndr(11,16); PR.tree(bs,x,-1.2,z,"redgum",rndr(0.7,1.1)); }
   for(const sd of [-1,1]){ const bank=new THREE.Mesh(new THREE.PlaneGeometry(420,8),lam(0x9a7a55)); bank.rotation.x=-Math.PI/2+sd*0.25; bank.position.set(0,-1.2,sd*14.5); g.add(bank); }
  }
- signBoard("green",lm.n.slice(0,22),-(Lw+2.6),2.4,-34,3.6,0.9);
+ if(!/^\(OSM\)/.test(lm.n)) signBoard("green",lm.n.slice(0,22),-(Lw+2.6),2.4,-34,3.6,0.9);
 } else if(lm.t==="camp"){
  signBoard("blue","REST AREA\n500 m",-(Lw+3),2.6,60,3.2,1.6);
  const pad=new THREE.Mesh(new THREE.BoxGeometry(28,0.06,60),typeof PVG!=="undefined"&&PV.on()?PVG.pad(0x9a7a5a,14,30):lam(0x9a7a5a)); pad.position.set(Rw+18,0.0,0); g.add(pad);

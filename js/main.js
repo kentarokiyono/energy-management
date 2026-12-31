@@ -7,7 +7,7 @@ Snd.init();
 if(P.mode==="event") EventGame.prepare();   // イベント: 内部はレースモードで動かし、課題を重ねる
 Engine.init();
 if(typeof Crew!=="undefined"){ Crew.reset(); Crew.driverIdx=0; if(DRIVER_NAMES&&P.mode==="race"&&!P.event) Crew.setDrivers(DRIVER_NAMES); }
-Test.active=false;
+Test.active=false; document.body.classList.remove("hv-on");
 if(P.mode==="test"){
 Engine.st.hour=12;
 document.getElementById("setup-screen").classList.add("hidden");
@@ -135,7 +135,7 @@ if(typeof Lesson!=="undefined") Lesson.end();
 if(typeof EneMan!=="undefined") EneMan.end();
 if(typeof Cabin!=="undefined") Cabin.vig(0);
 if(typeof HVRec!=="undefined") HVRec.flush();   // ヒドゥンバレーの記録を保存
-running=false; paused=false; Test.active=false; if(typeof Coffee!=="undefined") Coffee.close(); document.body.classList.remove("cam-drv"); if(View) View._camCls=null; if(typeof Crew!=="undefined"){ Crew.hideUI(); Crew.phase="drive"; document.body.classList.remove("walking"); }
+running=false; paused=false; Test.active=false; if(typeof Coffee!=="undefined") Coffee.close(); document.body.classList.remove("cam-drv","hv-on"); if(View) View._camCls=null; if(typeof Crew!=="undefined"){ Crew.hideUI(); Crew.phase="drive"; document.body.classList.remove("walking"); }
 document.getElementById("game-container").classList.add("hidden");
 document.getElementById("test-hud").classList.add("hidden");
 show("result-screen",false); show("pause-overlay",false); show("stopmenu-overlay",false); show("test-result",false);
