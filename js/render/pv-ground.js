@@ -29,6 +29,16 @@
   vec3 lw=vec3(1.); if(gl>0.){ lw=pow(texture2D(uGl,q/1.35).rgb,vec3(2.2)); if(fu) lw=lw*.6+pow(texture2D(uGl,r2*2.6).rgb,vec3(2.2))*.4; lw/=vec3(.30); lw=mix(lw,vec3(1.),.42);
   float mw=gFbm(q*.19+3.)*.6+gVn(q*.9)*.4; lw*=mix(vec3(1.10,1.0,.80),vec3(.86,.98,1.0),smoothstep(.3,.7,mw)); }
   w=mix(w,lw,gl); rr=mix(rr,w,vm*.85);
+  /* 草の地面: 株と株の間に土が見え、株の陰が落ちる。色は枯れた株・白く退色した株・まだ青い所のまだら。離れるほど大きいむらへ移す */
+  { float gv=vm*(1.-gl)*(1.-hd); if(gv>.02){ vec2 fq=fwidth(q); float fw=max(fq.x,fq.y), k1=1.-smoothstep(.22,.75,fw), k2=1.-smoothstep(1.6,5.,fw);
+    float p1=gVn(q*.115+31.), p2=gVn(q*.37+11.), bare=smoothstep(.50,.74,p1*.55+p2*.45)*k2*gv;                       // 数 m の土の見える所
+    float t0=gVn(q*1.15)*.62+gVn(q*2.9+5.)*.38, t1=0.; if(fu&&k1>.01) t1=gVn((q+uPhSun.xz*.42)*1.15)*.62+gVn((q+uPhSun.xz*.42)*2.9+5.)*.38;   // 株の陰は、軽い設定では省く
+   
+    float cl=smoothstep(.47,.64,t0), sd=smoothstep(.47,.64,t1)*(1.-cl);
+    float lm=dot(c,vec3(.3,.59,.11)); vec3 straw=lm*mix(vec3(1.34,1.0,.60),vec3(1.16,1.02,.80),smoothstep(.35,.7,gVn(q*.052+3.))); straw=mix(straw,lm*vec3(1.02,1.05,.62),.55*smoothstep(.62,.8,gVn(q*.021+17.)));
+    vec3 g=mix(c,straw,.72); g*=mix(1.,mix(.80,1.20,cl)*(1.-.42*sd),k1*(.45+.55*smoothstep(14.,55.,vCamD)));
+    g*=mix(1.,.80+.40*gVn(q*.19+7.),k2); vec3 soil=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),.12)*.94;
+    c=mix(c,mix(g,soil,bare*.80),gv); } }
   if(hd>0.){ float cc=dot(pow(texture2D(uRc,q/.9).rgb,vec3(2.2)),vec3(.2126,.7152,.0722))/.0564; rr=mix(rr,vec3(1.+.30*(cc-1.))*(.86+.26*gFbm(q*.6)),hd); } far=mix(far,1.,max(hd,gl*.7)); if(hd>0.){ c=mix(c,diffuseColor.rgb,hd); }
   c*=mix(vec3(1.),clamp(rr,.18,2.4),n0)*mix(1.,clamp(far,.35,1.7),.35+.35*smoothstep(60.,240.,vCamD));
   if(vCamD<150.&&uPhSun.y>0.){
@@ -42,7 +52,7 @@
   m.onBeforeCompile=(sh,r)=>{ p.call(m,sh,r); for(const k of ["uGOn","uRc","uRcn"]) sh.uniforms[k]=u[k]; let f=sh.fragmentShader;
    f=rep(f,"roadGrain=mix(1.,clamp(pl/.0576,.28,2.3)",`if(uGOn>.5){ vec2 cq=vWPos.xz/${RU?"1.05":".62"}; float cp=dot(pow(texture2D(uRc,cq).rgb,vec3(2.2)),${L}); if(uPvL<1.5) cp=cp*.6+dot(pow(texture2D(uRc,mat2(.8,-.6,.6,.8)*cq*.53+.3).rgb,vec3(2.2)),${L})*.4; pl=mix(.0576,pl,.45)*pow(cp/.0564,${RU?"1.25":".7"}); }
   roadGrain=mix(1.,clamp(pl/.0576,.28,2.3)`);
-   f=rep(f," vec4 roadSample=texture2D(normalMap,vUv);",` vec4 roadSample=texture2D(normalMap,vUv);
+   f=rep(f," vec4 roadSample=texture2D(normalMap,rUv);",` vec4 roadSample=texture2D(normalMap,rUv);
  if(uGOn>.5){ float cd=1.-smoothstep(10.,55.,length(vWPos-cameraPosition)); vec2 dn=texture2D(uRcn,vWPos.xz/${RU?"1.05":".62"}).xy-.5; roadSample.xy=.5+(roadSample.xy-.5)*.35+dn*${RU?".95":".5"}*cd*(1.-.7*roadPaint); }`);
    if(!RU){ f=rep(f," // 舗装の打ち替えの区間"," if(uGOn>.5) diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.72,1.66,1.55)+vec3(.006,.0055,.005),diffuseColor.rgb,roadPaint);\n // 舗装の打ち替えの区間"); }
    f=rep(f,"*(.32-.12*clamp(roadGrain,.45,1.55));","*(.32-.12*clamp(roadGrain,.45,1.55))*(uGOn>.5?.38:1.);");

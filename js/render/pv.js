@@ -175,6 +175,16 @@ const PV={
  /* 近くの草 (grass.js): 株の絵を PV の草に替え、縁をなめらかに抜く */
  const gb=Grass.build, MAX0=Grass.MAX; Grass.build=function(view){ this.MAX=PV.on()? GFX.pvw().grass : MAX0; gb.call(this,view); if(!PV.on()) return;
   const m=this.mat, p=m.onBeforeCompile; m.map=PV.atlas("grass",1024,1024); m.alphaTest=0; m.alphaToCoverage=true; m.extensions={derivatives:true}; m.color.setRGB(...PV.GRASS); m.customProgramCacheKey=()=>"pvgrass";
-  m.onBeforeCompile=(sh,r)=>{ p.call(m,sh,r); sh.fragmentShader=sh.fragmentShader.replace("#include <alphatest_fragment>","{ float a=texelColor.a; vec2 tx=vUv*1024.; float ml=max(0.,.5*log2(max(dot(dFdx(tx),dFdx(tx)),dot(dFdy(tx),dFdy(tx))))); a=mix(clamp((a-.33)/max(fwidth(a),.004)+.5,0.,1.),min(1.,a*(1.3+.2*ml)),min(1.,ml*.8)); if(a<.03) discard; diffuseColor.a=a; }"); }; m.needsUpdate=true; };
+  m.onBeforeCompile=(sh,r)=>{ p.call(m,sh,r);
+   /* 株ごとの違い: 金色・白く退色・赤茶・根元の青み、背丈、倒れる向き。置き場所と数は変えない */
+   sh.vertexShader="float gH(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.13); }\nfloat gN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gH(i),gH(i+vec2(1,0)),f.x),mix(gH(i+vec2(0,1)),gH(i+vec2(1,1)),f.x),f.y); }\n"+sh.vertexShader.replace("float aT=uv.y;",`float aT=uv.y; vec2 gp=instanceMatrix[3].xz; float h1=gH(floor(gp*9.)), h2=gH(floor(gp*9.)+41.), n1=gN(gp*.055), n2=gN(gp*.31+7.);
+     transformed.y*=mix(.62,1.42,n1*.45+n2*.35+h1*.2)*(h2>.94?1.45:1.); { float la=h2*6.283; transformed.xz+=vec2(cos(la),sin(la))*aT*aT*(.10+.34*h1*h1); }`)
+    .replace("#include <color_vertex>",`#include <color_vertex>
+   #ifdef USE_INSTANCING
+   { vec2 gp=instanceMatrix[3].xz; float h1=gH(floor(gp*9.)), h2=gH(floor(gp*9.)+41.), n1=gN(gp*.055), n3=gN(gp*.021+19.), tl=step(.86*length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
+     vec3 k=mix(vec3(1.02,.96,.88),vec3(.98,1.0,1.10),smoothstep(.34,.68,n1+.45*(h1-.5))); k=mix(k,vec3(.88,.72,.62),.85*step(.90,h2)); k=mix(k,vec3(.80,.95,.74),.75*smoothstep(.62,.80,n3)*step(h1,.7));
+     k*=.70+.42*h1; k=mix(vec3(1.),k,.55+.45*tl); k*=mix(vec3(.60,.62,.50),vec3(1.08,1.05,1.),smoothstep(0.,.62,uv.y)); vColor.rgb*=k; }
+   #endif`);
+   sh.fragmentShader=sh.fragmentShader.replace("#include <alphatest_fragment>","{ float a=texelColor.a; vec2 tx=vUv*1024.; float ml=max(0.,.5*log2(max(dot(dFdx(tx),dFdx(tx)),dot(dFdy(tx),dFdy(tx))))); a=mix(clamp((a-.33)/max(fwidth(a),.004)+.5,0.,1.),min(1.,a*(1.3+.2*ml)),min(1.,ml*.8)); if(a<.03) discard; diffuseColor.a=a; }"); }; m.needsUpdate=true; };
 })();
 PV.GRASS=[1.32,1.20,1.08];
