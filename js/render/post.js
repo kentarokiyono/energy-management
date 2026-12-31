@@ -61,10 +61,10 @@ const Post={
      float ci=coc(dist(uv)); float k=smoothstep(r-1.5,r+0.5,ci+0.5); s+=texture2D(tDiffuse,uv).rgb*k; w+=k; }
     gl_FragColor=vec4(s/w,col.a); }`},
  /* 仕上げ: 周辺減光 + 画面用の色への変換。最高画質ではさらに、速度のぶれ (画面の中心から外へ流れる)・レンズの色のにじみ・フィルムの粒・色の締まり */
- VIG:{uniforms:{tDiffuse:{value:null},tBloom:{value:null},uBloom:{value:0.14},uVig:{value:0.32},uBlur:{value:0},uFx:{value:0},uTime:{value:0},uSun:{value:new THREE.Vector2(-9,-9)},uSunK:{value:0},uAsp:{value:1.78},uSunC:{value:new THREE.Vector3(1,0.9,0.75)},uRay:{value:0},uGrade:{value:0}},
+ VIG:{uniforms:{tDiffuse:{value:null},tBloom:{value:null},uBloom:{value:0.14},uVig:{value:0.32},uBlur:{value:0},uFx:{value:0},uTime:{value:0},uSun:{value:new THREE.Vector2(-9,-9)},uSunK:{value:0},uAsp:{value:1.78},uSunC:{value:new THREE.Vector3(1,0.9,0.75)},uRay:{value:0},uGrade:{value:0},uPv:{value:0}},
   vertexShader:"varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
   fragmentShader:`uniform sampler2D tDiffuse; uniform sampler2D tBloom; uniform float uBloom; uniform float uVig; uniform float uBlur; uniform float uFx; uniform float uTime; varying vec2 vUv;
-   uniform vec2 uSun; uniform float uSunK; uniform float uAsp; uniform vec3 uSunC; uniform float uRay; uniform float uGrade;
+   uniform vec2 uSun; uniform float uSunK; uniform float uAsp; uniform vec3 uSunC; uniform float uRay; uniform float uGrade; uniform float uPv;
    float h21(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
    float bri(vec2 uv){ if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) return 0.0; vec3 c=texture2D(tDiffuse,uv).rgb; return smoothstep(0.86,0.97,max(c.r,max(c.g,c.b))); }
    /* 太陽が見えている割合 (太陽のまわりを調べる: 木・車・雲に隠れると減る) */
@@ -76,7 +76,8 @@ const Post={
     if(uBlur*verge>0.001){ float a=uBlur*.095*verge; float j=h21(vUv*917.0+uTime)-0.5; vec3 s=vec3(0.0);
      for(int i=0;i<6;i++){ float t=(float(i)+.5+j)/6.; s+=texture2D(tDiffuse,vUv-d*a*t).rgb; } col=s/6.; }
     else col=texture2D(tDiffuse,vUv).rgb;
-    if(uFx>0.5){ float ca=0.0016*smoothstep(0.2,0.9,r); col.r=mix(col.r,texture2D(tDiffuse,vUv+d*ca).r,0.6); col.b=mix(col.b,texture2D(tDiffuse,vUv-d*ca).b,0.6); }
+    if(uFx>0.5){ float ca=0.0016*smoothstep(0.2,0.9,r), ck=0.6*(1.0-smoothstep(0.0,0.04,uBlur*verge));   /* 流れている所では色のにじみを足さない (赤と青だけ流れず、ふちが緑と紫になる) */
+     col.r=mix(col.r,texture2D(tDiffuse,vUv+d*ca).r,ck); col.b=mix(col.b,texture2D(tDiffuse,vUv-d*ca).b,ck); }
     if(uSunK>0.001){ float k=uSunK*sunVis();   /* 逆光: 太陽のまわりのにじみ・光の筋 (6 本)・レンズの中の反射 (画面の中心をはさんだ反対側に並ぶ輪) */
      if(k>0.001){ vec2 dv=vUv-uSun; dv.x*=uAsp; float rr=length(dv), an=atan(dv.y,dv.x);
       col+=uSunC*k*(0.22*exp(-rr*6.0)+0.10*exp(-rr*1.8));
@@ -109,6 +110,9 @@ const Post={
      g+=uGrade*(vec3(-0.035,0.006,0.03)*(1.0-smoothstep(0.0,0.55,l))+vec3(0.035,0.012,-0.03)*smoothstep(0.45,1.0,l));
      g=mix(g,g*g*(3.0-2.0*g),0.28*uGrade); float l2=dot(g,vec3(0.2126,0.7152,0.0722)); g=mix(vec3(l2),g,1.0+0.1*uGrade);
      o.rgb=g; }
+    if(uPv>0.5){ vec3 g=o.rgb; float l=dot(g,vec3(0.2126,0.7152,0.0722));   /* 画質「PV」: 映像の色。暗部を締め、日なたは暖かく、空は少し深く */
+     g=mix(g,g*g*(3.0-2.0*g),0.42); g=max(vec3(0.0),(g-0.012)*1.012); g*=mix(vec3(0.95,0.985,1.05),vec3(1.045,1.0,0.945),smoothstep(0.08,0.62,l));
+     float sk=smoothstep(0.02,0.25,g.b-g.r); g*=vec3(1.0,0.93,0.95)*(1.0-0.06*sk)*sk+vec3(1.0-sk); float l2=dot(g,vec3(0.2126,0.7152,0.0722)); g=mix(vec3(l2),g,1.08); o.rgb=g; }
     gl_FragColor=vec4(clamp(o.rgb,0.0,1.0),1.0); }`},
  /* 画面は RGBA8 なので 1 を超える輝度は残らない。白に近い光と色の濃い灯火を
     1/4 幅・1/4 高さで抽出し、にじみだけを仕上げで加える。深度・MSAA は不要。 */

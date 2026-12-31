@@ -14,8 +14,11 @@ const YataMesh={
     if(!g.nv){ G[g.name]=null; continue; } G[g.name]={pos:take(Float32Array,g.nv*3),nrm:take(Float32Array,g.nv*3),uv:take(Float32Array,g.nv*2),idx:take(Uint32Array,g.ni)}; }
    this.data={head,G}; this.state="ready";
    if(typeof View!=="undefined"&&View.car&&View.scene&&P.shape==="wadai"){ try{ View.buildCar(); }catch(e){ console.error(e); } }
+   if(typeof Test!=="undefined"&&Test.active&&Test.car&&P.shape==="wadai") try{ Test.buildCar(); }catch(e){ console.error(e); }
   }).catch(()=>{ this.state="none"; }); },
  ready(){ return this.state==="ready"&&!!this.data; },
+ /* この諸元の車を実車の外形で作るか: 手元に諸元があるとき。画質「PV」は、諸元が無くても外形と塗装の絵 (js/render/pv-car.js) があれば使う */
+ own(bd){ return typeof VEH!=="undefined"&&VEH.active&&bd===VEH.spec.body||typeof PVCar!=="undefined"&&PVCar.use()&&typeof YATA_PUBLIC_BODY!=="undefined"&&bd===YATA_PUBLIC_BODY; },
  /* 形のデータの置き場所: 下端 (STL のタイヤの接地点、タイヤの無い形なら胴体の下端) を、車の座標の高さ 7 cm に置く (前後はそのまま)。
   目線・灯火・車内の骨組みの諸元の値は、この置き方に合わせてある。
   STL のタイヤの位置が分かるとき (wheels) は、ゲームの車輪をその位置に置き、車全体を 7 cm 下げて接地させる (wheelFit) */

@@ -6,7 +6,7 @@ const YataHatches={
   const front=body.wheels.find(w=>w[1]<0);
   if(!front||!body.hatches) return null;
   // 実車の外形があるときは、その形のタイヤの前後位置に合わせる
-  const own=typeof YataMesh!=="undefined"&&typeof VEH!=="undefined"&&VEH.active&&body===VEH.spec.body&&YataMesh.wheelFit([front]);
+  const own=typeof YataMesh!=="undefined"&&YataMesh.own(body)&&YataMesh.wheelFit([front]);
   const x=2048*(.5+(own?own[0].z:front[1])/body.L), half=2048*front[2]*1.3/body.L;
   return {left:x-half,right:x+half,top:60,radius:14};
  },

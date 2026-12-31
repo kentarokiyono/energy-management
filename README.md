@@ -25,6 +25,8 @@ Serve the files from a local server rather than opening `index.html` directly.
 - Mac: double-click `start.command`
 - Other: `python3 -m http.server 8000` → http://localhost:8000/
 
+The graphics quality is chosen on the setup screen. **PV** is for PCs with a dedicated graphics card: the same plants, ground, road and light as the team's promotional film, with modelled people, detailed walls and windows (`js/render/pv*.js`, `assets/pv/`), and a cockpit built from photos of the real car (`docs/cockpit-references.md`). On an integrated GPU it switches to a lighter load by itself (resolution, shadows, number of near plants, crowd detail); the load can also be fixed on the setup screen. Object placement, collisions and the driving model are identical at every quality.
+
 A desktop app (Electron) can be built from `desktop/` (`npm run build`; on Windows, `build-windows.bat`).
 
 ## Layout
@@ -45,6 +47,8 @@ A desktop app (Electron) can be built from `desktop/` (`npm run build`; on Windo
 Real vehicle specifications, geometry and logs are not published. They live in the following locations, which are excluded from git (`.gitignore`):
 
 - `js/data/vehicle-private.js` — specifications (read directly by the game)
+- `assets/pv/team-shirt-private.png` — prints on the team polo shirts (sponsor logos). Without it the shirts are plain orange
+- `js/data/vehicle-mesh-private.bin` — body shape (made by `tools/make_vehicle_mesh.py`), `js/data/vehicle-mesh-private.pv-*.webp` — paint, module and encapsulant images for the PV quality
 - `private/` — geometry, pyranometer data, driving logs, calibration (imported with `analysis/import_private.py`)
 
 Without them, the public values in `js/data/vehicle-public.js` are used.

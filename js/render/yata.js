@@ -623,7 +623,7 @@ new THREE.MeshBasicMaterial({map:race?yataContact(BD,sw,sl,hullW,zBell):T.shadow
 shM.rotation.x=-Math.PI/2;shM.position.y=.02;grp.add(shM);
 let Yp={group:grp,plate,shadow:shM,marked,canopy,opening:grp.userData.opening||null,tilt:tiltPivot};
 // 自分の車で、実車の外形のデータ (非公開) が手元にあれば、胴体・上面・キャノピーをその形にする
-if(!noMesh&&PBR&&typeof YataMesh!=="undefined"&&YataMesh.ready()&&typeof VEH!=="undefined"&&VEH.active&&BD===VEH.spec.body){
+if(!noMesh&&PBR&&typeof YataMesh!=="undefined"&&YataMesh.ready()&&YataMesh.own(BD)){
  try{ Yp=YataMesh.build(Yp,{wheels:BD.wheels,paint,paintSide,array:matArray,bare:matBare,tip:matTip,glass:new THREE.MeshPhysicalMaterial({color:0x06080a,roughness:.08,metalness:0,clearcoat:1,clearcoatRoughness:.03,envMapIntensity:1.2,side:DS})}); }catch(e){ console.error(e); } }
 if(BD.hatches&&Array.isArray(BD.wheels)&&!noMesh) YataHatches.build(Yp.group,Yp.mesh?Yp.hull[0]:lower,BD);
 return Yp;

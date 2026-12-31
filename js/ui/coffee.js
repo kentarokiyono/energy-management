@@ -64,6 +64,7 @@ const Coffee={
   if(!this.camP){ this.camP=pos.clone(); this.camL=look.clone(); } const k=1-Math.exp(-dtR*2.2); this.camP.lerp(pos,k); this.camL.lerp(look,k);
   this.camera.position.copy(this.camP); this.camera.lookAt(this.camL); this.camera.updateMatrixWorld();
   this.tag(w,L); if(typeof Post!=="undefined"){ Post.blur=0; Post.dof=null; }   // 走行の速度ぼかし・リプレイのピントを持ち込まない
+  if(typeof PV!=="undefined"&&PV.on()){ PV.u.uPvNd.value=PV.u.uPvNs.value=13; PV.u.uPvO.value.set(0,0); PV.dirty=true; }
   if(typeof Post!=="undefined") Post.render(View.renderer,this.scene,this.camera); else View.renderer.render(this.scene,this.camera); },
  /* 話している人の頭の上の名札 */
  tag(w,L){ const el=this.ui&&this.ui.querySelector(".cf-tag"); if(!el) return; if(!w){ el.style.opacity=0; return; }
@@ -82,9 +83,9 @@ const Coffee={
   sc.add(new THREE.HemisphereLight(pm?0x6a7ac0:0xbfd6ff,pm?0x3a2a22:0x7a4a30,pm?0.55:0.65));
   const sun=new THREE.DirectionalLight(pm?0x8a9cd8:0xffd6a8,pm?0.35:1.7); sun.position.set(pm?-40:40,pm?20:14,-18); sun.castShadow=!pm&&!VR.light(); sun.shadow.mapSize.set(2048,2048);
   Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:120}); sun.shadow.bias=-0.0004; sc.add(sun); sc.add(sun.target); sun.target.position.set(8,0,0);
-  const lam=(c)=>new THREE.MeshLambertMaterial({color:new THREE.Color(c).convertSRGBToLinear()});
-  const gr=new THREE.Mesh(new THREE.PlaneGeometry(800,800),lam(d1?0x7d8a4c:0xa65a37)); gr.rotation.x=-Math.PI/2; gr.receiveShadow=true; sc.add(gr);
-  const road=new THREE.Mesh(new THREE.PlaneGeometry(7.4,800),lam(0x45464a)); road.rotation.x=-Math.PI/2; road.position.y=0.01; road.receiveShadow=true; sc.add(road);
+  const lam=(c)=>new THREE.MeshLambertMaterial({color:new THREE.Color(c).convertSRGBToLinear()}), pv=typeof PVG!=="undefined"&&PV.on()&&PHOTO.use();
+  const gr=new THREE.Mesh(new THREE.PlaneGeometry(800,800),pv?PVG.pad(new THREE.Color(d1?0x7d8a4c:0xa65a37).convertSRGBToLinear(),1e4,1e4,d1?1:0):lam(d1?0x7d8a4c:0xa65a37)); gr.rotation.x=-Math.PI/2; gr.receiveShadow=true; sc.add(gr);
+  const road=new THREE.Mesh(new THREE.PlaneGeometry(7.4,800),pv?PVG.pad(new THREE.Color(0x5a5a5c).convertSRGBToLinear(),1e4,1e4,2):lam(0x45464a)); road.rotation.x=-Math.PI/2; road.position.y=0.01; road.receiveShadow=true; sc.add(road);
   const dash=new THREE.InstancedMesh(new THREE.PlaneGeometry(0.12,3),new THREE.MeshLambertMaterial({color:0xe8e8e8}),60), m4=new THREE.Matrix4(), q=new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI/2,0,0));
   for(let i=0;i<60;i++){ m4.compose(new THREE.Vector3(0,0.02,-180+i*6),q,new THREE.Vector3(1,1,1)); dash.setMatrixAt(i,m4); } sc.add(dash);
   /* 車: 朝は傾けて充電中 (パネルを朝日へ)、夕方は日没後なので平置き */
@@ -101,8 +102,8 @@ const Coffee={
   const seats=[[-0.55,-0.85,0,"strat",0x1d3fa3],[0.35,-0.85,0,"elec",0xf97316],[-0.55,0.85,Math.PI,"body",0xf3f4f6],[0.35,0.85,Math.PI,"mech",0x1d3fa3],[-1.35,0,Math.PI/2,"drv",0xf97316],[1.3,0,-Math.PI/2,null,0]];
   srand(97+s.day*13); const bs=new BatchSet(); this.who={};
   seats.forEach(([px,pz,ry,role,shirt])=>{ box(0.42,0.05,0.42,0x2b4a7a,C.x+px,0.45,C.z+pz*1.05); box(0.42,0.42,0.05,0x2b4a7a,C.x+px,0.68,C.z+pz*1.05+(pz>0?0.21:pz<0?-0.21:0));
-   if(!role) return; const hx=C.x+px*1.05, hz=C.z+pz*1.18; PR.person(bs,hx,-0.32,hz,ry,shirt); this.who[role]=new THREE.Vector3(hx,1.28,hz); });   // 座った高さ (足は地面にめり込ませる)
-  PR.person(bs,C.x+0.9,0,C.z-1.75,0.4,0xf97316); this.who.tm=new THREE.Vector3(C.x+0.9,1.6,C.z-1.75);
+   if(!role) return; const hx=C.x+px*1.05, hz=C.z+pz*1.18; PR.person(bs,hx,-0.32,hz,ry,shirt,{sit:0.475,team:true}); this.who[role]=new THREE.Vector3(hx,1.28,hz); });   // 座った高さ (足は地面にめり込ませる)
+  PR.person(bs,C.x+0.9,0,C.z-1.75,0.4,0xf97316,{team:true}); this.who.tm=new THREE.Vector3(C.x+0.9,1.6,C.z-1.75);
   for(const [px,pz] of [[-0.55,-0.22],[0.35,-0.25],[-0.5,0.24],[0.4,0.22],[-0.95,0.05]]){ const cu=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.035,0.1,12),lam(0xf7f7f5)); cu.position.set(C.x+px,0.81,C.z+pz); grp.add(cu); }
   box(0.36,0.02,0.25,0x222428,C.x+0.05,0.77,C.z-0.05);
   const scr=new THREE.Mesh(new THREE.PlaneGeometry(0.36,0.22),new THREE.MeshBasicMaterial({color:0x9fd0ff})); scr.position.set(C.x+0.05,0.89,C.z-0.18); scr.rotation.x=-0.25; grp.add(scr);
@@ -116,7 +117,7 @@ const Coffee={
   for(let i=0;i<70;i++){ const px=rndr(-60,80), pz=rndr(-120,120); if(Math.abs(px)<6||(Math.abs(px-C.x)<9&&Math.abs(pz-C.z)<11)) continue;
    if(d1){ if(rnd()<0.25) PR.palm(bs,px,0,pz,rndr(0.8,1.2)); else PR.grass(bs,px,0,pz,rndr(0.8,1.4)); }
    else { const k=rnd(); if(k<0.18) PR.desertoak(bs,px,0,pz,rndr(0.7,1.2)); else if(k<0.3) PR.termite(bs,px,0,pz,rndr(0.6,1.1)); else PR.spinifex(bs,px,0,pz,rndr(0.8,1.4)); } }
-  sc.add(bs.toGroup(new THREE.Group()));
+  sc.add(bs.toGroup(new THREE.Group())); if(typeof PVP!=="undefined") PVP.still(sc);   // 画質「PV」の人と植物
   this.camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,0.1,900);
   if(!this._rs){ this._rs=true; addEventListener("resize",()=>{ if(this.camera){ this.camera.aspect=innerWidth/innerHeight; this.camera.updateProjectionMatrix(); } }); } },
  /* ---------- 見込みの計算 (走り方ごと。裏で少しずつ) ---------- */

@@ -1093,3 +1093,6 @@ dialog.front-view::backdrop{background:#02070bba}
 #pad-hint b{ min-width:22px; height:22px; padding:0 6px; display:grid; place-items:center; border:1.5px solid currentColor; border-radius:99px; font:700 12px var(--fn); }
 #pad-hint span{ margin-right:8px; }
 .pad-keys{ margin-top:8px; font-size:12px; } .pad-keys div{ display:flex; justify-content:space-between; gap:12px; padding:3px 0; border-bottom:1px solid var(--ln); } .pad-keys span{ color:var(--tx2); text-align:right; }
+/* 運転席視点 (画質「PV」): 液晶に重ならないよう、順位・距離は隠し (左の順位表と右の地図に出る)、制限速度は指示の欄の右へ */
+body.cam-pvdrv:not(.touch-on) #hud-top .c-pos, body.cam-pvdrv:not(.touch-on) #hud-top .c-dist{ display:none; }
+body.cam-pvdrv:not(.touch-on) #hud-limit-wrap{ bottom:auto; top:calc(104px + clamp(110px,12vw,170px)*0.5625); left:calc(50% + 172px); transform:translateX(-50%) scale(.74); transform-origin:top center; }

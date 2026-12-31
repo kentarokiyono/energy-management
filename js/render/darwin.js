@@ -89,7 +89,7 @@ const DarwinSq={
   for(const l of D.line) if(l[0]===2) str(l,l[1]/10,"#7f5a49");
   for(const l of road) if(l[1]>80) str(l,l[1]/10+0.5,"#aeaaa0");
   for(const l of road) str(l,l[1]/10,l[1]>80?"#444443":"#525250");
-  for(const l of road) if(l[1]>=85) str(l,0.14,"#e6e4da",[3,6]);
+  if(!(typeof PVT!=="undefined"&&PV.on())) for(const l of road) if(l[1]>=85) str(l,0.14,"#e6e4da",[3,6]);   // 画質「PV」は線をメッシュで引く (js/render/pv-town.js)
   c.setLineDash([]);
   // 建物の足元の暗がり
   c.fillStyle="rgba(40,36,30,.5)"; for(const b of D.bld){ trace(b,3); c.closePath(); c.fill(); }
@@ -113,12 +113,13 @@ float dwN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(d
 `+sh.fragmentShader.replace("#include <map_fragment>",`#include <map_fragment>
  { float d=length(vViewPosition), a=dwN(vDw.xz*7.)*.5+dwN(vDw.xz*23.)*.5; float g=dwN(vDw.xz*1.3);
    diffuseColor.rgb*=1.+(a-.5)*.55*exp(-d*.022)+(g-.5)*.22*exp(-d*.006); }`); }; return mat; };
-  const nt=_tex(this.paint(low?1024:hi?3072:2048)); nt.wrapS=nt.wrapT=THREE.ClampToEdgeWrapping; nt.anisotropy=an; f.tex.push(nt);
+  const nt=_tex(this.paint(low?1024:typeof PV!=="undefined"&&PV.on()&&!GFX.lite?4096:hi?3072:2048)); nt.wrapS=nt.wrapT=THREE.ClampToEdgeWrapping; nt.anisotropy=an; f.tex.push(nt);
   const nm=grain(new THREE.MeshPhongMaterial({map:nt,shininess:4,specular:0x080808}),"near"); f.mats.push(nm); f.near=mesh(H,low?20:10,0,this.GAP,nm,H);
   const ft=this.farTex||(this.farTex=new THREE.TextureLoader().load("assets/darwin-far.jpg",()=>{ this.farOK=true; const g=this.fr; if(g&&g.fm){ g.fm.map=this.farTex; g.fm.color.setHex(0xb9b9b9); g.fm.needsUpdate=true; } }));   // 遠くの色は 1 度だけ読み、道を作り直しても使い回す。読めるまでは単色
   ft.encoding=nt.encoding; ft.anisotropy=an;
   const fm=f.fm=this.land(new THREE.MeshPhongMaterial({map:this.farOK?ft:null,shininess:4,specular:0x080808,color:this.farOK?0xb9b9b9:0x4b4a3a}),!hi); f.mats.push(fm); f.far=mesh(D.farHalf,low?40:20,H-1,-0.55,fm,D.farHalf);
   { const p=f.far.geometry.attributes.position, d=new Float32Array(p.count); for(let i=0;i<p.count;i++){ const [e,n]=this.toL(p.getX(i),p.getZ(i)); let m=1e9; for(const q of f.path){ const v=(q[0]-e)**2+(q[1]-n)**2; if(v<m) m=v; } d[i]=Math.min(200,Math.sqrt(m)); } f.far.geometry.setAttribute("aPd",new THREE.BufferAttribute(d,1)); }   // 経路までの距離
+  if(typeof PVT!=="undefined"&&PV.on()) PVT.darwin(this,grp,nm);
   this.sea(grp,ft); this.square(view,bs); this.buildings(view,bs,grp); this.port(bs); this.trees(view,bs,hi,low);
   bs.toGroup(grp);
  },

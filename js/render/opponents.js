@@ -158,7 +158,7 @@ const Opponents=(()=>{
  function build(tm){
   const spec=tm&&cars[tm.team];
   if(!spec) return null;
-  const [no,shape,W,H,center,length,roof,base,stripe,edge]=spec;
+  const [no,shape,W,H,center,len0,roof,base,stripe,edge]=spec, length=Math.max(1.7,Math.min(2.02,len0*1.22));
   const x0=offset[no]||0, square=shape==="square";
   const L=square?4.82:4.98, z=u=>(u-.5)*L;
   const wing=u=>{
@@ -258,18 +258,18 @@ const Opponents=(()=>{
   // キャノピーは先端から屋根まで前傾、後縁は下に切り落とす。
   const bubble=[2,3,28,41,42,46,51,88].includes(no);
   const swept=[7,8,10,21,32].includes(no);
-  const capY=no===88?[0,.64,.91,.99,1,.95,.81,.60,.39,.19,0]:
-   bubble?[0,.43,.71,.90,.99,1,.94,.80,.58,.31,0]:
-   swept?[0,.18,.42,.68,.87,.955,.99,1,.98,.91,0]:[0,.28,.55,.81,.96,1,.97,.91,.81,.62,0];
-  const width=no===46? .312:x0? .232:.252;
+  // 幅 36 cm 前後・長さ 1.7〜2.0 m の細い涙形。最も高い所から後ろへなだらかに下げ、後端は幅を絞って上面へつなぐ。
+  const capY=bubble?[0,.42,.70,.89,.98,1,.95,.82,.60,.32,0]:
+   swept?[0,.34,.66,.86,.96,1,.97,.88,.73,.53,.25]:[0,.34,.66,.86,.96,1,.96,.86,.68,.45,.12];
+  const width=no===46? .192:x0? .176:.182;
   const dome=(t,v,col)=>{
    const u=center+(t-.5)*length/L, angle=Math.PI*v;
-   const x=x0-width*Math.cos(angle)*profile([.025,.63,.89,1,1,.98,.93,.85,.73,.60,.49],t);
-   const h=profile(capY,t)*Math.sin(angle)**(no===88? .5:.72);
+   const x=x0-width*Math.cos(angle)*profile([.05,.70,.90,.98,1,.99,.95,.86,.70,.45,.05],t);
+   const h=profile(capY,t)*Math.sin(angle)**.66;
    return [x,mix(deck(u,x)-.014,roof,h),z(u),col];
   };
   // 前窓を屋根側で丸く切り上げ、横窓は後端ほど細くする。境界の頂点は両面で揃える。
-  const roofStart=no===88? .17:bubble? .42:.32, rear=no===3||no===88? .55:no===8? .62:.66;
+  const roofStart=bubble? .43:.38, rear=bubble? .60:.64;
   const capColor=no===85||no===48?night:white;
   const frontEdge=v=>roofStart-.038*Math.sin(v*Math.PI)**4;
   const backEdge=v=>rear-.066*Math.cos(v*2*Math.PI);
@@ -278,7 +278,7 @@ const Opponents=(()=>{
   glass.grid(n,cols,(t,v)=>dome(t*frontEdge(v),v,tint(t,v)));
   for(const sd of [-1,1]){
    const side=(t,q)=>{
-    const w=mix(.25,no===88? .135:.183,t);
+    const w=mix(.25,.183,t);
     return sd<0?q*w:1-q*w;
    };
    glass.grid(n,4,(t,q)=>{
@@ -304,7 +304,7 @@ const Opponents=(()=>{
     // 窓越しに反対側の番号の裏面が見えないよう、塗装面の内側を覆う。
     upper.grid(4,6,(t,q)=>{
      const v=sd<0?q*.5:1-q*.5, [x,y,z0]=cap(t,v);
-     return [mix(x,x0,.06),y-.012,z0-.015,0x19212a];
+     return [mix(x,x0,.06+.5*t),y-.014-.05*t*q,z0-.015-.12*t,0x19212a];
     },sd<0,true);
     // 窓の下端のシール。キャノピーと一緒に傾く。
     upper.grid(12,1,(t,v)=>{
@@ -314,31 +314,31 @@ const Opponents=(()=>{
    }
   }
   upper.grid(n,8,(t,q)=>{
-   const start=mix(.25,no===88? .135:.183,t), v=mix(start,1-start,q);
+   const start=mix(.25,.183,t), v=mix(start,1-start,q);
    return dome(mix(frontEdge(v),backEdge(v),t),v,capColor);
   });
   // 高画質の近景だけ、下部車体にシートとヘルメットをまとめる。
   // 充電時は運転席部分の索引を外し、傾けたパネルに人が付いて回らないようにする。
   const cockpitStart=trim.near.length;
   if(fine){
-   const headZ=z(center)+length*(no===88?-.13:0), headY=roof-.218;
+   const headZ=z(center)+length*.02, headY=roof-.218;
    trim.grid(8,12,(t,v)=>{
     const a=2*Math.PI*v, r=Math.sin(t*Math.PI);
     const visor=t>=.375&&t<=.5&&Math.cos(a)<-.25;
     const color=visor?0x132434:t>.75?night:t===.625?stripe:0xd4d8dc;
-    return [x0+.136*r*Math.sin(a),headY+.162*Math.cos(t*Math.PI),headZ+.153*r*Math.cos(a),color];
+    return [x0+.116*r*Math.sin(a),headY+.146*Math.cos(t*Math.PI),headZ+.146*r*Math.cos(a),color];
    },false,true);
    trim.grid(6,8,(t,v)=>{
     const a=v*Math.PI;
     const shoulder=Math.sin(a)*Math.sin(t*Math.PI);
-    return [x0-.168*Math.cos(a),mix(H-.04,headY-.10,shoulder),headZ+(t-.5)*.47,night];
+    return [x0-.128*Math.cos(a),mix(H-.04,headY-.10,shoulder),headZ+(t-.5)*.47,night];
    },false,true);
   }
   // 横風用のフィン。Nuna は反対側にも装着した仕様、Apollo はコクピット後方の二枚。
   const fins=no===3?[x0,-x0]:no===8?[-.092,.092]:no===48?[x0]:[];
   for(const x of fins){
    const height=no===3?1.45:no===8?1.39:1.43;
-   const root=z(center)+(x===-x0? .21:.29);
+   const root=z(center)+(x===-x0? .26:.52);
    for(const sd of [-1,1]) upper.grid(4,4,(t,v)=>{
     const chord=mix(.38,.244,v);
     return [x+sd*.017*Math.sin(Math.PI*t),mix(H-.08,height,v),
@@ -403,5 +403,5 @@ const Opponents=(()=>{
   u.lens.updateRange.count=(u.lens.count-u.lensStart)*3;
   u.lens.needsUpdate=true;
  }
- return {build,range,brake};
+ return {build,range,brake,spec:{cars,offset,outlines,profile,white,night}};   // spec: 画質「PV」の車体 (pv-opponents.js) も同じ寸法表を使う
 })();

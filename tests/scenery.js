@@ -1409,6 +1409,38 @@ console.log("PASS 給油機と店の向き・閉店表示・画質別の詳細�
   assert.equal(numbers.size,25);
  }
  console.log("PASS 対戦車25台の固有形状・接地・充電・窓・表示の共有・制動灯・距離切替");
+ // 画質「PV」の車体 (pv-opponents.js): 同じ寸法・接地・充電・灯火の決まりを守る
+ {
+  const any=()=>{ const f=function(){}; return new Proxy(f,{get:(_,k)=>k===Symbol.toPrimitive?()=>0:k==="data"?new Uint8ClampedArray(128*128*4):any(),apply:()=>any(),set:()=>true}); };
+  let lv=0, tmp=0;
+  Object.assign(env,{PV:{on:()=>true},PVT:{solar(){ tmp++; }},document:{createElement:()=>({getContext:()=>any()})}});
+  env.GFX.key=()=>"pv"; env.GFX.pvLevel=()=>lv;
+  vm.runInContext(fs.readFileSync(require.resolve("../js/render/pv-opponents.js"),"utf8"),env,{filename:"pv-opponents"});
+  const {PVOpp,PR,BatchSet}=vm.runInContext("({PVOpp,PR,BatchSet})",env), vertex=new THREE.Vector3();
+  assert.equal(Opponents.build(),null);
+  for(lv of [0,2]) for(const tm of teams){
+   const car=Opponents.build(tm), u=car.userData, {top,parts,tiltSign}=u;
+   assert.ok(u.pv);
+   if(tm.no) assert.equal(u.number,+tm.no);
+   car.updateMatrixWorld(true); const box=new THREE.Box3(); for(const q of parts) box.union(new THREE.Box3().setFromObject(q.mesh));   // 接地の影は除く
+   assert.ok(box.min.z>=-2.52&&box.max.z<=2.53&&box.max.x<=1.01&&box.min.x>=-1.01,tm.team);
+   assert.ok(box.max.y>=.99&&box.max.y<=1.6&&box.min.y>=-.001,tm.team);
+   assert.ok(Math.abs(new THREE.Box3().setFromObject(u.lower).min.y)<.002,tm.team);
+   const off=u.lens.array.slice(); Opponents.brake(car,true); assert.ok(u.stop.color.r>.8&&u.lens.getX(0)>1); Opponents.brake(car,false); assert.deepEqual(u.lens.array,off);
+   let close=0,distant=0;
+   for(const {mesh,near,far} of parts){ const g=mesh.geometry, n=g.attributes.position.count; close+=near; distant+=far; for(const k of ["position","normal","uv","color"]) assert.ok(g.attributes[k].array.every(Number.isFinite),tm.team+k); for(const i of g.index.array) assert.ok(i<n); }
+   assert.ok(close/3<(lv?18000:36000)&&distant<close*.36,tm.team);
+   const full=u.lower.geometry.drawRange.count;
+   top.rotation.z=.6*tiltSign; car.updateMatrixWorld();
+   top.traverse(m=>{ if(!m.isMesh) return; const p=m.geometry.attributes.position; for(let i=0;i<p.count;i++) assert.ok(vertex.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).y>0,tm.team); });
+   Opponents.range(car,10); assert.ok(u.lower.geometry.drawRange.count<full); top.rotation.z=0; Opponents.range(car,10); assert.equal(u.lower.geometry.drawRange.count,full);
+   Opponents.range(car,200); for(const {mesh,near,far} of parts){ assert.equal(mesh.geometry.drawRange.start,near); assert.equal(mesh.geometry.drawRange.count,far); }
+  }
+  // 展示車: 形はチームごとに 1 回だけ作る。乱数を使わず、近景と遠景を持つ
+  lv=0; const bs=new BatchSet(), grp=new THREE.Group(); for(let i=0;i<3;i++) PR.solarCar(bs,i*4,0,0,0,"cat",0xffffff,teams[0].team); bs.toGroup(grp);
+  const still=grp.children.filter(o=>o.name==="pvStill"); assert.equal(still.length,3); assert.equal(still[0].levels.length,2); assert.equal(still[0].children[1].geometry,still[2].children[1].geometry); assert.equal(tmp,0);
+  console.log("PASS 画質「PV」の対戦車25台: 寸法・接地・充電・灯火・距離切替・展示車の共有");
+ }
 }
 {
  const env=vm.createContext({clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),speedLimitAt:()=>110});

@@ -1,0 +1,3 @@
+assets/pv/people.bin, people.json (画質「PV」の人)
+  MakeHuman の基本の体・体型の変形・骨の重み (CC0 1.0 Universal) から作った形。服・髪・帽子・靴はその上に作ったもの。
+  https://github.com/makehumancommunity/makehuman  (LICENSE.md の C, LICENSE.ASSETS.md)
