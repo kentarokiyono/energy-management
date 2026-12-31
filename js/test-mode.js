@@ -9,6 +9,12 @@ laps:[], best:null, progress:0, lastIdx:0, prevLapIdx:undefined, trackPts:null, 
 cones:[], coneHit:false, brakeEntry:null, brakeDist:null,
 f8:{accA:0,accB:0,prevA:null,prevB:null,moved:0,sides:[],done:[],count:0,best8:null},
 startHeading:0, grade:0,
+/* 車。外形や画質「PV」の絵が後から届いたときは、作り直して置き換える */
+buildCar(){ const o=this.car; if(o&&o.parent) o.parent.remove(o); if(typeof PVCar!=="undefined"&&PV.on()) PVCar.load();
+const m=View.buildCarModelImpl(); if(typeof PVCar!=="undefined") PVCar.lens(m.group);
+this.car=m.group; this.carBody=m.body; this.canopy=m.canopy;
+this.car.traverse(q=>{ if(q.isMesh) q.castShadow=true; });
+this.scene.add(this.car); if(this.atm) this.atm.car=this.car; },
 start(kind){
 this.kind=kind; this.active=true;
 if(!View.renderer){
@@ -53,10 +59,7 @@ sun.castShadow=GFX.cur().shadow>0; { const sz=GFX.cur().shadow||1024; sun.shadow
 Object.assign(sun.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:900});
 setNearShadowBias(sun.shadow);
 this.scene.add(sun); this.scene.add(sun.target); this.sun=sun;
-const m=View.buildCarModelImpl();
-this.car=m.group; this.carBody=m.body; this.canopy=m.canopy;
-this.car.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
-this.scene.add(this.car);
+this.atm=null; this.buildCar();
 // 本戦と同じ物理の空・雲・雲の影・光の筋 (js/render/atmos.js)。Atmos は View と同じ形の入れ物を受け取る
 this.atm=null;
 if(typeof Atmos!=="undefined"){ this.atm={scene:this.scene,camera:this.camera,sun:{position:new THREE.Vector3()},car:this.car,sunLight:sun,hemiLight:this.hemi,skyDome:this.sky,wxMix:0,ch:0,cx:0,cz:0};
@@ -225,7 +228,7 @@ this.camera.position.copy(camPos);
 this.car.updateMatrixWorld();
 const E0=View.cockE0||(VEH.active&&VEH.spec.eye)||[0,.84,-.45];   // 本戦と同じ目の位置 (違うと座席の背もたれの後ろに入る)
 camPos=new THREE.Vector3(E0[0],E0[1]-View.eyeDrop(),E0[2]+View.eyeBack()).applyMatrix4(this.car.matrixWorld);
-lookAt=new THREE.Vector3(0,.76,-30).applyMatrix4(this.car.matrixWorld);
+lookAt=new THREE.Vector3(0,.76-30*View.eyePitch(),-30).applyMatrix4(this.car.matrixWorld);
 this.camera.position.copy(camPos);
 } else if(View.cam===4&&!(typeof Demo!=="undefined"&&Demo.on)&&this.kind!=="circuit"){   // 試験の俯瞰 (8の字は全体、スラローム・制動は車を追って斜め上から)
 if(this.kind==="fig8"){ camPos=new THREE.Vector3(0,30,24); lookAt=new THREE.Vector3(0,0,0); }
@@ -242,6 +245,7 @@ if(this.canopy){ const cm=this.canopy; if(cm.userData.inMat){ cm.material= View.
 this.camera.lookAt(lookAt); if(typeof Pad!=="undefined") Pad.look(this.camera);
 Post.blur= View.cam===2||View.cam===0? clamp((this.v-14)/36,0,1) : 0; if(!(typeof Demo!=="undefined"&&Demo.on&&View.cam===4)) Post.dof=null;
 this.animCones(dtR); this.gateDraw();
+if(typeof PV!=="undefined"){ const v={scene:this.scene,camera:this.camera,sunLight:this.sun}; PV.update(v); PVP.update(v); }   // 画質「PV」の植物と人
 if(VR.on()) VR.draw(this.scene,this.camera); else Post.render(View.renderer,this.scene,this.camera);
 updateHUD();
 document.getElementById("hud-clock").textContent={circuit:"HOT LAP",slalom:"SLALOM",brake:"BRAKE",combo:"SLALOM+BRAKE",fig8:"FIGURE-8"}[this.kind];

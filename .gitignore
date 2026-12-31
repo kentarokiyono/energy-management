@@ -16,3 +16,5 @@ js/data/vehicle-mesh-private.*
 tests/visual-base/
 # 実車のデータ (analysis/import_private.py の置き場所。非公開・コミットしない)
 private/
+# チームのポロシャツのプリント (スポンサーのロゴ。非公開・コミットしない)
+assets/pv/team-shirt-private.*

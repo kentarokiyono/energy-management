@@ -180,7 +180,7 @@ const Traffic={
    // 消す: ずっと前 / ずっと後ろ / 道の端
    const rel=c.s-V.s;
    if(rel>950||rel<-520||c.s>V.road.builtS-30){ this.drop(V,c); this.cars.splice(i,1); continue; }
-   if(c.mesh.userData.kind) RoadVehicles.range(c.mesh,Math.abs(rel));
+   if(c.mesh.userData.kind) RoadVehicles.range(c.mesh,typeof PV!=="undefined"&&PV.on()? V.camera.position.distanceTo(c.mesh.position)*Math.tan(V.camera.fov*Math.PI/360)*1.43 : Math.abs(rel));
    const zf=c.mesh.userData.zf, so=c.s+zf, q=V.roadPoint(clamp(so,0,V.road.builtS-V.SEG)), nx=Math.cos(q.h), nz=Math.sin(q.h);
    c.mesh.position.set(q.x+nx*c.lat,q.y,q.z+nz*c.lat);
    const yaw=c.v>0.5? clamp(Math.atan2(c.vl,c.v),-0.12,0.12) : 0;

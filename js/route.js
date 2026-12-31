@@ -122,7 +122,8 @@ _profSegs(t){
 profAt(km){
  const t=this.townAt(km); if(!t) return this.dualAt(km)||this.DEF_PROF; if(!t.prof||!t.prof.length) return this.DEF_PROF;
  // ルートが曲がる交差点の前後 (±12 m で既定断面, 42 m で元に戻る) は 2 車線道路にする: 上下線が角で一緒に曲がらないように
- let wT=1; for(const m of RP_MANEUVERS){ if(m.osm!==t||!/^(L|R|veerL|veerR|uturn|rab)$/.test(m.turn)) continue; const d=Math.abs(km-m.km); if(d<0.042) wT=Math.min(wT,clamp((d-0.012)/0.03,0,1)); }
+ let wT=1; for(const m of RP_MANEUVERS){ if(m.osm!==t||!/^(L|R|veerL|veerR|uturn|rab)$/.test(m.turn)) continue; const d=Math.abs(km-m.km); if(d>=0.042) continue; if(m._bend==null) m._bend= m.turn==="rab"||m.turn==="uturn"? 9 : Math.abs(this.H(t,m.km+0.05)-this.H(t,m.km-0.05));   // ほぼまっすぐ抜ける交差点 (25° 未満) では絞らない
+  if(m._bend>0.44) wT=Math.min(wT,clamp((d-0.012)/0.03,0,1)); }
  if(wT<1){ const v=this._profRaw(t,km), D=this.DEF_PROF; if(wT<=0) return D; return {L:D.L+(v.L-D.L)*wT, m1:v.m1*wT, R:D.R+(v.R-D.R)*wT, ow:v.ow&&wT>0.5, dual:v.dual, hw:(v.hw||0)*wT}; }
  return this._profRaw(t,km);
 },

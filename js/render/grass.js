@@ -202,7 +202,7 @@ const Grass={
   if(!this.mesh||this.scene!==view.scene) this.build(view);
   if(this._road!==view.road){ this._road=view.road; this.reset(); }   // 道を作り直した (別の場所から走る)
 
-  if(this._gfx!==GFX.key()){ this._gfx=GFX.key(); this.reset(); }
+  { const g=GFX.key()+GFX.pvLevel(); if(this._gfx!==g){ this._gfx=g; this.reset(); } }
   if(this._lastS!=null&&Math.abs(view.s-this._lastS)>400) this.reset(); this._lastS=view.s;   // 場所が飛んだ
   const a=Math.floor((view.s-this.BACK)/this.CELL), b=Math.floor((view.s+this.AHEAD)/this.CELL);
   for(const key of [...this.cells.keys()]) if(key<a||key>b){ this.cells.delete(key); this.dirty=true; }

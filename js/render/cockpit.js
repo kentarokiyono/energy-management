@@ -11,7 +11,7 @@
  ・バックビューカメラ: キャノピーの裏のモニター (上をちらっと見ると後ろが見える)。弱電で動く
  寸法はすべておおよそ (写真からの見積もり)。目の位置 E0 とデッキの高さ deckY を基準に置く */
 const Cockpit={
- page:0, PAGES:3,
+ page:0, PAGES:4,
  mat(c,o){ return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.5,metalness:.1},o||{})); },
  /* カバー前面・スイッチ箱の紙: 文字を描いたテクスチャ */
  tex(w,h,draw){ const cv=document.createElement("canvas"); cv.width=w; cv.height=h; const c=cv.getContext("2d"); draw(c,w,h); const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.anisotropy=4; return t; },
@@ -101,7 +101,7 @@ const Cockpit={
  attachRearView(V){
   const cm=V.canopyMesh; if(!cm||!V.cockE0) return;
   const E=V.cockE0;
-  V.rearRT=new THREE.WebGLRenderTarget(256,144); V.rearRT.texture.encoding=THREE.sRGBEncoding; V.rearCam=new THREE.PerspectiveCamera(48,256/144,0.5,600);
+  V.rearRT=new THREE.WebGLRenderTarget(256,144); V.rearRT.texture.encoding=THREE.sRGBEncoding; V.rearCam=new THREE.PerspectiveCamera(48,256/144,0.5,V.camera?V.camera.far:3000);
   const mon=new THREE.Group(); mon.position.set(E[0],E[1]+.17,E[2]-.1); mon.rotation.x=Math.PI/2-.3;
   const frame=new THREE.Mesh(new THREE.BoxGeometry(.118,.075,.012),this.mat(0x101113)); mon.add(frame);
   // 画面は下 (ドライバー側) を向く。ミラーと同じ向きに左右を反転して映す
@@ -145,24 +145,29 @@ const Cockpit={
   if(this.pbrake) this.pbrake.handle.rotation.y= cr&&cr.pbrake? -Math.PI/2 : 0;
  },
  state(k,es,cr){ if(k==="dir") return es.gear!=="R"; if(k==="motor") return !cr||cr.motor!==false; return true; },
- /* 16 文字 × 2 行の液晶 (青地に白い文字)。画面切り替え (I キー) で 3 ページ */
+ /* 液晶の 2 行 (16 文字ずつ)。1 ページ目は実車の走行中の表示 (2025 年大会の動画): 電池の残り・電圧 / モーター・車速 */
+ lines(es){
+  /* 計測画面と同じ名前の値を 4 つずつ (8 文字 × 2 列 × 2 行)。I キー / ハンコンのボタンでページ送り */
+  const f1=(x,d)=>Number.isFinite(x)?x.toFixed(d):"--";
+  const Vt=es.lastVterm>1? es.lastVterm : VOC(es.soc), h=Math.floor(es.hour), m=Math.floor(es.hour%1*60);
+  const it=(n,lb,v,u)=>{ const s=lb+String(v).padStart(n-lb.length-u.length)+u; return s.slice(-n); }, row=(a,b)=>a+" "+b;   // 左 7 文字・空白・右 8 文字
+  const capAh=P.batteryWh/((PRO.vFull+PRO.vEmpty)/2);
+  const pages=[[("Bz"+f1(capAh*es.soc,1).padStart(5)+"Ah").padEnd(9)+(f1(Vt,1)+"V").padStart(7),("MO"+String(Math.round(es.lastMotorW||0)).padStart(5)+"W").padEnd(9)+(Math.round(es.v*3.6)+"km/h").padStart(7)],
+   [row(it(7,"V",Math.round(es.v*3.6),"km"),it(8,"MO",f1((es.lastMotorW||0)/Vt,1),"A")), row(it(7,"BA",f1(es.lastIbat||0,1),"A"),it(8,"L",f1(Vt,1),"V"))],
+   [row(it(7,"SO",Math.round(es.lastSolar||0),"W"),it(8,"MO",Math.round(es.lastMotorW||0),"W")), row(it(7,"SO",f1((es.lastSolar||0)/Vt,1),"A"),it(8,"Bz",f1(capAh*es.soc,1),"Ah"))],
+   [row(it(7,"SO",f1(es.ahSol||0,1),"Ah"),it(8,"BA",Math.round((es.whGen||0)-(es.whUsed||0)),"Wh")), row(it(7,"Tb",f1(es.Tbat,0),"C"),it(8,"",`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`,""))]];
+  return pages[this.page%this.PAGES];
+ },
+ /* 16 文字 × 2 行の液晶 (青地に白い文字)。画面切り替え (I キー) で 4 ページ */
  drawLCD(V,es){
   const c=V.dashCanvas.getContext("2d"), W=512, H=128, on=true;
   const g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,"#2443d6"); g.addColorStop(1,"#1a33b8"); c.fillStyle=on?g:"#0b0f1e"; c.fillRect(0,0,W,H);
   if(!on){ V.dashTex.needsUpdate=true; return; }
-  /* 計測画面と同じ名前の値を 4 つずつ (8 文字 × 2 列 × 2 行)。I キー / ハンコンのボタンでページ送り */
-  const pad=(s)=>(s+"                ").slice(0,16), f1=(x,d)=>Number.isFinite(x)?x.toFixed(d):"--";
-  const Vt=es.lastVterm>1? es.lastVterm : VOC(es.soc), h=Math.floor(es.hour), m=Math.floor(es.hour%1*60);
-  const it=(n,lb,v,u)=>{ const s=lb+String(v).padStart(n-lb.length-u.length)+u; return s.slice(-n); }, row=(a,b)=>a+" "+b;   // 左 7 文字・空白・右 8 文字
-  const capAh=P.batteryWh/((PRO.vFull+PRO.vEmpty)/2);
-  const pages=[[row(it(7,"V",Math.round(es.v*3.6),"km"),it(8,"MO",f1((es.lastMotorW||0)/Vt,1),"A")), row(it(7,"BA",f1(es.lastIbat||0,1),"A"),it(8,"L",f1(Vt,1),"V"))],
-   [row(it(7,"SO",Math.round(es.lastSolar||0),"W"),it(8,"MO",Math.round(es.lastMotorW||0),"W")), row(it(7,"SO",f1((es.lastSolar||0)/Vt,1),"A"),it(8,"Bz",f1(capAh*es.soc,1),"Ah"))],
-   [row(it(7,"SO",f1(es.ahSol||0,1),"Ah"),it(8,"BA",Math.round((es.whGen||0)-(es.whUsed||0)),"Wh")), row(it(7,"Tb",f1(es.Tbat,0),"C"),it(8,"",`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`,""))]];
-  const L=pages[this.page%this.PAGES], cw=W/16;
+  const L=this.lines(es), cw=W/16;
   // 文字の升目 (液晶らしさ)
   c.fillStyle="rgba(255,255,255,.07)"; for(let r=0;r<2;r++) for(let i=0;i<16;i++) c.fillRect(i*cw+3,10+r*58,cw-6,48);
   c.fillStyle="#e9efff"; c.font="700 40px 'Consolas','Courier New',monospace"; c.textAlign="center";
-  for(let r=0;r<2;r++){ const s=pad(L[r]); for(let i=0;i<16;i++) c.fillText(s[i],i*cw+cw/2,48+r*58); }
+  for(let r=0;r<2;r++){ const s=L[r].padEnd(16).slice(0,16); for(let i=0;i<16;i++) c.fillText(s[i],i*cw+cw/2,48+r*58); }
   V.dashTex.needsUpdate=true;
  },
  next(){ this.page=(this.page+1)%this.PAGES; Snd.click&&Snd.click(); },

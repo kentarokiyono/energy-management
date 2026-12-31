@@ -98,12 +98,12 @@ roadTrains:[], escortLead:null, escortChase:null, leadLat:-2.4, leadLatT:-2.4, c
 pitGroup:null, inPit:false, pitBlend:0,
 fireGroup:null, fireOn:false, speedLines:[],
 s:0, lateral:-2.4, cam:0, carSlope:0, upcomingGrade:0, redSignalKm:null,
-SEG:2.5, EYE_DROP:0.10, eyeDrop(){ return VEH.active? this.EYE_DROP+0.02 : this.EYE_DROP; }, eyeBack(){ return VEH.active? 0.05 : 0; },   /* 実車の諸元: さらに 2 cm 低く・5 cm 後ろ (公開の車は縁が地平線にかかるので 10 cm 低くだけ) */ ROAD_W:5.0, SHOULDER:8.5, visOrigin:0, branches:[], junctions:[],
+SEG:2.5, EYE_DROP:0.10, eyeDrop(){ return VEH.active? this.EYE_DROP+0.02 : this.EYE_DROP; }, eyeBack(){ return VEH.active? 0.05 : 0; }, eyePitch(){ return 0; }, eyeFov(v){ return 70+clamp((v-55)/120,0,1)*8; },   /* eyePitch: 運転席の視線を下げる量 (傾き)。画質「PV」だけ (pv-cockpit.js) */   /* 実車の諸元: さらに 2 cm 低く・5 cm 後ろ (公開の車は縁が地平線にかかるので 10 cm 低くだけ) */ ROAD_W:5.0, SHOULDER:8.5, visOrigin:0, branches:[], junctions:[],
 gen:{grade:0,targetGrade:0,gradeRemain:400,curv:0,targetCurv:0,curvRemain:600},
 init(){
 // 描画エンジンは最初の 1 回だけ作って使い回す (同じ canvas に作り直すと GL の状態がずれ、2 回目以降に車体が真っ白になる)
 if(!this.renderer){ const canvas=document.getElementById("three-canvas");
- this.renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+ this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:GFX.ultra()?"high-performance":"default"});
  /* GPU のメモリ不足などで描画が途切れたとき (画面が真っ白・真っ黒になる): three.js が作り直すので、戻ったら解像度を一番下げ、影を切って続ける */
  canvas.addEventListener("webglcontextlost",e=>{ e.preventDefault(); this.ctxLost=(this.ctxLost||0)+1; },false);
  canvas.addEventListener("webglcontextrestored",()=>{ if(typeof Perf!=="undefined"){ Perf.lv=Math.max(Perf.lv,Perf.steps().length-1); Perf.good=0; Perf.apply(); }
@@ -594,6 +594,11 @@ const bs=new BatchSet();
 srand(Math.floor(lm.km*997)+7);
 const lam=(c)=>new THREE.MeshLambertMaterial({color:new THREE.Color(c).convertSRGBToLinear()});
 const signBoard=(kind,text,x,y,z,w,h)=>{
+ if(kind==="warn"){   // ひし形の板: 四隅を抜く (抜かないと黒い四角に見える)。裏も同じ形の灰色の板
+  const map=signTex(kind,text,true,w/h), f=new THREE.Mesh(new THREE.PlaneGeometry(w,h),addRetro(PHOTO.use()? new THREE.MeshStandardMaterial({map,alphaTest:.5,roughness:.42,metalness:0}) : new THREE.MeshLambertMaterial({map,alphaTest:.5}),3.5));
+  const b=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:signBackTex(kind,w/h),alphaTest:.5})); f.userData.signBoard=true; f.position.set(x,y,z); b.position.set(x,y,z-.012); b.rotation.y=Math.PI; f.castShadow=b.castShadow=true; g.add(f,b);
+  for(const t of [.36,.64]) bs.get("solid").add(tpl("box"),M4(x,y-h/2+h*t-.03,z-.03,w*.42,.06,.025),linCol(0x9a9fa2));
+  bs.get("solid").add(tpl("cyl8"),M4(x,0,z-.055,.038,y+h*.32,.038),linCol(0xa3a8ab)); return; }
  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:signTex(kind,text)}));   // 表だけ
  m.userData.signBoard=true; m.position.set(x,y,z); g.add(m);
  bs.get("solid").add(tpl("box"),M4(x,y-h/2,z-0.012,w,h,0.018),linCol(0x8d9093));   // 裏: 灰色のアルミ板
@@ -696,7 +701,7 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  signBoard("green",lm.n.slice(0,22),-(Lw+2.6),2.4,-34,3.6,0.9);
 } else if(lm.t==="camp"){
  signBoard("blue","REST AREA\n500 m",-(Lw+3),2.6,60,3.2,1.6);
- const pad=new THREE.Mesh(new THREE.BoxGeometry(28,0.06,60),lam(0x9a7a5a)); pad.position.set(Rw+18,0.0,0); g.add(pad);
+ const pad=new THREE.Mesh(new THREE.BoxGeometry(28,0.06,60),typeof PVG!=="undefined"&&PV.on()?PVG.pad(0x9a7a5a,14,30):lam(0x9a7a5a)); pad.position.set(Rw+18,0.0,0); g.add(pad);
  bs.get("solid").add(tpl("box"),M4(Rw+16,0,-8,4,0.75,1.4),linCol(0x8a6a4a));
  for(const dx of [-1.8,1.8]) for(const dz of [-1.6,1.6]) bs.get("solid").add(tpl("box"),M4(Rw+16+dx,0,-8+dz,0.1,2.6,0.1),linCol(0x6a6a6a));
  bs.get("corr").add(tpl("gable"),M4(Rw+16,2.6,-8,4.4,0.7,4.6),linCol(0x55635a),3);
@@ -1399,7 +1404,7 @@ const E0=(this.cockE0||(VEH.active&&VEH.spec.eye)||[0,.84,-.45]).slice(); E0[1]-
  if(vr) this.headX=this.headZ=this.lookX=0;   // VR: 頭は本人が動かす (視点を勝手に振らない)
  const eye=new THREE.Vector3(E0[0]+this.headX+.048*ride.side, E0[1]-.12*ride.lift+(Math.sin(t*71)+Math.sin(t*109.3)*0.6+Math.sin(t*151.7)*0.35)*(vr?0:rv)-(vr?0:Math.abs(gg)*0.008), E0[2]+this.headZ);
 eye.applyMatrix4(this.car.matrixWorld);
-const aim=new THREE.Vector3(this.lookX,.76,-30).applyMatrix4(this.car.matrixWorld);
+const aim=new THREE.Vector3(this.lookX,.76-30*this.eyePitch(),-30).applyMatrix4(this.car.matrixWorld);
 camPos=eye; lookAt=aim;
 } else if(this.cam===4){ const R=(typeof Demo!=="undefined"&&Demo.on&&Demo.cam(this,dtR,vv,hCar))||this.replayCam(dtR,vv,hCar); camPos=R.pos; lookAt=R.look; this.replayFov=R.fov;
 } else {
@@ -1548,12 +1553,13 @@ this.escortChase.visible=(P.mode==="race"&&!es.camp&&es.stopTimer<=0&&this.s>45)
 this.updateAITeams(es,dtR);
 if(typeof Traffic!=="undefined") Traffic.update(this,es,dtR);   // 一般車両 (js/render/traffic.js)
 if(typeof Wildlife!=="undefined") Wildlife.update(this,es,dtR);   // 動物・路上の死骸 (js/render/wildlife.js)
-const fovT= this.cam===4&&this.replayFov? this.replayFov : this.cam===2&&typeof Demo!=="undefined"&&Demo.on? 2*Math.atan(Math.tan(41*Math.PI/180)/Math.max(1,this.camera.aspect))*180/Math.PI : 70+clamp((es.v*3.6-55)/120,0,1)*8;   // デモの運転席: 横長の画面でもキャノピーの外が映らないよう、横の画角を 82° に
+const fovT= this.cam===4&&this.replayFov? this.replayFov : this.cam===2&&typeof Demo!=="undefined"&&Demo.on? 2*Math.atan(Math.tan(41*Math.PI/180)/Math.max(1,this.camera.aspect))*180/Math.PI : this.cam===2? this.eyeFov(es.v*3.6) : 70+clamp((es.v*3.6-55)/120,0,1)*8;   // デモの運転席: 横長の画面でもキャノピーの外が映らないよう、横の画角を 82° に
 if(Math.abs(fovT-this.camera.fov)>0.15){this.camera.fov=lerp(this.camera.fov,fovT,this.cam===4?0.25:0.12);this.camera.updateProjectionMatrix();}
 for(const chunk of this.road.chunks){
  MoundBatch.update(chunk.mesh,this.camera,SceneBudget.current().mound);
  StreetLife.update(chunk.mesh,this.camera,dtR);
 }
+if(typeof PV!=="undefined"){ PV.update(this); PVP.update(this); }   // 画質「PV」の植物 (js/render/pv.js)
 if(typeof Grass!=="undefined") Grass.update(this,es,dtR);   // 近くの草 (js/render/grass.js)
 const sInt=0
 this.speedLines.forEach((pl,i)=>{

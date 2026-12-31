@@ -564,6 +564,7 @@ buildPits(grp,bs){
 buildGarages(grp,bs){
  const T=this.track();
  const ry=-Math.atan2(T.sd[0],-T.sd[1])+Math.PI;   // ローカル+x=北(コース側), ローカルz=ストレート方向
+ const ours=k=>!!(this.TEAMS[k]&&this.TEAMS[k].no==="61");   // 和歌山大のガレージの人だけチームのポロシャツ (画質「PV」)
  const teams=[0xf97316,0x1f5f9b,0xc0392b,0xe5b324,0x2e7d4f,0xf0f0f0,0x6b2d8f,0x1d1d1d,0x0aa4b8,0xd8d8d8];
  const FRONT=24, DEPTH=16, BW=this.GARAGE_W, H1=6.2, AL0=this.GARAGE_AL0, NG=this.GARAGES;
  const at=(al,lat,y,sx,sy,sz,tp="box",mat="solid",col=0xdedbd2,uvs=1)=>{ const [x,z]=this.SW(al,lat); const named=typeof tp==="string";
@@ -603,9 +604,9 @@ buildGarages(grp,bs){
    // 奥の壁: 工具ボード (有孔ボード) とホース・コードのリール
    at(al,FRONT+ID-0.12,1.2,0.04,1.4,BW*0.5,"box","solid",0x9aa0a6);
    for(const d of [-3,3]){ const [rx,rz]=this.SW(al+d,FRONT+ID-0.25); bs.get("solid").add(tpl("cyl8"),M4(rx,2.6,rz,0.28,0.12,0.28,0,Math.PI/2),linCol(0xd23b2b)); }
-   if(rnd()<0.7){ const [cx,cz]=this.SW(al+rndr(-1,1),FRONT+5); PR.solarCar(bs,cx,0.02,cz,ry+Math.PI/2,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,team,0xe8e8e8])); }
+   if(rnd()<0.7){ const [cx,cz]=this.SW(al+rndr(-1,1),FRONT+5); PR.solarCar(bs,cx,0.02,cz,ry+Math.PI/2,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,team,0xe8e8e8]),this.TEAMS[k]&&this.TEAMS[k].team); }
    const nP=2+Math.floor(rnd()*3);
-   for(let q=0;q<nP;q++){ const [px,pz]=this.SW(al+rndr(-BW*0.35,BW*0.35),FRONT+rndr(1.5,8.5)); PR.person(bs,px,0.02,pz,rnd()*6.28,team===0xf0f0f0?0xdedede:team); }
+   for(let q=0;q<nP;q++){ const [px,pz]=this.SW(al+rndr(-BW*0.35,BW*0.35),FRONT+rndr(1.5,8.5)); PR.person(bs,px,0.02,pz,rnd()*6.28,team===0xf0f0f0?0xdedede:team,{team:ours(k)}); }
   }
   this.garageFront(grp,bs,at,al,k,open);
  }
@@ -633,15 +634,15 @@ buildGarages(grp,bs){
  for(let r=0;r<6;r++) bs.get("emis").add(tpl("boxC"),M4(px+(T.sr[0])*0.52*(-1),11.3+r*1.05,pz+(T.sr[1])*0.52*(-1),1.6,0.6,0.02,ry),linCol(r%2?0xffb000:0xf6f6f6));
  // ガレージ前の看板 (チーム番号) ・ガレージ前に出したソーラーカーと押すクルー・オフィシャル (蛍光ベスト)
  for(let k=0;k<NG;k++){ if(k===towerK) continue; const al=AL0+k*BW, team=teams[k%teams.length];
-  if(k%4===1&&this.TEAMS[k]){ const [cx,cz]=this.SW(al+rndr(-1,1),FRONT-5.5); PR.solarCar(bs,cx,0.02,cz,ry+Math.PI/2,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,team]));
-   for(let q=0;q<4;q++){ const [px,pz]=this.SW(al+rndr(-2.5,2.5),FRONT-5.5+(q<2?-2.2:2.2)); PR.person(bs,px,0.02,pz,ry+(q<2?Math.PI:0),team===0xf0f0f0?0xdedede:team); } } }
+  if(k%4===1&&this.TEAMS[k]){ const [cx,cz]=this.SW(al+rndr(-1,1),FRONT-5.5); PR.solarCar(bs,cx,0.02,cz,ry+Math.PI/2,rndPick(["cat","mono","cruiser"]),rndPick([0xffffff,team]),this.TEAMS[k].team);
+   for(let q=0;q<4;q++){ const [px,pz]=this.SW(al+rndr(-2.5,2.5),FRONT-5.5+(q<2?-2.2:2.2)); PR.person(bs,px,0.02,pz,ry+(q<2?Math.PI:0),team===0xf0f0f0?0xdedede:team,{team:ours(k)}); } } }
  for(let k=0;k<10;k++){ const al=AL0+k*BW*3+6; const [px,pz]=this.SW(al,FRONT-11); PR.person(bs,px,0.02,pz,rnd()*6.28,0xff7a00); }
  // ピットウォールのチームスタンド + スタッフ
  for(let k=0;k<12;k++){ const al=-160+k*32;
   at(al,5.2,0,1.2,1.0,2.6,"box","solid",0xe8e6e0); this.colB(al,5.2,2.6,1.2);
   at(al,5.2,2.4,1.6,0.08,3.0,"box","solid",teams[k%teams.length]);
   for(const d of [-1,1]) at(al+d*1.2,5.2,1.0,0.06,1.4,0.06,"box","solid",0x6b6f75);
-  if(rnd()<0.8){ const [qx,qz]=this.SW(al,6.3); PR.person(bs,qx,0.02,qz,ry,teams[k%teams.length]); }
+  if(rnd()<0.8){ const [qx,qz]=this.SW(al,6.3); PR.person(bs,qx,0.02,qz,ry,teams[k%teams.length],{team:false}); }
  }
 },
 /* ガレージの表 (実物の写真に合わせる): 濃緑のブロック壁・中央の巻き上げシャッター・両脇の白い通用口・壁のガレージ番号・
@@ -742,7 +743,7 @@ garageFront(grp,bs,at,al,k,open){
   const [x,z]=this.SW(al,FRONT-0.56); m.position.set(x,DH+0.12+0.52,z); m.rotation.y=ry+Math.PI/2; grp.add(m); }
  // ゴミ箱 (ウィリービン) とコーン
  at(al-DW/2-1.9,FRONT-0.9,0,0.65,1.05,0.6,"box","solid",0x1f3a2c); this.colC(al-DW/2-1.9,FRONT-0.9,0.4); at(al-DW/2-1.9,FRONT-0.9,1.05,0.72,0.05,0.66,"box","solid",0x173024);
- if(open&&k%2===0){ const [cx,cz]=this.SW(al,FRONT-1.2); bs.get("solid").add(tpl("cone7"),M4(cx,0,cz,0.22,0.75,0.22),linCol(0xff5a00)); }
+ if(open&&k%2===0){ const [cx,cz]=this.SW(al,FRONT-1.2); if(typeof PVT!=="undefined"&&PV.on()) PVT.cone(bs,cx,0,cz); else bs.get("solid").add(tpl("cone7"),M4(cx,0,cz,0.22,0.75,0.22),linCol(0xff5a00)); }
 },
 textBoard(text,bg,fg){
  const key=text+bg+fg; this._tb=this._tb||{}; if(this._tb[key]) return this._tb[key];

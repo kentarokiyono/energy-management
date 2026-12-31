@@ -15,3 +15,15 @@ assets/tex/ の写真テクスチャ (地面・路面) は Poly Haven (https://p
   https://polyhaven.com/a/concrete_panels
   brick_wall_001.jpg     Brick Wall 001 (Dimitrios Savva, Rob Tuytel)
   https://polyhaven.com/a/brick_wall_001
+
+assets/pv/ (画質「PV」) の写真も同じ Poly Haven の CC0 1.0。縮小・WebP / JPEG で再圧縮して使用。
+  soil.webp, soil-n.webp    Red Dirt Mud 01
+  dry.webp, dry-n.webp      Dry Ground Rocks
+  straw.webp                Withered Grass
+  chip.webp, chip-n.webp    Terrain Red 01
+  bark-smooth.jpg, bark-white.jpg   Bark Bluegum
+  bark-rough.jpg, bark-dark.jpg     Eucalyptus Bark
+同じフォルダーの植物の絵と形 (leaf, imp, tuft, grass, flora) は、プロモーション映像用に作った植物を Blender で焼いたもの。
+
+  w-brick, w-render, w-board, w-corr, w-tile (壁・屋根): Concrete Wall 006、Concrete Floor Worn 001 の細かいむらを、計算で描いた模様に重ねたもの
+lawn (芝)・palm (ヤシの葉) は Blender で葉を並べて焼いたもの。

@@ -168,8 +168,8 @@ function parkedCar(bs,x,y,z,ry,ute=false,paint=null){ // 長さ方向=ローカ�
  const at=(lz)=>[x+lz*sin, z+lz*cos];
  if(GFX.key()==="high"){
   // 走行車の遠景形状を駐車枠に合わせ、チャンクの既存の材質にまとめる。
-  const kind=ute?"ute":"sedan", spec=RoadVehicles.specs[kind], sz=4.6/spec.L;
-  const parts=RoadVehicles.parts(kind,false).bs.b, matrix=M4(x,y,z,1.8/spec.W,1,sz,ry);
+  const pk=typeof PVCars!=="undefined"&&PVCars.use("suv"), hk=Math.abs(Math.sin(x*12.9898+z*78.233)*43758.5453)%1, kind=ute?"ute":pk&&hk<.34?"suv":pk&&hk<.42?"van":"sedan", spec=RoadVehicles.specs[kind], sz=4.6/spec.L;
+  const parts=RoadVehicles.parts(kind,typeof PV!=="undefined"&&PV.on()?"park":false).bs.b, matrix=M4(x,y,z,1.8/spec.W,1,sz,ry);
   bs.get("paint").add(parts.paint,matrix,roof);
   bs.get("glass").add(parts.glass,matrix,linCol(0xffffff));
   const solid=bs.get("solid");
@@ -719,6 +719,7 @@ footprint(bs,x,y,z,ry,L,W,H,o){
  const tb=o.town? r() : 1, cp=o.town&&!o.town.lawn, tw=tb<(cp?.2:.42)? "storeBrick" : tb<.75? "renderWall" : null;   // 途中の町: レンガ・塗り壁・板張り。Coober Pedy は砂岩と土の色
  const twc=tw&&pick(cp?[0xc99a72,0xb98560,0xd8b48c,0xcaa27c,0xe0cdb0]:tw==="storeBrick"?[0xb6644a,0xa9705a,0xc99c74,0xd2b48c,0x9a5a46]:[0xd9b98a,0xcfa883,0xe6d6b4,0xb9c0ae,0xc8866a,0xa9b7bb]);
  if(tw) bs.get(tw).add(boxMetric(L,H+0.6,W,2,2),M4(x,y0,z,1,1,1,ry),linCol(twc,0.04));
+ else if(!stone&&!adl&&typeof PV!=="undefined"&&PV.on()) bs.get("board").add(boxMetric(L,H+0.6,W,2,2),M4(x,y0,z,1,1,1,ry),linCol(wc,0.04));   // 画質「PV」: 板張りの壁の絵
  else bs.get(stone?"renderWall":adl?"brick":"solid").add(adl?boxMetric(L,H+0.6,W,2,2):tpl("box"),adl?M4(x,y0,z,1,1,1,ry):M4(x,y0,z,L,H+0.6,W,ry),linCol(wc,0.04));
  const tile=adl&&r()<(o.city?0.42:0.5), ov=o.reg==="out"?1.6:0.6;
  const hc=tile? pick(o.city?[0xa64b2c,0x9a5a40,0x7d5444,0x6b5f58,0x8f6a52]:[0xa64b2c,0x8f3e24,0xb35a34]) : o.city? pick([0xb7b9b4,0xa9aba6,0xc4c7c6,0x8b9094,0x6c7a83,0x4d5154,0x8a4a3a,0x8f8878]) : pick([0xb7b9b4,0xa9aba6,0x8d3b2a,0x55635a,0x4d4f48,0xd9d6c8,0x6c7a83]);

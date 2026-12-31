@@ -13,6 +13,7 @@ const ORIGIN = "app://site";
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
 ]);
+app.commandLine.appendSwitch("force_high_performance_gpu");   // GPU が 2 つあるノート PC では、性能の高い方 (グラフィックボード) で描く
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");   // 音を最初から鳴らせる
 
 if (!app.requestSingleInstanceLock()) app.quit();

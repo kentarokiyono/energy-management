@@ -8,8 +8,10 @@ const TYPES={".html":"text/html",".js":"application/javascript",".css":"text/css
 function serve(){ return new Promise(res=>{ const s=http.createServer((q,r)=>{ let p=decodeURIComponent(q.url.split("?")[0].split("#")[0]); if(p.endsWith("/")) p+="index.html";
   const f=path.join(ROOT,p); if(!f.startsWith(ROOT)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){ r.writeHead(404); r.end(); return; }
   r.writeHead(200,{"Content-Type":TYPES[path.extname(f)]||"application/octet-stream"}); fs.createReadStream(f).pipe(r); }); s.listen(0,"127.0.0.1",()=>res(s)); }); }
-const results=[]; let failed=0;
-function check(name,ok,info){ results.push(`${ok?"PASS":"FAIL"}  ${name}${info?"  ("+info+")":""}`); if(!ok) failed++; }
+const results=[]; let failed=0; const T00=Date.now();
+/* SMOKE=pv: 画質「PV」だけ / SMOKE=main: それ以外 / 無し: 全部。CI では 2 つに分けて同時に走らせる (CPU 描画の「PV」は時間がかかる) */
+const PART=process.env.SMOKE||"";
+function check(name,ok,info){ const t=`${ok?"PASS":"FAIL"}  ${name}${info?"  ("+info+")":""}`; results.push(t); if(!ok) failed++; console.log(`[${((Date.now()-T00)/1000).toFixed(0)} 秒] ${t}`); }
 /* ブラウザ: 読み込みが止まったら新しいブラウザに替える (BR.b)。最初のブラウザ (BR.orig) を渡された確認は、替えた後のブラウザを使う */
 const GL_ARGS=["--use-gl=swiftshader","--enable-webgl","--ignore-gpu-blocklist"], BR={b:null,orig:null};
 /* ルート・初期スクリプトを付けたページを開く。mk(b) = ブラウザ b にページを作って返す。読み込みが止まったら、固まったページは捨てて、新しいブラウザで 1 回だけやり直す
@@ -42,6 +44,29 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
  const b=await chromium.launch({args:GL_ARGS}); BR.b=BR.orig=b;
  const T0=Date.now();
  try{
+ // ---- 画質「PV」: 植物・人・地面・仕上げがエラーなく動き、当たり判定の置き場所は「最高」と同じ ----
+ if(PART!=="main"){ const p=await newPage(b,base,{gfx:true,render:true}); await p.setViewportSize({width:480,height:270});   // CPU で描くと 1 コマに数秒かかるので、画面を小さくする
+  const start=(g)=>p.evaluate(g=>{ P.gfx=g; P.mode="race"; startGame(); const o={n:0,people:0,sum:0};   // 始めた直後 (同じ区画) の当たり判定の数と位置で比べる
+   for(const l of Collide.owners.values()) for(const i of l){ if(i.w!=="race") continue; if(i.kind==="person"){ o.people++; continue; } o.n++; o.sum=(o.sum+Math.round((i.x??i.ax)*50)*7+Math.round((i.z??i.az)*50)*13+Math.round((i.r||i.L||0)*100))%1e9; } return JSON.stringify(o); },g);
+  const st=()=>p.evaluate(()=>({nodes:PV.nodes.size,near:PV.near.filter(Boolean).reduce((a,I)=>a+I.o[0].count,0),people:PVP.st==='ok'&&Object.values(PVP.I||{}).reduce((a,I)=>a+I.m.count,0),post:!!Post.pvOn,bad:View.renderer.info.programs.filter(q=>q.diagnostics).length,err:View.renderer.getContext().getError()}));
+  await start("ultra"); await p.waitForTimeout(3000); const u=await start("ultra"); await p.waitForTimeout(1500);   // 1 回目で植生のデータを読む
+  const v=await start("pv"); await p.waitForFunction(()=>PV.st==="ok"&&PV.near.some(Boolean)&&Post.pvOn&&PVP.st==="ok"&&Object.values(PVP.I||{}).some(I=>I.m.count>0),null,{timeout:300000}); const a=await st(); await start("ultra"); await p.waitForTimeout(3000); const w=await st();
+  check("画質「PV」の植物・人・仕上げ、物の置き場所、「最高」へ戻す",u===v&&a.nodes>0&&a.near>0&&a.people>0&&a.post&&!a.bad&&!a.err&&!w.post&&!w.bad&&!noErr(p).length,JSON.stringify({u,v,a,w,e:noErr(p).slice(0,3)}));
+  // 押し出し: 手首が車の後ろの縁のすぐ後ろ・縁の下面より下にある (上面のソーラーパネルに触らない)。両足のどちらかは地面に着いている
+  await start("pv"); await p.waitForFunction(()=>PVP.st==="ok",null,{timeout:300000}); await p.evaluate(()=>{ Object.defineProperty(View,"pushOn",{configurable:true,get:()=>true,set(){}}); }); await p.waitForFunction(()=>PushCrew.pv&&PushCrew.k>.98,null,{timeout:300000}); await p.waitForTimeout(1500);
+  const h=await p.evaluate(()=>{ const out=[]; for(const I of PushCrew.pv) for(const q of I.l){ const J=I.e.J, e=PushCrew.edges[q.row], c=PushCrew.g.worldToLocal(View.car.localToWorld(new THREE.Vector3(q.x,e[0],e[1]))); for(const s of [0,1]){ const w=PVRig.mir(J.wrist,s?-1:1), k=(PVRig.I.handL+s*4)*12, B=q.B, v=[0,4,8].map(a=>B[k+a]*w[0]+B[k+a+1]*w[1]+B[k+a+2]*w[2]+B[k+a+3]); out.push([+(v[1]*q.s-c.y).toFixed(3),+(q.z-v[2]*q.s-c.z).toFixed(3)]); } const f=[0,1].map(s=>{ const a=J.ankle, k=(PVRig.I.footL+s*3)*12, B=q.B; return Math.min(...[J.heel,J.ball].map(t=>{ const w=PVRig.mir(t,s?-1:1); return B[k+4]*w[0]+B[k+5]*w[1]+B[k+6]*w[2]+B[k+7]; })); }); out.push(+Math.min(...f).toFixed(3)); } return out; });
+  check("画質「PV」の押し出し: 手は後ろの縁の下側・足は地面",h.length===6&&h.every(q=>Array.isArray(q)? q[0]<0&&q[0]>-.08&&Math.abs(q[1])<.08 : Math.abs(q)<.03),JSON.stringify(h));
+  const lv=await p.evaluate(()=>["Intel(R) UHD Graphics 620","Intel(R) Iris(R) Xe Graphics","Intel(R) Arc(TM) A750 Graphics","NVIDIA GeForce RTX 4060","AMD Radeon RX 6600","AMD Radeon(TM) Graphics"].map(g=>GFX.pvHw("ANGLE (x, "+g+" Direct3D11)")).join());
+  check("画質「PV」の重さ: 内蔵 GPU は軽く、グラフィックボードはそのまま",lv==="2,2,0,0,0,2",lv);
+  // 運転席: 手は走行中だけ出る。降車手順の対象はどれも、ハンドルや縁の陰にならず照準で選べる。液晶は 16 文字 × 2 行
+  await p.evaluate(()=>{ Object.defineProperty(View,"pushOn",{configurable:true,writable:true,value:false}); }); await start("pv"); await p.waitForFunction(()=>PVCar.st==="none"||PVCab.st==="none"||PVCab.on()&&PVCab.hd,null,{timeout:300000});
+  if(await p.evaluate(()=>PVCab.on())){ const wait=()=>p.evaluate(()=>new Promise(ok=>{ let n=0; const f=()=>++n>3?ok():requestAnimationFrame(f); f(); })), hand=()=>p.evaluate(()=>PVCab.hd.every(h=>h.m.visible));
+   await p.evaluate(()=>{ View.cam=2; Crew.phase="drive"; if(Crew.st) Crew.st.wheel=true; }); await wait(); const on=await hand(); const led=await p.evaluate(()=>{ const n=performance.now, o=[]; for(const q of [-1,1,2,0]){ const v=[]; for(const t of [80100,80500]){ performance.now=()=>t; Engine.st.signal=q; Cockpit.sync(View,Engine.st); v.push(Cockpit.pvLed.map(g=>+g.visible).join("")); } o.push(v.join("/")); } performance.now=n; Engine.st.signal=0; return o; }); await p.evaluate(()=>{ window._cp=P.crewProc; P.crewProc=true; Crew.reset(); Engine.st.v=0; Crew.startEgress(); }); await wait(); const off=await hand(), hit={};
+   for(const id of ["pbrake","motor","belt","bandL","bandR","canopy","wheel"]){ await p.evaluate(id=>{ Crew.mouseNDC=null; Crew.aim(id); },id); await wait(); hit[id]=await p.evaluate(()=>{ Crew.pick(); return Crew.hover&&Crew.hover.id; }); }
+   const lcd=await p.evaluate(()=>{ const k=Cockpit.page, o=[]; for(let i=0;i<Cockpit.PAGES;i++){ Cockpit.page=i; const L=Cockpit.lines(Engine.st); o.push(L.length===2&&L.every(t=>t.length<=16)); } Cockpit.page=k; Crew.phase="drive"; Crew.hideUI(); P.crewProc=_cp; return o; });
+   check("画質「PV」の運転席: 手の出し入れ・降車手順の照準・液晶の字数・ウインカーの緑の LED",on&&!off&&led.join()==="10/00,01/00,11/00,00/00"&&Object.entries(hit).every(([a,b])=>a===b)&&lcd.length===4&&lcd.every(Boolean)&&!noErr(p).length,JSON.stringify({on,off,led,hit,lcd,e:noErr(p).slice(0,3)})); }
+  await p.context().close(); }
+ if(PART!=="pv"){
  // ---- 画質「高」: ポストプロセスと映り込みの環境がエラーなく動く ----
  { const p=await newPage(b,base,{gfx:true,render:true});
   await p.evaluate(()=>{ P.gfx="high"; P.mode="race"; startGame(); }); await p.waitForTimeout(4000);
@@ -1053,8 +1078,9 @@ async function shot(p,name){ fs.mkdirSync(OUT,{recursive:true}); await p.screens
   const o=await p.evaluate(()=>({game:typeof startGame,three:typeof THREE,chart:typeof Chart,font:document.fonts.check("700 16px 'Chakra Petch'")}));
   check("オフラインで起動",o.game==="function"&&o.three==="object"&&o.chart==="function",JSON.stringify(o));
   await p.context().close(); }
+ }
  } catch(e){ check("テスト実行",false,e.message); }
  await BR.b.close().catch(()=>{}); if(BR.b!==b) await b.close().catch(()=>{}); srv.close();
- console.log(results.join("\n")); console.log(`\n${results.length-failed}/${results.length} 件成功 (${((Date.now()-T0)/1000).toFixed(0)} 秒)`);
+ console.log("\n"+results.filter(t=>t.startsWith("FAIL")).join("\n")); console.log(`\n${results.length-failed}/${results.length} 件成功 (${((Date.now()-T0)/1000).toFixed(0)} 秒)`);
  process.exit(failed?1:0);
 })();

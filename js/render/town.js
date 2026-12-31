@@ -47,6 +47,7 @@ ground(t,km,off,a){
 kerbCols(sd,W,SH){ return [[0,0],[.32,0],[.34,1],[.5,1],[.54,2],[SH-W,2]].map(([o,t])=>({off:sd*(W+o),t:"tk"+t})); },
 kerbAt(t,c,km,SH,mouth,hidden){
  const k=+c.t[2], d=Math.abs(c.off0), C=this._k||(this._k=new THREE.Color());
+ if(P.mode==="race"&&RP_CS.some(q=>Math.abs(Route.vis(q.km)-Route.vis(km))<44)){ C.setHex(0x6a625c).convertSRGBToLinear(); return {y:-.05,c:C,veg:[C.r,C.g,C.b,0],misc:[0,0,0]}; }   // CS の敷地の中には縁石を通さない (敷地の舗装の下に隠す)
  if(hidden!=null||mouth) { C.setHex(0x6a625c).convertSRGBToLinear(); return {y:hidden??(d>=SH-.01?-.05:0),c:C,veg:[C.r,C.g,C.b,0],misc:[0,0,0]}; }
  if(k===2){ const a=Scenery.groundAttrs(biomeAt(km),c.off0,km,true,0); return {y:d>=SH-.01?-.05:.09,...a}; }
  C.setHex(t.kerb).convertSRGBToLinear().multiplyScalar(k?1:.62); return {y:k?.12:0,c:C,veg:[C.r,C.g,C.b,0],misc:[0,0,0]}; },
