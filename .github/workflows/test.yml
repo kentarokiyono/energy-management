@@ -23,11 +23,36 @@ jobs:
       - name: 試験用ブラウザ (失敗したら 3 回までやり直す)
         run: for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; echo "失敗 ($i 回目)、30 秒後にやり直す"; sleep 30; done; exit 1
       - run: npm test
+        env:
+          SMOKE: main   # 画質「PV」は下の pv で同時に走らせる
       - run: npm run test:long
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
+          path: tests/out/
+  pv:   # 画質「PV」の検査 (CPU での描画に時間がかかるので分ける)
+    runs-on: ubuntu-24.04   # Playwright 1.56 は ubuntu-latest (26.04) にブラウザを入れられない
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - uses: actions/cache@v4   # 試験用ブラウザを使い回す (毎回落とすと、配布元の不調で落ちることがある)
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package.json') }}
+      - name: 試験用ブラウザ (失敗したら 3 回までやり直す)
+        run: for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; echo "失敗 ($i 回目)、30 秒後にやり直す"; sleep 30; done; exit 1
+      - run: node tests/smoke.js
+        env:
+          SMOKE: pv
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-pv
           path: tests/out/
   analysis:
     runs-on: ubuntu-24.04
