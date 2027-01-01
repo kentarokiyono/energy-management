@@ -1411,6 +1411,7 @@ makeBranchMats(){
  this._brMat={
   asph:new THREE.MeshLambertMaterial({color:new THREE.Color(1.5,1.5,1.5),map:roadTex("urban"),side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),
   gravel:new THREE.MeshLambertMaterial({color:new THREE.Color(0x9c7450).convertSRGBToLinear(),map:detailTex(),side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})};
+ this._brPv=typeof PV!=="undefined"&&PV.on(); if(this._brPv&&typeof PVG!=="undefined"){ const m=PVG.pad(0x9e7456,1e6,1e6); m.color.convertSRGBToLinear(); m.side=THREE.DoubleSide; m.polygonOffset=true; m.polygonOffsetFactor=-1; m.polygonOffsetUnits=-2; this._brMat.gravel=m; }   // 未舗装の脇道: 砂利と土の写真
 },
 /* ---- OSM の橋: 欄干 (全区間) と、下を道路がくぐる立体交差 (橋桁・橋台・下の道路) ---- */
 bridges(ctx){
@@ -1421,7 +1422,7 @@ bridges(ctx){
    // 欄干: 橋の区間を 5 m ごとの箱で (左右とも路端の外)
    const sa=Math.max(view.sOfKm(Math.max(k0,kmA)),ctx.s0), sb=Math.min(view.sOfKm(Math.min(k1,kmB)),ctx.s1);
    for(let s=sa;s<sb;s+=2.5){ const e=Math.min(2.5,sb-s), ps=view.roadPoint(s+e/2), nx=Math.cos(ps.h), nz=Math.sin(ps.h), fx=Math.sin(ps.h), fz=-Math.cos(ps.h);
-    for(const [lat,c] of [[-(ps.L+1.6),0xc8c6be],[ps.R+1.6,0xc8c6be]]){ const x=ps.x+nx*lat, z=ps.z+nz*lat;
+    for(const [lat,c] of [[-(ps.L+1.6),0xc8c6be],[ps.R+1.6,0xc8c6be]]){ const x=ps.x+nx*lat, z=ps.z+nz*lat; if(this.mouthAt(view,s+e/2,Math.sign(lat))||Guardrail.onBranch(view,x,z,.3)) continue;   // 脇道の口をふさがない
      if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.seg(x-fx*e/2,z-fz*e/2,x+fx*e/2,z+fz*e/2,0.2,"wall");
      B.add(tpl("box"),M4(x,ps.y-0.05,z,0.35,1.05,e+0.05,-ps.h),linCol(c));
      B.add(tpl("box"),M4(x,ps.y+0.98,z,0.45,0.12,e+0.05,-ps.h),linCol(0xdedcd4)); } }
@@ -1465,7 +1466,7 @@ bridges(ctx){
      if(i>0){ const q=(i-1)*2; idx.push(q,q+1,q+2, q+1,q+3,q+2); } }
     this.upWind(pos,idx);
     const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
-    if(!this._brMat) this.makeBranchMats();
+    if(!this._brMat||this._brPv!==(typeof PV!=="undefined"&&PV.on())) this.makeBranchMats();
     if(kind==="rail"){ // 線路: 道床 (砂利)・枕木・レール 2 本
      if(!this._ballastMat) this._ballastMat=new THREE.MeshLambertMaterial({color:new THREE.Color(0x7c776c).convertSRGBToLinear(),map:detailTex(),side:THREE.DoubleSide});
      const m=new THREE.Mesh(g,this._ballastMat); m.receiveShadow=true; m.matrixAutoUpdate=false; ctx.grp.add(m);
@@ -1492,7 +1493,7 @@ gradeSeps(ctx){
   const hu=p.h+g.a, ux=Math.sin(hu), uz=-Math.cos(hu), rx=Math.cos(hu), rz=Math.sin(hu);
   const W=(p.L||5)+(p.R||5), cLat=((p.R||5)-(p.L||5))/2, base=p.y-(p.bh||0), half=g.half;
   const ctr=(d)=>({x:p.x+fx*d+nx*cLat, z:p.z+fz*d+nz*cLat});
-  if(!this._brMat) this.makeBranchMats();
+  if(!this._brMat||this._brPv!==(typeof PV!=="undefined"&&PV.on())) this.makeBranchMats();
   const strip=(c,hw,y,L,mat)=>{ const pos=[],uv=[],idx=[], n=Math.ceil(2*L/5);
    for(let i=0;i<=n;i++){ const d=-L+i*(2*L/n), x=c.x+ux*d, z=c.z+uz*d; pos.push(x-rx*hw,y,z-rz*hw, x+rx*hw,y,z+rz*hw); uv.push(0,(d+L)/12, 1,(d+L)/12);
     if(i>0){ const q=(i-1)*2; idx.push(q,q+1,q+2, q+1,q+3,q+2); } }
@@ -1504,7 +1505,7 @@ gradeSeps(ctx){
    // 欄干・床版 (ルートの路面に沿って)
    const sa=Math.max(su-g.Ld,ctx.s0-40), sb=Math.min(su+g.Ld,view.road.builtS-1);
    for(let s=sa;s<sb;s+=2.5){ const e=Math.min(2.5,sb-s), q=view.roadPoint(s+e/2), qx=Math.cos(q.h), qz=Math.sin(q.h), c=((q.R||5)-(q.L||5))/2;
-    for(const lat of [-((q.L||5)+1.6),(q.R||5)+1.6]){ const x=q.x+qx*lat, z=q.z+qz*lat;
+    for(const lat of [-((q.L||5)+1.6),(q.R||5)+1.6]){ const x=q.x+qx*lat, z=q.z+qz*lat; if(this.mouthAt(view,s+e/2,Math.sign(lat))||Guardrail.onBranch(view,x,z,.3)) continue;
      if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.seg(x-Math.sin(q.h)*e/2,z+Math.cos(q.h)*e/2,x+Math.sin(q.h)*e/2,z-Math.cos(q.h)*e/2,0.2,"wall");
      B.add(tpl("box"),M4(x,q.y-0.05,z,0.35,1.05,e+0.05,-q.h),linCol(0xc8c6be)); B.add(tpl("box"),M4(x,q.y+0.98,z,0.45,0.12,e+0.05,-q.h),linCol(0xdedcd4));
      const l2=lat-Math.sign(lat)*.82; B.add(tpl("box"),M4(q.x+qx*l2,q.y-.09,q.z+qz*l2,1.62,.105,e+.08,-q.h),linCol(0x5b5752)); }   // 橋の上は、白線の外から欄干まで舗装
@@ -1750,7 +1751,7 @@ makeBranch(ctx,sJ,angle,opt){
  const along=(q)=>(q[0]-p.x)*fX+(q[1]-p.z)*fZ;
  let ma=-half-1, mb=half+1; for(const f of fil){ const v=along(f.A); ma=Math.min(ma,v); mb=Math.max(mb,v); }
  if(!opt.carriage) b.mouth={sA:sJ+ma-1, sB:sJ+mb+1};
- if(!this._brMat) this.makeBranchMats();
+ if(!this._brMat||this._brPv!==(typeof PV!=="undefined"&&PV.on())) this.makeBranchMats();
  const asph=b.surface!=="gravel", roadOv=SceneMats.get(urban||ctx.sealUrban?"road_urban_ov":"road_rural_ov").mat;   // 舗装の分岐は本線と同じ路面 (色・ひび・轍・端の崩れ)
  this.branchSurface(ctx,asph?roadOv:this._brMat.gravel,pos,idx,uv);
  if(asph&&!opt.fromCentre&&!opt.carriage) this.junctionPad(ctx,b,side,roadOv);
@@ -1816,7 +1817,7 @@ junctionPad(ctx,b,side,mat){
  環道と経路以外の流入路は分岐道路として登録 (走行可・標識/樹木の配置よけ)。経路の流入/流出は本線の帯がそのまま通る */
 roundabouts(ctx){
  const {view,kmA,kmB,bs}=ctx, B=bs.get("solid");
- if(!this._brMat) this.makeBranchMats();
+ if(!this._brMat||this._brPv!==(typeof PV!=="undefined"&&PV.on())) this.makeBranchMats();
  if(!this._rabMats){ const lam=(c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:new THREE.Color(c).convertSRGBToLinear(),side:THREE.DoubleSide},o||{}));
   this._rabMats={
    apron:lam(0x9a5a44), kerb:lam(0xc9c5bb), grassU:lam(0x6d8a3a), line:lam(0xf2f0e6,{polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6})}; }

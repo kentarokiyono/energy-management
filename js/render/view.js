@@ -685,11 +685,7 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
 } else if(lm.t==="bridge"||lm.t==="river"){
  const wet=/Katherine River|Elizabeth River|Gawler River|Broughton River|Adelaide River/.test(lm.n);
  const gr=2.2*(rp0.hw||0);   // 舗装の路肩がある道はその外
- for(const sd of [-1,1]){ // W-ビーム ガードレール
-  for(let z=-22;z<=22;z+=2) bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+gr+0.9):(Rw+gr+0.9)),0,z,0.12,0.75,0.12),linCol(0xa8aaa8));
-  bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+gr+0.85):(Rw+gr+0.85)),0.5,0,0.06,0.3,46),linCol(0xc9cbc9));
-  bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+gr+0.8):(Rw+gr+0.8)),-1.36,0,0.6,1.2,40),linCol(0xb8b6ae));
- }
+ g.userData.rails=Guardrail.place(this,bs.get("solid"),rp0,clamp(this.sOfKm(lm.km),0,this.road.builtS),24,gr);   // 脇道の口では切る (js/render/guardrail.js)
  if(lm.t==="river"&&typeof PVG!=="undefined"&&PV.on()) this.creek(g,bs,lm,rp0,Lw,Rw,wet);   // 砂の川床と両岸の木 (画質「PV」)
  else if(lm.t==="river"){
   const bed=new THREE.Mesh(new THREE.PlaneGeometry(420,22),lam(wet?0x8a7a5a:0xd8bb8c));
@@ -705,7 +701,7 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  signBoard("blue","REST AREA\n500 m",-(Lw+3),2.6,60,3.2,1.6);
  if(typeof PVG!=="undefined"&&PV.on()){   // 砂利の敷地: 地面の起伏に沿わせ、縁は草と土へなだらかに消す
   const so=new THREE.Color(biomeAt(lm.km).soil).convertSRGBToLinear(), pg=new THREE.PlaneGeometry(36,72,18,24), P3=pg.attributes.position, s=this.sOfKm(lm.km), cs=Math.cos(rp0.h), sn=Math.sin(rp0.h); pg.rotateX(-Math.PI/2);
-  for(let i=0;i<P3.count;i++){ const x=P3.getX(i)+Rw+19, z=P3.getZ(i), S=clamp(s-z,0,this.road.builtS-.01), q=this.roadPoint(S), wx=rp0.x+cs*x-sn*z, wz=rp0.z+sn*x+cs*z; P3.setY(i,Math.max(.02,Scenery.groundY(this,S,(wx-q.x)*Math.cos(q.h)+(wz-q.z)*Math.sin(q.h))-rp0.y+.05)); }
+  for(let i=0;i<P3.count;i++){ const x=P3.getX(i)+Rw+19, z=P3.getZ(i), S=clamp(s-z,0,this.road.builtS-.01), q=this.roadPoint(S), wx=rp0.x+cs*x-sn*z, wz=rp0.z+sn*x+cs*z; P3.setY(i,Guardrail.onBranch(this,wx,wz,1.5)? -.35 : Math.max(.02,Scenery.groundY(this,S,(wx-q.x)*Math.cos(q.h)+(wz-q.z)*Math.sin(q.h))-rp0.y+.05)); }
   pg.computeVertexNormals(); const pad=new THREE.Mesh(pg,PVG.pad(0xffffff,18,36,3)); pad.material.color.setRGB(so.r,so.g,so.b).lerp(new THREE.Color(.40,.31,.22),.45); pad.position.set(Rw+19,0,0); pad.receiveShadow=true; pad.renderOrder=-1; g.add(pad);
  } else { const pad=new THREE.Mesh(new THREE.BoxGeometry(28,0.06,60),lam(0x9a7a5a)); pad.position.set(Rw+18,0.0,0); g.add(pad); }
  bs.get("solid").add(tpl("box"),M4(Rw+16,0,-8,4,0.75,1.4),linCol(0x8a6a4a));
@@ -1625,18 +1621,19 @@ updateEnvironment(es,pHere,alt,hor){
 /* 川の跡: 曲がりながら道の下を横切る砂の川床 (地面の起伏に沿わせ、縁は土と草へ消す)、両岸のリバーレッドガム、流木と石。雨季だけ水が流れる川なので、大会の時期は乾いている */
 creek(g,bs,lm,rp0,Lw,Rw,wet){
  const s0=this.sOfKm(lm.km), cs=Math.cos(rp0.h), sn=Math.sin(rp0.h), e=Math.max(Lw,Rw)+1.6, a1=rnd()*6.28, a2=rnd()*6.28, sl=rndr(-.16,.16), X=216;
+ const onRd=(x,z,p)=>Guardrail.onBranch(this,rp0.x+cs*x-sn*z,rp0.z+sn*x+cs*z,p);   // 脇道の上には川床も木も石も置かない
  const gy=(x,z)=>{ const S=clamp(s0-z,0,this.road.builtS-.01), q=this.roadPoint(S), wx=rp0.x+cs*x-sn*z, wz=rp0.z+sn*x+cs*z; return Scenery.groundY(this,S,(wx-q.x)*Math.cos(q.h)+(wz-q.z)*Math.sin(q.h))-rp0.y; };
  const mid=x=>{ const k=clamp((Math.abs(x)-e)/40,0,1); return k*(7*Math.sin(x*.021+a1)+2.6*Math.sin(x*.063+a2)+sl*x); }, hw=x=>8+1.8*Math.sin(x*.037+a2);
  const so=new THREE.Color(biomeAt(lm.km).soil).convertSRGBToLinear(), sand=new THREE.Color(.56,.43,.29).lerp(so,.3), damp=new THREE.Color(.17,.125,.08).lerp(so,.2), C=new THREE.Color(), V=[-1.55,-1.15,-.8,-.4,0,.4,.8,1.15,1.55];
  for(const sd of [-1,1]){ const p=[], col=[], idx=[]; let n=0;
-  for(let a=e;a<=X;a+=6){ const x=sd*a, m=mid(x), w=hw(x), far=1-clamp((a-150)/60,0,1); for(const v of V){ const z=m+v*w, t=Math.abs(v); p.push(x,gy(x,z)+.05-.10*Math.max(0,1-t),z); C.copy(sand).lerp(damp,wet?.55*(1-t*.6):.22*Math.max(0,Math.sin(x*.05+v*2+a1))); col.push(C.r,C.g,C.b,clamp((1.5-t)/.62,0,1)*far*clamp((a-e)/9+.1,0,1)); }
+  for(let a=e;a<=X;a+=6){ const x=sd*a, m=mid(x), w=hw(x), far=1-clamp((a-150)/60,0,1); for(const v of V){ const z=m+v*w, t=Math.abs(v), rd=onRd(x,z,2.6); p.push(x,gy(x,z)+(rd?-.25:.05-.10*Math.max(0,1-t)),z); C.copy(sand).lerp(damp,wet?.55*(1-t*.6):.22*Math.max(0,Math.sin(x*.05+v*2+a1))); col.push(C.r,C.g,C.b,rd?0:clamp((1.5-t)/.62,0,1)*far*clamp((a-e)/9+.1,0,1)); }
    if(n){ const j=(n-1)*9; for(let k=0;k<8;k++) idx.push(j+k,j+k+1,j+k+9,j+k+1,j+k+10,j+k+9); } n++; }
   const ge=new THREE.BufferGeometry(); Scenery.upWind(p,idx); ge.setAttribute("position",new THREE.Float32BufferAttribute(p,3)); ge.setAttribute("color",new THREE.Float32BufferAttribute(col,4)); ge.setIndex(idx); ge.computeVertexNormals();
   const me=new THREE.Mesh(ge,PVG.sand()); me.receiveShadow=true; me.renderOrder=-1; g.add(me); }
- const lots=Scenery.stationLots(this,s0-60,s0+60), free=(x,z)=>!Scenery.inStation(lots,rp0.x+x*cs-z*sn,rp0.z+x*sn+z*cs,2);
+ const lots=Scenery.stationLots(this,s0-60,s0+60), free=(x,z)=>!Scenery.inStation(lots,rp0.x+x*cs-z*sn,rp0.z+x*sn+z*cs,2)&&!onRd(x,z,2);
  for(let i=0;i<26;i++){ const x=(rnd()<.5?-1:1)*(e+4+Math.pow(rnd(),1.3)*170), z=mid(x)+(rnd()<.5?-1:1)*(hw(x)*rndr(1.15,1.7)); if(free(x,z)) PR.tree(bs,x,gy(x,z),z,"redgum",rndr(.75,1.2)); }   // 川沿いだけに大きな木が並ぶ
- for(let i=0;i<22;i++){ const x=(rnd()<.5?-1:1)*(e+2+rnd()*90), z=mid(x)+rndr(-1.1,1.1)*hw(x), r=rndr(.12,.42); PR.rock(bs,x,gy(x,z)-r*.2,z,r,0x9a8468); }
- for(let i=0;i<5;i++){ const x=(rnd()<.5?-1:1)*(e+6+rnd()*60), z=mid(x)+rndr(-.8,.8)*hw(x), l=rndr(2.5,6), r=rndr(.07,.16), y=rnd()*3.14; bs.get("solid").add(tpl("cyl8"),M4(x,gy(x,z)+r,z,r,l,r,y,Math.PI/2-.04,0),linCol(0x8b7f70)); }   // 流木
+ for(let i=0;i<22;i++){ const x=(rnd()<.5?-1:1)*(e+2+rnd()*90), z=mid(x)+rndr(-1.1,1.1)*hw(x), r=rndr(.12,.42); if(!onRd(x,z,1)) PR.rock(bs,x,gy(x,z)-r*.2,z,r,0x9a8468); }
+ for(let i=0;i<5;i++){ const x=(rnd()<.5?-1:1)*(e+6+rnd()*60), z=mid(x)+rndr(-.8,.8)*hw(x), l=rndr(2.5,6), r=rndr(.07,.16), y=rnd()*3.14; if(!onRd(x,z,4)) bs.get("solid").add(tpl("cyl8"),M4(x,gy(x,z)+r,z,r,l,r,y,Math.PI/2-.04,0),linCol(0x8b7f70)); }   // 流木
 },
 removeLandmark(ent){
  this.scene.remove(ent.mesh);
@@ -1656,6 +1653,7 @@ if((lm.t==="river"||lm.t==="bridge")&&P.mode==="race"&&Route.real(lm.km)&&(lm.t=
 if((lm.t==="bridge"||lm.t==="rail")&&P.mode==="race"&&OsmRoute.gsepNear(lm.km,0.35)) continue;   // 町の外の立体交差はチャンク側 (Scenery.gradeSeps) で描く
 if(lm.t==="hwmarker"||lm.t==="distsign"||lm.t==="warn"||lm.t==="otl"||lm.t==="works"||lm.t==="gravel"||lm.t==="tower"||lm.t==="solarfarm") continue; // チャンク側で生成
 const distVis=Route.vis(lm.km)-visNow;
+if((lm.t==="river"||lm.t==="bridge")&&this.sOfKm(lm.km)+70>this.road.builtS&&distVis>250) continue;   // 前後の脇道ができてから (ガードレールを口で切る)
 const interactive=Route.inZone(lm.km);
 const key=lm.km+"_"+lm.t;
 if(distVis>-80 && distVis<range){
