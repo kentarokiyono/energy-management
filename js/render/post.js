@@ -19,7 +19,7 @@ const EnvLight={
  },
  /* top/hor: 空の色 (sRGB), gnd: 地面の色 (sRGB), sunDir: 太陽の向き, sunI: 太陽の強さ (0〜1) */
  update(renderer,scene,top,hor,gnd,sunDir,sunI,sunCol){
-  const k=GFX.key(); if(k==="low"||!scene) return;
+  const k=GFX.key(); if(k==="low"||!scene||window._noDraw) return;
   if(/[?&]noenv\b/.test(location.search)){ scene.environment=null; return; }   // 切り分け用: 映り込みなし
   this.build(renderer);
   const now=performance.now(), iv= GFX.ultra()? 350 : k==="high"? 1000 : 4000;

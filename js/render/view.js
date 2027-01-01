@@ -1621,9 +1621,9 @@ updateEnvironment(es,pHere,alt,hor){
 removeLandmark(ent){
  this.scene.remove(ent.mesh);
  // この地点のために作った形を GPU から解放する。標識板の共有の形 (_gridWarning) と、共有の材質 (SceneMats) は残す
- const own=new Set(Object.values(SceneMats._m).map(d=>d.mat)), keep=this._gridWarning;
+ const own=new Set(Object.values(SceneMats._m||{}).map(d=>d.mat)), keep=this._gridWarning;
  ent.mesh.traverse(m=>{
-  if(!m.isMesh||m.isInstancedMesh||m.isSprite) return;
+  if(m.isInstancedMesh){ m.dispose(); return; } if(!(m.isMesh||m.isLine||m.isPoints)||m.isSprite) return;
   if(m.geometry&&!(keep&&m.geometry===keep.geometry)) m.geometry.dispose();
   if(m.userData.signBoard&&!(keep&&m.material===keep.material)||m.material&&!Array.isArray(m.material)&&!m.material.map&&!own.has(m.material)&&!(keep&&m.material===keep.material)) m.material.dispose();
  });

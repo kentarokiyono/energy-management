@@ -130,7 +130,7 @@ const PV={
   const by=new Map(); for(const a of [big,small]) for(const r of a){ const k=r[1].sp; let l=by.get(k); if(!l) by.set(k,l=[]); l.push(r); }
   const m4=new THREE.Matrix4(), qn=new THREE.Quaternion(), Y=new THREE.Vector3(0,1,0), P=new THREE.Vector3(), Sc=new THREE.Vector3();
   for(const v of this.meta.v){ if(!v.nv) continue; const l=by.get(v.name)||[]; let I=this.near[v.i]; if(!I&&!l.length) continue; if(!I||I.max<l.length) I=this.near[v.i]=this.inst(v,Math.max(32,Math.ceil(l.length*1.5)),I);
-   if(!I.A||I.A.length<l.length*16){ I.A=new Float32Array(I.max*16); I.K=new Float32Array(I.max*3); I.S=new Float32Array(I.max*5); I.ix=new Uint16Array(I.max); } const A=I.A, K=I.K, S4=I.S; I.n=l.length; l.forEach((r,i)=>{ const t=r[1]; m4.compose(P.set(t.x,t.y,t.z),qn.setFromAxisAngle(Y,t.ry),Sc.set(t.s*t.w,t.s,t.s*t.w)); if(!r[3]) m4.premultiply(r[2]); m4.toArray(A,i*16); K.set(t.c,i*3); const e=m4.elements, h=v.H*t.s; S4.set([e[12],e[13]+h*.5,e[14],Math.hypot(h*.5,v.R*t.s*Math.max(1,t.w))+.6,r[0]],i*5); });
+   if(!I.A||I.A.length<l.length*16){ I.A=new Float32Array(I.max*16); I.K=new Float32Array(I.max*3); I.S=new Float32Array(I.max*5); I.ix=new Uint16Array(I.max); } const A=I.A, K=I.K, S4=I.S; I.n=l.length; l.forEach((r,i)=>{ const t=r[1]; m4.compose(P.set(t.x,t.y,t.z),qn.setFromAxisAngle(Y,t.ry),Sc.set(t.s*t.w,t.s,t.s*t.w)); if(!r[3]) m4.premultiply(r[2]); m4.toArray(A,i*16); K.set(t.c,i*3); P.copy(I.bs.center).applyMatrix4(m4); S4.set([P.x,P.y,P.z,I.bs.radius*m4.getMaxScaleOnAxis()+.6,r[0]],i*5); });
    for(const o of I.o) o.visible=l.length>0; } this._sp=null; this.split(view); },
  /* 近い木を、画面に入る物・影だけが画面に届く物・どちらでもない物の順に並べ直し、それぞれの数だけ描く (絵は同じ)。画面に入る物は手前から */
  _q0:new THREE.Quaternion(), _q1:new THREE.Quaternion(), _sp:null,
@@ -147,7 +147,8 @@ const PV={
  count(k){ for(const I of this.near) if(I&&I.n!=null) for(const o of I.o) o.count= k==="shadow"? I.ns : I.n; },
  inst(v,max,old){ if(old) for(const o of old.o){ this.grp.remove(o); o.dispose(); } const im=new THREE.InstancedBufferAttribute(new Float32Array(max*16),16), ic=new THREE.InstancedBufferAttribute(new Float32Array(max*3),3), o=[]; im.setUsage(THREE.DynamicDrawUsage); ic.setUsage(THREE.DynamicDrawUsage);
   for(const lf of [false,true]){ const g=lf?v.leaf_g:v.bark_g; if(!g) continue; const m=new THREE.InstancedMesh(g,this.mat(v.bark,v.H,lf),0); m.instanceMatrix=im; if(lf){ m.instanceColor=ic; m.customDepthMaterial=this.depthMat(); } m.castShadow=m.receiveShadow=true; m.frustumCulled=false; m.raycast=()=>{}; this.grp.add(m); o.push(m); }
-  const I={max,im,ic,o,n:0,nm:0,ns:0}; for(const m of o){ m.onBeforeRender=(r,s,c)=>{ m.count= c===View.camera? I.nm : I.n; }; m.onAfterRender=()=>{ m.count=I.n; }; } return I; },
+  const bs=new THREE.Sphere(); for(const m of o) if(!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); o.map(m=>m.geometry.boundingSphere).sort((a,b)=>b.radius-a.radius).forEach((q,i)=>{ if(!i) bs.copy(q); else bs.radius=Math.max(bs.radius,bs.center.distanceTo(q.center)+q.radius); });   // 幹と葉を包む球 (風で揺れる分は split で足す)
+  const I={max,im,ic,o,bs,n:0,nm:0,ns:0}; for(const m of o){ m.onBeforeRender=(r,s,c)=>{ m.count= c===View.camera? I.nm : I.n; }; m.onAfterRender=()=>{ m.count=I.n; }; } return I; },
  inScene(o){ while(o){ if(o===this.scene) return true; o=o.parent; } return false; },
  /* 衝突で倒す木 (js/render/crash.js): 立体を 1 本分取り出し、まとまりから外す */
  take(x,z,R){ if(this.st!=="ok") return []; let best=null, bd=R; const w=new THREE.Vector3();
