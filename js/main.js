@@ -154,7 +154,7 @@ refreshUIModeBtns(); Settings.badge();
 setEventLevel(EventGame.level); setEventCourse(EventGame.course); setEventPractice(EventGame.practice);
 segFromSelect("time-scale","seg-ts");
 segFromSelect("log-step","seg-log");
-segFromSelect("gfx","seg-gfx"); segFromSelect("pvlv","seg-pvlv"); segFromSelect("look","seg-look");
+segFromSelect("gfx","seg-gfx"); segFromSelect("pvlv","seg-pvlv"); segFromSelect("srq","seg-srq"); segFromSelect("look","seg-look");
 Entry.init();   // 入口 (練習する・戦略・振り返る・チームで見る・イベント)
 segFromSelect("scn-level","seg-scnlv");
 segFromSelect("tts","seg-tts");

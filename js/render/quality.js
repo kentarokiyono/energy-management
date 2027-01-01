@@ -68,7 +68,7 @@ const Perf={acc:0,fr:0,lv:0,good:0,bad:0,mAcc:0,mFr:0,fps:0,
   /* fps の表示 (OPTIONS の「fps を表示」) */
   meter(){ const now=performance.now(); if(!this.mT) this.mT=now; this.mFr++; const el0=(now-this.mT)/1000; if(el0<0.5) return; this.fps=this.mFr/el0; this.mT=now; this.mFr=0;
     const el=document.getElementById("fps-meter"); if(!el) return; const sf=P.showFps||/[?&]fps\b/.test(location.search); el.style.display=sf?"block":"none"; if(!sf) return;
-    const r=View.renderer; el.textContent=`${this.fps.toFixed(this.fps<10?1:0)} fps ・ 画質 ${GFX.pv()?"PV"+["","・中","・軽い"][GFX.pvLevel()]:GFX.ultra()?"最高":({high:"高",mid:"標準",low:"低"})[GFX.key()]}${GFX.down?" (自動で下げた)":""}${typeof Atmos!=="undefined"&&Atmos.cut?` ・ 空と雲を${Atmos.cut}段軽く`:""} ・ 解像度 ${r?r.getPixelRatio().toFixed(2):"-"}${r&&r.shadowMap.enabled?"":" ・ 影なし"}`; },
+    const r=View.renderer; el.textContent=`${this.fps.toFixed(this.fps<10?1:0)} fps ・ 画質 ${GFX.pv()?"PV"+["","・中","・軽い"][GFX.pvLevel()]:GFX.ultra()?"最高":({high:"高",mid:"標準",low:"低"})[GFX.key()]}${GFX.down?" (自動で下げた)":""}${typeof Atmos!=="undefined"&&Atmos.cut?` ・ 空と雲を${Atmos.cut}段軽く`:""} ・ 解像度 ${r?r.getPixelRatio().toFixed(2):"-"}${DynRes.sr()&&PVSR.k<.995?" (描く細かさ "+Math.round(PVSR.k*100)+"% + 輪郭補正)":""}${r&&r.shadowMap.enabled?"":" ・ 影なし"}`; },
   /* PV: 4 秒の平均が 26 fps 未満 (か、解像度を下げ切っても GPU が 24 ms 以上) が 2 回続いたら 1 段軽くする。走り始めの読み込み中は見ない */
   pvTick(dt){ if(document.hidden||dt>1){ this.acc=0; this.fr=0; return; } this.pvT=(this.pvT||0)+dt; if(this.pvT<10) return; this.acc+=dt; this.fr++; if(this.acc<4) return; const fps=this.fr/this.acc; this.acc=0; this.fr=0;
     const slow=fps<26||(DynRes.tq&&DynRes.s<=DynRes.min()&&DynRes.med>24); this.bad=slow? this.bad+1 : 0; if(this.bad>=2&&GFX.pvLevel()<2){ this.bad=0; this.pvT=4; GFX.pvDown++; this.pvApply(); toast("描画が重いため、画質「PV」を軽くしました","#f59e0b"); }
@@ -96,10 +96,11 @@ const Perf={acc:0,fr:0,lv:0,good:0,bad:0,mAcc:0,mFr:0,fps:0,
  画面の大きさは変わらない (少し粗い絵を引き伸ばす)。測れないブラウザでは何もしない。?nodynres で止める */
 const DynRes={
  base:1, s:1, MIN:0.6, TGT:13, HI:16, LO:9, samp:[], qs:[], tq:null, gl:null, last:0, med:0, tCheck:0, q:null,
+ sr(){ return typeof PVSR!=="undefined"&&PVSR.on(); },   // 画質「PV」: 画面の細かさは変えず、描く所だけ小さくして輪郭を補正しながら戻す (js/render/pv-sr.js)
  min(){ return typeof GFX!=="undefined"&&GFX.pvLevel()===2? .5 : this.MIN; },
  off(){ return P.dynRes===false||/[?&]nodynres\b/.test(location.search); },
  /* 描く直前: 解像度をそろえ、GPU の時間を測り始める */
- pre(r){ const eff=Math.round(this.base*(this.off()?1:this.s)*100)/100;
+ pre(r){ const sr=this.sr(), fx=sr?PVSR.fix():null; if(sr&&this.srL!==GFX.pvLevel()){ this.srL=GFX.pvLevel(); this.s=Math.min(this.s,PVSR.start()); } const s=fx!=null? fx : this.off()?1:this.s, eff=Math.round(this.base*(sr?1:s)*100)/100; if(sr) PVSR.k=s; this.fx=fx!=null;
   if(Math.abs(r.getPixelRatio()-eff)>0.005) r.setPixelRatio(eff);
   if(this.gl!==r.getContext()){ this.gl=r.getContext(); this.tq=r.capabilities.isWebGL2? this.gl.getExtension("EXT_disjoint_timer_query_webgl2") : null; this.qs=[]; }
   if(this.tq&&!this.q){ try{ this.q=this.gl.createQuery(); this.gl.beginQuery(this.tq.TIME_ELAPSED_EXT,this.q); }catch(e){ this.q=null; } } },
@@ -110,10 +111,10 @@ const DynRes={
   while(this.qs.length&&gl.getQueryParameter(this.qs[0],gl.QUERY_RESULT_AVAILABLE)){ const q=this.qs.shift(), ns=gl.getQueryParameter(q,gl.QUERY_RESULT); gl.deleteQuery(q);
    if(!dis){ this.last=ns/1e6; this.samp.push(this.last); if(this.samp.length>30) this.samp.shift(); } }
   if(this.qs.length>20) for(const q of this.qs.splice(0,this.qs.length-20)) gl.deleteQuery(q);
-  const now=performance.now(); if(now<this.tCheck||this.samp.length<8||this.off()) return; this.tCheck=now+600;
+  const now=performance.now(); if(now<this.tCheck||this.samp.length<8||this.off()||this.fx) return; this.tCheck=now+600;
   const a=this.samp.slice().sort((x,y)=>x-y), med=this.med=a[a.length>>1]; let s=this.s;
   if(med>this.HI) s=Math.max(this.min(),Math.floor(s*Math.sqrt(this.TGT/med)*20)/20);   // 画素の数 ∝ 時間 として一度に下げる
   else if(med<this.LO&&s<1) s=Math.min(1,Math.round((s+0.05)*20)/20);   // 戻すのはゆっくり
   if(s!==this.s){ this.s=s; this.samp=[]; this.tCheck=now+800; } },
- reset(){ this.s=1; this.samp=[]; },
+ reset(){ this.s=this.sr()? PVSR.start() : 1; this.samp=[]; },
 };
