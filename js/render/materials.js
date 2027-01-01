@@ -467,10 +467,10 @@ if(kind==="green"||kind==="blue"||kind==="brown"){
  c.strokeStyle="#fff"; c.lineWidth=10; rr(12,12,W-24,H-24,18); c.stroke();
  const lines=text.split("\n"); c.fillStyle="#fff";
  lines.forEach((ln,i)=>{ const parts=ln.split("|");
-  let fs=A&&lines.length===1? 96 : 58; c.font="bold "+fs+"px "+FF;
+  const post=A===1&&lines.length===2; let fs=post? 92 : A&&lines.length===1? 96 : 58; c.font="bold "+fs+"px "+FF;
   { const need=parts.length===2? c.measureText(parts[0]).width+c.measureText(parts[1]).width+50 : c.measureText(ln).width, room=W-88;   // 入らなければ字を小さく
    if(need>room){ fs=Math.floor(fs*room/need); c.font="bold "+fs+"px "+FF; } }
-  const y=H/2+(i-(lines.length-1)/2)*72+(wear?fs*0.06:0);
+  const y=H/2+(i-(lines.length-1)/2)*(post?90:72)+(wear?fs*0.06:0);
   if(parts.length===2){ c.textAlign="left"; c.fillText(parts[0],44,y); c.textAlign="right"; c.fillText(parts[1],W-44,y); c.textAlign="center"; }
   else c.fillText(ln,W/2,y); });
 } else if(kind==="banner"){
@@ -904,7 +904,7 @@ vec2 rUv=vUv;
   diffuseColor.rgb=mix(diffuseColor.rgb,uSoilH*l*.78,sat*.9*(1.-smoothstep(.075,.10,ed))); }
  // 写実: 赤い砕石の混じった灰〜赤紫の舗装。数 km ごとに色が違い、白線は白い (js/render/look.js)
  if(${RURAL}==1&&uLook>.5){ float rd=smoothstep(.3,.7,gVn(vec2(vv*.0011,3.7)));
-  diffuseColor.rgb*=mix(mix(vec3(1.0,.97,1.0),vec3(1.12,.92,.92),rd),vec3(1.08,1.09,1.13),roadPaint);
+  diffuseColor.rgb*=mix(mix(vec3(1.0,.975,.99),vec3(1.065,.955,.94),rd),vec3(1.08,1.09,1.13),roadPaint);
   if(${PBR}==0) diffuseColor.rgb*=vec3(.92,.82,.74); }   // 画質「低」は空の光で青く見えるので、その分を戻す
  // ブレーキの跡: 所々に 2 本の黒い筋 (8〜33 m。急に止まった車の跡)
  { float kc=mod(floor(vv/160.0),997.0), kh=gHash(vec2(kc,11.0));

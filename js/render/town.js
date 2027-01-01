@@ -111,13 +111,13 @@ waterMat(sea){   // sea: 海 (青緑。低い角度は対岸の明るい地平�
   sh.vertexShader="varying vec3 vRw;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\n vRw=(modelMatrix*vec4(position,1.)).xyz;");
   sh.fragmentShader="varying vec3 vRw;\nuniform float uTime;\nuniform vec2 uOrg;\nfloat rvH(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\nfloat rvN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(rvH(i),rvH(i+vec2(1,0)),f.x),mix(rvH(i+vec2(0,1)),rvH(i+vec2(1,1)),f.x),f.y); }\n"+sh.fragmentShader
    .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
-   vec3 rvV=normalize(cameraPosition-vRw); float rvD=length(cameraPosition-vRw), rvA=clamp(60./rvD,.12,1.);
+   vec3 rvV=normalize(cameraPosition-vRw); float rvD=length(cameraPosition-vRw), rvA=${sea?"clamp(60./rvD,.10,1.)":"clamp(7./rvD,.006,.30)"};   /* 遠くほど波を均す (細かい格子に見えないように)。川は流れが静か */
    vec2 rvP=${sea?"vRw.xz-uOrg":"mod(vRw.xz,2048.)"}; float e=.18;
-   #define RV(q) (rvN((q)*1.7+vec2(uTime*.5,uTime*.21))*.5+rvN((q)*.63-vec2(uTime*.22,uTime*.34)))
+   #define RV(q) (rvN(mat2(.80,-.60,.60,.80)*(q)*1.7+vec2(uTime*.5,uTime*.21))*.5+rvN(mat2(.28,.96,-.96,.28)*(q)*.63-vec2(uTime*.22,uTime*.34))+rvN(mat2(.95,.31,-.31,.95)*(q)*3.9+vec2(-uTime*.6,uTime*.4))*.18)
    float r0=RV(rvP); vec3 rvW=normalize(vec3((r0-RV(rvP+vec2(e,0.)))*.5*rvA/e,1.,(r0-RV(rvP+vec2(0.,e)))*.5*rvA/e));
    normal=normalize((viewMatrix*vec4(rvW,0.)).xyz);
    float rvF=.04+.96*pow(1.-clamp(dot(rvV,rvW),0.,1.),5.); vec3 rvR=reflect(-rvV,rvW);`)
-   .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );",`float rvT=smoothstep(.10,.30,rvR.y+.09*(rvN(rvP*.11)-.5));   // 低い角度は岸の林、上は空
+   .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );",`float rvT=${sea?"smoothstep(.10,.30,rvR.y+.09*(rvN(rvP*.11)-.5))":"smoothstep(.05,.46,rvR.y+.16*(rvN(rvP*vec2(.05,.11))-.5)+.05*(rvN(rvP*.9+uTime*.1)-.5))"};   // 低い角度は岸の林、上は空
    vec3 rvS=mix(${sea?"vec3(.34,.44,.52)":"vec3(.045,.06,.028)"},mix(vec3(.55,.68,.80),vec3(.16,.34,.66),clamp(rvR.y*1.3,0.,1.)),rvT)*clamp(length(outgoingLight)*9.,.05,1.);
    outgoingLight=mix(outgoingLight*(.8+.4*rvN(rvP*.045+uTime*.01)),rvS,clamp(rvF*1.35,0.,.9));
    gl_FragColor=vec4(outgoingLight,diffuseColor.a);`); };
@@ -132,7 +132,8 @@ river(ctx,r){
  for(let s=Math.ceil(sa/28)*28;s<sb;s+=28){ const q=view.roadPoint(s), c=(q.R-q.L)/2, wd=q.wd||0; if(wd<2.5) continue; const bot=q.y-wd-1.4, top=q.y-1.5;
   for(const o of [-3,3]) B.add(tpl("box"),M4(q.x+Math.cos(q.h)*(c+o),bot,q.z+Math.sin(q.h)*(c+o),1.5,top-bot,1.1,-q.h),linCol(0xa39a8c)); B.add(tpl("box"),M4(q.x+Math.cos(q.h)*(c-1),top-.7,q.z+Math.sin(q.h)*(c-1),13,.8,1.4,-q.h),linCol(0xa39a8c)); }
  for(let s=sa;s<sb;s+=5){ const e=Math.min(5,sb-s), q=view.roadPoint(s+e/2), c=(q.R-q.L)/2, nx=Math.cos(q.h), nz=Math.sin(q.h), at=o=>[q.x+nx*o,q.z+nz*o], add=(o,y,w,h,c2)=>{ const [x,z]=at(o); B.add(tpl("boxC"),M4(x,q.y+y,z,w,h,e+.1,-q.h),linCol(c2)); };
-  add(c,-.55,q.L+q.R+3.4,.9,0xb4aa9b); add(-q.L-3.1,-.05,2.7,.24,0xa8795f); for(const y of [.5,1.05]) add(-q.L-4.4,y,.06,.06,0xc6c9c8); const [x,z]=at(-q.L-4.4); B.add(tpl("cyl5"),M4(x,q.y,z,.05,1.08,.05),linCol(0xc6c9c8)); }
+  add(c,-.55,q.L+q.R+3.4,.9,0xb4aa9b); add(-q.L-.84,-.04,1.62,.1,0x5b5752); add(q.R+.84,-.04,1.62,.1,0x5b5752);   // 白線の外も舗装
+  add(-q.L-3.1,-.05,2.7,.24,0xa8795f); for(const y of [.5,1.05]) add(-q.L-4.4,y,.06,.06,0xc6c9c8); const [x,z]=at(-q.L-4.4); B.add(tpl("cyl5"),M4(x,q.y,z,.05,1.08,.05),linCol(0xc6c9c8)); }
  for(let s=Math.ceil(sa/40)*40;s<sb;s+=40){ const q=view.roadPoint(s), o=-q.L-4.5; PR.streetLight(bs,q.x+Math.cos(q.h)*o,q.y,q.z+Math.sin(q.h)*o,Math.cos(q.h),Math.sin(q.h)); }
  // 岸の林: 谷の斜面を埋める。水の上と橋のすぐ脇は空ける
  PR.watered=true; const G=low?15:10; for(let i=Math.ceil(sa/G);i*G<sb;i++) for(const sd of [-1,1]) for(let j=0;j<(low?5:9);j++){ const s=i*G+(H(i,j*sd)-.5)*G, km=view.kmOfS(s); if(s<ctx.s0||s>=ctx.s1||km>r.w[0]-.006&&km<r.w[1]+.006||H(i+j*17,sd+5)>.86) continue;
