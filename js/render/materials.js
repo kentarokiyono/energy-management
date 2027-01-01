@@ -571,7 +571,7 @@ function gravelTex(){
  return TEX.gravel=tex;
 }
 function makeGroundMaterial(){
-const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+const mat=new THREE.MeshLambertMaterial({vertexColors:true}); mat.userData.late=1;   // 画面を広く覆い計算も重いので、手前の物の後に描く (js/render/thrift.js)
 mat.userData.uniforms={uDetail:{value:detailTex()},uGWet:{value:0},uGDry:{value:0}};
 const PH=PHOTO.use()? 1 : 0;
 if(PH){ const S=PHOTO.set(["ground-laterite","ground-dry","ground-laterite-n","ground-dry-n"]);

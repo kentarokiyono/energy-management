@@ -77,6 +77,7 @@ if(!running) return;
 if(typeof VR!=="undefined"&&VR.on()&&!VR.inFrame) return;   // VR に入る前に予約した 1 コマは捨てる
 if(!(typeof VR!=="undefined"&&VR.on())) requestAnimationFrame(loop);   // VR の間はヘッドセットの周期 (setAnimationLoop) で呼ばれる
 if(typeof Demo!=="undefined"&&Demo.on&&Demo.skip(t)) return;   // デモ映像は 30 コマ/秒
+if(typeof Thrift!=="undefined"&&Thrift.skip(t)) return;   // 60 コマ/秒を超える画面では間引く (js/render/thrift.js)
 let dtR=clamp((t-lastT)/1000,0,0.1); lastT=t; const dtRaw=dtR;
 if(typeof Demo!=="undefined"&&Demo.on) dtR*=Demo.rate();   // デモ映像のスロー
 if(paused||modalPause||VR.starting){ Snd.silence(); FFB.update(null); return; }   // (読み上げは途中で切らない)

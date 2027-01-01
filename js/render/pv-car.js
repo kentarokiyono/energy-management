@@ -6,7 +6,7 @@
 const PVCar={
  st:"", u:null, S:"js/data/vehicle-mesh-private.pv-",
  use(){ return this.st==="ok"&&PV.on(); },
- load(){ if(this.st) return; this.st="load"; const T=(n,srgb)=>new Promise((ok,ng)=>new THREE.TextureLoader().load(this.S+n+".webp"+PV.V,t=>{ if(srgb) t.encoding=THREE.sRGBEncoding; t.anisotropy=16; ok(t); },undefined,ng));
+ load(){ if(this.st) return; this.st="load"; const T=(n,srgb)=>new Promise((ok,ng)=>PVZ.load(this.S+n,PV.V,t=>{ if(srgb) t.encoding=THREE.sRGBEncoding; t.anisotropy=16; ok(t); },ng));
   Promise.all([T("side",1),T("top",1),T("seal"),T("tilt")]).then(([a,b,c,d])=>{ this.u={uYs:{value:a},uYt:{value:b},uYk:{value:c},uYn:{value:d}}; this.st="ok"; YataMesh.load();   /* 外形がまだなら読む (読めたら車を作り直す) */
    if(PV.on()&&YataMesh.ready()) this.rebuild(); }).catch(()=>{ this.st="none"; if(PVCab.on()) this.rebuild(); }); },   /* 実車の外形と塗装の絵が無い端末: 公開用の車体に運転席だけを付ける */
  /* 位置 → 絵の座標。絵の範囲は、外形の縦横に 5 mm ほどの余白を足して 1 cm 単位に切り上げたもの (tools で描いた範囲と同じ)。値は手元の外形から求め、ここには書かない */

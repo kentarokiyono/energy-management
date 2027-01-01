@@ -76,7 +76,7 @@ function canopyWindow(cm,marked=false,probe=null){ const g=cm&&cm.geometry; if(!
 /* 前の場面の描画データ (形・材質・絵) を GPU から片付ける。場面を作り直すたびに呼ぶ (デモ映像のように何度も作り直すと、溜まって重くなる)。
  使い回している材質・形を片付けても、次に使うときに作り直されるので問題ない */
 function disposeScene(sc,renderer){ if(!sc) return; const seen=new Set(); if(VR.rig&&VR.rig.parent===sc) sc.remove(VR.rig);   // VR の台は次の場面で使い続ける
- const tex=(t)=>{ if(t&&t.isTexture&&!seen.has(t)){ seen.add(t); t.dispose(); } };
+ const tex=(t)=>{ if(t&&t.isTexture&&!t.pvKeep&&!seen.has(t)){ seen.add(t); t.dispose(); } };
  const mat=(m)=>{ if(!m||seen.has(m)) return; seen.add(m); for(const k in m) tex(m[k]); if(m.uniforms) for(const k in m.uniforms){ const u=m.uniforms[k]; if(u) tex(u.value); } m.dispose(); };
  sc.traverse(o=>{ if(o.geometry&&!seen.has(o.geometry)){ seen.add(o.geometry); o.geometry.dispose(); } if(o.material) (Array.isArray(o.material)?o.material:[o.material]).forEach(mat);
   if(o.isLight&&o.shadow&&o.shadow.map){ o.shadow.map.dispose(); o.shadow.map=null; } });
@@ -103,8 +103,9 @@ gen:{grade:0,targetGrade:0,gradeRemain:400,curv:0,targetCurv:0,curvRemain:600},
 init(){
 // 描画エンジンは最初の 1 回だけ作って使い回す (同じ canvas に作り直すと GL の状態がずれ、2 回目以降に車体が真っ白になる)
 if(!this.renderer){ const canvas=document.getElementById("three-canvas");
- this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:GFX.ultra()?"high-performance":"default"});
+ this.aa=!Post.want(); this.renderer=new THREE.WebGLRenderer({canvas,antialias:this.aa,powerPreference:GFX.ultra()?"high-performance":"default"});
  /* GPU のメモリ不足などで描画が途切れたとき (画面が真っ白・真っ黒になる): three.js が作り直すので、戻ったら解像度を一番下げ、影を切って続ける */
+ if(!this.aa){ const gl=this.renderer.getContext(), ga=gl.getContextAttributes.bind(gl); gl.getContextAttributes=()=>Object.assign({},ga(),{antialias:true}); }   // VR の画面は、canvas の設定に関係なくふちを滑らかに
  canvas.addEventListener("webglcontextlost",e=>{ e.preventDefault(); this.ctxLost=(this.ctxLost||0)+1; },false);
  canvas.addEventListener("webglcontextrestored",()=>{ if(typeof Perf!=="undefined"){ Perf.lv=Math.max(Perf.lv,Perf.steps().length-1); Perf.good=0; Perf.apply(); }
   if(typeof Atmos!=="undefined"&&Atmos.canCut&&Atmos.canCut()) Atmos.setCut(Atmos.cut+1);
@@ -202,7 +203,7 @@ groundContact(car,road,y,heading,tip,rolled){
  mesh.material.opacity=1-clamp(tip/.6,0,1);
 },
 buildCar(){
-if(this.car) this.scene.remove(this.car);
+if(this.car){ const old=this.car, sc=this.scene; sc.remove(old); setTimeout(()=>{ if(this.scene===sc) Thrift.drop(old,sc); },0); }   // 新しい車ができた後で、前の車の形と絵を GPU から消す
 if(typeof Crash!=="undefined") Crash.clear();
 if(this.streetProbe) this.streetProbe.dispose();
 this.streetProbe=P.shape==="wadai"&&GFX.key()==="high"&&P.mode==="race"&&GFX.pbr()&&!/[?&]noenv\b/.test(location.search)?new YataReflections():null;
@@ -1002,7 +1003,7 @@ if(stream&&e1>=this.s+1000) break;
 while(r.chunks.length&&r.chunks[0].endS<this.s-400){
 const c=r.chunks.shift();
 this.scene.remove(c.mesh);
-c.mesh.traverse(ch=>{ if(ch.geometry) ch.geometry.dispose(); });
+c.mesh.traverse(ch=>{ if(ch.geometry) ch.geometry.dispose(); }); Thrift.signs(this);
 for(const b of c.branches){ const i=this.branches.indexOf(b); if(i>=0) this.branches.splice(i,1); }
 if(typeof Collide!=="undefined") Collide.removeOwner(c.mesh);
 }
@@ -1590,7 +1591,8 @@ if(typeof VR!=="undefined"&&VR.on()){
 }   // VR: ヘッドセットに描く (ポストプロセスなし)
 else {
  const timed=SceneBudget.begin(this.renderer);
- try{ Post.render(this.renderer,this.scene,this.camera); }
+ if(typeof Thrift!=="undefined"){ if(this.scene._thr!==this.scene){ this.scene._thr=this.scene; Thrift.init(this); } }
+ try{ if(!window._noDraw||typeof Tele!=="undefined"&&Tele.conns.length) Post.render(this.renderer,this.scene,this.camera); }
  finally{ if(timed) SceneBudget.end(); }
 }   // 画質「高」はブルーム・周辺減光つき
 if(typeof Tele!=="undefined"&&Tele.conns.length) Tele.cam(this.renderer.domElement);   // 監視画面の「車載カメラ」(描いた直後に縮めて送る)
@@ -1618,14 +1620,13 @@ updateEnvironment(es,pHere,alt,hor){
 },
 removeLandmark(ent){
  this.scene.remove(ent.mesh);
- if(ent.lm.t==="roadhouse") for(const m of ent.mesh.children){
-  if(m.geometry) m.geometry.dispose();
-  if(m.userData.signBoard) m.material.dispose();
- }
- // 格子ごとに生成した鋼材と金網だけを解放。標識板の形状と各材質は共有。
- if(ent.lm.t==="grid") for(const m of ent.mesh.children){
-  if(m.geometry&&m.geometry!==this._gridWarning.geometry) m.geometry.dispose();
- }
+ // この地点のために作った形を GPU から解放する。標識板の共有の形 (_gridWarning) と、共有の材質 (SceneMats) は残す
+ const own=new Set(Object.values(SceneMats._m).map(d=>d.mat)), keep=this._gridWarning;
+ ent.mesh.traverse(m=>{
+  if(!m.isMesh||m.isInstancedMesh||m.isSprite) return;
+  if(m.geometry&&!(keep&&m.geometry===keep.geometry)) m.geometry.dispose();
+  if(m.userData.signBoard&&!(keep&&m.material===keep.material)||m.material&&!Array.isArray(m.material)&&!m.material.map&&!own.has(m.material)&&!(keep&&m.material===keep.material)) m.material.dispose();
+ });
 },
 updateLandmarks(es){
 const range=1000;

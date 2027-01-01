@@ -42,7 +42,7 @@ const PVPost={
   const w=innerWidth, h=innerHeight, pr=r.getPixelRatio(), W=Math.floor(w*pr), H=Math.floor(h*pr), c=new THREE.EffectComposer(r,new THREE.WebGLRenderTarget(W,H,{type:THREE.HalfFloatType,format:THREE.RGBAFormat,depthBuffer:false}));
   c.setPixelRatio(pr); this.rp=PVPost.pass(W,H); c.addPass(this.rp); this.rp.setSize(W,H);
   this.dofP=new THREE.ShaderPass(DOF); this.dofP.enabled=false; c.addPass(this.dofP); this.bloom=this.makeBloom(); c.addPass(this.bloom); this.bloom.setSize(W,H);
-  this.fin=new THREE.ShaderPass(this.VIG); this.fin.uniforms.tBloom.value=this.bloom.output.texture; this.fin.uniforms.uPv.value=1; c.addPass(this.fin);
+  this.fin=new THREE.ShaderPass(this.VIG); this.fin.uniforms.tBloom.value=this.bloom.output.texture; this.fin.uniforms.uPv.value=1; this.fin.needsSwap=false; c.addPass(this.fin);
   c.setSize(w,h); this.comp=c; this.renderer=r; this.w=w; this.h=h; this.pr=pr; };
  Post.dispose=function(){ if(this.comp&&this.pvOn&&this.rp&&this.rp.dispose) this.rp.dispose(); d0.call(this); };
  Post._render=function(r,s,c){ if(this.comp&&(this.pvOn!==PV.on()||this.pvOn&&this.pvL!==GFX.pvLevel())) this.dispose(); r0.call(this,r,s,c); };

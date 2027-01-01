@@ -3,7 +3,7 @@
  土・乾いた地面・枯れ草・砕石の写真 (Poly Haven, CC0) を細かい絵に替え、草の地面には枯れ草の写真を使う。
  土の色・路面の色・白線・補修跡・濡れ方は元のまま (写真は「平均色で割った濃淡」だけを使う) */
 (function(){
- const U={}, tex=(n)=>{ if(U[n]) return U[n]; const u=U[n]={value:null}, t=new THREE.TextureLoader().load("assets/pv/"+n+".webp"+PV.V,()=>{ PVG.n++; if(PVG.n>=PVG.need) PVG.on.value=1; }); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; u.value=t; return u; };
+ const U={}, tex=(n)=>{ if(U[n]) return U[n]; const u=U[n]={value:null}, ok=()=>{ PVG.n++; if(PVG.n>=PVG.need) PVG.on.value=1; }, t=n.endsWith("-n")? new THREE.TextureLoader().load("assets/pv/"+n+".webp"+PV.V,ok) : PVZ.load("assets/pv/"+n,PV.V,ok); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; u.value=t; return u; };
  const PVG=window.PVG={on:{value:0},n:0,need:8};
  const all=()=>({uGOn:PVG.on,uGs:tex("soil"),uGd:tex("dry"),uGw:tex("straw"),uGsn:tex("soil-n"),uGdn:tex("dry-n"),uRc:tex("chip"),uRcn:tex("chip-n"),uGl:tex("lawn")});
  PVG.maps=all;

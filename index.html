@@ -154,6 +154,7 @@
 <div id="road-ads-grid"></div>
 </details>
 <label class="chk" title="走行中に画面左上へ fps・画質・解像度を表示"><input type="checkbox" id="fps-on" onchange="P.showFps=this.checked;Settings.save()"><i></i>fps を表示</label>
+<label class="chk" title="更新が速い画面 (120・144・165・240 Hz など) で、描く回数を 60〜82 コマ/秒に抑えて GPU の負荷と発熱を減らす。60 Hz の画面では何も変わらない。オフにすると画面の速さいっぱいまで描く"><input type="checkbox" id="fpscap-on" checked onchange="P.fpsCap=this.checked;Settings.save()"><i></i>GPU を休ませる (60 コマ/秒台まで)</label>
 <label class="chk" title="VR で走るときの画質。「くっきり」は解像度だけを上げる。カクつくときは軽いほうへ。次に VR に入ったときから変わる"><span>VR の画質</span><select id="vr-q" onchange="P.vrQ=this.value;Settings.save()" style="background:#15171a;color:#e7e5e4;border:1px solid #3a3f45;padding:3px 6px"><option value="light">軽い</option><option value="std" selected>標準</option><option value="sharp">くっきり</option><option value="high">高い (影あり)</option></select></label>
 <label class="chk" title="VR で、握らずに運転するときのハンドルの切り方。両手で握って回す操作は、どちらでも使える"><span>VR の操舵</span><select id="vr-steer" onchange="VR.setSteer(this.value)" style="background:#15171a;color:#e7e5e4;border:1px solid #3a3f45;padding:3px 6px"><option value="stick" selected>スティック</option><option value="tilt">コントローラーの傾き</option></select></label>
 <label class="chk" title="この端末で読み込んだ実車の走行ログ (分析画面) から、同じ時刻に実車がいた位置へ半透明の車を出す"><input type="checkbox" id="ghost-on" onchange="P.ghost=this.checked;Settings.save()"><i></i>実車のゴーストを表示</label>
@@ -631,6 +632,8 @@
 <script src="js/render/chassis.js?v=20270101-d"></script>
 <script src="js/render/opponents.js?v=20270101-d"></script>
 <script src="js/render/view.js?v=20270101-d"></script>
+<script src="js/render/thrift.js?v=20270101-d"></script>
+<script src="js/render/pv-tex.js?v=20270101-d"></script>
 <script src="js/render/pv.js?v=20270101-d"></script>
 <script src="js/render/pv-rig.js?v=20270101-d"></script>
 <script src="js/render/pv-people.js?v=20270101-d"></script>

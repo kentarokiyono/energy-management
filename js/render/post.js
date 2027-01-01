@@ -162,7 +162,7 @@ const Post={
   this.rp=new THREE.RenderPass(new THREE.Scene(),new THREE.PerspectiveCamera()); c.addPass(this.rp);
   this.dofP=new THREE.ShaderPass(this.DOF); this.dofP.enabled=false; c.addPass(this.dofP);
   this.bloom=this.makeBloom(); c.addPass(this.bloom);
-  this.fin=new THREE.ShaderPass(this.VIG); this.fin.uniforms.tBloom.value=this.bloom.output.texture; c.addPass(this.fin);
+  this.fin=new THREE.ShaderPass(this.VIG); this.fin.uniforms.tBloom.value=this.bloom.output.texture; this.fin.needsSwap=false; c.addPass(this.fin);   // 最後は画面へ描くので入れ替え不要: 2 枚目の描画先は被写界深度のときだけ使う
   this.comp=c; this.renderer=r; this.w=w; this.h=h; this.pr=pr;
  },
  /* 太陽の画面上の位置と、逆光の強さ (低い太陽ほど強く橙。曇り・かすみで弱く) */
@@ -188,8 +188,13 @@ const Post={
  dispose(){ if(!this.comp) return; this.comp.renderTarget1.dispose(); this.comp.renderTarget2.dispose(); this.bloom.dispose(); this.fin.material.dispose(); this.dofP.material.dispose(); this.comp=null; },
  /* 描画: 高 = ポストプロセス、それ以外 = そのまま */
  render(r,scene,cam){ DynRes.pre(r); try{ this._render(r,scene,cam); } finally{ DynRes.post(); } },   // 解像度の自動調整 (quality.js)
+ /* ポストプロセスで描く画質では、ふちの滑らかさ (MSAA) は下の描画先が受け持つので、canvas 自身には付けない (1080p で約 60 MB)。走行の途中で「標準」「低」へ替えたときは、canvas と同じ色・同じ滑らかさの描画先に描いて写す */
+ plain(r,scene,cam){ const pr=r.getPixelRatio(), W=Math.floor(innerWidth*pr), H=Math.floor(innerHeight*pr); if(!THREE.WebGLMultisampleRenderTarget||!THREE.ShaderPass||!THREE.CopyShader){ r.render(scene,cam); return; }
+  if(this.comp) this.dispose(); if(!this.pRT||this.pRT.width!==W||this.pRT.height!==H){ if(this.pRT) this.pRT.dispose(); this.pRT=new THREE.WebGLMultisampleRenderTarget(W,H,{format:THREE.RGBAFormat}); this.pRT.samples=4; this.pRT.texture.encoding=r.outputEncoding; }
+  if(!this.pQ){ this.pQ=new THREE.ShaderPass(THREE.CopyShader); this.pQ.renderToScreen=true; } r.setRenderTarget(this.pRT); r.render(scene,cam); r.setRenderTarget(null); this.pQ.render(r,null,this.pRT); },
  _render(r,scene,cam){
-  if(!this.want()){ r.render(scene,cam); return; }
+  if(!this.want()){ if(typeof View!=="undefined"&&r===View.renderer&&View.aa===false) this.plain(r,scene,cam); else r.render(scene,cam); return; }
+  if(this.pRT){ this.pRT.dispose(); this.pRT=null; }
   if(!this.comp||this.renderer!==r){ this.dispose(); this.build(r); }
   const w=innerWidth, h=innerHeight, pr=r.getPixelRatio();
   if(w!==this.w||h!==this.h||pr!==this.pr){ this.comp.setPixelRatio(pr); this.comp.setSize(w,h); this.w=w; this.h=h; this.pr=pr; }
