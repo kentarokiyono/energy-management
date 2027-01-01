@@ -57,6 +57,10 @@ function create() {
   });
   win.webContents.on("did-create-window", (w) => keys(w));
   win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith(ORIGIN + "/")) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
+  const draw = (on) => win.webContents.executeJavaScript("window._noDraw=" + !on).catch(() => {});   // 最小化している間は描かない (走行の計算は続ける)
+  win.on("minimize", () => draw(false));
+  win.on("restore", () => draw(true));
+  win.on("show", () => draw(true));
   win.loadURL(ORIGIN + "/index.html");
 }
 

@@ -5,7 +5,7 @@
  ・家の横と裏にも窓・窓台・裏口を付け、軒の樋と基礎を回す。倉庫・店には縦樋・通用口・基礎
  ・ヤシは羽状の葉 24 枚、コーンは丸い胴に白い帯と台座 */
 const PVT={
- T:{}, tex(n,rep=1){ if(this.T[n]) return this.T[n]; const t=this.T[n]=new THREE.TextureLoader().load("assets/pv/"+n+".webp"+PV.V); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.encoding=THREE.sRGBEncoding; t.anisotropy=8; t.repeat.set(rep,rep); return t; },
+ T:{}, tex(n,rep=1){ if(this.T[n]) return this.T[n]; const t=this.T[n]=PVZ.load("assets/pv/"+n,PV.V); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.encoding=THREE.sRGBEncoding; t.anisotropy=8; t.repeat.set(rep,rep); return t; },
  WALL:{brick:["w-brick",1,1.22],storeBrick:["w-brick",1,1.22],renderWall:["w-render",.5,1.02],corr:["w-corr",1,1.05],tile:["w-tile",1,1.35],board:["w-board",1,1.05]},
  SOLID:`#include <map_fragment>
   { float d=1./max(gl_FragCoord.w,1e-4); if(d<120.){ vec3 dx=dFdx(vPs), dy=dFdy(vPs), cr=cross(dx,dy), n=cr/max(length(cr),1e-12); vec2 q=abs(n.y)>.7? vPs.xz : vec2(dot(vPs.xz,normalize(vec2(-n.z,n.x)+vec2(1e-5,2e-5))),vPs.y);

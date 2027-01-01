@@ -39,12 +39,13 @@ const Rain={
   this.splash=new THREE.Points(sg,sm); this.splash.frustumCulled=false; this.splash.visible=false; scene.add(this.splash);
   this.gfx=g;
  },
- dispose(scene){ for(const o of [this.lines,this.splash]) if(o){ scene.remove(o); o.geometry.dispose(); o.material.dispose(); } this.lines=this.splash=null; },
+ dispose(scene){ for(const o of [this.lines,this.splash]) if(o){ if(o.parent) o.parent.remove(o); o.geometry.dispose(); o.material.dispose(); } this.lines=this.splash=null; },
  /* 強さの目標: スコールの日射の落ち方 (factor 0.3 → 小雨、0.05 → 豪雨) */
  target(es){ const w=es&&es.weather; if(!w||w.type!=="squall") return 0; return clamp(0.35+(0.3-(w.factor??0.15))/0.25*0.65,0.3,1); },
  update(view,es,dtR){
   if(!view.scene||!view.camera) return;
-  if(!this.lines||this.gfx!==GFX.key()) this.build(view.scene);
+  if(this.lines&&this.lines.parent!==view.scene){ this.I=0; this.wet=0; }   // 新しい走行: 前の走行の雨を持ち越さない
+  if(!this.lines||this.gfx!==GFX.key()||this.lines.parent!==view.scene) this.build(view.scene);   // 走り直すと場面が新しくなる
   const tgt= P.mode==="race"&&!P.event? this.target(es) : (es&&es.weather&&es.weather.type==="squall"? 0.7 : 0);
   this.I+=clamp(tgt-this.I,-dtR/10,dtR/10);   // 降り始め・上がりは約 10 秒 (実時間) かけて
   const I=this.I, ts=Math.max(1,P.timeScale||1);
@@ -63,7 +64,7 @@ const Rain={
   }
   // 空と光: 雨が強いほど暗い灰色の雲に覆われる
   if(I>0){ const sd=view.skyDome; if(sd){ const u=sd.material.uniforms; u.uTop.value.lerp(new THREE.Color(0.24,0.26,0.29),I*0.85); u.uHor.value.lerp(new THREE.Color(0.42,0.45,0.48),I*0.8); u.uCover.value=Math.max(u.uCover.value,0.6+0.4*I); }
-   view.sunLight.intensity*=1-0.6*I; view.hemiLight.intensity*=1-0.35*I; }
+   view.sunLight.intensity*=1-0.6*I; view.hemiLight.intensity*=typeof PV!=="undefined"&&PV.on()? 1+0.75*I : 1-0.35*I; }   // 画質「PV」: 露出が暗さに合う分だけ明るく
   // 視界: 霧を近く・灰色に
   if(view.scene.fog&&I>0){ const g=GFX.cur(), f=view.scene.fog; f.near=g.fogNear+(18-g.fogNear)*Math.min(1,I*1.1); f.far=g.fogFar+(260-g.fogFar)*I; f.color.lerp(new THREE.Color(0.32,0.35,0.38),I*0.6); }
   else if(view.scene.fog){ const g=GFX.cur(); view.scene.fog.near=g.fogNear; view.scene.fog.far=g.fogFar; }

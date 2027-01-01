@@ -1096,3 +1096,5 @@ dialog.front-view::backdrop{background:#02070bba}
 /* 運転席視点 (画質「PV」): 液晶に重ならないよう、順位・距離は隠し (左の順位表と右の地図に出る)、制限速度は指示の欄の右へ */
 body.cam-pvdrv:not(.touch-on) #hud-top .c-pos, body.cam-pvdrv:not(.touch-on) #hud-top .c-dist{ display:none; }
 body.cam-pvdrv:not(.touch-on) #hud-limit-wrap{ bottom:auto; top:calc(104px + clamp(110px,12vw,170px)*0.5625); left:calc(50% + 172px); transform:translateX(-50%) scale(.74); transform-origin:top center; }
+/* 練習 (Hidden Valley): 順位と距離は使わない。速度は計器に出る */
+body.hv-on:not(.touch-on) #hud-top .c-pos, body.hv-on:not(.touch-on) #hud-top .c-dist{ display:none; }

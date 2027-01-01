@@ -11,15 +11,18 @@ const PV={
  u:{uPvNd:{value:70},uPvNs:{value:36},uPvSun:{value:new THREE.Vector3(0,1,0)},uPvSunC:{value:new THREE.Color(1,1,1)},uPvImp:{value:1},uPvO:{value:new THREE.Vector2(0,0)},uPvL:{value:0}},
  /* 色の絵と抜きの絵 (別ファイル) を 1 枚の RGBA にまとめる。透明な所の色を失わず、縮小画像も GPU で作る */
  atlas(n,w,h,an=4){ this._at=this._at||{}; if(this._at[n]) return this._at[n].texture;
-  const rt=this._at[n]=new THREE.WebGLRenderTarget(w,h,{depthBuffer:false,stencilBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,anisotropy:an}); rt.texture.encoding=THREE.sRGBEncoding;
+  if(PVZ.on()){ const t=new THREE.Texture(), q=this._at[n]={texture:t}; t.encoding=THREE.sRGBEncoding; t.anisotropy=an; q.ready=PVZ.fill(t,"assets/pv/"+n+".bc7"+this.V).catch(()=>this.atlasRT(n,w,h,an,t)); return t; }   // 圧縮した絵 (色と抜きは 1 枚にまとめてある)
+  return this.atlasRT(n,w,h,an); },
+ atlasRT(n,w,h,an,sub){
+  const rt=new THREE.WebGLRenderTarget(w,h,{depthBuffer:false,stencilBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,anisotropy:an}); if(sub){ rt.texture=sub; sub.image={width:w,height:h}; sub.generateMipmaps=true; sub.minFilter=THREE.LinearMipmapLinearFilter; } else this._at[n]=rt; rt.texture.encoding=THREE.sRGBEncoding;
   const L=s=>new Promise((ok,ng)=>new THREE.TextureLoader().load("assets/pv/"+n+s+this.V,t=>{ t.generateMipmaps=false; t.minFilter=t.magFilter=THREE.LinearFilter; ok(t); },undefined,ng));
   rt.ready=Promise.all([L("-c.webp"),L("-a.webp")]).then(([c,a])=>{ const r=View.renderer, sc=new THREE.Scene(), cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1), o=r.getRenderTarget(), xr=r.xr.enabled;
    const m=new THREE.ShaderMaterial({uniforms:{c:{value:c},a:{value:a}},vertexShader:"varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }",fragmentShader:"uniform sampler2D c; uniform sampler2D a; varying vec2 v; void main(){ gl_FragColor=vec4(texture2D(c,v).rgb,texture2D(a,v).r); }",blending:THREE.NoBlending,depthTest:false,depthWrite:false,toneMapped:false}), q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),m); q.frustumCulled=false; sc.add(q);
    r.xr.enabled=false; r.setRenderTarget(rt); r.render(sc,cam); r.setRenderTarget(o); r.xr.enabled=xr; c.dispose(); a.dispose(); m.dispose(); q.geometry.dispose(); });
-  return rt.texture; },
+  return sub? rt.ready : rt.texture; },
  load(){
   if(this.st) return; this.st="load";
-  const T=(n,srgb,an=8)=>new Promise((ok,ng)=>new THREE.TextureLoader().load("assets/pv/"+n+this.V,t=>{ if(srgb) t.encoding=THREE.sRGBEncoding; t.anisotropy=an; this.tex[n.split(".")[0]]=t; ok(t); },undefined,ng));
+  const T=(n,srgb,an=8)=>new Promise((ok,ng)=>{ const f=t=>{ if(srgb) t.encoding=THREE.sRGBEncoding; t.anisotropy=an; this.tex[n.split(".")[0]]=t; ok(t); }; n.endsWith(".webp")? PVZ.load("assets/pv/"+n.slice(0,-5),this.V,f,ng) : new THREE.TextureLoader().load("assets/pv/"+n+this.V,f,undefined,ng); });
   const G=n=>fetch("assets/pv/"+n+this.V).then(r=>{ if(!r.ok) throw new Error(n+" "+r.status); return n.endsWith(".json")?r.json():r.arrayBuffer(); });
   Promise.all([G("flora.json"),G("flora.bin"),T("imp-n.webp",0,4),(this.tex.leaf=this.atlas("leaf",2048,2048,8),this._at.leaf.ready),(this.tex.imp=this.atlas("imp",4096,2816,4),this._at.imp.ready),...["smooth","white","rough","dark"].map(k=>T("bark-"+k+".jpg",1).then(t=>{ t.wrapS=t.wrapT=THREE.RepeatWrapping; t.needsUpdate=true; }))])
    .then(([m,b])=>{ this.build(m,b); this.st="ok"; }).catch(e=>{ this.st="ng"; console.error("[pv] 画質 PV のデータが読めません",e); });
@@ -85,9 +88,9 @@ const PV={
    sh.vertexShader=(shadow?"#define PV_SHADOW\n":"")+self.IMP_V+"\nvarying float vPrw;\n"+sh.vertexShader.replace("#include <begin_vertex>","vec3 pvWp=pvPlace(); vPrw=floor(iQ.y*.5+.01); vec3 transformed=transpose(mat3(modelMatrix))*(pvWp-modelMatrix[3].xyz);");
    if(shadow) sh.fragmentShader=self.IMP_F+"\n"+sh.fragmentShader.replace("#include <alphatest_fragment>","{ float a=mix(texture2D(uImpC,pvUv(vPt.x)).a,texture2D(uImpC,pvUv(vPt.y)).a,step(.5,vPt.z)); if(a<.4) discard; }");
    else sh.fragmentShader=self.IMP_F+"\n"+sh.fragmentShader
-    .replace("#include <map_fragment>",`vec2 pu0=pvUv(vPt.x), pu1=pvUv(vPt.y); vec4 pn=mix(texture2D(uImpN,pu0),texture2D(uImpN,pu1),vPt.z); vec4 pc=mix(texture2D(uImpC,pu0),texture2D(uImpC,pu1),vPt.z);
+    .replace("#include <map_fragment>",`vec2 pu0=pvUv(vPt.x), pu1=pvUv(vPt.y); vec4 pn=mix(texture2D(uImpN,pu0),texture2D(uImpN,pu1),vPt.z); vec4 pA=texture2D(uImpC,pu0), pB=texture2D(uImpC,pu1), pc=mix(pA,pB,vPt.z);
      diffuseColor.rgb*=pow(pc.rgb,vec3(2.2))*vPc;`)
-    .replace("#include <alphatest_fragment>",`{ float a=max(0.,pc.a-.05)*1.053; vec2 tx=pu0*4096.; float ml=max(0.,.5*log2(max(dot(dFdx(tx),dFdx(tx)),dot(dFdy(tx),dFdy(tx))))); a=mix(clamp((a-.42)/max(fwidth(a),.01)+.5,0.,1.),min(1.,a*(1.55+.12*ml)),min(1.,ml*.8))*vPf; if(a<.03) discard; diffuseColor.a=a; }`)
+    .replace("#include <alphatest_fragment>",`{ float a=max(0.,pc.a-.05)*1.053*smoothstep(.3,.6,pc.a/max(max(pA.a,pB.a),.02));   /* 2 つの向きの絵を混ぜるとき、薄いほうの向きにしか無い枝先は消す (空に透けた影が残る) */ vec2 tx=pu0*4096.; float ml=max(0.,.5*log2(max(dot(dFdx(tx),dFdx(tx)),dot(dFdy(tx),dFdy(tx))))); float mg=exp2(ml)*.9/256.; a*=step(vPu.y,1.-mg)*step(mg,vPu.x)*step(vPu.x,1.-mg);   /* 縮めた絵は隣のこまの端を拾う: 木の上に浮いた点になるので、縁を切る */ a=mix(clamp((a-.42)/max(fwidth(a),.01)+.5,0.,1.),min(1.,a*(1.55+.12*ml)),min(1.,ml*.8))*vPf; if(a<.13) discard; diffuseColor.a=a; }`)
     .replace("#include <normal_fragment_begin>",`vec2 pxy=pn.rg*2.-1.; float pz=sqrt(max(0.,1.-dot(pxy,pxy))); vec3 normal=normalize((viewMatrix*vec4(vPr*pxy.x+vec3(0.,1.,0.)*pxy.y+vPh*pz,0.)).xyz); vec3 geometryNormal=normal;`)
     .replace("#include <emissivemap_fragment>",`{ vec3 vd=normalize((vec4(-vViewPosition,0.)*viewMatrix).xyz); float bk=max(dot(vd,uPvSun),0.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.05,1.12,.55)*uPvSunC*(.03+.45*bk*bk*bk); }`);
    if(!shadow) sh.fragmentShader="uniform vec3 uPvSun; uniform vec3 uPvSunC;\n"+sh.fragmentShader; };
@@ -117,7 +120,7 @@ const PV={
   this.grp.visible=true;
   for(const N of this.nodes) if(!N.ok&&this.inScene(N.grp)){ N.grp.updateMatrixWorld(true); if(!N.set){ N.set=true; if(view.road&&view.road.chunks&&typeof Scenery!=="undefined"&&N.mesh.matrixWorld.elements[12]===0&&N.mesh.matrixWorld.elements[14]===0) Scenery.settle(view,N); } this.fill(N); this.dirty=true; }
   const cam=view.camera, C=cam.getWorldPosition(this._c||(this._c=new THREE.Vector3())), zoom=Math.min(3,Math.max(1,cam.projectionMatrix.elements[5]/1.43));
-  if(!this.dirty&&C.distanceToSquared(this._p)<9&&Math.abs(zoom-this._z)<.08) return; this.dirty=false; this._p.copy(C); this._z=zoom;
+  if(!this.dirty&&C.distanceToSquared(this._p)<9&&Math.abs(zoom-this._z)<.08){ this.split(view); return; } this.dirty=false; this._p.copy(C); this._z=zoom;
   const big=[], small=[], W=GFX.pvw(), ND=W.nd*zoom, NS=W.ns*zoom, w=new THREE.Vector3();
   for(const N of this.nodes){ if(!N.ok||!N.mesh.visible) continue; if(!N.grp.parent) continue; const b=N.mesh.geometry.boundingSphere, M=N.mesh.matrixWorld; w.copy(b.center).applyMatrix4(M); if(Math.hypot(w.x-C.x,w.z-C.z)>b.radius+ND+8) continue;
    if(!this.inScene(N.grp)) continue; const id=M.elements[0]===1&&M.elements[12]===0&&M.elements[14]===0&&M.elements[13]===0, e=this.meta.v;
@@ -127,11 +130,25 @@ const PV={
   const by=new Map(); for(const a of [big,small]) for(const r of a){ const k=r[1].sp; let l=by.get(k); if(!l) by.set(k,l=[]); l.push(r); }
   const m4=new THREE.Matrix4(), qn=new THREE.Quaternion(), Y=new THREE.Vector3(0,1,0), P=new THREE.Vector3(), Sc=new THREE.Vector3();
   for(const v of this.meta.v){ if(!v.nv) continue; const l=by.get(v.name)||[]; let I=this.near[v.i]; if(!I&&!l.length) continue; if(!I||I.max<l.length) I=this.near[v.i]=this.inst(v,Math.max(32,Math.ceil(l.length*1.5)),I);
-   const A=I.im.array, K=I.ic.array; l.forEach((r,i)=>{ const t=r[1]; m4.compose(P.set(t.x,t.y,t.z),qn.setFromAxisAngle(Y,t.ry),Sc.set(t.s*t.w,t.s,t.s*t.w)); if(!r[3]) m4.premultiply(r[2]); m4.toArray(A,i*16); K.set(t.c,i*3); });
-   I.im.needsUpdate=I.ic.needsUpdate=true; for(const o of I.o){ o.count=l.length; o.visible=l.length>0; } } },
- inst(v,max,old){ if(old) for(const o of old.o) this.grp.remove(o); const im=new THREE.InstancedBufferAttribute(new Float32Array(max*16),16), ic=new THREE.InstancedBufferAttribute(new Float32Array(max*3),3), o=[]; im.setUsage(THREE.DynamicDrawUsage); ic.setUsage(THREE.DynamicDrawUsage);
+   if(!I.A||I.A.length<l.length*16){ I.A=new Float32Array(I.max*16); I.K=new Float32Array(I.max*3); I.S=new Float32Array(I.max*5); I.ix=new Uint16Array(I.max); } const A=I.A, K=I.K, S4=I.S; I.n=l.length; l.forEach((r,i)=>{ const t=r[1]; m4.compose(P.set(t.x,t.y,t.z),qn.setFromAxisAngle(Y,t.ry),Sc.set(t.s*t.w,t.s,t.s*t.w)); if(!r[3]) m4.premultiply(r[2]); m4.toArray(A,i*16); K.set(t.c,i*3); P.copy(I.bs.center).applyMatrix4(m4); S4.set([P.x,P.y,P.z,I.bs.radius*m4.getMaxScaleOnAxis()+.6,r[0]],i*5); });
+   for(const o of I.o) o.visible=l.length>0; } this._sp=null; this.split(view); },
+ /* 近い木を、画面に入る物・影だけが画面に届く物・どちらでもない物の順に並べ直し、それぞれの数だけ描く (絵は同じ)。画面に入る物は手前から */
+ _q0:new THREE.Quaternion(), _q1:new THREE.Quaternion(), _sp:null,
+ split(view){ const T=typeof Thrift!=="undefined"&&!Thrift.off&&view===View&&view.sunLight? Thrift : null, c=view.camera; c.updateMatrixWorld(); c.getWorldQuaternion(this._q1); const C=this._c, sp=this._sp, rear=!!(T&&view.rearRT&&view.cam===2&&view.rearCam);
+  if(sp&&sp.T===T&&sp.rear===rear&&sp.p.distanceToSquared(C)<.8&&this._q0.angleTo(this._q1)<.03&&Math.abs(sp.z-c.projectionMatrix.elements[5])<.01&&Math.abs(sp.a-c.projectionMatrix.elements[0])<.01&&sp.d.distanceToSquared(view.sunLight.position)<900) return;
+  this._q0.copy(this._q1); this._sp={T,rear,p:C.clone(),z:c.projectionMatrix.elements[5],a:c.projectionMatrix.elements[0],d:view.sunLight?view.sunLight.position.clone():new THREE.Vector3()};
+  let D=null; const p=this._sv||(this._sv=new THREE.Vector3()), E=this._se||(this._se=new THREE.Vector3()); if(T){ c.matrixWorldInverse.copy(c.matrixWorld).invert(); T.frus(T.F,c); D=T._d.copy(view.sunLight.target.position).sub(view.sunLight.position).normalize(); if(rear){ view.rearCam.updateMatrixWorld(); T.frus(T.R,view.rearCam); } }
+  for(const I of this.near){ if(!I||!I.n) continue; const n=I.n, S=I.S, a=[], b=[], e=[];
+   for(let i=0;i<n;i++){ if(!T){ a.push(i); continue; } const j=i*5, m=S[j+4]*.045+1.6, r=S[j+3]+m; p.set(S[j],S[j+1],S[j+2]); let k=0; const P=T.F.planes; for(;k<6;k++) if(P[k].distanceToPoint(p)<-r) break; if(k===6){ a.push(i); continue; }
+    E.copy(D).multiplyScalar(T.len(p.y+r,C.y,-D.y)); (T.reach(T.F,p,E,r)||rear&&(T.reach(T.R,p,E,r+4))? b : e).push(i); }
+   a.sort((x,y)=>S[x*5+4]-S[y*5+4]); I.nm=a.length; I.ns=a.length+b.length; const A=I.im.array, K=I.ic.array; let w=0; for(const l of [a,b,e]) for(const i of l){ A.set(I.A.subarray(i*16,i*16+16),w*16); K.set(I.K.subarray(i*3,i*3+3),w*3); w++; }
+   I.im.updateRange.count=n*16; I.ic.updateRange.count=n*3; I.im.needsUpdate=I.ic.needsUpdate=true; } this.count("all"); },
+ /* 次に描く数: 影の絵 (shadow) か、全部 (all)。画面に描くときだけ onBeforeRender で画面に入る数にする */
+ count(k){ for(const I of this.near) if(I&&I.n!=null) for(const o of I.o) o.count= k==="shadow"? I.ns : I.n; },
+ inst(v,max,old){ if(old) for(const o of old.o){ this.grp.remove(o); o.dispose(); } const im=new THREE.InstancedBufferAttribute(new Float32Array(max*16),16), ic=new THREE.InstancedBufferAttribute(new Float32Array(max*3),3), o=[]; im.setUsage(THREE.DynamicDrawUsage); ic.setUsage(THREE.DynamicDrawUsage);
   for(const lf of [false,true]){ const g=lf?v.leaf_g:v.bark_g; if(!g) continue; const m=new THREE.InstancedMesh(g,this.mat(v.bark,v.H,lf),0); m.instanceMatrix=im; if(lf){ m.instanceColor=ic; m.customDepthMaterial=this.depthMat(); } m.castShadow=m.receiveShadow=true; m.frustumCulled=false; m.raycast=()=>{}; this.grp.add(m); o.push(m); }
-  return {max,im,ic,o}; },
+  const bs=new THREE.Sphere(); for(const m of o) if(!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); o.map(m=>m.geometry.boundingSphere).sort((a,b)=>b.radius-a.radius).forEach((q,i)=>{ if(!i) bs.copy(q); else bs.radius=Math.max(bs.radius,bs.center.distanceTo(q.center)+q.radius); });   // 幹と葉を包む球 (風で揺れる分は split で足す)
+  const I={max,im,ic,o,bs,n:0,nm:0,ns:0}; for(const m of o){ m.onBeforeRender=(r,s,c)=>{ m.count= c===View.camera? I.nm : I.n; }; m.onAfterRender=()=>{ m.count=I.n; }; } return I; },
  inScene(o){ while(o){ if(o===this.scene) return true; o=o.parent; } return false; },
  /* 衝突で倒す木 (js/render/crash.js): 立体を 1 本分取り出し、まとまりから外す */
  take(x,z,R){ if(this.st!=="ok") return []; let best=null, bd=R; const w=new THREE.Vector3();
@@ -175,6 +192,16 @@ const PV={
  /* 近くの草 (grass.js): 株の絵を PV の草に替え、縁をなめらかに抜く */
  const gb=Grass.build, MAX0=Grass.MAX; Grass.build=function(view){ this.MAX=PV.on()? GFX.pvw().grass : MAX0; gb.call(this,view); if(!PV.on()) return;
   const m=this.mat, p=m.onBeforeCompile; m.map=PV.atlas("grass",1024,1024); m.alphaTest=0; m.alphaToCoverage=true; m.extensions={derivatives:true}; m.color.setRGB(...PV.GRASS); m.customProgramCacheKey=()=>"pvgrass";
-  m.onBeforeCompile=(sh,r)=>{ p.call(m,sh,r); sh.fragmentShader=sh.fragmentShader.replace("#include <alphatest_fragment>","{ float a=texelColor.a; vec2 tx=vUv*1024.; float ml=max(0.,.5*log2(max(dot(dFdx(tx),dFdx(tx)),dot(dFdy(tx),dFdy(tx))))); a=mix(clamp((a-.33)/max(fwidth(a),.004)+.5,0.,1.),min(1.,a*(1.3+.2*ml)),min(1.,ml*.8)); if(a<.03) discard; diffuseColor.a=a; }"); }; m.needsUpdate=true; };
+  m.onBeforeCompile=(sh,r)=>{ p.call(m,sh,r);
+   /* 株ごとの違い: 金色・白く退色・赤茶・根元の青み、背丈、倒れる向き。置き場所と数は変えない */
+   sh.vertexShader="float gH(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.13); }\nfloat gN(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gH(i),gH(i+vec2(1,0)),f.x),mix(gH(i+vec2(0,1)),gH(i+vec2(1,1)),f.x),f.y); }\n"+sh.vertexShader.replace("float aT=uv.y;",`float aT=uv.y; vec2 gp=instanceMatrix[3].xz; float h1=gH(floor(gp*9.)), h2=gH(floor(gp*9.)+41.), n1=gN(gp*.055), n2=gN(gp*.31+7.);
+     transformed.y*=mix(.62,1.42,n1*.45+n2*.35+h1*.2)*(h2>.94?1.45:1.); { float la=h2*6.283; transformed.xz+=vec2(cos(la),sin(la))*aT*aT*(.10+.34*h1*h1); }`)
+    .replace("#include <color_vertex>",`#include <color_vertex>
+   #ifdef USE_INSTANCING
+   { vec2 gp=instanceMatrix[3].xz; float h1=gH(floor(gp*9.)), h2=gH(floor(gp*9.)+41.), n1=gN(gp*.055), n3=gN(gp*.021+19.), tl=step(.86*length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
+     vec3 k=mix(vec3(1.02,.96,.88),vec3(.98,1.0,1.10),smoothstep(.34,.68,n1+.45*(h1-.5))); k=mix(k,vec3(.88,.72,.62),.85*step(.90,h2)); k=mix(k,vec3(.80,.95,.74),.75*smoothstep(.62,.80,n3)*step(h1,.7));
+     k*=.70+.42*h1; k=mix(vec3(1.),k,.55+.45*tl); k*=mix(vec3(.60,.62,.50),vec3(1.08,1.05,1.),smoothstep(0.,.62,uv.y)); vColor.rgb*=k; }
+   #endif`);
+   sh.fragmentShader=sh.fragmentShader.replace("#include <alphatest_fragment>","{ float a=texelColor.a; vec2 tx=vUv*1024.; float ml=max(0.,.5*log2(max(dot(dFdx(tx),dFdx(tx)),dot(dFdy(tx),dFdy(tx))))); a=mix(clamp((a-.33)/max(fwidth(a),.004)+.5,0.,1.),min(1.,a*(1.3+.2*ml)),min(1.,ml*.8)); if(a<.03) discard; diffuseColor.a=a; }"); }; m.needsUpdate=true; };
 })();
 PV.GRASS=[1.32,1.20,1.08];

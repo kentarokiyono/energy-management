@@ -280,14 +280,15 @@ const Atmos={
   if(this.view===view&&(this.base()?Math.max(1,this.base()-this.cut):0)!==(this.on?this.builtL:0)){ this.build(view); Spray.reset(); Steam.dispose(); }   // 画質が変わった (自動で下げた)
   if(!this.on||!this.sky){ this.roads(view,null); return; }
   const k=this.coverRaw(view,es); this.kS= this.kS+(k-this.kS)*Math.min(1,dtR/4);
-  const rI=typeof Rain!=="undefined"? (Rain.I||0) : 0; this.rainI=rI; this.cover=this.kS; this.ovc=Math.max(0,Math.min(1,(this.kS-0.5)/0.5));
+  const rI=typeof Rain!=="undefined"? (Rain.I||0) : 0; this.rainI=rI; this.kS=Math.max(this.kS,.82*Math.min(1,rI*3.5));   // 雨が落ちている間は、頭上に必ず厚い雲
+  this.cover=this.kS; this.ovc=Math.max(0,Math.min(1,(this.kS-0.5)/0.5));
   const su=this.su, cu=this.cu, s=this.sunDir||new THREE.Vector3(0,1,0);
   // atmCov が常に 0 の晴天では、積雲のパス全体を省く。薄い巻雲は空と一緒に描く。
   this.clouds.visible=this.kS*.97>=.005;
   this.cirrusLight.value=this.dayA*(1-this.ovc)*(1-rI);
   su.uOvc.value=this.ovc; su.uRain.value=rI; cu.uCover.value=this.kS; cu.uRain.value=rI; cu.uSun.value.copy(s);
-  const lc=view.sunLight.color, I=Math.max(0.05,view.sunLight.intensity); cu.uSunCol.value.setRGB(lc.r*I,lc.g*I,lc.b*I);
-  cu.uAmb.value.copy(view.hemiLight.color).multiplyScalar(view.hemiLight.intensity*0.9);
+  const lc=view.sunLight.color, I=Math.max(0.05,view.sunLight.intensity); cu.uSunCol.value.setRGB(lc.r*I,lc.g*I,lc.b*I); const nK=1-.78*(view.eyeN||0); cu.uSunCol.value.multiplyScalar(nK);   // 夜は雲を明るくしすぎない
+  cu.uAmb.value.copy(view.hemiLight.color).multiplyScalar(view.hemiLight.intensity*0.9*nK);
   // 霧の色: 厚い雲の下は灰色に、雨は暗く (地平線だけ明るい帯にならないよう、空・雲の地平線もこの色に寄せる)
   if(view.scene.fog){ const f=view.scene.fog.color, lm=f.r*0.3+f.g*0.59+f.b*0.11; f.lerp(new THREE.Color(lm*0.8,lm*0.84,lm*0.88),this.ovc*0.6).multiplyScalar(1-0.35*rI); su.uFog.value.copy(f); }
   // 雲は風で流れる (地面に固定した模様を、カメラの位置に合わせてずらす)
@@ -307,7 +308,8 @@ const Atmos={
  /* 濡れた路面に映る空 (天頂・地平線の色)・雲の色、乾きかけ (まだら) */
  roads(view,s){ if(typeof SceneMats==="undefined") return; const sd=view.skyDome&&view.skyDome.material.uniforms, on=!!(s&&this.on), cc=on? this.cloudCol(new THREE.Color()).convertLinearToSRGB() : null;
   const dry=typeof Rain!=="undefined"&&Rain.I<0.03? 1 : 0;
-  SceneMats.eachRoad(u=>{ if(!u.uAtm) return; u.uAtm.value=on?1:0; u.uDry.value+=(dry-u.uDry.value)*0.02; if(on&&sd){ u.uSkyTop.value.copy(sd.uTop.value); u.uSkyHor.value.copy(sd.uHor.value); u.uCldCol.value.copy(cc); } });
+  let sh=null; if(typeof biomeAt==="function"&&typeof Engine!=="undefined"&&Engine.st&&view.s!=null){ const c=(this._sc||(this._sc=new THREE.Color())).setHex(biomeAt(Engine.st.km).soil).convertSRGBToLinear(), l=c.r*.2126+c.g*.7152+c.b*.0722; if(l>0) sh=(this._sh||(this._sh=new THREE.Color())).setRGB(c.r/l,c.g/l,c.b/l).lerp(this._one||(this._one=new THREE.Color(1,1,1)),.3); }   // 道の縁にかかる土の色合い
+  SceneMats.eachRoad(u=>{ if(sh&&u.uSoilH) u.uSoilH.value.copy(sh); if(!u.uAtm) return; u.uAtm.value=on?1:0; u.uDry.value+=(dry-u.uDry.value)*0.02; if(on&&sd){ u.uSkyTop.value.copy(sd.uTop.value); u.uSkyHor.value.copy(sd.uHor.value); u.uCldCol.value.copy(cc); } });
   const g=SceneMats.get("ground"); if(g&&g.mat.userData.uniforms.uGDry){ const u=g.mat.userData.uniforms.uGDry; u.value+=(dry-u.value)*0.02; } },
  /* 太陽のまぶしさ (レンズのにじみ) を雲で弱める係数 */
  glareK(){ return this.on? 1-0.9*Math.max(this.ovc,ATM_U.atmB.w) : 1; },

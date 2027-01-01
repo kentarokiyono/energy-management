@@ -1283,6 +1283,7 @@ console.log("PASS 反射板の表裏と左右・地中の根元・衝突時の�
  const v={road:{builtS:800},sOfKm:k=>k*10,roadPoint:s=>({x:s,z:0,L:5,R:8,h:Math.PI/2})};
  const lots=scenery.stationLots(v,400,470);
  assert.equal(lots.length,1);
+ assert.equal(scenery.stationLots(v,400,470,420).length,2);   // 木を置くときは、先の給油所の敷地も見る
  assert.ok(scenery.inStation(lots,420,-27));
  assert.ok(scenery.inStation(lots,420,-7)); // 店の前の進入路
  assert.ok(!scenery.inStation(lots,420,0));

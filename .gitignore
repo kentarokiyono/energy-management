@@ -18,3 +18,5 @@ tests/visual-base/
 private/
 # チームのポロシャツのプリント (スポンサーのロゴ。非公開・コミットしない)
 assets/pv/team-shirt-private.*
+# GPU 用に圧縮した絵 (tools/make_bc7.py が作る。パソコン用ソフトにだけ入れる)
+*.bc7

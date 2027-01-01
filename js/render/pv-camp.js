@@ -1,0 +1,77 @@
+"use strict";
+/* ============ 画質「PV」の夜営 (1 日の終わりに止まった所の道端) ============
+ タープ (机・パソコン・充電器・いす)、ドーム形のテント、サポートカー 3 台、調理台、発電機、チームの人。
+ 置き場所は地面の高さに合わせ、木・柵・標識に当たる物は近くへずらすか置かない。日没後は LED とランタンがつき、22 時に消して寝る。
+ 明かりは車の前照灯の光源を借りる (光源の数を変えると全部の材質を作り直すので、足さない) */
+const PVC={
+ on(){ return typeof PV!=="undefined"&&PV.on()&&typeof PVH!=="undefined"; },
+ /* ドーム形のテント: 角の丸い四角の床から、対角の 2 本のポールで立つ。ポールの間は布が少しへこむ。{p,n,uv} */
+ dome(){ if(this._d) return this._d; const NA=40, NT=14, H=1.22, R=1.18, P=(a,t)=>{ const n=3.6, k=1/Math.pow(Math.pow(Math.abs(Math.cos(a)),n)+Math.pow(Math.abs(Math.sin(a)),n),1/n), s=Math.sin(t*Math.PI/2), c=Math.pow(Math.cos(t*Math.PI/2),.72), sag=1-.085*Math.pow(Math.abs(Math.cos(2*a)),1.4)*Math.sin(Math.PI*Math.min(1,t*1.05)); return [Math.cos(a)*k*R*c*sag,H*Math.pow(s,.94)*(1-.02*Math.abs(Math.cos(2*a))),Math.sin(a)*k*R*c*sag]; };
+  const p=[], uv=[], n=[]; for(let i=0;i<NA;i++) for(let j=0;j<NT;j++){ const q=(u,v)=>[P(u/NA*Math.PI*2,v/NT),[u/NA,v/NT]], a=q(i,j), b=q(i+1,j), c=q(i+1,j+1), d=q(i,j+1); for(const t of j===NT-1?[[a,c,b]]:[[a,c,b],[a,d,c]]) for(const v of t){ p.push(...v[0]); uv.push(...v[1]); } }
+  const N=(x,y)=>{ const e=.003, A=P(x*Math.PI*2,Math.max(0,y-e)), B=P(x*Math.PI*2,Math.min(.999,y+e)), C=P((x-e)*Math.PI*2,y), D=P((x+e)*Math.PI*2,y), u=B.map((v,i)=>v-A[i]), w=D.map((v,i)=>v-C[i]); let r=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]]; const l=Math.hypot(...r)||1; r=r.map(v=>v/l); return r[1]<0&&y>.5?r.map(v=>-v):r; };
+  for(let i=0;i<uv.length;i+=2){ const y=Math.min(.985,uv[i+1]); let m=N(uv[i],y); const x=p[i/2*3], z=p[i/2*3+2]; if(m[0]*x+m[2]*z<0) m=m.map(v=>-v); if(uv[i+1]>.98) m=[0,1,0]; n.push(...m); }
+  this._pt=P; return this._d={p:new Float32Array(p),n:new Float32Array(n),uv:new Float32Array(uv),c:null}; },
+ /* テント 1 張り: 布は 1 張りごとの材質 (夜に中の明かりで光らせる)、ほかは共通の材質へ */
+ tent(K,grp,M,i,fly,body){ const d=this.dome(), P=this._pt, B=new GeoBatch(), I=new THREE.Matrix4(), cf=new THREE.Color(fly).convertSRGBToLinear(), cb=new THREE.Color(body).convertSRGBToLinear();
+  const g={p:d.p,n:d.n,uv:d.uv,c:new Float32Array(d.p.length)}; for(let k=0;k<d.p.length;k+=3){ const u=d.uv[k/3*2], v=d.uv[k/3*2+1], a=u*Math.PI*2, seam=Math.abs(Math.cos(2*a))<.055||Math.abs(v-.34)<.012, low=v<.34, c=low?cb:cf, s=(seam?.72:1)*(.90+.10*Math.sin(u*97)*Math.sin(v*31))*(v<.05?.62:1); g.c[k]=c.r*s; g.c[k+1]=c.g*s; g.c[k+2]=c.b*s; }
+  B.add(g,I,new THREE.Color(1,1,1)); const m=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.78,metalness:0,envMapIntensity:.55,emissive:new THREE.Color(1,.62,.30).multiplyScalar(.9),emissiveIntensity:0}); m.onBeforeCompile=s=>{ s.fragmentShader=s.fragmentShader.replace("#include <emissivemap_fragment>","#include <emissivemap_fragment>\ntotalEmissiveRadiance*=.35+.65*vColor.rgb/max(.08,max(vColor.r,max(vColor.g,vColor.b)));"); };
+  const o=B.mesh(m,{cast:true,receive:true}); o.matrix.copy(M); o.matrixWorldNeedsUpdate=true; grp.add(o); this.tents.push(m);
+  // 入口 (−z 側のポールの間): アーチ形のファスナーと、巻き上げた布
+  const q=(a,t,e=1.012)=>P(a,t).map((v,j)=>j===1?v+.004:v*e), dk=0x1e2226, a0=-Math.PI/2, L=[]; for(let k=0;k<=12;k++){ const s=k/12, a=a0+(s-.5)*.92, t=.02+.60*Math.pow(Math.sin(Math.PI*s),.55); L.push(q(a,t)); } for(let k=0;k<12;k++) K.bar(L[k],L[k+1],.011,dk);
+  for(const a of [Math.PI/4,Math.PI*3/4,Math.PI*5/4,Math.PI*7/4]){ let w=q(a,.0,1.01); for(let k=1;k<=7;k++){ const v=q(a,k/7*.97,1.012); K.bar(w,v,.010,0x3a3f45); w=v; }
+   const h=q(a,.34), e=[Math.cos(a)*2.15,0,Math.sin(a)*2.15]; K.bar(h,e,.0045,i%2?0xd8d2b8:0xe07a1f); K.bar([e[0],-.05,e[2]],[e[0]+Math.cos(a)*.05,.10,e[2]+Math.sin(a)*.05],.008,0xb9bdc1); } },
+ /* 折りたたみのいす (座る人は −z を向く) */
+ chair(K,c){ const f=0x2b2f34; K.box(0,.40,0,.50,.025,.44,c); K.box(0,.46,.235,.50,.46,.022,c,"solid",0,-.16); for(const s of [-.26,.26]){ K.bar([s,0,-.22],[s,.62,.20],.011,f); K.bar([s,0,.24],[s,.62,-.20],.011,f); K.bar([s,.38,.20],[s,.94,.32],.011,f); K.box(s,.61,-.01,.055,.018,.46,0x23272b); } K.bar([-.26,0,-.22],[.26,.38,-.20],.008,f); K.bar([.26,0,-.22],[-.26,.38,-.20],.008,f); },
+ table(K,w){ K.box(0,.715,0,w,.03,.72,0xe6e3da); K.box(0,.69,0,w-.06,.03,.66,0x8d9398); for(const x of [-w/2+.14,w/2-.14]) for(const s of [-1,1]) K.bar([x,0,s*.30],[x,.70,s*.26],.014,0x6b7076); for(const s of [-1,1]) K.bar([-w/2+.14,.20,s*.29],[w/2-.14,.20,s*.29],.009,0x6b7076); },
+ laptop(K,x,z,ry){ const c=Math.cos(ry), s=Math.sin(ry); K.box(x,.745,z,.33,.016,.23,0x2a2d31,"solid",ry); K.box(x+s*.12,.75,z+c*.12,.33,.215,.012,0x23262a,"solid",ry,.22); K.box(x+s*.118,.768,z+c*.118,.305,.18,.014,0xbfd6ea,"emis",ry,.22); },
+ /* 置く物の一覧: [半径, 道に沿った位置, 横の位置 (0 = 野営地の中心、+ = 道側), 向き, 作る関数] */
+ build(view,es){
+  this.drop(); const SH=view.SHOULDER, s0=view.s, grp=this.grp=new THREE.Group(); grp.name="pvCamp"; this.ppl=new THREE.Group(); this.tents=[]; grp.add(this.ppl); const bs=new BatchSet(), ps=new BatchSet(), T=new THREE.Matrix4();
+  const at=(f,lat)=>{ const s=clamp(s0+f,1,view.road.builtS-2), p=view.roadPoint(s), x=p.x+Math.cos(p.h)*lat, z=p.z+Math.sin(p.h)*lat, g=Scenery.topGround(view,x,z), y=Scenery.groundY(view,s,lat); return {x,z,h:p.h,y:g!==null&&Math.abs(g-y)<1.2?g:y,bad:!!(p.deck||p.wd)}; };
+  /* 平らで物の少ない所を、道の左右・前後から選ぶ */
+  const edge=sd=>{ const p=view.roadPoint(s0); return Math.max(SH,(sd<0?p.L:p.R))+1.2; }; let best=null; for(const sd of [-1,1]) for(const f of [4,-10,18,-24,34]){ const c=sd*(edge(sd)+9); let k=(sd>0?3:0)+Math.abs(f)*.06, lo=1e9, hi=-1e9; for(let a=-14;a<=14;a+=4) for(let b=-7;b<=7;b+=3.5){ const q=at(f+a,c+b); lo=Math.min(lo,q.y); hi=Math.max(hi,q.y); if(q.bad) k+=6; if(typeof Collide!=="undefined"&&Collide.test(q.x,q.z,q.h,2.4,2.4)) k+=1; } k+=Math.max(0,hi-lo-.5)*9; if(!best||k<best.k) best={k,sd,f,c}; }
+  const {sd,f:F,c:C}=best, used=[]; this.sd=sd;
+  const place=(r,f,lx,ry,fn,o={})=>{ for(let k=0;k<(o.fix?1:22);k++){ const a=k*2.4, d=k?.5+.22*k:0, ff=F+f+Math.cos(a)*d, l=C-sd*lx+Math.sin(a)*d; if(Math.abs(l)-r<edge(sd)-.9) continue; const q=at(ff,l); if(q.bad||used.some(u=>(u[0]-q.x)**2+(u[1]-q.z)**2<(u[2]+r)**2*.92)) continue; if(typeof Collide!=="undefined"&&Collide.test(q.x,q.z,q.h,r*1.7*(o.t||1),r*1.7*(o.t||1))) continue;
+    used.push([q.x,q.z,r]); const R=-q.h+(sd>0?Math.PI:0)+ry; /* 傾き: 物の大きさの範囲で地面に沿わせる */ const e=Math.max(.5,r*.8), n=new THREE.Vector3(), H=(a,b)=>at(ff+a,l+b).y; n.set((H(0,-e)-H(0,e))/(2*e),1,0); const gx=(H(0,e)-H(0,-e))/(2*e), gf=(H(e,0)-H(-e,0))/(2*e), ch=Math.cos(q.h), sh=Math.sin(q.h); n.set(-(gx*ch+gf*sh),1,-(gx*sh-gf*ch)).normalize(); if(o.up) n.set(0,1,0);
+    const M=new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),n)).multiply(new THREE.Matrix4().makeRotationY(R)); M.setPosition(q.x,q.y-(o.sink||.01),q.z); fn(PVH.kit(bs,M),M,q,R); return {q,M,R}; } return null; };
+  const person=(M,x,z,ry,seat)=>{ const v=new THREE.Vector3(x,0,z).applyMatrix4(M), e=M.elements, a=Math.atan2(e[8],e[0]); PR.person(ps,v.x,v.y,v.z,a+ry,0xf97316,{team:true,...(seat?{sit:v.y+seat}:{})}); };
+  const H=k=>{ const v=Math.sin(s0*.37+k*17.7)*43758.5453; return v-Math.floor(v); };
+  /* タープ 3 × 6 m: 伸縮する骨組みと屋根、下に机 2 台・パソコン・充電器・いす */
+  this.lamp=null; const col=0xe9e7e0; place(3.4,0,-1.2,0,(K,M)=>{ const W=1.5, D=3, h=2.18, al=0xb4b9bd;
+   for(const x of [-W,W]) for(const z of [-D,0,D]){ K.box(x,0,z,.045,h,.045,al); K.box(x,0,z,.13,.012,.13,0x6b7076); } for(const x of [-W,W]) for(const z of [-D,0]) for(let i=0;i<2;i++){ const a=z+i*1.5; K.bar([x,h-.02,a],[x,h-.36,a+1.5],.012,al); K.bar([x,h-.36,a],[x,h-.02,a+1.5],.012,al); } for(const z of [-D,D]) for(let i=0;i<2;i++){ const a=-W+i*1.5; K.bar([a,h-.02,z],[a+1.5,h-.36,z],.012,al); K.bar([a,h-.36,z],[a+1.5,h-.02,z],.012,al); }
+   bs.get("solidDS").add(tpl("hiproof"),new THREE.Matrix4().multiplyMatrices(M,M4(0,h-.02,0,3.2,.95,6.2)),linCol(col)); for(const [x,z,w,d] of [[0,-3.1,3.2,.012],[0,3.1,3.2,.012],[-1.6,0,.012,6.2],[1.6,0,.012,6.2]]) K.box(x,h-.28,z,w,.27,d,0xd9531e);
+   for(const z of [-1.45,1.35]){ const t=(x,y,zz,...a)=>K.box(x,y,z+zz,...a); K.box(0,.715,z,.74,.03,1.84,0xe6e3da); K.box(0,.69,z,.66,.03,1.76,0x8d9398); for(const a of [-.78,.78]) for(const b of [-.30,.30]) K.bar([b,0,z+a],[b*.9,.70,z+a],.014,0x6b7076); }
+   const top=.745; this.laptop(K,-.12,-1.9,Math.PI/2); this.laptop(K,.10,-1.05,-Math.PI/2); K.box(.16,top,-1.55,.26,.13,.18,0xd9531e); K.box(.16,top+.13,-1.55,.12,.02,.05,0x1b1c1e); K.box(-.2,top,-1.42,.30,.012,.21,0xf4f2ea); for(const [x,z,c] of [[.28,-2.2,0x2f6fb0],[-.28,-.75,0xd23b2b],[.2,1.9,0xf2f0e6],[-.22,.72,0x33505a]]) K.cyl(x,top,z,.038,.095,.038,c);
+   K.box(0,top,1.55,.56,.14,.36,0x2f3b2f); K.cyl(-.05,top,1.05,.15,.14,.15,0xa8adb1); K.cyl(.22,top,.95,.11,.10,.11,0x23272b); K.box(.18,top,2.05,.30,.20,.22,0xc9a25e); K.box(-.2,top,2.05,.16,.26,.16,0xe4e1d8);   // こんろ・鍋・食べ物
+   for(const [x,z,y] of [[-.86,-1.95,-Math.PI/2],[-.84,-1.0,-Math.PI/2],[.86,-1.1,Math.PI/2],[-.9,1.0,-Math.PI/2+.2],[.92,1.7,Math.PI/2-.15]]){ const m=new THREE.Matrix4().multiplyMatrices(M,new THREE.Matrix4().makeRotationY(y).setPosition(x,0,z)); this.chair(PVH.kit(bs,m),[0x2a4a6b,0x23272b,0x2f5040,0x6b2f2a][Math.floor(H(x*9+z*5)*4)]); }
+   person(M,-.90,-1.95,Math.PI/2,.43); person(M,.90,-1.1,-Math.PI/2,.43); person(M,-.92,1.0,Math.PI/2-.2,.43); person(M,1.05,.35,-Math.PI/2-.4); 
+   for(const z of [-1.6,1.6]){ K.box(0,h-.10,z,.05,.03,1.2,0xfffbe8,"emis"); K.box(0,h-.07,z,.07,.02,1.24,0x8d9398); } this.lamp=new THREE.Vector3(0,h-.16,0).applyMatrix4(M);
+   K.box(1.0,0,2.75,.62,.36,.38,0xf1efe8); K.box(1.0,.36,2.75,.64,.06,.40,0x2f6fb0); K.box(-1.05,0,2.7,.60,.38,.40,0xc0392b); K.box(-1.05,.38,2.7,.62,.06,.42,0xf1efe8); for(let i=0;i<3;i++) K.box(-1.1+i*.02,0,-2.6+i*.44,.36,.30,.40,[0x3a3f44,0x2a5aa0,0x3a3f44][i]); },{up:true});
+  /* テント */
+  const FL=[[0xd8722a,0xcfd2d0],[0x46627a,0xb9bfc2],[0x5f6b47,0xc8c4b0],[0x8d9a9f,0x3c444a],[0xc0a06a,0x8d8068]]; for(let i=0;i<5;i++) place(1.75,-9.2+i*4.3,-7.2+(i%2)*.7,-Math.PI/2+(H(i)-.5)*.5,(K,M)=>{ this.tent(K,grp,M,i,...FL[i]); if(H(i+20)<.6){ K.box(.55,0,-1.55,.28,.10,.11,0x23272b); K.box(.62,0,-1.72,.28,.10,.11,0x6b4a32); } });
+  /* サポートカー: 白・濃い灰の先導車と後方車、荷物を積んだバン */
+  const car=(kind,c,f,lx,ry)=>place(2.5,f,lx,ry,(K,M)=>{ const o=RoadVehicles.make(kind,c); o.matrixAutoUpdate=false; o.matrix.copy(M); o.updateMatrixWorld(true); o.traverse(q=>{ if(q.isMesh) q.castShadow=q.receiveShadow=true; }); o.traverse(q=>{ if(q.isMesh&&q.material&&q.material.isMeshBasicMaterial) q.material.color.multiplyScalar(.30); if(q.isPoints||q.isSprite) q.visible=false; }); o.userData.glare=null; grp.add(o); },{t:1.35}); car("carnival",0xf6f6f3,9.4,2.6,.10); car("carnival",0x666b70,-10.2,2.4,Math.PI-.08); car("van",0xf1f0ea,-9.6,-2.6,Math.PI/2+.5);
+  place(3.9,15.5,-1.6,.22,(K)=>PVH.RULES()["6.40,2.40,2.40"]({...K,box:(x,y,...a)=>K.box(x,y+.52,...a),bar:(a,b,...r)=>K.bar([a[0],a[1]+.52,a[2]],[b[0],b[1]+.52,b[2]],...r)},new THREE.Color(0xf1efe8),()=>.3)||[-1.05,1.05].forEach(x=>{ for(const z of [-.42,.42]){ K.cyl(x-.11*Math.sign(x)-.11,.34,z,.34,.22,.34,0x161616,"solid",0,0,-Math.PI/2); K.cyl(x-.11*Math.sign(x)-.115,.34,z,.19,.23,.19,0xb9bdc1,"solid",0,0,-Math.PI/2); } }));
+  /* 発電機・燃料・水・工具・タイヤ・ごみ袋・打ち合わせの 2 人 */
+  place(.9,5.4,.9,.4,K=>{ K.box(0,.08,0,.62,.40,.44,0xc0281f); for(const s of [-.30,.30]){ K.bar([s,.02,-.24],[s,.56,-.24],.014,0x1b1c1e); K.bar([s,.02,.24],[s,.56,.24],.014,0x1b1c1e); K.bar([s,.56,-.24],[s,.56,.24],.014,0x1b1c1e); } K.box(.05,.48,0,.36,.07,.30,0x1b1c1e); for(const x of [.66,.92]){ K.box(x,0,.1,.17,.42,.33,0xb01e1e); K.box(x,.42,.1,.10,.05,.22,0x8c1818); } });
+  place(.9,3.8,1.9,-.3,K=>{ for(const x of [-.3,.05]){ K.box(x,0,0,.27,.36,.27,0x4f86b8); K.cyl(x,.36,0,.05,.04,.05,0xf1efe8); } for(let i=0;i<4;i++){ const x=.48+(i%2)*.02, y=i*.105; K.cyl(x,y+.015,.1,.278,.072,.278,0x1a1b1d); K.cyl(x,y,.1,.255,.10,.255,0x232527); K.cyl(x,y+.002,.1,.20,.108,.20,i%2?0xc9ccd0:0x8d9398); } });
+  place(.8,-4.6,1.7,.2,(K,M)=>{ PVH.RULES()["1.00,1.00,1.60"](K,new THREE.Color(0xb3202a),()=>.4); }); place(.9,-5.9,.4,0,(K,M)=>{ person(M,-.45,0,1.5); person(M,.45,.1,-1.4); },{up:true});
+  place(.5,6.9,-3.9,0,(K)=>{ K.cyl(0,0,0,.25,.52,.25,0x1d1f22); K.cyl(.02,.52,.02,.10,.12,.10,0x1d1f22); K.cyl(.46,0,.1,.22,.44,.22,0x2f5040); });
+  /* ランタン: テントの間の地面と、通信の柱 */
+  this.lan=[]; for(const [f,l] of [[-3.1,-5.2],[5.2,-5.0]]) place(.3,f,l,0,(K,M)=>{ K.cyl(0,0,0,.07,.05,.07,0x2b2f34); K.cyl(0,.05,0,.055,.14,.055,0xffe2ae,"emis"); K.cyl(0,.19,0,.07,.04,.07,0x2b2f34); });
+  place(.5,-6.8,-4.4,0,(K)=>{ K.cyl(0,0,0,.028,4.6,.028,0xb4b9bd); K.cyl(0,4.6,0,.012,.9,.012,0xe8e8e4); for(let a=0;a<3;a++){ const u=a*2.094; K.bar([0,3.4,0],[Math.cos(u)*1.7,0,Math.sin(u)*1.7],.005,0xd8d2b8); } },{up:true});
+  this.em=null; bs.toGroup(grp); ps.toGroup(this.ppl); grp.traverse(o=>{ if(o.isMesh&&o.material===SceneMats.get("emis").mat){ o.material=new THREE.MeshBasicMaterial({vertexColors:true}); this.em=o.material; } });
+  this.used=used; this.seen=new Set(); this.cutN=new Set(); this.n=0; const c=at(F,C); view.scene.add(grp); this.at={x:c.x,y:c.y,z:c.z,h:c.h}; this.view=view; },
+ /* 物に重なる木と茂みを、野営の間だけ消す (幹が物の中に立たないように) */
+ clear(){ const used=this.used, w=new THREE.Vector3(); for(const N of PV.nodes){ if(!N.ok||this.seen.has(N)||!PV.inScene(N.grp)) continue; this.seen.add(N); let n=0; for(const t of N.list){ if(t.cut) continue; w.set(t.x,t.y,t.z).applyMatrix4(N.mesh.matrixWorld); if(used.some(u=>(u[0]-w.x)**2+(u[1]-w.z)**2<(u[2]+1.5)**2)){ t.cut=t.camp=true; n++; } } if(n){ this.cutN.add(N); PV.fill(N); PV.dirty=true; } } },
+ uncut(){ if(!this.cutN) return; for(const N of this.cutN){ for(const t of N.list) if(t.camp) t.cut=t.camp=false; if(N.ok&&PV.inScene(N.grp)) PV.fill(N); } this.cutN=null; PV.dirty=true; },
+ drop(){ this.uncut(); const g=this.grp; this.grp=null; this.key=null; if(!g) return; if(g.parent) g.parent.remove(g); g.traverse(o=>{ if(o.isMesh&&o.geometry&&o.userData.pvShared!==true&&o.parent===g) o.geometry.dispose(); }); },
+ /* 毎コマ (view.js の明るさの後)。hk: 前照灯の光源、dk: 暗さ 0〜1 */
+ light(view,es,sp,dk){
+  const want=!!(es.camp&&this.on()&&view.pitGroup&&view.road&&!(typeof Demo!=="undefined"&&Demo.on)); if(!want){ if(this.grp){ this.drop(); if(view.pitGroup) for(const c of view.pitGroup.children) c.visible=true; } if(this._sp&&this._sp.sp===sp){ const o=this._sp; sp.position.copy(o.p); sp.target.position.copy(o.t); sp.angle=o.a; sp.penumbra=o.n; sp.distance=o.d; } this._sp=null; return; }
+  const key=es.km.toFixed(3)+"|"+view.scene.id; if(!this.grp||this.key!==key){ this.build(view,es); this.key=key; }
+  if(this.n++%15===0) this.clear();   // 植物は区画ごとに後から読み込まれる
+  for(const c of view.pitGroup.children) c.visible=false; const q=this.at; view.pitGroup.position.set(q.x,q.y,q.z); view.pitGroup.rotation.y=-q.h;
+  const h=es.hour, up=h<21.9&&h>5.2, k=up?dk:0; this.ppl.visible=up; if(this.em) this.em.color.setScalar(up?.55+.45*Math.min(1,dk*2):.02); this.tents.forEach((m,i)=>{ m.emissiveIntensity= i===1||i===3? .55*k*(h>19.2||h<6?1:0) : 0; });
+  if(sp&&this.lamp){ if(!this._sp||this._sp.sp!==sp) this._sp={sp,p:sp.position.clone(),t:sp.target.position.clone(),a:sp.angle,n:sp.penumbra,d:sp.distance}; view.car.updateMatrixWorld(); const I=new THREE.Matrix4().copy(sp.parent.matrixWorld).invert(); sp.position.copy(this.lamp).applyMatrix4(I); sp.target.position.copy(this.lamp).setY(this.lamp.y-3).applyMatrix4(I); sp.angle=1.34; sp.penumbra=1; sp.distance=30; sp.intensity=2.6*k; } }
+};

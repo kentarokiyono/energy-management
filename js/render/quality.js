@@ -74,7 +74,7 @@ const Perf={acc:0,fr:0,lv:0,good:0,bad:0,mAcc:0,mFr:0,fps:0,
     const slow=fps<26||(DynRes.tq&&DynRes.s<=DynRes.min()&&DynRes.med>24); this.bad=slow? this.bad+1 : 0; if(this.bad>=2&&GFX.pvLevel()<2){ this.bad=0; this.pvT=4; GFX.pvDown++; this.pvApply(); toast("描画が重いため、画質「PV」を軽くしました","#f59e0b"); }
     else if(this.bad>=3&&!this.told){ this.told=true; toast("この端末では、画質「高」か「標準」のほうがなめらかに動きます","#f59e0b"); } },
   pvApply(){ this.apply(); DynRes.reset(); const L=View.sunLight, n=GFX.cur().shadow; if(L&&L.shadow.mapSize.x!==n){ L.shadow.mapSize.set(n,n); if(L.shadow.map){ L.shadow.map.dispose(); L.shadow.map=null; } if(typeof setNearShadowBias==="function") setNearShadowBias(L.shadow); } if(typeof PV!=="undefined") PV.dirty=true; if(typeof PVP!=="undefined") PVP.dirty=true; },
-  tick(dt){ this.meter(); if(typeof VR!=="undefined"&&VR.on()){ this.acc=0; this.fr=0; return; }   // VR: 軽い画質 (js/vr.js) で決め打ち。自動で下げると抜けた後も戻らない
+  tick(dt){ this.meter(); if(window._noDraw||typeof VR!=="undefined"&&VR.on()){ this.acc=0; this.fr=0; return; }   // VR: 軽い画質 (js/vr.js) で決め打ち。自動で下げると抜けた後も戻らない
     if(GFX.pvAuto()&&!DynRes.off()){ this.pvTick(dt); return; }
     if(!GFX.auto()&&!GFX.mobile()) return;   // スマホは画質を選んでいても、重いときは解像度・雲の細かさ・影だけ下げる (画質の段は変えない) this.acc+=dt; this.fr++;
     if(this.acc<3) return; const fps=this.fr/this.acc; this.acc=0; this.fr=0;

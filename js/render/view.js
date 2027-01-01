@@ -76,7 +76,7 @@ function canopyWindow(cm,marked=false,probe=null){ const g=cm&&cm.geometry; if(!
 /* 前の場面の描画データ (形・材質・絵) を GPU から片付ける。場面を作り直すたびに呼ぶ (デモ映像のように何度も作り直すと、溜まって重くなる)。
  使い回している材質・形を片付けても、次に使うときに作り直されるので問題ない */
 function disposeScene(sc,renderer){ if(!sc) return; const seen=new Set(); if(VR.rig&&VR.rig.parent===sc) sc.remove(VR.rig);   // VR の台は次の場面で使い続ける
- const tex=(t)=>{ if(t&&t.isTexture&&!seen.has(t)){ seen.add(t); t.dispose(); } };
+ const tex=(t)=>{ if(t&&t.isTexture&&!t.pvKeep&&!seen.has(t)){ seen.add(t); t.dispose(); } };
  const mat=(m)=>{ if(!m||seen.has(m)) return; seen.add(m); for(const k in m) tex(m[k]); if(m.uniforms) for(const k in m.uniforms){ const u=m.uniforms[k]; if(u) tex(u.value); } m.dispose(); };
  sc.traverse(o=>{ if(o.geometry&&!seen.has(o.geometry)){ seen.add(o.geometry); o.geometry.dispose(); } if(o.material) (Array.isArray(o.material)?o.material:[o.material]).forEach(mat);
   if(o.isLight&&o.shadow&&o.shadow.map){ o.shadow.map.dispose(); o.shadow.map=null; } });
@@ -103,8 +103,9 @@ gen:{grade:0,targetGrade:0,gradeRemain:400,curv:0,targetCurv:0,curvRemain:600},
 init(){
 // 描画エンジンは最初の 1 回だけ作って使い回す (同じ canvas に作り直すと GL の状態がずれ、2 回目以降に車体が真っ白になる)
 if(!this.renderer){ const canvas=document.getElementById("three-canvas");
- this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:GFX.ultra()?"high-performance":"default"});
+ this.aa=!Post.want(); this.renderer=new THREE.WebGLRenderer({canvas,antialias:this.aa,powerPreference:GFX.ultra()?"high-performance":"default"});
  /* GPU のメモリ不足などで描画が途切れたとき (画面が真っ白・真っ黒になる): three.js が作り直すので、戻ったら解像度を一番下げ、影を切って続ける */
+ if(!this.aa){ const gl=this.renderer.getContext(), ga=gl.getContextAttributes.bind(gl); gl.getContextAttributes=()=>Object.assign({},ga(),{antialias:true}); }   // VR の画面は、canvas の設定に関係なくふちを滑らかに
  canvas.addEventListener("webglcontextlost",e=>{ e.preventDefault(); this.ctxLost=(this.ctxLost||0)+1; },false);
  canvas.addEventListener("webglcontextrestored",()=>{ if(typeof Perf!=="undefined"){ Perf.lv=Math.max(Perf.lv,Perf.steps().length-1); Perf.good=0; Perf.apply(); }
   if(typeof Atmos!=="undefined"&&Atmos.canCut&&Atmos.canCut()) Atmos.setCut(Atmos.cut+1);
@@ -202,7 +203,7 @@ groundContact(car,road,y,heading,tip,rolled){
  mesh.material.opacity=1-clamp(tip/.6,0,1);
 },
 buildCar(){
-if(this.car) this.scene.remove(this.car);
+if(this.car){ const old=this.car, sc=this.scene; sc.remove(old); setTimeout(()=>{ if(this.scene===sc) Thrift.drop(old,sc); },0); }   // 新しい車ができた後で、前の車の形と絵を GPU から消す
 if(typeof Crash!=="undefined") Crash.clear();
 if(this.streetProbe) this.streetProbe.dispose();
 this.streetProbe=P.shape==="wadai"&&GFX.key()==="high"&&P.mode==="race"&&GFX.pbr()&&!/[?&]noenv\b/.test(location.search)?new YataReflections():null;
@@ -603,7 +604,8 @@ const signBoard=(kind,text,x,y,z,w,h)=>{
  m.userData.signBoard=true; m.position.set(x,y,z); g.add(m);
  bs.get("solid").add(tpl("box"),M4(x,y-h/2,z-0.012,w,h,0.018),linCol(0x8d9093));   // 裏: 灰色のアルミ板
  for(const t of [0.22,0.78]) bs.get("solid").add(tpl("box"),M4(x,y-h/2+h*t-0.03,z-0.035,w*0.92,0.06,0.03),linCol(0x6f7275));
- bs.get("solid").add(tpl("box"),M4(x,0,z-0.05,0.08,y-h/2+0.1,0.08),linCol(0x9a9da0));
+ if(w>3){ for(const s of [-1,1]) bs.get("solid").add(tpl("box"),M4(x+s*w*.31,0,z-0.07,0.09,y+h*.42,0.09),linCol(0x9a9da0)); for(const t of [.2,.8]) bs.get("solid").add(tpl("box"),M4(x,y-h/2+h*t,z-0.034,w*.94,0.06,0.03),linCol(0x9a9fa2)); }   // 大きい板は柱 2 本と裏の桟
+ else bs.get("solid").add(tpl("box"),M4(x,0,z-0.05,0.08,y-h/2+0.1,0.08),linCol(0x9a9da0));
 };
 if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  for(const sd of [-1,1]){ bs.get("solid").add(tpl("cyl8"),M4((sd<0?-(Lw+1.2):(Rw+1.2)),0,0,0.09,3.4,0.09),linCol(0x3a3d40));
@@ -619,10 +621,9 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
   bs.get("solid").add(tpl("boxC"),M4(Cw,7.2,0,Fw+24,1.4,9,0),linCol(0xb8b6ae));
   for(const sd of [-1,1]) bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+5):(Rw+5)),0,0,2,6.5,8),linCol(0xa9a69e));
   bs.get("solid").add(tpl("boxC"),M4(Cw,8.1,-3.2,Fw+24,0.15,0.25),linCol(0x6b5a4a));
- } else {
-  for(const z of [-0.75,0.75]) bs.get("solid").add(tpl("boxC"),M4(0,0.06,z,60,0.12,0.12),linCol(0x6b6b6b));
-  for(const sd of [-1,1]){ bs.get("solid").add(tpl("cyl8"),M4((sd<0?-(Lw+2):(Rw+2)),0,sd*8,0.1,3.2,0.1),linCol(0xf2f2ee));
-   bs.get("solid").add(tpl("boxC"),M4((sd<0?-(Lw+2):(Rw+2)),3.0,sd*8,1.6,0.25,0.06,sd*0.6),linCol(0xf2f2ee)); }
+ } else if(!/station/i.test(lm.n)){   // 駅への分かれ道は踏切ではない
+  const s=this.sOfKm(lm.km), cs=Math.cos(rp0.h), sn=Math.sin(rp0.h);
+  Railway.cross(g,bs,Lw,Rw,(x,z)=>{ const S=clamp(s-z,0,this.road.builtS-.01), q=this.roadPoint(S), wx=rp0.x+cs*x-sn*z, wz=rp0.z+sn*x+cs*z; return Scenery.groundY(this,S,(wx-q.x)*Math.cos(q.h)+(wz-q.z)*Math.sin(q.h))-rp0.y; });
  }
 } else if(lm.t==="signal"){
  // 豪州型: 左側の柱+右側の柱、3灯(赤/黄/緑)・黒い背板
@@ -684,24 +685,25 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
 } else if(lm.t==="bridge"||lm.t==="river"){
  const wet=/Katherine River|Elizabeth River|Gawler River|Broughton River|Adelaide River/.test(lm.n);
  const gr=2.2*(rp0.hw||0);   // 舗装の路肩がある道はその外
- for(const sd of [-1,1]){ // W-ビーム ガードレール
-  for(let z=-22;z<=22;z+=2) bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+gr+0.9):(Rw+gr+0.9)),0,z,0.12,0.75,0.12),linCol(0xa8aaa8));
-  bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+gr+0.85):(Rw+gr+0.85)),0.5,0,0.06,0.3,46),linCol(0xc9cbc9));
-  bs.get("solid").add(tpl("box"),M4((sd<0?-(Lw+gr+0.8):(Rw+gr+0.8)),-1.2,0,0.6,1.2,40),linCol(0xb8b6ae));
- }
- if(lm.t==="river"){
+ g.userData.rails=Guardrail.place(this,bs.get("solid"),rp0,clamp(this.sOfKm(lm.km),0,this.road.builtS),24,gr);   // 脇道の口では切る (js/render/guardrail.js)
+ if(lm.t==="river"&&typeof PVG!=="undefined"&&PV.on()) this.creek(g,bs,lm,rp0,Lw,Rw,wet);   // 砂の川床と両岸の木 (画質「PV」)
+ else if(lm.t==="river"){
   const bed=new THREE.Mesh(new THREE.PlaneGeometry(420,22),lam(wet?0x8a7a5a:0xd8bb8c));
-  bed.rotation.x=-Math.PI/2; bed.position.y=-2.2; g.add(bed);
+  bed.rotation.x=-Math.PI/2; bed.position.y=-2.2-(rp0.bh||0); g.add(bed);   // bh: 立体交差で持ち上げた道のそばでも、地面の下のまま
   if(wet){
    bs.get("water").add(tpl("box"),M4(0,-2.0,0,420,0.02,14),linCol(0x4d6a5c));
   } else for(let i=0;i<40;i++) PR.rock(bs,rndr(-200,200),-2.2,rndr(-9,9),0.5,0xc9b08a);
   for(let i=0;i<22;i++){ const x=(rnd()<0.5?-1:1)*rndr(Rw+6,190), z=(rnd()<0.5?-1:1)*rndr(11,16); PR.tree(bs,x,-1.2,z,"redgum",rndr(0.7,1.1)); }
   for(const sd of [-1,1]){ const bank=new THREE.Mesh(new THREE.PlaneGeometry(420,8),lam(0x9a7a55)); bank.rotation.x=-Math.PI/2+sd*0.25; bank.position.set(0,-1.2,sd*14.5); g.add(bank); }
  }
- signBoard("green",lm.n.slice(0,22),-(Lw+2.6),2.4,-34,3.6,0.9);
+ if(!/^\(OSM\)/.test(lm.n)) signBoard("green",(/^.*?\b(?:River|Creek|Gorge)\b/i.exec(lm.n.replace(/^(?:Sign: *\S+|Bridge(?= Baroota)) */,""))||[lm.n.slice(0,22)])[0].slice(0,26),-(Lw+2.6),2.4,-34,3.6,0.9);
 } else if(lm.t==="camp"){
  signBoard("blue","REST AREA\n500 m",-(Lw+3),2.6,60,3.2,1.6);
- const pad=new THREE.Mesh(new THREE.BoxGeometry(28,0.06,60),typeof PVG!=="undefined"&&PV.on()?PVG.pad(0x9a7a5a,14,30):lam(0x9a7a5a)); pad.position.set(Rw+18,0.0,0); g.add(pad);
+ if(typeof PVG!=="undefined"&&PV.on()){   // 砂利の敷地: 地面の起伏に沿わせ、縁は草と土へなだらかに消す
+  const so=new THREE.Color(biomeAt(lm.km).soil).convertSRGBToLinear(), pg=new THREE.PlaneGeometry(36,72,18,24), P3=pg.attributes.position, s=this.sOfKm(lm.km), cs=Math.cos(rp0.h), sn=Math.sin(rp0.h); pg.rotateX(-Math.PI/2);
+  for(let i=0;i<P3.count;i++){ const x=P3.getX(i)+Rw+19, z=P3.getZ(i), S=clamp(s-z,0,this.road.builtS-.01), q=this.roadPoint(S), wx=rp0.x+cs*x-sn*z, wz=rp0.z+sn*x+cs*z; P3.setY(i,Guardrail.onBranch(this,wx,wz,1.5)? -.35 : Math.max(.02,Scenery.groundY(this,S,(wx-q.x)*Math.cos(q.h)+(wz-q.z)*Math.sin(q.h))-rp0.y+.05)); }
+  pg.computeVertexNormals(); const pad=new THREE.Mesh(pg,PVG.pad(0xffffff,18,36,3)); pad.material.color.setRGB(so.r,so.g,so.b).lerp(new THREE.Color(.40,.31,.22),.45); pad.position.set(Rw+19,0,0); pad.receiveShadow=true; pad.renderOrder=-1; g.add(pad);
+ } else { const pad=new THREE.Mesh(new THREE.BoxGeometry(28,0.06,60),lam(0x9a7a5a)); pad.position.set(Rw+18,0.0,0); g.add(pad); }
  bs.get("solid").add(tpl("box"),M4(Rw+16,0,-8,4,0.75,1.4),linCol(0x8a6a4a));
  for(const dx of [-1.8,1.8]) for(const dz of [-1.6,1.6]) bs.get("solid").add(tpl("box"),M4(Rw+16+dx,0,-8+dz,0.1,2.6,0.1),linCol(0x6a6a6a));
  bs.get("corr").add(tpl("gable"),M4(Rw+16,2.6,-8,4.4,0.7,4.6),linCol(0x55635a),3);
@@ -1001,7 +1003,7 @@ if(stream&&e1>=this.s+1000) break;
 while(r.chunks.length&&r.chunks[0].endS<this.s-400){
 const c=r.chunks.shift();
 this.scene.remove(c.mesh);
-c.mesh.traverse(ch=>{ if(ch.geometry) ch.geometry.dispose(); });
+c.mesh.traverse(ch=>{ if(ch.geometry) ch.geometry.dispose(); }); Thrift.signs(this);
 for(const b of c.branches){ const i=this.branches.indexOf(b); if(i>=0) this.branches.splice(i,1); }
 if(typeof Collide!=="undefined") Collide.removeOwner(c.mesh);
 }
@@ -1459,6 +1461,8 @@ const WX=this.wxMix;
 const sunUp=clamp(Math.sin(alt)/0.5,0,1), dayK=Math.pow(sunUp,0.45);
 this.sunLight.intensity=clamp(1.25*dayK,0.02,1.2)*(1-0.65*WX);
 { const warm=clamp(alt/0.3,0,1); this.sunLight.color.setRGB(1.0,0.62+0.33*warm,0.38+0.5*warm); }
+const eyeN=this.eyeN=typeof PV!=="undefined"&&PV.on()? clamp((0.06-alt)/0.2,0,1) : 0;   // 画質「PV」: 日没から夜へ (0〜1)。目が暗さに慣れる分だけ明るくし、夜は月の光で照らす
+if(eyeN>0&&alt<-0.05){ this.sunLight.intensity=0.34*clamp((-alt-0.05)/0.09,0,1)*(1-0.7*WX); this.sunLight.color.setRGB(.60,.74,1); this.sunLight.position.set(pHere.x+620,980,pHere.z-540); }
 this.sunLight.target.position.copy(this.car.position);
 this.sunLight.position.sub(this.car.position).normalize().multiplyScalar(1400).add(this.car.position);
 if(this.farSun&&(++this._fsN>=120||!this._fsP||this.car.position.distanceToSquared(this._fsP)>SceneBudget.current().shadow**2)){ this._fsN=0; this._fsP=this.car.position.clone(); /* 遠くの影: 通常 15 m 進んだら (止まっていても 120 コマごとに太陽の動きを入れる) */ const f=this.farSun, c=this.car.position.clone().add(new THREE.Vector3(Math.sin(this.ch),0,-Math.cos(this.ch)).multiplyScalar(f.shadow.camera.right*0.45));
@@ -1482,9 +1486,9 @@ u.uNight.value=clamp(1-(alt+0.1)/0.1,0,1);   /* 星は太陽が沈んでから *
 u.uTime.value=performance.now()/1000;
 this.skyDome.position.copy(this.camera.position);
 }
-this.hemiLight.intensity=clamp(0.14+0.66*dayK+0.12*t1,0.12,0.8)*(1-0.4*WX);
+this.hemiLight.intensity=(clamp(0.14+0.66*dayK+0.12*t1,0.12,0.8)+0.44*Math.min(1,eyeN*3)*(1-0.3*eyeN))*(1-0.4*WX);
 { const sp=this.car.userData.headSpot; if(sp){ const amb=dayK*(1-0.65*WX), dk=clamp((0.45-amb)/0.4,0,1);   // 暗さ: 夜は 1、ひどい荒天で少し
-  sp.intensity= this.car.userData.headLit? 3*dk : 0;
+  sp.intensity= this.car.userData.headLit? 3*dk : 0; if(typeof PVC!=="undefined") PVC.light(this,es,sp,dk);   // 夜営 (画質「PV」)
   if(typeof RetroU!=="undefined"){ const c=this.car, h=this.ch, fx=Math.sin(h), fz=-Math.cos(h); RetroU.uHK.value= c.userData.headLit? dk : 0;   // 再帰反射 (標識・ガイドポスト)
    RetroU.uHP.value.set(c.position.x+fx*2.2,c.position.y+0.55,c.position.z+fz*2.2); RetroU.uHD.value.set(fx,-0.03,fz).normalize(); } }
   if(typeof Glare!=="undefined"){ const amb=dayK*(1-0.65*WX); const gdk=clamp((0.6-amb)/0.55,0,1); Glare.update(this.car,this.camera,es,gdk); Glare.updateExt(this.camera,gdk); } }
@@ -1587,7 +1591,8 @@ if(typeof VR!=="undefined"&&VR.on()){
 }   // VR: ヘッドセットに描く (ポストプロセスなし)
 else {
  const timed=SceneBudget.begin(this.renderer);
- try{ Post.render(this.renderer,this.scene,this.camera); }
+ if(typeof Thrift!=="undefined"){ if(this.scene._thr!==this.scene){ this.scene._thr=this.scene; Thrift.init(this); } }
+ try{ if(!window._noDraw||typeof Tele!=="undefined"&&Tele.conns.length) Post.render(this.renderer,this.scene,this.camera); }
  finally{ if(timed) SceneBudget.end(); }
 }   // 画質「高」はブルーム・周辺減光つき
 if(typeof Tele!=="undefined"&&Tele.conns.length) Tele.cam(this.renderer.domElement);   // 監視画面の「車載カメラ」(描いた直後に縮めて送る)
@@ -1613,16 +1618,32 @@ updateEnvironment(es,pHere,alt,hor){
   SceneMats.eachRoad(u=>{ u.uMirage.value=heat*(bio.urban?0.3:1); u.uSkyCol.value.copy(hor).multiplyScalar(1.05); u.uTime.value=t; u.uSunDir.value.copy(sd); u.uSunCol.value.copy(sc); }); if(typeof PHOTO!=="undefined") PHOTO.sun.value.copy(sd); }
  Horizon.update(this,es);
 },
+/* 川の跡: 曲がりながら道の下を横切る砂の川床 (地面の起伏に沿わせ、縁は土と草へ消す)、両岸のリバーレッドガム、流木と石。雨季だけ水が流れる川なので、大会の時期は乾いている */
+creek(g,bs,lm,rp0,Lw,Rw,wet){
+ const s0=this.sOfKm(lm.km), cs=Math.cos(rp0.h), sn=Math.sin(rp0.h), e=Math.max(Lw,Rw)+1.6, a1=rnd()*6.28, a2=rnd()*6.28, sl=rndr(-.16,.16), X=216;
+ const onRd=(x,z,p)=>Guardrail.onBranch(this,rp0.x+cs*x-sn*z,rp0.z+sn*x+cs*z,p);   // 脇道の上には川床も木も石も置かない
+ const gy=(x,z)=>{ const S=clamp(s0-z,0,this.road.builtS-.01), q=this.roadPoint(S), wx=rp0.x+cs*x-sn*z, wz=rp0.z+sn*x+cs*z; return Scenery.groundY(this,S,(wx-q.x)*Math.cos(q.h)+(wz-q.z)*Math.sin(q.h))-rp0.y; };
+ const mid=x=>{ const k=clamp((Math.abs(x)-e)/40,0,1); return k*(7*Math.sin(x*.021+a1)+2.6*Math.sin(x*.063+a2)+sl*x); }, hw=x=>8+1.8*Math.sin(x*.037+a2);
+ const so=new THREE.Color(biomeAt(lm.km).soil).convertSRGBToLinear(), sand=new THREE.Color(.56,.43,.29).lerp(so,.3), damp=new THREE.Color(.17,.125,.08).lerp(so,.2), C=new THREE.Color(), V=[-1.55,-1.15,-.8,-.4,0,.4,.8,1.15,1.55];
+ for(const sd of [-1,1]){ const p=[], col=[], idx=[]; let n=0;
+  for(let a=e;a<=X;a+=6){ const x=sd*a, m=mid(x), w=hw(x), far=1-clamp((a-150)/60,0,1); for(const v of V){ const z=m+v*w, t=Math.abs(v), rd=onRd(x,z,2.6); p.push(x,gy(x,z)+(rd?-.25:.05-.10*Math.max(0,1-t)),z); C.copy(sand).lerp(damp,wet?.55*(1-t*.6):.22*Math.max(0,Math.sin(x*.05+v*2+a1))); col.push(C.r,C.g,C.b,rd?0:clamp((1.5-t)/.62,0,1)*far*clamp((a-e)/9+.1,0,1)); }
+   if(n){ const j=(n-1)*9; for(let k=0;k<8;k++) idx.push(j+k,j+k+1,j+k+9,j+k+1,j+k+10,j+k+9); } n++; }
+  const ge=new THREE.BufferGeometry(); Scenery.upWind(p,idx); ge.setAttribute("position",new THREE.Float32BufferAttribute(p,3)); ge.setAttribute("color",new THREE.Float32BufferAttribute(col,4)); ge.setIndex(idx); ge.computeVertexNormals();
+  const me=new THREE.Mesh(ge,PVG.sand()); me.receiveShadow=true; me.renderOrder=-1; g.add(me); }
+ const lots=Scenery.stationLots(this,s0-60,s0+60), free=(x,z)=>!Scenery.inStation(lots,rp0.x+x*cs-z*sn,rp0.z+x*sn+z*cs,2)&&!onRd(x,z,2);
+ for(let i=0;i<26;i++){ const x=(rnd()<.5?-1:1)*(e+4+Math.pow(rnd(),1.3)*170), z=mid(x)+(rnd()<.5?-1:1)*(hw(x)*rndr(1.15,1.7)); if(free(x,z)) PR.tree(bs,x,gy(x,z),z,"redgum",rndr(.75,1.2)); }   // 川沿いだけに大きな木が並ぶ
+ for(let i=0;i<22;i++){ const x=(rnd()<.5?-1:1)*(e+2+rnd()*90), z=mid(x)+rndr(-1.1,1.1)*hw(x), r=rndr(.12,.42); if(!onRd(x,z,1)) PR.rock(bs,x,gy(x,z)-r*.2,z,r,0x9a8468); }
+ for(let i=0;i<5;i++){ const x=(rnd()<.5?-1:1)*(e+6+rnd()*60), z=mid(x)+rndr(-.8,.8)*hw(x), l=rndr(2.5,6), r=rndr(.07,.16), y=rnd()*3.14; if(!onRd(x,z,4)) bs.get("solid").add(tpl("cyl8"),M4(x,gy(x,z)+r,z,r,l,r,y,Math.PI/2-.04,0),linCol(0x8b7f70)); }   // 流木
+},
 removeLandmark(ent){
  this.scene.remove(ent.mesh);
- if(ent.lm.t==="roadhouse") for(const m of ent.mesh.children){
-  if(m.geometry) m.geometry.dispose();
-  if(m.userData.signBoard) m.material.dispose();
- }
- // 格子ごとに生成した鋼材と金網だけを解放。標識板の形状と各材質は共有。
- if(ent.lm.t==="grid") for(const m of ent.mesh.children){
-  if(m.geometry&&m.geometry!==this._gridWarning.geometry) m.geometry.dispose();
- }
+ // この地点のために作った形を GPU から解放する。標識板の共有の形 (_gridWarning) と、共有の材質 (SceneMats) は残す
+ const own=new Set(Object.values(SceneMats._m||{}).map(d=>d.mat)), keep=this._gridWarning;
+ ent.mesh.traverse(m=>{
+  if(m.isInstancedMesh){ m.dispose(); return; } if(!(m.isMesh||m.isLine||m.isPoints)||m.isSprite) return;
+  if(m.geometry&&!(keep&&m.geometry===keep.geometry)) m.geometry.dispose();
+  if(m.userData.signBoard&&!(keep&&m.material===keep.material)||m.material&&!Array.isArray(m.material)&&!m.material.map&&!own.has(m.material)&&!(keep&&m.material===keep.material)) m.material.dispose();
+ });
 },
 updateLandmarks(es){
 const range=1000;
@@ -1632,6 +1653,7 @@ if((lm.t==="river"||lm.t==="bridge")&&P.mode==="race"&&Route.real(lm.km)&&(lm.t=
 if((lm.t==="bridge"||lm.t==="rail")&&P.mode==="race"&&OsmRoute.gsepNear(lm.km,0.35)) continue;   // 町の外の立体交差はチャンク側 (Scenery.gradeSeps) で描く
 if(lm.t==="hwmarker"||lm.t==="distsign"||lm.t==="warn"||lm.t==="otl"||lm.t==="works"||lm.t==="gravel"||lm.t==="tower"||lm.t==="solarfarm") continue; // チャンク側で生成
 const distVis=Route.vis(lm.km)-visNow;
+if((lm.t==="river"||lm.t==="bridge")&&this.sOfKm(lm.km)+70>this.road.builtS&&distVis>250) continue;   // 前後の脇道ができてから (ガードレールを口で切る)
 const interactive=Route.inZone(lm.km);
 const key=lm.km+"_"+lm.t;
 if(distVis>-80 && distVis<range){
