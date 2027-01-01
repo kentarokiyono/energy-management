@@ -474,7 +474,7 @@ buildChunk(view,s0,s1){
  ctx.stations=this.stationLots(view,ctx.s0,ctx.s1,420);
  this.buildOcc(ctx); this._ctxOcc=ctx.occ;
  this.buildSurf(ctx); this.flushKerbs(ctx); this.guardPR(); this._guard=ctx;
- if(P.mode==="race"){ if(kmB>=3023.7) Adelaide.skyline(view,kmB); this.sites(ctx); this.bridges(ctx); this.gradeSeps(ctx); }
+ if(P.mode==="race"){ if(kmB>=3023.7) Adelaide.skyline(view,kmB); this.sites(ctx); this.bridges(ctx); this.gradeSeps(ctx); this.creeks(ctx); }
  this.dataBuildings(ctx); this.cityStreets(ctx); if(typeof AliceGap!=="undefined") AliceGap.place(ctx); if(typeof Gulf!=="undefined") Gulf.place(ctx); this._bOcc=ctx.bOcc; grp.userData.kmA=kmA; grp.userData.kmB=kmB; grp.userData.bOcc=ctx.bOcc;
  if(P.mode==="race"&&kmB>=1074&&kmA<3020) RouteLandmarks.place(this,ctx);
  if(P.mode==="race"&&kmB>=2160&&kmA<=2200) CooberPedy.place(this,ctx);
@@ -1202,7 +1202,7 @@ townOverlay(ctx){
 karlu(ctx,s,side){
  const {view,bs}=ctx, high=GFX.key()==="high";
  // 写真の岩肌を使わない場合は、拡散色だけで赤褐色を出す。
- const granite=PHOTO.use()?0x673821:0xb16036;
+ const granite=PHOTO.use()? (typeof PV!=="undefined"&&PV.on()?0xb4734e:0xa85c36) : 0xb16036;
  const stack=(along,depth,stones)=>{
   const q=this.at(view,s+along,side*(view.SHOULDER+8+depth));
   const radius=stones[0][4];
@@ -1478,6 +1478,9 @@ bridges(ctx){
   }
  }
 },
+/* 川床 (View.creek) と線路の上に木や茂みを生やさない */
+creeks(ctx){ const {view}=ctx, L=view.road.lots||(view.road.lots=[]);
+ for(const lm of LANDMARKS) if(lm.t==="river"&&lm.km>=ctx.kmA&&lm.km<ctx.kmB){ const p=view.roadPoint(view.sOfKm(lm.km)), nx=Math.cos(p.h), nz=Math.sin(p.h); for(let d=10;d<=130;d+=8) for(const s of [-1,1]) L.push({x:p.x+nx*d*s,z:p.z+nz*d*s,r:8}); } },
 /* ---- 町の外の立体交差 (OsmRoute.gseps: Overture の道路・鉄道とルートの交点)。位置は見た目の距離 (時間を縮めた区間でも置く)、形は実寸 ----
  rel -1: ルートが橋で上を渡る (路面は view の持ち上げ bh)。欄干・床版・橋台・下をくぐる道路/線路
  rel 1: 上を高架が通る。橋桁・柱・欄干と、両側へ下りる盛土 (擁壁) の取付道路 */
@@ -1503,10 +1506,12 @@ gradeSeps(ctx){
    for(let s=sa;s<sb;s+=2.5){ const e=Math.min(2.5,sb-s), q=view.roadPoint(s+e/2), qx=Math.cos(q.h), qz=Math.sin(q.h), c=((q.R||5)-(q.L||5))/2;
     for(const lat of [-((q.L||5)+1.6),(q.R||5)+1.6]){ const x=q.x+qx*lat, z=q.z+qz*lat;
      if(typeof Collide!=="undefined"&&Collide.owner!=null) Collide.seg(x-Math.sin(q.h)*e/2,z+Math.cos(q.h)*e/2,x+Math.sin(q.h)*e/2,z-Math.cos(q.h)*e/2,0.2,"wall");
-     B.add(tpl("box"),M4(x,q.y-0.05,z,0.35,1.05,e+0.05,-q.h),linCol(0xc8c6be)); B.add(tpl("box"),M4(x,q.y+0.98,z,0.45,0.12,e+0.05,-q.h),linCol(0xdedcd4)); }
+     B.add(tpl("box"),M4(x,q.y-0.05,z,0.35,1.05,e+0.05,-q.h),linCol(0xc8c6be)); B.add(tpl("box"),M4(x,q.y+0.98,z,0.45,0.12,e+0.05,-q.h),linCol(0xdedcd4));
+     const l2=lat-Math.sign(lat)*.82; B.add(tpl("box"),M4(q.x+qx*l2,q.y-.09,q.z+qz*l2,1.62,.105,e+.08,-q.h),linCol(0x5b5752)); }   // 橋の上は、白線の外から欄干まで舗装
     B.add(tpl("boxC"),M4(q.x+qx*c,q.y-0.6,q.z+qz*c,(q.L||5)+(q.R||5)+3.6,1.1,e+0.1,-q.h),linCol(0xb7b4aa)); }
    // 下をくぐる道路・線路と、その両側の橋台 (外側の線の外) と線の間の橋脚
    const Lsk=(W+3.6)/g.sin+4, ds=g.lines.map(l=>l.d).sort((a,b)=>a-b);
+   { const L=view.road.lots||(view.road.lots=[]); for(const l of g.lines){ const c=ctr(l.d); for(let d=-216;d<=216;d+=8) L.push({x:c.x+ux*d,z:c.z+uz*d,r:half+3}); } }
    for(const l of g.lines){ const c=ctr(l.d);
     if(l.rail){
      if(!this._ballastMat) this._ballastMat=new THREE.MeshLambertMaterial({color:new THREE.Color(0x7c776c).convertSRGBToLinear(),map:detailTex(),side:THREE.DoubleSide});

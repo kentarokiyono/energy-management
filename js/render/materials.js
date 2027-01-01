@@ -468,7 +468,7 @@ if(kind==="green"||kind==="blue"||kind==="brown"){
  const lines=text.split("\n"); c.fillStyle="#fff";
  lines.forEach((ln,i)=>{ const parts=ln.split("|");
   let fs=A&&lines.length===1? 96 : 58; c.font="bold "+fs+"px "+FF;
-  if(A){ const need=parts.length===2? c.measureText(parts[0]).width+c.measureText(parts[1]).width+50 : c.measureText(ln).width, room=W-88;   // 入らなければ字を小さく
+  { const need=parts.length===2? c.measureText(parts[0]).width+c.measureText(parts[1]).width+50 : c.measureText(ln).width, room=W-88;   // 入らなければ字を小さく
    if(need>room){ fs=Math.floor(fs*room/need); c.font="bold "+fs+"px "+FF; } }
   const y=H/2+(i-(lines.length-1)/2)*72+(wear?fs*0.06:0);
   if(parts.length===2){ c.textAlign="left"; c.fillText(parts[0],44,y); c.textAlign="right"; c.fillText(parts[1],W-44,y); c.textAlign="center"; }
@@ -750,7 +750,7 @@ const mat= pbr? new THREE.MeshStandardMaterial({map:roadTex(kind),vertexColors:t
 mat.userData.gfx=pbr?"pbr":"low";
 const RPH=pbr&&PHOTO.use()? 1 : 0;   // 写真の路面 (骨材の粒・小さなひび)
 mat.userData.uniforms={uMirage:{value:0},uSkyCol:{value:new THREE.Color(0.7,0.8,0.9)},uTime:{value:0},uWet:{value:0},uSunDir:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Color(0,0,0)},
- uLook:Look.u,uAtm:{value:0},uSkyTop:{value:new THREE.Color(0.4,0.6,0.9)},uSkyHor:{value:new THREE.Color(0.7,0.8,0.9)},uCldCol:{value:new THREE.Color(0.7,0.7,0.72)},uDry:{value:0}};   // uAtm 以下: 物理の空のとき、濡れた路面に空・雲を映す (js/render/atmos.js)
+ uLook:Look.u,uAtm:{value:0},uSkyTop:{value:new THREE.Color(0.4,0.6,0.9)},uSkyHor:{value:new THREE.Color(0.7,0.8,0.9)},uCldCol:{value:new THREE.Color(0.7,0.7,0.72)},uDry:{value:0},uSoilH:{value:new THREE.Color(1.45,.92,.62)}};   // uAtm 以下: 物理の空のとき、濡れた路面に空・雲を映す (js/render/atmos.js)
 if(pbr&&kind==="rural") mat.userData.uniforms.uChips={value:gravelTex()};
 if(pbr) mat.userData.uniforms.uRepairs={value:repairMask()};
 if(RPH){ const S=PHOTO.set(["asphalt"]); Object.assign(mat.userData.uniforms,{uPhOn:S.on,uPhR:{value:S.t[0]}}); }
@@ -760,7 +760,7 @@ mat.customProgramCacheKey=()=>"road_"+kind+"_"+PBR+"_"+RPH;
 mat.onBeforeCompile=(sh)=>{
  Object.assign(sh.uniforms,mat.userData.uniforms);
  sh.vertexShader="varying vec3 vWPos;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;");
- sh.fragmentShader=(pbr&&RURAL?"#define ROAD_CHIPS\nuniform sampler2D uChips;\n":"")+(pbr?"uniform sampler2D uRepairs;\n":"")+(RPH? "#define RPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhR;\n" : "")+"uniform float uLook;uniform float uMirage;uniform vec3 uSkyCol;uniform float uTime;uniform float uWet;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform float uAtm;uniform vec3 uSkyTop;uniform vec3 uSkyHor;uniform vec3 uCldCol;uniform float uDry;varying vec3 vWPos;\n"+GLSL_NOISE+sh.fragmentShader
+ sh.fragmentShader=(pbr&&RURAL?"#define ROAD_CHIPS\nuniform sampler2D uChips;\n":"")+(pbr?"uniform sampler2D uRepairs;\n":"")+(RPH? "#define RPHOTO\nuniform float uPhOn;\nuniform sampler2D uPhR;\n" : "")+"uniform float uLook;uniform float uMirage;uniform vec3 uSkyCol;uniform float uTime;uniform float uWet;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform float uAtm;uniform vec3 uSkyTop;uniform vec3 uSkyHor;uniform vec3 uCldCol;uniform float uDry;uniform vec3 uSoilH;varying vec3 vWPos;\n"+GLSL_NOISE+sh.fragmentShader
   .replace("#include <map_fragment>",`#include <map_fragment>
 float roadTar=0., roadPaint=0., roadWear=0., roadStone=0., roadCrack=0., roadJn=0.;
 #ifdef USE_MAP
@@ -900,6 +900,8 @@ vec2 rUv=vUv;
   }
   #endif
  }
+ if(${RURAL}==1&&min(uu,1.-uu)<.10){ float ed=min(uu,1.-uu), l=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)), sat=clamp((diffuseColor.r/max(diffuseColor.b,1e-3)-1.5)/1.1,0.,1.);   // 縁にかかる土は、その土地の土の色に (どこでも同じ赤にしない)
+  diffuseColor.rgb=mix(diffuseColor.rgb,uSoilH*l*.78,sat*.9*(1.-smoothstep(.075,.10,ed))); }
  // 写実: 赤い砕石の混じった灰〜赤紫の舗装。数 km ごとに色が違い、白線は白い (js/render/look.js)
  if(${RURAL}==1&&uLook>.5){ float rd=smoothstep(.3,.7,gVn(vec2(vv*.0011,3.7)));
   diffuseColor.rgb*=mix(mix(vec3(1.0,.97,1.0),vec3(1.12,.92,.92),rd),vec3(1.08,1.09,1.13),roadPaint);
@@ -1010,15 +1012,25 @@ function makeRockMaterial(kind){
  if(!PHOTO.use()) return new THREE.MeshLambertMaterial({vertexColors:true});
  const gran=kind==="boulder", mnd=kind==="mound", S=PHOTO.set(mnd? ["ground-laterite","ground-laterite-n"] : gran? ["rock-gran","rock-gran-n"] : ["rock-frac","rock-frac-n"]);
  const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:gran?0.9:mnd?0.97:0.92,metalness:0,envMapIntensity:mnd?0.55:0.3});   // 空の青い映り込みを弱く (赤い岩が紫に見えない)
- mat.userData.uniforms={uROn:S.on,uRA:{value:S.t[0]},uRN:{value:S.t[1]}};
+ mat.userData.uniforms={uROn:S.on,uRA:{value:S.t[0]},uRN:{value:S.t[1]},uRPv:{get value(){ return typeof PV!=="undefined"&&PV.on()? 1 : 0; }}};
  const SC=mnd? "1.1" : gran? "1.3" : "1.7", AVG=mnd? "vec3(0.1302,0.0451,0.0235)" : gran? "vec3(0.4138,0.2917,0.1677)" : "vec3(0.1428,0.0959,0.0511)", NK=mnd? "0.9" : gran? "0.75" : "0.95";   // mound: アリ塚 (赤土を固めた肌)
+ mat.customProgramCacheKey=()=>"rock_"+kind;   // 種類ごとに別の計算 (同じ鍵だと、先に作った岩の色の補正が花崗岩やアリ塚にも使われる)
  mat.onBeforeCompile=(sh)=>{ Object.assign(sh.uniforms,mat.userData.uniforms);
   sh.vertexShader="varying vec3 vRW;\nvarying vec3 vRN;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvRW=(modelMatrix*vec4(transformed,1.0)).xyz; vRN=normalize(mat3(modelMatrix)*objectNormal);");
-  sh.fragmentShader="uniform float uROn;\nuniform sampler2D uRA;\nuniform sampler2D uRN;\nvarying vec3 vRW;\nvarying vec3 vRN;\n"+sh.fragmentShader
+  sh.fragmentShader="uniform float uRPv;\nuniform float uROn;\nuniform sampler2D uRA;\nuniform sampler2D uRN;\nvarying vec3 vRW;\nvarying vec3 vRN;\n"+(gran?GLSL_NOISE:"")+sh.fragmentShader
    .replace("#include <color_fragment>",`#include <color_fragment>
 if(uROn>0.5){ vec3 nW=normalize(vRN), w=pow(abs(nW),vec3(4.0)); w/=w.x+w.y+w.z; vec3 p=vRW/${SC};
  vec3 a=pow(texture2D(uRA,p.zy).rgb,vec3(2.2))*w.x+pow(texture2D(uRA,p.xz).rgb,vec3(2.2))*w.y+pow(texture2D(uRA,p.xy).rgb,vec3(2.2))*w.z;
  vec3 r=a/${AVG}; r=mix(vec3(dot(r,vec3(0.3,0.59,0.11))),r,${gran?"0.3":mnd?"0.25":"0.12"});
+ ${mnd?`if(uRPv>.5){ float l0=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)); diffuseColor.rgb=mix(vec3(l0)*vec3(1.18,1.,.80),diffuseColor.rgb,.50)*.88; }   /* アリ塚: 乾いた赤茶の土 */`:""}
+ ${gran?`if(uRPv>.5){   /* 画質「PV」: 花崗岩。鮮やかすぎる赤を抑え、日に焼けた暗い皮・皮がはがれた明るい肌・雨が流れた黒い筋を大きく重ねる。小さな黒い点は弱く */
+  vec3 L3=vec3(.2126,.7152,.0722); float l0=dot(diffuseColor.rgb,L3); vec3 b0=mix(vec3(l0),diffuseColor.rgb,.80);
+  vec2 q=vec2(vRW.x+vRW.z*.55,vRW.y*.8+vRW.z*.35); float n1=gFbm(q*.42), n2=gFbm(q.yx*1.7+9.), st=gFbm(vec2((vRW.x-vRW.z*.8)*2.1,vRW.y*.16+3.));
+  float skin=smoothstep(.36,.60,n1*.7+n2*.3), steep=1.-abs(nW.y);
+  b0*=mix(vec3(.66,.62,.60),vec3(1.10,1.11,1.10),skin); b0=mix(b0,vec3(dot(b0,L3))*vec3(1.42,1.22,1.02),.5*smoothstep(.56,.70,n2));
+  b0*=1.-.55*smoothstep(.52,.68,st)*smoothstep(.25,.7,steep);
+  b0*=.80+.20*smoothstep(-.35,.25,nW.y);
+  diffuseColor.rgb=b0; r=mix(vec3(1.),clamp(r,.45,1.9),.72); }`:""}
  diffuseColor.rgb*=clamp(r,0.15,2.6); }`)
    .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
 if(uROn>0.5){ vec3 nW=normalize(vRN), w=pow(abs(nW),vec3(4.0)); w/=w.x+w.y+w.z; vec3 p=vRW/${SC};

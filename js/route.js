@@ -198,6 +198,8 @@ gseps(){
  for(const r of R){ const a=norm(r[1]), g=out[out.length-1];
   if(g&&g.rel===r[3]&&r[0]-g.k1<=0.06&&Math.abs(norm(a-g.a))<0.3){ g.k1=r[0]; g.m.push(r); continue; }
   out.push({k0:r[0],k1:r[0],a,rel:r[3],m:[r]}); }
+ // ノートにだけある鉄道の橋 (Railway Overpass・Bridge over train tracks など): 道が線路の上を渡る (幹線の立体交差はこの形)。交わる角度は地点ごとに決める
+ for(const e of RN_EVENTS) if(e.k==="rail"&&!e.osm&&/overpass|bridge/i.test(e.t||"")&&!this.townAt(e.km)&&!(typeof Gulf!=="undefined"&&Gulf.on(e.km))&&!out.some(g=>e.km>g.k0-1&&e.km<g.k1+1)){ const u=Math.abs(Math.sin(e.km*12.9898)*43758.5453)%1; out.push({k0:e.km,k1:e.km,a:(u<.5?-1:1)*(1.02+.9*(u%.5)),rel:-1,m:[[e.km,0,"r",-1,0,1,""]]}); }
  for(const g of out){
   g.km=(g.k0+g.k1)/2; g.rail=g.m.every(r=>r[2]==="r"); g.name=(g.m.find(r=>r[6])||[])[6]||"";
   g.half= g.rail? 2.3 : g.m.some(r=>r[2]==="m")? 6.0 : 4.8;   // 1 本の線の半分の幅 (上下線は別の線): 線路 1 本 / 高速 3 車線+路肩 / 幹線 2 車線+路肩
@@ -299,7 +301,8 @@ mergeAttrs(){
   for(const e of N){ let bi=-1, bd=1.0;
    for(let i=0;i<O.length;i++){ if(used.has(i)) continue; const d=Math.abs(O[i].km-e.km); if(d<=bd){ bd=d; bi=i; } }
    if(bi>=0){ used.add(bi); e.noteKm=e.km; e.km=O[bi].km; e.osmAttr=true; } }
-  O.forEach((o,i)=>{ if(!used.has(i)) RN_EVENTS.push({km:o.km,k:kind,t:`(OSM) ${NAME[kind]}${o.t?" "+o.t:""}`,osm:true,osmAttr:true}); });
+  const over=kind==="rail"? RN_EVENTS.filter(e=>!e.osm&&e.k==="rail"&&/overpass|bridge/i.test(e.t||"")).map(e=>e.km) : [];   // ノートが「立体交差」と書く所の近くの踏切は同じ線路。両方は描かない
+  O.forEach((o,i)=>{ if(!used.has(i)&&!over.some(k=>Math.abs(k-o.km)<1)) RN_EVENTS.push({km:o.km,k:kind,t:`(OSM) ${NAME[kind]}${o.t?" "+o.t:""}`,osm:true,osmAttr:true}); });
  }
  const MAJOR=/^(trunk|primary|secondary|tertiary)$/, seen=new Set();
  const nside=RN_EVENTS.filter(e=>e.k==="sideroad").map(e=>e.km), sig=RN_EVENTS.filter(e=>e.k==="signal").map(e=>e.km);   // 信号の交差点は景色が交差道路を作る

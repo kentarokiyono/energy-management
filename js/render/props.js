@@ -379,7 +379,7 @@ rock(bs,x,y,z,sc=1,col=0x8b4426){   // 割れて角ばった岩 (4 種の形)。
 _rockCol(col,h,dk=1){ const c=linCol(col,0.1), l=(c.r+c.g+c.b)/3, k=(0.3+0.3*((h*31)%1))*dk; c.r+=(l*1.12-c.r)*k; c.g+=(l*0.98-c.g)*k; c.b+=(l*0.72-c.b)*k;   // 灰色へ寄せるときも暖色寄り (青を足すと紫に見える)
  return c.multiplyScalar(l<0.05? 1.7 : 1.3); },   // 型の陰で暗くなる分を戻す (黒っぽい岩は黒くつぶれないように)   // 岩の色をくすませる (岩ごとに少し違う)
 marbles(bs,x,y,z,sc=1){ // デビルズマーブルズ: 丸く風化した花崗岩の群れ。大小の丸い塊・まっぷたつに割れた塊・積み重なった塊・地面に出た平たい岩盤・まわりの欠片
- const cols=[0xb4532a,0xa44a24,0xbb6232,0x9c4626,0xb4683c], brightness=PHOTO.use()?0.22:1;
+ const cols=[0xb4532a,0xa44a24,0xbb6232,0x9c4626,0xb4683c], brightness=PHOTO.use()?0.6:1;
  for(let i=0;i<2;i++){ const a=rnd()*6.28, d=rnd()*4*sc;   // 平たい岩盤
   bs.get("rock").add(tpl("rock"+(i*2)),M4(x+Math.cos(a)*d,y-0.08,z+Math.sin(a)*d,rndr(2,4.5)*sc,0.22*sc,rndr(1.8,3.5)*sc,rnd()*6),PR._rockCol(0x9a4a2a,rnd())); }
  const n=3+Math.floor(rnd()*8);

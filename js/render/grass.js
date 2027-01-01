@@ -180,7 +180,7 @@ const Grass={
  pads(view,es){
   const L=[], add=(o,h,cx,hx,hz)=>L.push([o.x,o.z,Math.cos(h),Math.sin(h),cx,hx,hz]);
   if(es.camp&&view.pitGroup.visible) add(view.pitGroup.position,-view.pitGroup.rotation.y,0,7.5,10.5);
-  for(const e of view.lmMap.values()) if(e.lm.t==="camp") add(e.mesh.position,-e.mesh.rotation.y,view.ROAD_W+18,14,30);
+  for(const e of view.lmMap.values()){ if(e.lm.t==="camp") add(e.mesh.position,-e.mesh.rotation.y,view.ROAD_W+18,14,30); else if(e.lm.t==="river"&&typeof PV!=="undefined"&&PV.on()) add(e.mesh.position,-e.mesh.rotation.y,0,60,8); }
   const key=L.map(p=>p.map(v=>v.toFixed(1)).join()).join("|"); if(key!==this._padKey){ this._padKey=key; this.dirty=true; }
   return L; },
  _onPad(L,x,z){ for(const p of L){ const dx=x-p[0], dz=z-p[1]; if(Math.abs(dx*p[2]+dz*p[3]-p[4])<p[5]&&Math.abs(dz*p[2]-dx*p[3])<p[6]) return true; } return false; },

@@ -44,6 +44,7 @@ const Rain={
  target(es){ const w=es&&es.weather; if(!w||w.type!=="squall") return 0; return clamp(0.35+(0.3-(w.factor??0.15))/0.25*0.65,0.3,1); },
  update(view,es,dtR){
   if(!view.scene||!view.camera) return;
+  if(this.lines&&this.lines.parent!==view.scene){ this.I=0; this.wet=0; }   // 新しい走行: 前の走行の雨を持ち越さない
   if(!this.lines||this.gfx!==GFX.key()||this.lines.parent!==view.scene) this.build(view.scene);   // 走り直すと場面が新しくなる
   const tgt= P.mode==="race"&&!P.event? this.target(es) : (es&&es.weather&&es.weather.type==="squall"? 0.7 : 0);
   this.I+=clamp(tgt-this.I,-dtR/10,dtR/10);   // 降り始め・上がりは約 10 秒 (実時間) かけて
