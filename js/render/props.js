@@ -367,6 +367,8 @@ stone(bs,x,y,z,r,col,h){
  bs.get("rock").add(tpl("rock"+Math.floor(h*4)),M4(x,y+r*0.15,z,r*(1+0.4*((h*13)%1)),r*(0.5+0.3*((h*7)%1)),r,h*40,((h*17)%1-0.5)*0.3,((h*29)%1-0.5)*0.3),PR._rockCol(col,h));
  if(r>0.35) PR._blob(bs,x,y,z,r*1.6);
 },
+/* 庭の芝の束: 画質「PV」は芝の写真 (pv-ground.js) */
+_lawn(){ return typeof PV!=="undefined"&&PV.on()&&typeof PVG!=="undefined"&&PHOTO.use()? "lawn" : "solid"; },
 rock(bs,x,y,z,sc=1,col=0x8b4426){   // 割れて角ばった岩 (4 種の形)。乱数の使う回数は前と同じ (景色の並びを変えない)。大きい岩のまわりに小さな欠片
  const r=rndr(0.3,1.4)*sc, sx=rndr(0.9,1.5), sy=rndr(0.5,0.9), ry=rnd()*6, rx=rnd(), rz=rnd();
  const h=Math.abs(Math.sin(x*12.9898+z*78.233)*43758.5453)%1, kind="rock"+Math.floor(h*4);
@@ -423,7 +425,7 @@ houseBrick(bs,x,y,z,ry,sc=1,front=false){
   for(const lx of [-w*0.26,w*0.26]){ const [px,pz]=L(lx,-d/2-2.6); bs.get("solid").add(tpl("box"),M4(px,y,pz,0.12,2.55,0.12,ry),linCol(0xeeeeea)); } }
  PR._detail(bs,L,ry,x,y,z,w,d,h,w+1.0,d+1.0,{doorX:0});
  // 庭の芝・ドライブウェイ・低い塀
- const [gx,gz]=L(0,-d/2-6); bs.get("solid").add(tpl("box"),M4(gx,y-0.12,gz,w+4,0.14,11,ry),linCol(0x6f8a3c,0.12));
+ const [gx,gz]=L(0,-d/2-6); bs.get(this._lawn()).add(tpl("box"),M4(gx,y-0.12,gz,w+4,0.14,11,ry),linCol(0x6f8a3c,0.12));
  const [dx,dz]=L(w/2+1.8,-d/2-5.5); bs.get("solid").add(tpl("box"),M4(dx,y-0.08,dz,3.2,0.12,12,ry),linCol(0xb9b4a8,0.05));
  const [fx,fz]=L(0,-d/2-11.4), fenceColor=linCol(bc,0.05);
  if(front&&GFX.key()!=="low") AdelaideStreets.garden(bs,x,y,z,ry,w,d,bc);
@@ -446,7 +448,7 @@ houseTropical(bs,x,y,z,ry){
   retailFront(bs,wx,y+stilt+.62,wz,ry,2.26,1.46,16+i); }
  PR._detail(bs,L,ry,x,y+stilt,z,w,d,h,w+1.6,d+2.4,{doorX:w*0.16});
  bs.get("corr").add(tpl("gable"),M4(x,y+stilt+h,z,d+2.4,1.1,w+1.6,ry+Math.PI/2),linCol(rndPick([0xe4e2d5,0xd9d6c8,0x8a9a93,0x6c7a83]),0.04),4);
- const [gx,gz]=L(0,-d/2-5); bs.get("solid").add(tpl("box"),M4(gx,y-0.12,gz,w+6,0.14,10,ry),linCol(0x5d7f31,0.12));
+ const [gx,gz]=L(0,-d/2-5); bs.get(this._lawn()).add(tpl("box"),M4(gx,y-0.12,gz,w+6,0.14,10,ry),linCol(0x5d7f31,0.12));
  if(rnd()<0.5){ const [cx,cz]=L(-w/2+1.5,0); PR.car(bs,cx,y,cz,ry); }
  // シェードクロス / 物置下の駐車
 },
@@ -463,7 +465,7 @@ houseOutback(bs,x,y,z,ry){
   retailFront(bs,wx,y+.82,wz,ry,1.56,1.36,lx<0?16:18); }
  PR._detail(bs,L,ry,x,y,z,w,d,h,w+4,d+4);
  const [tx,tz]=L(w/2+4,d/2-1); PR.tank(bs,tx,y,tz,1);
- const [yx,yz]=L(0,-d/2-6); bs.get("solid").add(tpl("box"),M4(yx,y-0.12,yz,w+8,0.14,10,ry),linCol(0x9a7a55,0.15));
+ const [yx,yz]=L(0,-d/2-6); { const yc=linCol(0x9a7a55,0.15); if(this._lawn()==="solid") bs.get("solid").add(tpl("box"),M4(yx,y-0.12,yz,w+8,0.14,10,ry),yc); }   // 画質「PV」は写真の地面のまま (1 色の板を敷かない)
  if(rnd()<0.5){ const [cx,cz]=L(-w/2-4,-2); PR.car(bs,cx,y,cz,ry,true); }
 },
 tank(bs,x,y,z,sc=1){ // 波板の雨水タンク

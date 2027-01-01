@@ -100,7 +100,10 @@ const Grass={
   this.scene=view.scene; this.reset(); },
  reset(){ this.cells.clear(); this.dirty=true; },
  /* 区画 i (s = i·CELL) の株: [x,y,z, 回転, 横の大きさ, 縦の大きさ, r,g,b] の並び */
- cell(view,i){
+ /* 1 区画の草。左折車線の舗装・川床・敷地など (view.road.lots の円) の中の株は抜く */
+ cell(view,i){ const o=this.cell0(view,i); if(!o.length) return o; const c=view.roadPoint(Math.min(view.road.builtS-.02,Math.max(0,(i+.5)*this.CELL))), L=(view.road.lots||[]).filter(l=>(l.x-c.x)**2+(l.z-c.z)**2<(l.r+this.OFF1+40)**2); if(!L.length) return o;
+  let n=0; for(let j=0;j<o.length;j+=9){ const x=o[j], z=o[j+2]; if(L.some(l=>(x-l.x)**2+(z-l.z)**2<l.r*l.r)) continue; if(n!==j) for(let k=0;k<9;k++) o[n+k]=o[j+k]; n+=9; } o.length=n; return o; },
+ cell0(view,i){
   const out=[], s0=i*this.CELL; if(s0<0||s0>view.road.builtS-1) return out;
   const km=view.kmOfS(s0+this.CELL/2), zoned=typeof Route!=="undefined"&&Route.zoneFade&&Route.zoneFade(km)<0.99;
   const bio=biomeAt(km); if(bio.urban||typeof Town!=="undefined"&&Town.at(km)||zoned&&(townKind(km)||OsmRoute.townAt(km))) return out;

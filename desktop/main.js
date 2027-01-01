@@ -21,6 +21,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 function serve() {
   protocol.handle("app", (req) => {
     const u = new URL(req.url);
+    if (req.method === "POST" && u.pathname === "/__bench") return saveBench(req);   // 重さの計測の結果 (js/bench.js)
     let rel = decodeURIComponent(u.pathname);
     if (rel === "/" || rel === "") rel = "/index.html";
     const file = path.normalize(path.join(SITE, rel));
@@ -28,6 +29,15 @@ function serve() {
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return new Response("not found", { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });
+}
+
+/* 計測の結果を exe と同じフォルダーの「計測結果.txt」に書く (書けない場所なら書類フォルダー) */
+async function saveBench(req) {
+  const text = (await req.text()).slice(0, 20000).replace(/\r?\n/g, "\r\n");
+  for (const dir of [path.dirname(process.execPath), app.getPath("documents")]) {
+    try { fs.writeFileSync(path.join(dir, "計測結果.txt"), "\ufeff" + text + "\r\n"); return new Response("ok"); } catch (e) { /* 次の場所へ */ }
+  }
+  return new Response("ng", { status: 500 });
 }
 
 function winOpts(extra) {

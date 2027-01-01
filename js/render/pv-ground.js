@@ -16,6 +16,8 @@
  /* 地面 */
  const g0=makeGroundMaterial; makeGroundMaterial=function(){ const m=g0(); if(!PV.on()||!PHOTO.use()) return m; const p=m.onBeforeCompile, u=all(); m.customProgramCacheKey=()=>"pv_ground";
   m.onBeforeCompile=(sh,r)=>{ p.call(m,sh,r); for(const k of ["uGOn","uGs","uGd","uGw","uGsn","uGdn","uGl","uRc"]) sh.uniforms[k]=u[k]; let f=sh.fragmentShader;
+   f=rep(f,"vec2 q=vWPos.xz;","vec2 q=vWPos.xz; { vec3 gF=cross(dFdx(vWPos),dFdy(vWPos)); q+=vWPos.y*vec2(2.3,1.9)*smoothstep(.5,.85,1.-abs(gF.y)/max(length(gF),1e-9)); }");   // 切り立った面 (縁石の側面・段差): 上から貼った写真が縦に伸びて縞になるのを防ぐ
+   f=rep(f,"c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,0.80);","c=mix(vec3(dot(c,vec3(.3,.59,.11)))*mix(vec3(1.),vec3(1.06,.99,.90),uGOn),c,uGOn>.5?mix(.80,.56,smoothstep(3.,8.,c.r/max(c.b,1e-3))):.80);");   // 赤土: 内陸の強い赤だけ、写真の彩度まで落とす
    f=rep(f,"if(uPhOn>.5&&vCamD<230.&&apron<.99){",`if(uGOn>.5&&vCamD<700.&&apron<.99){
   vec2 r1=q/2.9, r2=mat2(.8,-.6,.6,.8)*q/8.3+vec2(.37,.11), r3=mat2(.6,.8,-.8,.6)*q/47.;
   float n0=1.-smoothstep(90.,240.,vCamD);
@@ -66,6 +68,8 @@
     { vec2 q=vPw.xz, e2=uPadH-abs(vPd.xz); float e=min(e2.x,e2.y); float eg=gFbm(q*.31)*${soft?"6.5":"3.4"}+gVn(q*2.3)*.5-.6; ${soft?"float ea=smoothstep(eg,eg+3.2,e+(gVn(q*5.1)-.5)*1.6); if(ea<.01) discard; diffuseColor.a*=ea;":"if(e<eg) discard;"}
       if(uGOn>.5){ vec3 a=pow(texture2D(uGs,q/2.7).rgb,vec3(2.2))/vec3(.2279,.0966,.0377)*.55+pow(texture2D(uRc,mat2(.8,-.6,.6,.8)*q/1.7).rgb,vec3(2.2))/vec3(.081,.0515,.0325)*.45; a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.4); ${lawn===1?"a=mix(pow(texture2D(uGl,q/1.35).rgb,vec3(2.2))/.30,pow(texture2D(uGw,mat2(.8,-.6,.6,.8)*q/3.1).rgb,vec3(2.2))/vec3(.4335,.3106,.205)*vec3(1.25,1.02,.8),smoothstep(.42,.68,gFbm(q*.12+gVn(q*.6)*.2)));":lawn===2?"{ float cp=dot(pow(texture2D(uRc,q/.8).rgb,vec3(2.2)),vec3(.2126,.7152,.0722))/.0564; a=vec3(mix(1.,cp,.8)); }":""}
        diffuseColor.rgb*=clamp(a,.2,2.2)*(.78+.4*gFbm(q*.07)); } }`); }; return m; };
+ /* 家の庭の芝 (props.js の "lawn" の束) */
+ { const g=SceneMats.get; SceneMats.get=function(n){ if(n!=="lawn") return g.call(this,n); if(this._m.lawn) return this._m.lawn; const m=PVG.pad(0xffffff,1e6,1e6,1); m.vertexColors=true; return this._m.lawn={mat:m,cast:false}; }; }
  /* 川床の砂: 砂粒と浅い風紋・増水の跡の帯。頂点の色の 4 番目 = 砂の濃さ (縁は土と草へまだらに消える) */
  PVG.sand=()=>{ if(PVG._s) return PVG._s; const m=PVG._s=new THREE.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}), u=all(); m.customProgramCacheKey=()=>"pv_sand";
   m.onBeforeCompile=sh=>{ for(const k of ["uGOn","uGd","uRc"]) sh.uniforms[k]=u[k]; sh.uniforms.uPvO=PV.u.uPvO; sh.vertexShader="uniform vec2 uPvO; varying vec3 vPw;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvPw=(modelMatrix*vec4(position,1.)).xyz; vPw.xz-=uPvO;");
@@ -84,10 +88,10 @@
  PVG.yard=()=>{ if(PVG._y) return PVG._y; const m=PVG._y=new THREE.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:-1}), u=all(); m.customProgramCacheKey=()=>"pv_yard";
   m.onBeforeCompile=sh=>{ for(const k of ["uGOn","uGs","uGd","uRc"]) sh.uniforms[k]=u[k]; sh.uniforms.uPvO=PV.u.uPvO; sh.vertexShader="uniform vec2 uPvO; varying vec3 vPw;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvPw=(modelMatrix*vec4(position,1.)).xyz; vPw.xz-=uPvO;");
    sh.fragmentShader="uniform float uGOn; uniform sampler2D uGs; uniform sampler2D uGd; uniform sampler2D uRc; varying vec3 vPw;\n"+GLSL_NOISE+sh.fragmentShader.replace("#include <color_fragment>",`#include <color_fragment>
-    if(uGOn>.5){ vec2 q=vPw.xz; vec3 c=diffuseColor.rgb; float red=smoothstep(1.25,1.7,c.r/max(c.g,1e-3)); mat2 R=mat2(.8,-.6,.6,.8);
+    if(uGOn>.5){ vec2 q=vPw.xz; vec3 c=diffuseColor.rgb; float red=smoothstep(1.2,1.5,c.r/max(c.g,1e-3)); c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,mix(1.,.70,red)); mat2 R=mat2(.8,-.6,.6,.8);
      vec3 s1=pow(texture2D(uGs,q/2.7).rgb,vec3(2.2))/vec3(.2279,.0966,.0377)*.6+pow(texture2D(uGd,R*q/4.3).rgb,vec3(2.2))/vec3(.3216,.1873,.0838)*.4; s1=mix(vec3(dot(s1,vec3(.3,.59,.11))),s1,.45);
      float a1=(dot(pow(texture2D(uRc,q/.8).rgb,vec3(2.2)),${L})*.6+dot(pow(texture2D(uRc,R*q/1.9).rgb,vec3(2.2)),${L})*.4)/.0564;
      float n=gFbm(q*.06), n2=gFbm(q*.45+7.); vec3 as=c*.80*mix(1.,a1,.55)*(.80+.34*n)*(1.-.22*smoothstep(.56,.72,n2)); vec3 gr=c*clamp(s1,.2,2.2)*(.78+.42*n)*mix(1.,a1,.25);
-     diffuseColor.rgb=mix(as,mix(gr,gr*vec3(1.16,1.06,.92),smoothstep(.45,.7,n2)),red); }`); }; return m; };
+     diffuseColor.rgb=mix(as,mix(gr,gr*vec3(1.10,1.05,.97),smoothstep(.45,.7,n2)),red); }`); }; return m; };
  const g1=SceneMats.get; SceneMats.get=function(n){ if(n.startsWith("road_")){ const d=this._m[n]; if(d&&!!d.mat.userData.pv!==PV.on()) delete this._m[n]; const r=g1.call(this,n); r.mat.userData.pv=PV.on(); return r; } return g1.call(this,n); };
 })();
