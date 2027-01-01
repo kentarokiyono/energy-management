@@ -471,7 +471,7 @@ buildChunk(view,s0,s1){
  if(dwn&&s1<=dwn.r0) for(const m of grp.children.slice(nBr)) m.visible=false;
  this._capT=capL.length? this.capGround(grp) : null;   // 下がった地面の上に物を置く
  // ---- 景観オブジェクト ----
- ctx.stations=this.stationLots(view,ctx.s0,ctx.s1);
+ ctx.stations=this.stationLots(view,ctx.s0,ctx.s1,420);
  this.buildOcc(ctx); this._ctxOcc=ctx.occ;
  this.buildSurf(ctx); this.flushKerbs(ctx); this.guardPR(); this._guard=ctx;
  if(P.mode==="race"){ if(kmB>=3023.7) Adelaide.skyline(view,kmB); this.sites(ctx); this.bridges(ctx); this.gradeSeps(ctx); }
@@ -561,13 +561,13 @@ bldFree(x,z,r,owner){ const L=this._bld||(this._bld=[]);
 // Route Notes で左側と指定された給油所だけ左に移す。未指定は従来の右側。
 stationSide(lm){ return /\bleft\b/i.test(lm.n)?-1:1; },
 // 本線沿いのロードハウス。近くの区画にだけ敷地を登録し、時間圧縮のある区間も表示距離で判定。
-stationLots(view,s0,s1){
+stationLots(view,s0,s1,pad=32){
  const out=[];
  if(typeof LANDMARKS==="undefined") return out;
  // 草の区画ごとに全地点を距離変換しない。ワープ時は道路ごと更新。
  if(!view.road.stations) view.road.stations=LANDMARKS.filter(lm=>lm.t==="roadhouse").map(lm=>({s:view.sOfKm(lm.km),sd:this.stationSide(lm)}));
  for(const {s,sd} of view.road.stations){
-  if(s<s0-420||s>s1+420||s<0||s>=view.road.builtS+32) continue;   // 曲がった道では、先の区画の遠くの木がここまで届く
+  if(s<s0-pad||s>s1+pad||s<0||s>=view.road.builtS+32) continue;   // pad: 木を置くときは広く取る (曲がった道では、先の区画の遠くの木がここまで届く)
   const e=Math.max(0,s-view.road.builtS+.01), q=view.roadPoint(s-e), nx=Math.cos(q.h),nz=Math.sin(q.h);   // まだ道ができていない先 (すぐ次の区画) は、端から真っすぐ延ばした位置
   const d=sd*((sd<0?q.L:q.R)+22);
   out.push({x:q.x+d*nx+nz*e,z:q.z+d*nz-nx*e,nx,nz,sd});
@@ -582,7 +582,7 @@ inStation(lots,x,z,pad=0){
  }
  return false;
 },
-reservedLot(ctx,x,z){ const f=l=>(x-l.x)**2+(z-l.z)**2<l.r*l.r, L=ctx.view&&ctx.view.road.lots; return !!(ctx.clearLots&&ctx.clearLots.some(f)||L&&L.some(f)); },
+reservedLot(ctx,x,z){ const f=l=>(x-l.x)**2+(z-l.z)**2<l.r*l.r, R=ctx.view&&ctx.view.road, L=R&&R.lots; return !!(ctx.clearLots&&ctx.clearLots.some(f)||L&&L.some(f)); },
 guardPR(){
  if(PR.__guarded) return; PR.__guarded=true;
  const keep=new Set(["solarCar","woodPole","stobie"]), DECOR=new Set(["tree","desertoak","mulga","spinifex","grass","saltbush","pandanus","palm","termite","rock"]);   // 柱は電線の高さを返すので常に置く (位置は clearAt で道路を避け済み)
@@ -965,7 +965,7 @@ treeOverlay(view,chunk){
  const grp=chunk.mesh, u=grp.userData; if(!u.treeMiss) return; u.treeMiss=false;
  const bs=new BatchSet(), ctx={view,grp,bs,signs:[],s0:chunk.startS,s1:chunk.endS,kmA:u.kmA,kmB:u.kmB,branches:[]};
  if(view.streetProbe){ bs.reflectors=u.reflectors||(u.reflectors=[]); view.streetProbe.road=null; }
- ctx.stations=this.stationLots(view,ctx.s0,ctx.s1);
+ ctx.stations=this.stationLots(view,ctx.s0,ctx.s1,420);
  this.buildOcc(ctx); this._ctxOcc=ctx.occ; this._capT=this.capGround(chunk.mesh); this.buildSurf(ctx); this.flushKerbs(ctx); this.guardPR(); this._guard=ctx; this._bOcc=u.bOcc||null;
  if(typeof Collide!=="undefined") Collide.owner=grp;
  srand(Math.floor(u.kmA*1000)+Math.floor(chunk.startS)*7+29);
