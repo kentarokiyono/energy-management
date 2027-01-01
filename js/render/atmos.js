@@ -286,8 +286,8 @@ const Atmos={
   this.clouds.visible=this.kS*.97>=.005;
   this.cirrusLight.value=this.dayA*(1-this.ovc)*(1-rI);
   su.uOvc.value=this.ovc; su.uRain.value=rI; cu.uCover.value=this.kS; cu.uRain.value=rI; cu.uSun.value.copy(s);
-  const lc=view.sunLight.color, I=Math.max(0.05,view.sunLight.intensity); cu.uSunCol.value.setRGB(lc.r*I,lc.g*I,lc.b*I);
-  cu.uAmb.value.copy(view.hemiLight.color).multiplyScalar(view.hemiLight.intensity*0.9);
+  const lc=view.sunLight.color, I=Math.max(0.05,view.sunLight.intensity); cu.uSunCol.value.setRGB(lc.r*I,lc.g*I,lc.b*I); const nK=1-.78*(view.eyeN||0); cu.uSunCol.value.multiplyScalar(nK);   // 夜は雲を明るくしすぎない
+  cu.uAmb.value.copy(view.hemiLight.color).multiplyScalar(view.hemiLight.intensity*0.9*nK);
   // 霧の色: 厚い雲の下は灰色に、雨は暗く (地平線だけ明るい帯にならないよう、空・雲の地平線もこの色に寄せる)
   if(view.scene.fog){ const f=view.scene.fog.color, lm=f.r*0.3+f.g*0.59+f.b*0.11; f.lerp(new THREE.Color(lm*0.8,lm*0.84,lm*0.88),this.ovc*0.6).multiplyScalar(1-0.35*rI); su.uFog.value.copy(f); }
   // 雲は風で流れる (地面に固定した模様を、カメラの位置に合わせてずらす)

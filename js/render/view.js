@@ -603,7 +603,8 @@ const signBoard=(kind,text,x,y,z,w,h)=>{
  m.userData.signBoard=true; m.position.set(x,y,z); g.add(m);
  bs.get("solid").add(tpl("box"),M4(x,y-h/2,z-0.012,w,h,0.018),linCol(0x8d9093));   // 裏: 灰色のアルミ板
  for(const t of [0.22,0.78]) bs.get("solid").add(tpl("box"),M4(x,y-h/2+h*t-0.03,z-0.035,w*0.92,0.06,0.03),linCol(0x6f7275));
- bs.get("solid").add(tpl("box"),M4(x,0,z-0.05,0.08,y-h/2+0.1,0.08),linCol(0x9a9da0));
+ if(w>3){ for(const s of [-1,1]) bs.get("solid").add(tpl("box"),M4(x+s*w*.31,0,z-0.07,0.09,y+h*.42,0.09),linCol(0x9a9da0)); for(const t of [.2,.8]) bs.get("solid").add(tpl("box"),M4(x,y-h/2+h*t,z-0.034,w*.94,0.06,0.03),linCol(0x9a9fa2)); }   // 大きい板は柱 2 本と裏の桟
+ else bs.get("solid").add(tpl("box"),M4(x,0,z-0.05,0.08,y-h/2+0.1,0.08),linCol(0x9a9da0));
 };
 if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  for(const sd of [-1,1]){ bs.get("solid").add(tpl("cyl8"),M4((sd<0?-(Lw+1.2):(Rw+1.2)),0,0,0.09,3.4,0.09),linCol(0x3a3d40));
@@ -1459,6 +1460,8 @@ const WX=this.wxMix;
 const sunUp=clamp(Math.sin(alt)/0.5,0,1), dayK=Math.pow(sunUp,0.45);
 this.sunLight.intensity=clamp(1.25*dayK,0.02,1.2)*(1-0.65*WX);
 { const warm=clamp(alt/0.3,0,1); this.sunLight.color.setRGB(1.0,0.62+0.33*warm,0.38+0.5*warm); }
+const eyeN=this.eyeN=typeof PV!=="undefined"&&PV.on()? clamp((0.06-alt)/0.2,0,1) : 0;   // 画質「PV」: 日没から夜へ (0〜1)。目が暗さに慣れる分だけ明るくし、夜は月の光で照らす
+if(eyeN>0&&alt<-0.05){ this.sunLight.intensity=0.34*clamp((-alt-0.05)/0.09,0,1)*(1-0.7*WX); this.sunLight.color.setRGB(.60,.74,1); this.sunLight.position.set(pHere.x+620,980,pHere.z-540); }
 this.sunLight.target.position.copy(this.car.position);
 this.sunLight.position.sub(this.car.position).normalize().multiplyScalar(1400).add(this.car.position);
 if(this.farSun&&(++this._fsN>=120||!this._fsP||this.car.position.distanceToSquared(this._fsP)>SceneBudget.current().shadow**2)){ this._fsN=0; this._fsP=this.car.position.clone(); /* 遠くの影: 通常 15 m 進んだら (止まっていても 120 コマごとに太陽の動きを入れる) */ const f=this.farSun, c=this.car.position.clone().add(new THREE.Vector3(Math.sin(this.ch),0,-Math.cos(this.ch)).multiplyScalar(f.shadow.camera.right*0.45));
@@ -1482,9 +1485,9 @@ u.uNight.value=clamp(1-(alt+0.1)/0.1,0,1);   /* 星は太陽が沈んでから *
 u.uTime.value=performance.now()/1000;
 this.skyDome.position.copy(this.camera.position);
 }
-this.hemiLight.intensity=clamp(0.14+0.66*dayK+0.12*t1,0.12,0.8)*(1-0.4*WX);
+this.hemiLight.intensity=(clamp(0.14+0.66*dayK+0.12*t1,0.12,0.8)+0.44*Math.min(1,eyeN*3)*(1-0.3*eyeN))*(1-0.4*WX);
 { const sp=this.car.userData.headSpot; if(sp){ const amb=dayK*(1-0.65*WX), dk=clamp((0.45-amb)/0.4,0,1);   // 暗さ: 夜は 1、ひどい荒天で少し
-  sp.intensity= this.car.userData.headLit? 3*dk : 0;
+  sp.intensity= this.car.userData.headLit? 3*dk : 0; if(typeof PVC!=="undefined") PVC.light(this,es,sp,dk);   // 夜営 (画質「PV」)
   if(typeof RetroU!=="undefined"){ const c=this.car, h=this.ch, fx=Math.sin(h), fz=-Math.cos(h); RetroU.uHK.value= c.userData.headLit? dk : 0;   // 再帰反射 (標識・ガイドポスト)
    RetroU.uHP.value.set(c.position.x+fx*2.2,c.position.y+0.55,c.position.z+fz*2.2); RetroU.uHD.value.set(fx,-0.03,fz).normalize(); } }
   if(typeof Glare!=="undefined"){ const amb=dayK*(1-0.65*WX); const gdk=clamp((0.6-amb)/0.55,0,1); Glare.update(this.car,this.camera,es,gdk); Glare.updateExt(this.camera,gdk); } }

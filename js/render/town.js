@@ -56,19 +56,21 @@ free(ctx,x,z,s,r=0){ const {view}=ctx, O=ctx.bOcc; if(O) for(const [a,b] of r?[[
  return Scenery.roadClear(view,x,z,s)&&!Scenery.surfHit(ctx,x,z,Math.max(.6,r)); },
 /* 曲がり角の内側: 道に沿った地面の帯は折り重ならないよう途中で切ってあるので、その穴を格子の地面で埋める (帯より少し低く、帯のある所では見えない) */
 infill(ctx){
- const {view,s0,s1,town:t}=ctx, P=view.road.pts, SEG=view.SEG, CH=s1-s0, turn={}, bend=k=>{ if(turn[k]==null){ turn[k]=false; for(let s=s0+k*CH;s<=s1+k*CH;s+=10){ const [a,b]=view.maxCurv(s,45); if(Math.max(a,b)>.9/140){ turn[k]=true; break; } } } return turn[k]; };
+ const {view,s0,s1}=ctx, rural=!ctx.town, bio=rural?biomeAt((ctx.kmA+ctx.kmB)/2):null, t=ctx.town||{lawn:0,soil:bio.soil,dry:bio.veg,green:bio.veg}, LIM=rural?1/90:.9/140, P=view.road.pts, SEG=view.SEG, CH=s1-s0, turn={}, bend=k=>{ if(turn[k]==null){ turn[k]=false; for(let s=s0+k*CH;s<=s1+k*CH;s+=10){ const [a,b]=view.maxCurv(s,45); if(Math.max(a,b)>LIM){ turn[k]=true; break; } } } return turn[k]; };
  if(!bend(0)) return;
  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; const i0=Math.floor(s0/SEG), i1=Math.min(P.length-1,Math.ceil(s1/SEG)); for(let i=i0;i<=i1;i++){ x0=Math.min(x0,P[i].x); x1=Math.max(x1,P[i].x); z0=Math.min(z0,P[i].z); z1=Math.max(z1,P[i].z); }
  const G=9, X0=Math.floor((x0-130)/G)*G, Z0=Math.floor((z0-130)/G)*G, nx=Math.ceil((x1+130-X0)/G), nz=Math.ceil((z1+130-Z0)/G);
- const near=[]; for(let i=Math.max(0,i0-240);i<Math.min(P.length,i1+240);i+=3){ const q=P[i]; if(!q.deck&&(q.bh||0)<.5&&q.x>X0-60&&q.x<X0+nx*G+60&&q.z>Z0-60&&q.z<Z0+nz*G+60) near.push({x:q.x,z:q.z,y:q.y,r:Math.max(q.L||5,q.R||5)+3,k:Math.floor((i*SEG-s0)/CH)}); }
+ const near=[]; for(let i=Math.max(0,i0-240);i<Math.min(P.length,i1+240);i+=3){ const q=P[i]; if(!q.deck&&(q.bh||0)<.5&&q.x>X0-60&&q.x<X0+nx*G+60&&q.z>Z0-60&&q.z<Z0+nz*G+60) near.push({x:q.x,z:q.z,y:q.y,r:Math.max(q.L||5,q.R||5)+3,k:Math.floor((i*SEG-s0)/CH),h:q.h,s:i*SEG}); }
  // 重ね塗りしない: 曲がり角のある区画どうしでは、道が一番近い区画だけがそのます目を受け持つ
  const mine=(x,z)=>{ let m=1e9, k=0; for(const q of near){ const d=(q.x-x)**2+(q.z-z)**2; if(d<m&&bend(q.k)){ m=d; k=q.k; } } return k===0&&m<190*190; };
+ /* 町の外は地面に起伏があるので、帯が途中で切れている所 (曲がりの内側、半径の 7 割より奥) のます目だけ */
+ const hole=(x,z)=>{ let m=1e9, n=null; for(const q of near){ const d=(q.x-x)**2+(q.z-z)**2; if(d<m){ m=d; n=q; } } if(!n) return false; const lat=(x-n.x)*Math.cos(n.h)+(z-n.z)*Math.sin(n.h), c=view.maxCurv(n.s,45)[lat<0?1:0]; return c>LIM&&Math.abs(lat)>.7/c-G; };
  const pos=[],uv=[],col=[],veg=[],misc=[],idx=[], C=new THREE.Color(), D=new THREE.Color(), E=new THREE.Color();
  for(let j=0;j<=nz;j++) for(let i=0;i<=nx;i++){ const x=X0+i*G, z=Z0+j*G; let w=0,y=0,m=1e9; for(const q of near){ const d2=(q.x-x)**2+(q.z-z)**2+9, k=1/(d2*d2); w+=k; y+=k*q.y; m=Math.min(m,d2); }
   y=Scenery.capY(near,x,y/w-.16,z,G*1.42)-.02; if(typeof Gulf!=="undefined"&&Gulf.on((ctx.kmA+ctx.kmB)/2)){ const v=Gulf.y(x,z,Math.sqrt(m)-20,-.18); if(v!=null) y=Math.min(y,Gulf.fr.y+v-.02); } pos.push(x,m<170*170?y:y-3,z); uv.push(x*.25,z*.25);
   const h=hash2(Math.floor(x/22)*3.1,Math.floor(z/38)*5.7), n=vnoise(x*.05,z*.05), g=t.lawn&&h<t.lawn?clamp(1.1-n*.6-h,.2,1):0;
   C.setHex(t.soil).convertSRGBToLinear(); D.setHex(t.dry).convertSRGBToLinear().lerp(E.setHex(t.green).convertSRGBToLinear(),g); col.push(C.r,C.g,C.b); veg.push(D.r,D.g,D.b,(t.lawn?.16+.3*n+.62*g:.1+.1*n)); misc.push(0,t.lawn?0:.25,0,1);
-  if(i<nx&&j<nz&&mine(x+G/2,z+G/2)){ const a=j*(nx+1)+i; idx.push(a,a+nx+1,a+1,a+1,a+nx+1,a+nx+2); } }
+  if(i<nx&&j<nz&&mine(x+G/2,z+G/2)&&(!rural||hole(x+G/2,z+G/2))){ const a=j*(nx+1)+i; idx.push(a,a+nx+1,a+1,a+1,a+nx+1,a+nx+2); } }
  const o=new THREE.BufferGeometry(); for(const [k,v,n] of [["position",pos,3],["uv",uv,2],["color",col,3],["aVeg",veg,4],["aMisc",misc,4]]) o.setAttribute(k,new THREE.Float32BufferAttribute(v,n));
  o.setIndex(idx); o.computeVertexNormals(); const M=new THREE.Mesh(o,SceneMats.get("ground").mat); M.receiveShadow=true; M.matrixAutoUpdate=false; M.name="townInfill"; M.renderOrder=1;   // 道と本来の地面の後に描く (隠れる所を塗らない)
   ctx.grp.add(M);

@@ -450,6 +450,7 @@ buildChunk(view,s0,s1){
    const km=this.kmOfS(view,s), bio=biomeAt(km);
    return {at:(c,x,z)=>{
     let y= c.skirt? (town&&c.cut&&Math.abs(c.off)<200?-.4:-38) : (Math.abs(c.off0)<SH+0.1&&!this._rowDeck? Math.min(bio.urban?0.15:-0.05,this.branchCap(x,z)) : this.groundRel(x,z,c.off0,bio,km));
+    if(c.cut&&!c.skirt&&!town&&Math.abs(c.off)<80) y=Math.min(y,-.16);   // 急な曲がりの内側で 1 点に集まる列: 高さの違いが縦の壁に見えないよう、内側を埋める地面 (Town.infill) の高さへ
     const edge=Math.abs(c.off0)===SH ? .25+.62*vnoise(x*.26,z*.26) : 0;
     const a=this.groundAttrs(bio,c.off0,km,!bio.urban,edge); if(typeof Gulf!=="undefined"&&Gulf.on(km)&&!c.skirt) Gulf.tint(a,x,z);
     // 既存の地形の上で歩道から店先までを舗装。道路形状と分岐の高さは変えない。
@@ -480,7 +481,7 @@ buildChunk(view,s0,s1){
  if(urban) this.urban(ctx,urban); else this.rural(ctx);
  if(P.mode==="race"&&kmB>=2985&&kmA<3014&&ctx.bOcc) Adelaide.suburbs(this,ctx);
  if(urban&&ctx.vegOK) this.dataTrees(ctx,true);   // 実際の木 (衛星の 10 m マス)
- if(town){ Town.infill(ctx); Town.place(ctx); } else if(P.mode==="race"&&!urban){ Town.woods(ctx); if(typeof Cutting!=="undefined") Cutting.place(ctx); Roadside.place(ctx); }
+ if(town){ Town.infill(ctx); Town.place(ctx); } else if(P.mode==="race"&&!urban){ Town.infill(ctx); Town.woods(ctx); if(typeof Cutting!=="undefined") Cutting.place(ctx); Roadside.place(ctx); }
  if(P.mode==="race"&&kmB>=3019.345&&kmA<=3019.445) Adelaide.plaza(this,ctx);
  if(P.mode==="race"&&kmB>=3024.8&&kmA<3025.78) Adelaide.gardens(this,ctx);
  this.townOverlay(ctx);
@@ -566,10 +567,10 @@ stationLots(view,s0,s1){
  // 草の区画ごとに全地点を距離変換しない。ワープ時は道路ごと更新。
  if(!view.road.stations) view.road.stations=LANDMARKS.filter(lm=>lm.t==="roadhouse").map(lm=>({s:view.sOfKm(lm.km),sd:this.stationSide(lm)}));
  for(const {s,sd} of view.road.stations){
-  if(s<s0-32||s>s1+32||s<0||s>=view.road.builtS) continue;
-  const q=view.roadPoint(s), nx=Math.cos(q.h),nz=Math.sin(q.h);
+  if(s<s0-420||s>s1+420||s<0||s>=view.road.builtS+32) continue;   // 曲がった道では、先の区画の遠くの木がここまで届く
+  const e=Math.max(0,s-view.road.builtS+.01), q=view.roadPoint(s-e), nx=Math.cos(q.h),nz=Math.sin(q.h);   // まだ道ができていない先 (すぐ次の区画) は、端から真っすぐ延ばした位置
   const d=sd*((sd<0?q.L:q.R)+22);
-  out.push({x:q.x+d*nx,z:q.z+d*nz,nx,nz,sd});
+  out.push({x:q.x+d*nx+nz*e,z:q.z+d*nz-nx*e,nx,nz,sd});
  }
  return out;
 },
@@ -581,7 +582,7 @@ inStation(lots,x,z,pad=0){
  }
  return false;
 },
-reservedLot(ctx,x,z){ return ctx.clearLots&&ctx.clearLots.some(l=>(x-l.x)**2+(z-l.z)**2<l.r*l.r); },
+reservedLot(ctx,x,z){ const f=l=>(x-l.x)**2+(z-l.z)**2<l.r*l.r, L=ctx.view&&ctx.view.road.lots; return !!(ctx.clearLots&&ctx.clearLots.some(f)||L&&L.some(f)); },
 guardPR(){
  if(PR.__guarded) return; PR.__guarded=true;
  const keep=new Set(["solarCar","woodPole","stobie"]), DECOR=new Set(["tree","desertoak","mulga","spinifex","grass","saltbush","pandanus","palm","termite","rock"]);   // 柱は電線の高さを返すので常に置く (位置は clearAt で道路を避け済み)
@@ -2017,7 +2018,7 @@ padRibbon(ctx,sa,sb,la,lb,color,y=0.012){
  (ctx.pads||(ctx.pads=[])).push([sA,sB,la,lb,y]);
  // 横に細かく割り、地面が盛り上がる所ではその上に沿わせる (地面が四角く突き出ない)
  const n=Math.max(1,Math.ceil((lb-la)/3)), cols=[]; for(let k=0;k<=n;k++) cols.push({off:la+(lb-la)*k/n});
- ctx.grp.add(this.ribbon(view,sA,sB,cols,typeof PVG!=="undefined"&&PV.on()?PVG.yard():this._padMat,(s,p)=>({at:(cc,x,z)=>({y:Math.abs(cc.off0)>view.SHOULDER&&!p.deck? Math.max(y,Math.min(this.groundY(view,s,cc.off0)-p.y+.02,.6)) : y,c,u:x*0.25,v:z*0.25})})));
+ ctx.grp.add(this.ribbon(view,sA,sB,cols,typeof PVG!=="undefined"&&PV.on()?PVG.yard():this._padMat,(s,p)=>({at:(cc,x,z)=>({y:Math.abs(cc.off0)>view.SHOULDER&&!p.deck? Math.max(y,cc.cut?y:Math.min(this.groundY(view,s,cc.off0)-p.y+.02,.6)) : y,c,u:x*0.25,v:z*0.25})})));
 },
 /* 停止位置のまわりの敷地: 本線の舗装はそのまま見せて、道の端から half [m] までの両側だけを敷地の面にする */
 padSides(ctx,sa,sb,half,color,y=0.012){
@@ -2056,19 +2057,20 @@ sites(ctx){
    this.bldFree(q.x,q.z,40,grp0);
    m.scale.set(45,30,1); m.rotation.x=-Math.PI/2; m.position.set(q.x,q.y+0.01,q.z); ctx.grp.add(m);
   }
+  const clear=(t,r)=>(view.road.lots||(view.road.lots=[])).push({x:t.x,z:t.z,r});   // 敷地の物の中に木や茂みを生やさない
   // 入口アーチ・停止枠・計時テント・係員
   this.banner(ctx,sc-45,0,14,`CONTROL STOP ${c.n} — ${c.name.toUpperCase()}`,"#c8102e","#ffffff");
   const q=this.at(view,sc,-2.4);
   bs.get("solid").add(tpl("box"),M4(q.x,q.y+0.015,q.z,0.25,0.01,5.2,-q.h),linCol(0xffffff));
   for(const d of [-2.6,2.6]){ const r=this.at(view,sc+d,-2.4); bs.get("solid").add(tpl("box"),M4(r.x,r.y+0.015,r.z,4.2,0.01,0.25,-r.h),linCol(0xffffff)); }
   const sq=this.at(view,sc+4,-2.4); this.signMesh(ctx,{...sq,y:sq.y-1.6},"banner","STOP",1.6,0.6,0.02);
-  for(const [ds,dl] of [[-10,-12],[10,-12],[25,alice?11.5:14]]){ const t=this.at(view,sc+ds,dl);
+  for(const [ds,dl] of [[-10,-12],[10,-12],[25,alice?11.5:14]]){ const t=this.at(view,sc+ds,dl); clear(t,5.2);
    for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]) bs.get("solid").add(tpl("cyl5"),M4(t.x+u*2.9,t.y,t.z+v*2.9,0.05,2.6,0.05),linCol(0x8a8d90));
    bs.get("solidDS").add(tpl("hiproof"),M4(t.x,t.y+2.6,t.z,6,0.9,6,-t.h),linCol(alice?0x2450a8:0xffffff)); }
   this.crowd(ctx,sc,-11,8,10,[0xf6c400,0xf97316]);
   this.crowd(ctx,sc+20,alice?12:14,6,12,[0x2a5aa0,0xffffff,0xc0392b]);
   for(let k=0;k<5;k++){ const t=this.at(view,alice?sc-34+k*(k>1?21:15):sc-60+k*28,alice?13.4:18); PR.car(bs,t.x,t.y,t.z,-t.h+Math.PI/2*0,rnd()<0.5); }
-  if(c.site==="roadhouse"){ const t=this.at(view,sc+40,-36); PR.roadhouse(bs,t.x,t.y,t.z,t.face); }
+  if(c.site==="roadhouse"){ const t=this.at(view,sc+40,-36); PR.roadhouse(bs,t.x,t.y,t.z,t.face); clear(t,21); }
   if(c.site==="weigh"&&typeof Town!=="undefined"&&Route.real(c.km)) Town.weigh(ctx,sc); else if(c.site==="weigh"){ const t=this.at(view,sc+30,-30); PR.shed(bs,t.x,t.y,t.z,t.face); }
   for(let k=0;k<16;k++){ const t=this.at(view,sc-80+k*10,(k%2?1:-1)*(W+1.2)); if(typeof PVT!=="undefined"&&PV.on()) PVT.cone(bs,t.x,t.y,t.z); else bs.get("solid").add(tpl("cone7"),M4(t.x,t.y,t.z,0.2,0.7,0.2),linCol(0xff6a00)); }
   const lim=this.at(view,sc-140,-(W+3.2)); this.signMesh(ctx,lim,"speed","25",0.9,1.12,1.9);
