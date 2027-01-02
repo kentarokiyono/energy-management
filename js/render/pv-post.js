@@ -29,7 +29,7 @@ const PVPost={
   const set=(p,w,hh)=>{ const u=p.uniforms, c=pass.camera, P=c.projectionMatrix.elements; u.tDepth.value=S.depthTexture; u.uProj.value.set(1/P[0],1/P[5]); u.uNF.value.set(c.near,c.far); u.uRes.value.set(w,hh); u.uD.value.set(Math.floor(S.width),Math.floor(S.height)); };
   const pass={enabled:true,needsSwap:false,scene:null,camera:null,S,
    setSize(w,hh){ w=Math.max(2,Math.floor(w)); hh=Math.max(2,Math.floor(hh)); S.setSize(w,hh); A.setSize(Math.ceil(w/2),Math.ceil(hh/2)); B.setSize(Math.ceil(w/2),Math.ceil(hh/2)); },
-   render(r,write,read){ r.setRenderTarget(S); r.clear(); r.render(this.scene,this.camera); const w=A.width, hh=A.height; if(self.noAO){ mx.uniforms.uK.value=0; } else mx.uniforms.uK.value=self.K;
+   render(r,write,read){ r.setRenderTarget(S); r.clear(); r.render(this.scene,this.camera); const w=A.width, hh=A.height; if(self.noAO||!GFX.pvw().ao){ mx.uniforms.uK.value=0; } else mx.uniforms.uK.value=self.K;
     set(ao,w,hh); ao.render(r,A,S); set(bl,w,hh); bl.uniforms.tAo.value=A.texture; bl.uniforms.uDir.value.set(1/w,0); bl.render(r,B,A); bl.uniforms.tAo.value=B.texture; bl.uniforms.uDir.value.set(0,1/hh); bl.render(r,A,B);
     set(mx,S.width,S.height); mx.uniforms.tCol.value=S.texture; mx.uniforms.tAo.value=A.texture; mx.render(r,read,S); },
    dispose(){ S.depthTexture.dispose(); S.dispose(); A.dispose(); B.dispose(); for(const p of [ao,bl,mx]) p.material.dispose(); } };

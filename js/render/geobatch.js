@@ -331,10 +331,11 @@ _gbC.convertSRGBToLinear();
 return _gbC;
 }
 class GeoBatch{
-constructor(ao=0){ this.p=[]; this.n=[]; this.c=[]; this.uv=[]; this.ao=ao; }
+constructor(ao=0){ this.p=[]; this.n=[]; this.c=[]; this.uv=[]; this.ao=ao; this.it=[]; }   // it: 置いた物ごとの [始めの頂点, 終わりの頂点, 大きさ m] (FineBatch が使う)
 /* t: tpl()/boxMetric() / m: Matrix4 / col: THREE.Color(linear) */
 add(t,m,col,uvs=1){
 const e=m.elements; _gbN.getNormalMatrix(m); const ne=_gbN.elements;
+const i0=this.p.length/3; let bx0=Infinity,bx1=-Infinity,by0=Infinity,by1=-Infinity,bz0=Infinity,bz1=-Infinity;
 const P=t.p,N=t.n,U=t.uv,TC=t.c; let r=col.r,g=col.g,b=col.b; const r0=r,g0=g,b0=b;
 // 根元の暗がり (焼き込み): 置いた物の一番下から少しの高さまで色を暗くする (地面との接地感・葉の房の下側の陰)
 let y0=0, zone=0; if(this.ao){ let lo=Infinity, hi=-Infinity; for(let i=1;i<P.length;i+=3){ const wy=e[1]*P[i-1]+e[5]*P[i]+e[9]*P[i+1]+e[13]; if(wy<lo) lo=wy; if(wy>hi) hi=wy; }
@@ -342,27 +343,28 @@ let y0=0, zone=0; if(this.ao){ let lo=Infinity, hi=-Infinity; for(let i=1;i<P.le
 for(let i=0,j=0;i<P.length;i+=3,j+=2){
  const x=P[i],y=P[i+1],z=P[i+2], wy=e[1]*x+e[5]*y+e[9]*z+e[13];
  if(TC){ r=r0*TC[i]; g=g0*TC[i+1]; b=b0*TC[i+2]; }   // 型に頂点ごとの明るさがあるとき (岩)
- this.p.push(e[0]*x+e[4]*y+e[8]*z+e[12], wy, e[2]*x+e[6]*y+e[10]*z+e[14]);
+ const wx=e[0]*x+e[4]*y+e[8]*z+e[12], wz=e[2]*x+e[6]*y+e[10]*z+e[14]; this.p.push(wx,wy,wz); if(wx<bx0) bx0=wx; if(wx>bx1) bx1=wx; if(wy<by0) by0=wy; if(wy>by1) by1=wy; if(wz<bz0) bz0=wz; if(wz>bz1) bz1=wz;
  const nx=N[i],ny=N[i+1],nz=N[i+2];
  let ax=ne[0]*nx+ne[3]*ny+ne[6]*nz, ay=ne[1]*nx+ne[4]*ny+ne[7]*nz, az=ne[2]*nx+ne[5]*ny+ne[8]*nz;
  const l=Math.hypot(ax,ay,az)||1; this.n.push(ax/l,ay/l,az/l);
  if(zone>0){ const t=Math.min(1,(wy-y0)/zone), k=1-this.ao*(1-t*t*(3-2*t)); if(this.dust) this.c.push(r*k,g*Math.pow(k,1.35),b*Math.pow(k,1.8)); else this.c.push(r*k,g*k,b*k); } else this.c.push(r,g,b);   // 壁は赤土の汚れ色で
  if(U) this.uv.push(U[j]*uvs,U[j+1]*uvs); else this.uv.push(0,0);
 }
+this.it.push(i0,this.p.length/3,Math.max(bx1-bx0,by1-by0,bz1-bz0));
 }
 get empty(){ return this.p.length===0; }
 /* 大きな塊 (三角形 8000 個以上) を T m 角のタイルに分けた複数のメッシュにする (三角形の中心で振り分け)。
  画面の外・影の範囲の外のタイルは描かない (見た目は同じで、描く量が減る) */
 meshes(mat,opt,T=200){
- const nT=this.p.length/9; if(nT<8000||this.noSplit) return [this.mesh(mat,opt)];
+ const nT=this.p.length/9, S=this.fine&&nT>=200? FineBatch.sizes(this,nT) : null; if(nT<8000||this.noSplit) return [FineBatch.whole(this.mesh(mat,opt),S)];
  const tiles=new Map(), P=this.p;
  for(let t=0;t<nT;t++){ const o=t*9, cx=(P[o]+P[o+3]+P[o+6])/3, cz=(P[o+2]+P[o+5]+P[o+8])/3, k=Math.floor(cx/T)+","+Math.floor(cz/T);
   let a=tiles.get(k); if(!a){ a=[]; tiles.set(k,a); } a.push(t); }
- if(tiles.size<2) return [this.mesh(mat,opt)];
+ if(tiles.size<2) return [FineBatch.whole(this.mesh(mat,opt),S)];
  const out=[];
- for(const list of tiles.values()){ const g=new GeoBatch(); g.p=new Float32Array(list.length*9); g.n=new Float32Array(list.length*9); g.c=new Float32Array(list.length*9); g.uv=new Float32Array(list.length*6);
+ for(const list of tiles.values()){ if(S) list.sort((a,b)=>S[b]-S[a]||a-b); const g=new GeoBatch(); g.p=new Float32Array(list.length*9); g.n=new Float32Array(list.length*9); g.c=new Float32Array(list.length*9); g.uv=new Float32Array(list.length*6);
   let i=0; for(const t of list){ for(let k=0;k<9;k++){ g.p[i*9+k]=P[t*9+k]; g.n[i*9+k]=this.n[t*9+k]; g.c[i*9+k]=this.c[t*9+k]; } for(let k=0;k<6;k++) g.uv[i*6+k]=this.uv[t*6+k]; i++; }
-  out.push(g.mesh(mat,opt)); }
+  out.push(S? FineBatch.mark(g.mesh(mat,opt),list,S) : g.mesh(mat,opt)); }
  return out; }
 mesh(mat,{cast=false,receive=true}={}){
 // 分割済みタイルは描画用の配列に直接格納。Float32BufferAttribute の再コピーを避ける
@@ -377,6 +379,19 @@ const m=new THREE.Mesh(g,mat); m.castShadow=cast; m.receiveShadow=receive; m.mat
 return m;
 }
 }
+/* 道の区画の束 (建物・柵・標識・小物) は、置いた物を大きい順に並べておき、遠くでは 1 画素に満たない小さな物を描かない。
+   見た目は変わらず、頂点と細かすぎる三角形の仕事が減る。木の葉・岩・草は、小さな物の集まりで形を作るので対象外。?nofine で切る */
+const FineBatch={
+ off:/[?&]nofine\b/.test(location.search), NO:new Set(["leafc","bushc","veg","bark","palm","leaf","rock","boulder","mound","aoblob","water","lawn","pvyard"]), TH:[.05,.08,.12,.18,.27,.4,.6,.9,1.35,2,3],
+ /* 三角形ごとの、属する物の大きさ */
+ sizes(b,nT){ const S=new Float32Array(nT).fill(1e6), I=b.it; for(let i=0;i<I.length;i+=3) S.fill(I[i+2],I[i]/3,I[i+1]/3); return S; },
+ /* 頂点の並びは変えず (倒れる物が頂点の番号を覚えている)、描く順番だけを索引で持つ */
+ whole(m,S){ if(!S) return m; const n=S.length, L=Array.from({length:n},(_,i)=>i).sort((a,b)=>S[b]-S[a]||a-b), ix=n*3>65535?new Uint32Array(n*3):new Uint16Array(n*3); for(let i=0;i<n;i++){ const t=L[i]*3; ix[i*3]=t; ix[i*3+1]=t+1; ix[i*3+2]=t+2; } m.geometry.setIndex(new THREE.BufferAttribute(ix,1)); return this.mark(m,L,S); },
+ mark(m,L,S){ const N=L.length; if(S[L[N-1]]>=this.TH[this.TH.length-1]) return m; m.geometry.userData.fine=this.TH.map(t=>{ let a=0, b=N; while(a<b){ const c=(a+b)>>1; if(S[L[c]]>=t) a=c+1; else b=c; } return a*3; }); m.geometry.userData.all=N*3; return m; },
+ /* カメラからの距離に合わせて描く範囲を決める。k: 距離 1 m あたり、1 画素になる大きさ (m) */
+ k:0, frame(view){ const c=view.camera, r=view.renderer, vr=typeof VR!=="undefined"&&VR.on(), H=vr?2400:r.domElement.height*(typeof Post!=="undefined"&&Post.srK||1); this.k=this.off?0:.9*2/(H*c.projectionMatrix.elements[5]); },
+ update(group,camera){ const F=group.fines; if(!F) return; const p=camera.position; for(const m of F){ const g=m.geometry, b=g.boundingSphere, s=Math.max(0,p.distanceTo(b.center)-b.radius)*this.k, T=this.TH, C=g.userData.fine; let n=g.userData.all; if(s>=T[0]){ let i=0; while(i<T.length-1&&T[i+1]<=s) i++; n=C[i]; } if(g.drawRange.count!==n) g.setDrawRange(0,n); } },
+};
 /* アリ塚と花崗岩は物体単位で区画に入れ、近景・遠景の索引を一度だけ作る。
    変形は従来どおり Crash.crumble が位置を直接更新。距離が変わっても崩れた形を保つ。 */
 class MoundBatch{
@@ -429,7 +444,8 @@ toGroup(grp){
 for(const k in this.b){ const bt=this.b[k]; if(bt.empty) continue;
  const def=SceneMats.get(k);
  // 幹と葉は細かく分割すると数本しか入らない区画が多い。広めにまとめて描く。
- const ms=bt.meshes(def.mat,{cast:def.cast,receive:true},k==="bark"?400:k==="leafc"?300:200); if(bt instanceof MoundBatch) grp.mounds=(grp.mounds||[]).concat(ms); if(ms.length===1) bt._mesh=ms[0]; for(const m of ms) grp.add(m); }
+ bt.fine=this.fine&&!(bt instanceof MoundBatch)&&!FineBatch.NO.has(k);
+ const ms=bt.meshes(def.mat,{cast:def.cast,receive:true},k==="bark"?400:k==="leafc"?300:200); if(bt instanceof MoundBatch) grp.mounds=(grp.mounds||[]).concat(ms); if(ms.length===1) bt._mesh=ms[0]; for(const m of ms){ grp.add(m); if(m.geometry.userData.fine) (grp.fines||(grp.fines=[])).push(m); } }
 return grp;
 }
 }
@@ -456,7 +472,7 @@ class StreamBatch extends BatchSet{
  }
  *expand(group){
   for(const [name,{ops}] of this.jobs){
-   const bs=new BatchSet(), batch=bs.get(name);
+   const bs=new BatchSet(), batch=bs.get(name); bs.fine=this.fine;
    let vertices=0;
    for(let i=0;i<ops.length;i+=4){
     batch.add(ops[i],ops[i+1],ops[i+2],ops[i+3]);

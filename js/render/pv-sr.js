@@ -11,7 +11,7 @@ const PVSR={
  /* 選んだ倍率。自動のときは null */
  fix(){ const q=/[?&]sr=([\d.]+)/.exec(location.search), v=q?+q[1]:parseFloat(P.srQ); return v>0? Math.min(1,Math.max(.4,v)) : null; },
  /* 自動の始めの倍率: 内蔵 GPU は小さめから (重くなってから下げると、走り始めがつかえる) */
- start(){ return [1,.85,.7][GFX.pvLevel()]; },
+ start(){ return [1,.85,.7,.6][GFX.pvLevel()]; },
  VS:"varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }",
  EASU:`uniform sampler2D tDiffuse; uniform vec2 uIn; uniform vec2 uOut; varying vec2 vUv;
   void tap(inout vec3 aC,inout float aW,vec2 o,vec2 dir,vec2 len,float lob,float clp,vec3 c){ vec2 v=vec2(dot(o,dir),dot(o,vec2(-dir.y,dir.x)))*len; float d2=min(dot(v,v),clp), b=.4*d2-1., a=lob*d2-1.; b*=b; a*=a; b=1.5625*b-.5625; float w=b*a; aC+=c*w; aW+=w; }

@@ -1559,8 +1559,9 @@ if(typeof Traffic!=="undefined") Traffic.update(this,es,dtR);   // 一般車両 
 if(typeof Wildlife!=="undefined") Wildlife.update(this,es,dtR);   // 動物・路上の死骸 (js/render/wildlife.js)
 const fovT= this.cam===4&&this.replayFov? this.replayFov : this.cam===2&&typeof Demo!=="undefined"&&Demo.on? 2*Math.atan(Math.tan(41*Math.PI/180)/Math.max(1,this.camera.aspect))*180/Math.PI : this.cam===2? this.eyeFov(es.v*3.6) : 70+clamp((es.v*3.6-55)/120,0,1)*8;   // デモの運転席: 横長の画面でもキャノピーの外が映らないよう、横の画角を 82° に
 if(Math.abs(fovT-this.camera.fov)>0.15){this.camera.fov=lerp(this.camera.fov,fovT,this.cam===4?0.25:0.12);this.camera.updateProjectionMatrix();}
+FineBatch.frame(this);
 for(const chunk of this.road.chunks){
- MoundBatch.update(chunk.mesh,this.camera,SceneBudget.current().mound);
+ MoundBatch.update(chunk.mesh,this.camera,SceneBudget.current().mound); FineBatch.update(chunk.mesh,this.camera);
  StreetLife.update(chunk.mesh,this.camera,dtR);
 }
 if(typeof PV!=="undefined"){ PV.update(this); PVP.update(this); }   // 画質「PV」の植物 (js/render/pv.js)
