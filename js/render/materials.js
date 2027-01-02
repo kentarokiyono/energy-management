@@ -834,12 +834,13 @@ vec2 rUv=vUv;
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.55,0.55,0.58),m); }
  // ひびを埋めた黒い線: 中央付近の縦の継ぎ目 (うねる) と、所々の横のひび
  float cs=floor(vv/40.0), ch=fract(sin(cs*45.3+2.1)*2375.85), cf=fract(vv/40.0);
- if(roadJn<.5&&ch<(${RURAL}==1?0.12:0.55)){ float lu=0.47+0.06*fract(ch*13.1)+0.010*sin(vv*0.9+ch*30.0)+0.004*sin(vv*3.1);
+ if(roadJn<.5&&ch<(${RURAL}==1?0.12:0.55)){ float lu=0.47+0.06*fract(ch*13.1)+.030*(gVn(vec2(vv*.33,ch*91.))-.5)+.010*(gVn(vec2(vv*2.1,ch*37.))-.5);
   float m=(1.0-smoothstep(0.0018,0.0036,abs(uu-lu)))*step(0.1,cf)*step(cf,0.15+0.8*fract(ch*7.7));
   diffuseColor.rgb=mix(diffuseColor.rgb,SEAL,m*0.85); }
  float ts=floor(vv/9.0), th=fract(sin(ts*78.2+5.5)*4375.8);
- if(roadJn<.5&&th<(${RURAL}==1?0.05:0.25)){ float y=ts*9.0+1.5+6.0*fract(th*9.3)+0.18*sin(uu*40.0+th*20.0)+0.06*sin(uu*130.0), u0=fract(th*31.7)*0.6, u1=u0+0.12+0.35*fract(th*57.1);
-  float m=(1.0-smoothstep(0.015,0.03,abs(vv-y)))*smoothstep(u0,u0+0.01,uu)*(1.0-smoothstep(u1-0.01,u1,uu));
+ if(roadJn<.5&&th<(${RURAL}==1?0.05:0.25)){ float y=ts*9.0+1.5+6.0*fract(th*9.3)+.42*(gVn(vec2(uu*6.,th*917.))-.5)+.15*(gVn(vec2(uu*29.,th*613.))-.5)+.05*(gVn(vec2(uu*120.,th*311.))-.5),   // 波ではなく、不規則に折れる割れ
+    u0=fract(th*31.7)*0.6, u1=u0+0.12+0.35*fract(th*57.1);
+  float m=(1.0-smoothstep(.012,.034,abs(vv-y)-.016*(gVn(vec2(uu*210.,th*77.))-.35)))*(.45+.55*gVn(vec2(uu*46.,th*199.)))*smoothstep(u0,u0+0.01,uu)*(1.0-smoothstep(u1-0.01,u1,uu));
   diffuseColor.rgb=mix(diffuseColor.rgb,SEAL,m*0.8); }
  // 白線のかすれ: 線の所だけ、細かい斑と長い区間のむらで下のアスファルトが出る
  if(roadPaint>0.){
@@ -916,6 +917,7 @@ vec2 rUv=vUv;
 }
 #endif`)
   .replace("#include <normal_fragment_maps>",THREE.ShaderChunk.normal_fragment_maps.replaceAll("texture2D( normalMap, vUv )","roadSample"))
+  .replace("#include <normalmap_pars_fragment>",THREE.ShaderChunk.normalmap_pars_fragment.replace("dFdx( vUv.st )","dFdx( vUv.x>3.6? vWPos.xz*.1 : vUv.st )").replace("dFdy( vUv.st )","dFdy( vUv.x>3.6? vWPos.xz*.1 : vUv.st )"))   // 交差点・脇道の面は絵の座標が一定なので、凹凸の向きは世界の座標から (一定のままだと縦じまが出る)
   .replace("#include <color_fragment>",`#include <color_fragment>
 #ifdef USE_COLOR
  diffuseColor.rgb*=mix(vec3(1.),1./max(vColor.rgb,vec3(.6)),roadPaint*step(.55,vColor.b));   // 白線には舗装の色みを掛けない

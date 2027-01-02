@@ -78,7 +78,7 @@ if(typeof VR!=="undefined"&&VR.on()&&!VR.inFrame) return;   // VR に入る前�
 if(!(typeof VR!=="undefined"&&VR.on())) requestAnimationFrame(loop);   // VR の間はヘッドセットの周期 (setAnimationLoop) で呼ばれる
 if(typeof Demo!=="undefined"&&Demo.on&&Demo.skip(t)) return;   // デモ映像は 30 コマ/秒
 if(typeof Thrift!=="undefined"&&Thrift.skip(t)) return;   // 60 コマ/秒を超える画面では間引く (js/render/thrift.js)
-let dtR=clamp((t-lastT)/1000,0,0.1); lastT=t; const dtRaw=dtR;
+let dtR=clamp((t-lastT)/1000,0,0.1); lastT=t; const dtRaw=dtR; if(typeof PerfLog!=="undefined") PerfLog.begin();
 if(typeof Demo!=="undefined"&&Demo.on) dtR*=Demo.rate();   // デモ映像のスロー
 if(paused||modalPause||VR.starting){ Snd.silence(); FFB.update(null); return; }   // (読み上げは途中で切らない)
 updateInput(dtR);
@@ -118,7 +118,7 @@ if(P.mode==="race"&&!es.finished&&!es.trailering) es.km=View.kmOfS(View.s);   //
 Snd.update(es.v, es.lastAmp/Math.max(motorMaxA(es.powerMode),1), es.fire);
 if(typeof Crew!=="undefined"&&Crew.phase==="outside") FFB.update(null); else FFB.update(FFB.fromRace(es,dtR));   // 振動・反力 (車外を歩いている間は止める)
 updateHUD(); drawWind(); drawG(); MapUI.frame(); RunLog.tick();
-Perf.tick(dtR);
+Perf.tick(dtR); if(typeof PerfLog!=="undefined") PerfLog.end(t);
 if(t-lastChartPush>1500){ pushChart(); drawMap(); lastChartPush=t; }
 }
 function togglePause(){
@@ -154,7 +154,7 @@ refreshUIModeBtns(); Settings.badge();
 setEventLevel(EventGame.level); setEventCourse(EventGame.course); setEventPractice(EventGame.practice);
 segFromSelect("time-scale","seg-ts");
 segFromSelect("log-step","seg-log");
-segFromSelect("gfx","seg-gfx"); segFromSelect("pvlv","seg-pvlv"); segFromSelect("look","seg-look");
+segFromSelect("gfx","seg-gfx"); segFromSelect("pvlv","seg-pvlv"); segFromSelect("srq","seg-srq"); segFromSelect("look","seg-look");
 Entry.init();   // 入口 (練習する・戦略・振り返る・チームで見る・イベント)
 segFromSelect("scn-level","seg-scnlv");
 segFromSelect("tts","seg-tts");

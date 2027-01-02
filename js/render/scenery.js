@@ -352,7 +352,7 @@ buildChunk(view,s0,s1){
  srand(Math.floor(kmA*1000)+Math.floor(s0)*7+13);
  const W=view.ROAD_W, SH=view.SHOULDER;
  // ---- 分岐道路を先に作る (周囲の地形をその高さに合わせるため) ----
- const bs=s0>view.s+1000? new StreamBatch() : new BatchSet();
+ const bs=s0>view.s+1000? new StreamBatch() : new BatchSet(); bs.fine=true;   // 遠くで細かい部品を省く (geobatch.js の FineBatch)
  if(view.streetProbe) bs.reflectors=grp.userData.reflectors=[];
  const signs=[];
  const ctx={view,grp,bs,signs,s0,s1,kmA,kmB,street,town,branches:[]};

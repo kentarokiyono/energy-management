@@ -9,7 +9,7 @@ const SceneBudget={
  ],
  level:0, samples:[], fast:0, median:0, frames:0, gl:null, ext:null, pending:null,
  current(){
-  if(GFX.pvLevel()) return this.tiers[GFX.pvLevel()];
+  if(GFX.pvLevel()) return this.tiers[Math.min(2,GFX.pvLevel())];
   if(!GFX.auto()||(typeof VR!=="undefined"&&VR.on())) return this.tiers[0];
   return this.tiers[this.level];
  },
