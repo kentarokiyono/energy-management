@@ -103,7 +103,7 @@ const Post={
      col+=uSunC*uRay*sh/16.0*0.35*smoothstep(1.3,0.0,length(dir*vec2(uAsp,1.0))); }
     col+=texture2D(tBloom,vUv).rgb*uBloom*(1.0-clamp(col,0.0,1.0));
     vec2 p=vUv-0.5; float v=1.0-uVig*smoothstep(0.25,0.85,length(p*vec2(1.25,1.0)));
-    vec4 o=linearToOutputTexel(vec4(col*v,1.0));
+    vec4 o=linearToOutputTexel(vec4(clamp(col*v,0.0,1.0),1.0));   // 1 を超えたまま下の色の計算に入ると、太陽の中心が黒くひっくり返る
     if(uFx>0.5){ float l=dot(o.rgb,vec3(0.299,0.587,0.114)); o.rgb=mix(vec3(l),o.rgb,1.08); o.rgb=mix(o.rgb,o.rgb*o.rgb*(3.0-2.0*o.rgb),0.22);   /* 少し鮮やかに・明暗を締める */
      o.rgb+=(h21(vUv*vec2(1387.0,911.0)+fract(uTime)*7.0)-0.5)*uGr; }
     if(uGrade>0.001){ vec3 g=o.rgb; float l=dot(g,vec3(0.2126,0.7152,0.0722));   /* デモ映像の色: 暗部は青緑、明部は暖色 (映画の色)。中間の明暗を締め、彩度を少し上げる */
