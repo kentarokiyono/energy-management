@@ -42,7 +42,7 @@ const PV={
    float ph=dot(pvO.xz,vec2(.11,.07)), sw=sin(uTime*1.3+ph)*.55+sin(uTime*2.3+ph*1.7)*.25+.35, g=length(uWind);
    vec3 pvW=(modelMatrix*pvI*vec4(transformed,1.)).xyz; float fl=sin(uTime*6.3+dot(pvW,vec3(2.1,1.7,1.9)))*PV_FL;
    vec2 d=uWind*(sw*.0016*pvH*pvH/(1.+.05*pvH)+fl*.05); vec3 dl=vec3(d.x,fl*.03*g,d.y); mat3 R=mat3(modelMatrix*pvI); transformed+=transpose(R)*dl/max(pvS*pvS,1e-4);
-   vPvW=(modelMatrix*pvI*vec4(transformed,1.)).xyz; vPvC=-transpose(mat3(viewMatrix))*viewMatrix[3].xyz; float D=distance(vPvC.xz,pvO.xz), nd=pvS*PV_H>2.6?uPvNd:uPvNs; vPvF=1.-smoothstep(nd-4.,nd+4.,D); }`,
+   vPvW=(modelMatrix*pvI*vec4(transformed,1.)).xyz; vPvC=-transpose(mat3(viewMatrix))*viewMatrix[3].xyz; float D=distance(vPvC.xz,pvO.xz), hT=pvS*PV_H, nd=hT>2.6?uPvNd*clamp(hT*.091,.62,1.5):uPvNs; vPvF=1.-smoothstep(nd-.8,nd+.8,D); }`,
  mat(kind,H,leaf){
   const k=(leaf?"leaf":"bark_"+kind)+"|"+(H>2.6?1:0); this._m=this._m||{}; if(this._m[k]) return this._m[k];
   const m=new THREE.MeshLambertMaterial({vertexColors:true,map:leaf?this.tex.leaf:this.tex["bark-"+kind],side:leaf?THREE.DoubleSide:THREE.FrontSide,color:new THREE.Color(1.1,1.1,1.1).multiplyScalar(leaf?this.LEAF:1.05)});
@@ -74,7 +74,7 @@ const PV={
    #ifdef PV_SHADOW
     vPf=1.; vec3 up=mix(vec3(0.,1.,0.),normalize(vec3(0.,1.,0.)-uPvSun*uPvSun.y+vec3(0.,1e-3,0.)),smoothstep(.45,.9,uPvSun.y)); vec3 m=c+vec3(0.,S*iQ.w*.5,0.); return m+vPr*position.x*S*iQ.z+up*(position.y-.512)*S*iQ.w;
    #else
-    float D=length(to.xz), nd=iQ.w*S>2.6?uPvNd:uPvNs; if(iQ.y>19.5) nd=0.; vPf=smoothstep(nd-14.,nd-5.,D); if(vPf<=0.) return c-vec3(0.,1e4,0.);
+    float D=length(to.xz), hT=iQ.w*S, nd=hT>2.6?uPvNd*clamp(hT*.091,.62,1.5):uPvNs; if(iQ.y>19.5) nd=0.; vPf=smoothstep(nd-2.6,nd-1.,D); if(vPf<=0.) return c-vec3(0.,1e4,0.);
     float ph=dot(c.xz,vec2(.11,.07)), sw=sin(uTime*1.3+ph)*.55+sin(uTime*2.3+ph*1.7)*.25+.35, H=position.y*S*iQ.w; vec3 p=c+vPr*position.x*S*iQ.z+vec3(0.,(position.y-.012)*S*iQ.w,0.); p.xz+=uWind*sw*.0016*H*H/(1.+.05*H); return p;
    #endif
   }`,
@@ -122,9 +122,10 @@ const PV={
   const cam=view.camera, C=cam.getWorldPosition(this._c||(this._c=new THREE.Vector3())), zoom=Math.min(3,Math.max(1,cam.projectionMatrix.elements[5]/1.43));
   if(!this.dirty&&C.distanceToSquared(this._p)<9&&Math.abs(zoom-this._z)<.08){ this.split(view); return; } this.dirty=false; this._p.copy(C); this._z=zoom;
   const big=[], small=[], W=GFX.pvw(), ND=W.nd*zoom, NS=W.ns*zoom, w=new THREE.Vector3();
-  for(const N of this.nodes){ if(!N.ok||!N.mesh.visible) continue; if(!N.grp.parent) continue; const b=N.mesh.geometry.boundingSphere, M=N.mesh.matrixWorld; w.copy(b.center).applyMatrix4(M); if(Math.hypot(w.x-C.x,w.z-C.z)>b.radius+ND+8) continue;
+  for(const N of this.nodes){ if(!N.ok||!N.mesh.visible) continue; if(!N.grp.parent) continue; const b=N.mesh.geometry.boundingSphere, M=N.mesh.matrixWorld; w.copy(b.center).applyMatrix4(M); if(Math.hypot(w.x-C.x,w.z-C.z)>b.radius+ND*1.5+8) continue;
    if(!this.inScene(N.grp)) continue; const id=M.elements[0]===1&&M.elements[12]===0&&M.elements[14]===0&&M.elements[13]===0, e=this.meta.v;
-   for(const t of N.list){ if(t.cut||t.sp==="gr0"||t.sp==="sp0") continue; let x=t.x,z=t.z; if(!id){ w.set(t.x,t.y,t.z).applyMatrix4(M); x=w.x; z=w.z; } const d=Math.hypot(x-C.x,z-C.z), sm=e[this.ix[t.sp]].S*t.s<=2.6; if(d<(sm?NS:ND)+8) (sm?small:big).push([d,t,M,id]); } }
+   for(const t of N.list){ if(t.cut||t.sp==="gr0"||t.sp==="sp0") continue; let x=t.x,z=t.z; if(!id){ w.set(t.x,t.y,t.z).applyMatrix4(M); x=w.x; z=w.z; } const d=Math.hypot(x-C.x,z-C.z), hT=e[this.ix[t.sp]].S*t.s, sm=hT<=2.6, f=sm?1:Math.min(1.5,Math.max(.62,hT*.091)); if(d<(sm?NS:ND*f)+4.5) (sm?small:big).push([d/f,t,M,id]);   // 背の高い木は、見た目の大きさに合わせて遠くまで立体で (切り替わりが小さく見える)
+   } }
   const lim=(a,cap,nd)=>{ if(a.length>cap){ a.sort((p,q)=>p[0]-q[0]); a.length=cap; return Math.min(nd,a[cap-1][0]-5); } return nd; };
   u.uPvNd.value=lim(big,W.cap,ND); u.uPvNs.value=lim(small,W.caps,NS);
   const by=new Map(); for(const a of [big,small]) for(const r of a){ const k=r[1].sp; let l=by.get(k); if(!l) by.set(k,l=[]); l.push(r); }
@@ -156,7 +157,8 @@ const PV={
   if(!best) return []; const [N,t]=best, v=this.meta.v[this.ix[t.sp]]; t.cut=true; this.fill(N); this.dirty=true; const out=[];
   for(const g of [v.bark_g,v.leaf_g]) if(g){ const lf=g===v.leaf_g, m=new THREE.Mesh(g.clone(),this.mat(v.bark,v.H,lf)); if(lf) m.customDepthMaterial=this.depthMat(); m.castShadow=m.receiveShadow=true; m.userData.crashPiece=true; m.matrixAutoUpdate=false; m.matrix.compose(new THREE.Vector3(t.x,t.y,t.z),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),t.ry),new THREE.Vector3(t.s*t.w,t.s,t.s*t.w)).premultiply(N.mesh.matrixWorld); m.matrixWorldNeedsUpdate=true; out.push(m); }
   return out; },
- rec(bs,sp,x,y,z,H,w,ry,c){ (bs.pvl||(bs.pvl=[])).push({sp,x,y,z,H,w,ry,c}); },
+ rec(bs,sp,x,y,z,H,w,ry,c){ if(/^(salt|bush)/.test(sp)) y-=.16*H; else if(H<2.6&&/^(mulga|round)/.test(sp)) y-=.1*H;   /* 茎の細い低木は、枝の下を土に沈める (遠くで宙に浮いて見えない) */
+  (bs.pvl||(bs.pvl=[])).push({sp,x,y,z,H,w,ry,c}); },
 };
 /* ---------- 景色の部品 (props.js) の差し替え。元の関数も「描かない入れ物」で 1 度呼び、乱数の進み方 (= 後に置く物の場所) と車体の映り込みの登録を同じに保つ ---------- */
 (function(){

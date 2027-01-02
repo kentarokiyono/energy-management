@@ -46,3 +46,8 @@ const PVSR={
     sh.uniforms.uOut.value.set(w,h); sh.uniforms.uTime.value=(performance.now()/1000)%100; sh.render(r,null,U); },
    dispose(){ U.dispose(); up.material.dispose(); sh.material.dispose(); } }; },
 };
+/* 小さく描くときは、色の絵 (葉・草・壁・看板・舗装) を画面の細かさに合わせて少しくわしい大きさで読む。そのままだと、縮めた分だけ絵がぼけて見える (FSR の手引きの mip bias)。
+   シェーダーを作るときに texture2D の読み方だけを差し替える。影・映り込み・凹凸と、何枚も重ねて読む地面には掛けない (見た目が変わらず重くなるだけ) */
+{ const W=typeof WebGL2RenderingContext!=="undefined"&&WebGL2RenderingContext.prototype, F=W&&W.shaderSource, H="precision highp float;", C=/\btexture2D(\(\s*(?:map|uRc|uImpC)\b)/g;
+ if(F) W.shaderSource=function(sh,src){ if(!PVSR.off&&!/[?&]nobias\b/.test(location.search)&&typeof P!=="undefined"&&PVSR.on()&&src.includes("gl_FragColor")&&src.includes(H)){ const b=+(/[?&]mb=(-?[\d.]+)/.exec(location.search)||[])[1]||[0,-.25,-.5,-.6][GFX.pvLevel()], t=b?src.replace(C,"pvTx$1"):src;
+   if(t!==src) src=t.replace(H,H+"\nvec4 pvTx(sampler2D s,vec2 u){ return texture(s,u,"+b.toFixed(2)+"); }\nvec4 pvTx(sampler2D s,vec2 u,float b){ return texture(s,u,b"+b.toFixed(2)+"); }\n"); } return F.call(this,sh,src); }; }

@@ -52,7 +52,7 @@
  /* 路面: チップシール (細かい砕石を敷き詰めた舗装) */
  const r0=makeRoadMaterial; makeRoadMaterial=function(kind){ const m=r0(kind); if(!PV.on()||!PHOTO.use()||m.userData.gfx!=="pbr") return m; const p=m.onBeforeCompile, u=all(), RU=kind==="rural"; m.customProgramCacheKey=()=>"pv_road_"+kind;
   m.onBeforeCompile=(sh,r)=>{ p.call(m,sh,r); for(const k of ["uGOn","uRc","uRcn"]) sh.uniforms[k]=u[k]; let f=sh.fragmentShader;
-   f=rep(f,"roadGrain=mix(1.,clamp(pl/.0576,.28,2.3)",`if(uGOn>.5){ vec2 cq=vWPos.xz/${RU?"1.05":".62"}; float cp=dot(pow(texture2D(uRc,cq).rgb,vec3(2.2)),${L}); if(uPvL<1.5) cp=cp*.6+dot(pow(texture2D(uRc,mat2(.8,-.6,.6,.8)*cq*.53+.3).rgb,vec3(2.2)),${L})*.4; pl=mix(.0576,pl,.45)*pow(cp/.0564,${RU?"1.25":".7"}); }
+   f=rep(f,"roadGrain=mix(1.,clamp(pl/.0576,.28,2.3)",`if(uGOn>.5){ vec2 cq=vWPos.xz/${RU?"1.05":".62"}; float cp=dot(pow(texture2D(uRc,cq).rgb,vec3(2.2)),${L}); float cfd=1.; if(uPvL>1.5) cfd=1.-.75*smoothstep(9.,34.,roadDist); if(uPvL<1.5) cp=cp*.6+dot(pow(texture2D(uRc,mat2(.8,-.6,.6,.8)*cq*.53+.3).rgb,vec3(2.2)),${L})*.4; pl=mix(.0576,pl,.45)*pow(mix(1.,cp/.0564,cfd),${RU?"1.25":".7"}); }
   roadGrain=mix(1.,clamp(pl/.0576,.28,2.3)`);
    f=rep(f," vec4 roadSample=texture2D(normalMap,rUv);",` vec4 roadSample=texture2D(normalMap,rUv);
  if(uGOn>.5){ float cd=1.-smoothstep(10.,55.,length(vWPos-cameraPosition)); vec2 dn=texture2D(uRcn,vWPos.xz/${RU?"1.05":".62"}).xy-.5; roadSample.xy=.5+(roadSample.xy-.5)*.35+dn*${RU?".95":".5"}*cd*(1.-.7*roadPaint); }`);

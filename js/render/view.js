@@ -631,6 +631,8 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  const head=(x,y,z)=>{
   bs.get("solid").add(tpl("boxC"),M4(x,y,z-0.02,0.62,1.5,0.06),linCol(0x111111));
   bs.get("solid").add(tpl("boxC"),M4(x,y,z+0.06,0.4,1.2,0.25),linCol(0x1c1c1c));
+  for(const e of [-1,1]){ bs.get("solid").add(tpl("boxC"),M4(x+.3*e,y,z+.012,.022,1.5,.01),linCol(0xe9e9e4)); bs.get("solid").add(tpl("boxC"),M4(x,y+.74*e,z+.012,.62,.022,.01),linCol(0xe9e9e4)); }   // 背板の白い縁
+  for(let i=0;i<3;i++){ const ly=y+.38-i*.38; bs.get("solid").add(tpl("boxC"),M4(x,ly+.15,z+.28,.3,.015,.2),linCol(0x17181a)); for(const e of [-1,1]) bs.get("solid").add(tpl("boxC"),M4(x+.145*e,ly+.06,z+.27,.012,.19,.17),linCol(0x17181a)); }   // 灯のひさし
   [0xff2020,0xffb000,0x20ff60].forEach((c,i)=>{
    const m=new THREE.Mesh(new THREE.CircleGeometry(0.13,14),new THREE.MeshBasicMaterial({color:0x111111}));
    m.position.set(x,y+0.38-i*0.38,z+0.19); g.add(m); lamps.push({m,c,i});
@@ -639,15 +641,15 @@ if(lm.t==="pedlight"){ // 押しボタン式横断歩道の信号
  const bay0=P.event?null:Scenery.turnBays(this).find(b=>b.sig&&Math.abs(b.km-lm.km)<0.001), bl=bay0&&bay0.l? 4.2 : 0;   // 左折車線の分、左の柱を外へ
  for(const sd of [-1,1]){
   const px=(sd<0?-(Lw+1.4+bl):(Rw+1.4+2.2*(rp0.hw||0)));
-  bs.get("solid").add(tpl("cyl8"),M4(px,0,0,0.11,sd<0?6.2:3.6,0.11),linCol(0x3a3d40));
+  bs.get("solid").add(tpl("cyl8"),M4(px,0,0,0.11,sd<0?6.2:3.6,0.11),linCol(0x9a9e9f));   // 亜鉛めっきの柱
   head(px,sd<0?2.9:2.9,0.15);
  }
- bs.get("solid").add(tpl("boxC"),M4(-Lw*0.6-0.7-bl/2,6.0,0,Lw*0.9+1.4+bl,0.14,0.14),linCol(0x3a3d40));
+ bs.get("solid").add(tpl("boxC"),M4(-Lw*0.6-0.7-bl/2,6.0,0,Lw*0.9+1.4+bl,0.14,0.14),linCol(0x9a9e9f));
  head(-Lw*0.45,5.3,0.15); if(Lw>6) head(-Lw*0.8,5.3,0.15);
- if(M1>0.8){ bs.get("solid").add(tpl("cyl8"),M4(M1/2,0,0,0.11,3.6,0.11),linCol(0x3a3d40)); head(M1/2,2.9,0.15); }   // 中央分離帯の信号
+ if(M1>0.8){ bs.get("solid").add(tpl("cyl8"),M4(M1/2,0,0,0.11,3.6,0.11),linCol(0x9a9e9f)); head(M1/2,2.9,0.15); }   // 中央分離帯の信号
  // 停止線 + 横断歩道 (停止線の先, 分離帯は除く)
  bs.get("solid").add(tpl("box"),M4(-Lw/2,0.005,3.5,Lw,0.012,0.4),linCol(0xf2f0e6));
- for(let x=-Lw+0.5;x<Rw-0.4;x+=1.1){ if(M1>0.3&&x>-0.3&&x<M1+0.3) continue; bs.get("solid").add(tpl("box"),M4(x,0.006,1.2,0.55,0.012,2.6),linCol(0xf2f0e6)); }
+ for(const z of [0.1,2.6]) for(const [a,b] of M1>.3? [[-Lw+.3,-.3],[M1+.3,Rw-.3]] : [[-Lw+.3,Rw-.3]]) if(b-a>.5) bs.get("solid").add(tpl("box"),M4((a+b)/2,0.006,z,b-a,0.012,0.15),linCol(0xf2f0e6));   // 豪州の信号の横断歩道: 縞ではなく、2 本の線
  // 上下線分離の幹線: 230 m 手前の両側に PREPARE TO STOP。赤の間、上の両角の黄色い灯が交互に点滅
  const flash=[]; { const bay=lm.km<50&&bay0;   // (Tiger Brennan Drive・Stuart Highway の Darwin 側だけ)
   if(bay){ const s=bay.s-230, p=this.roadPoint(clamp(s,0,this.road.builtS-0.02)), sn=Math.sin(rp0.h), cs=Math.cos(rp0.h);

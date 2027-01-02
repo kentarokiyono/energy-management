@@ -382,7 +382,7 @@ return m;
 /* 道の区画の束 (建物・柵・標識・小物) は、置いた物を大きい順に並べておき、遠くでは 1 画素に満たない小さな物を描かない。
    見た目は変わらず、頂点と細かすぎる三角形の仕事が減る。木の葉・岩・草は、小さな物の集まりで形を作るので対象外。?nofine で切る */
 const FineBatch={
- off:/[?&]nofine\b/.test(location.search), NO:new Set(["leafc","bushc","veg","bark","palm","leaf","rock","boulder","mound","aoblob","water","lawn","pvyard"]), TH:[.05,.08,.12,.18,.27,.4,.6,.9,1.35,2,3],
+ off:typeof location!=="undefined"&&/[?&]nofine\b/.test(location.search), NO:new Set(["leafc","bushc","veg","bark","palm","leaf","rock","boulder","mound","aoblob","water","lawn","pvyard"]), TH:[.05,.08,.12,.18,.27,.4,.6,.9,1.35,2,3],
  /* 三角形ごとの、属する物の大きさ */
  sizes(b,nT){ const S=new Float32Array(nT).fill(1e6), I=b.it; for(let i=0;i<I.length;i+=3) S.fill(I[i+2],I[i]/3,I[i+1]/3); return S; },
  /* 頂点の並びは変えず (倒れる物が頂点の番号を覚えている)、描く順番だけを索引で持つ */
